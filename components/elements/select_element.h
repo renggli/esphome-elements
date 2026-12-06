@@ -1,13 +1,51 @@
 #pragma once
 
 #include <deque>
+#include <memory>
 #include <vector>
 
 #include "element.h"
 
 namespace esphome::elements {
 
-/// Base class for containers that display exactly one child at a time.
+/// Visual transition used when SelectElement switches between screens.
+enum class TransitionType : std::uint8_t {
+  NONE,
+  FADE,
+  DISSOLVE,
+  SLIDE_LEFT,
+  SLIDE_RIGHT,
+  SLIDE_UP,
+  SLIDE_DOWN,
+  WIPE_LEFT,
+  WIPE_RIGHT,
+  WIPE_UP,
+  WIPE_DOWN,
+};
+
+/// Easing curve applied to SelectElement transition progress.
+enum class TransitionEasing : std::uint8_t {
+  LINEAR,
+  EASE_IN,
+  EASE_OUT,
+  EASE_IN_OUT,
+};
+
+/// Abstract helper allocated lazily by SelectElement only when a transition
+/// other than NONE is configured.
+class SelectTransition {
+ public:
+  virtual ~SelectTransition() = default;
+  virtual void start(int from_index, bool reversed) = 0;
+  virtual void cancel() = 0;
+  virtual void update() = 0;
+  virtual int get_from_index() const = 0;
+  virtual bool is_active() const = 0;
+  virtual void draw(Element* from, Element* to, display::Display& display,
+                    const display::Rect& bounds) = 0;
+};
+
+/// Base class for containers that display one active child at a time.
 class SelectElement : public Element {
  public:
   SelectElement(ElementComponent* component, Element* parent)
@@ -24,6 +62,9 @@ class SelectElement : public Element {
   void on_child_complete(Element* child) override;
 
   void set_auto_advance(bool auto_advance) { auto_advance_ = auto_advance; }
+  void set_transition(TransitionType type, uint32_t duration_ms = 300,
+                      TransitionEasing easing = TransitionEasing::EASE_IN_OUT,
+                      bool reverse_on_prev = true);
 
   /// Return the index of an element, or -1 if not found.
   int index_of(const Element* element) const;
@@ -52,9 +93,13 @@ class SelectElement : public Element {
   void on_change(int from_index, int to_index);
 
  protected:
+  void go_to_reversed_(int index);
+
   std::vector<Element*> elements_;
   int index_ = -1;
   bool auto_advance_ = true;
+  bool next_transition_reversed_ = false;
+  std::unique_ptr<SelectTransition> transition_;
   LazyCallbackManager<void(SelectElement*, int, int)> on_change_callbacks_;
 };
 

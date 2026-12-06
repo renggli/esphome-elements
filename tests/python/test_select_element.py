@@ -36,9 +36,42 @@ class SelectElementTests(unittest.TestCase):
             _, cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(cfg, comp, parent))
             self.assertIn("add_element(c1)", cpp)
             self.assertIn("add_element(c2)", cpp)
+            self.assertNotIn("set_transition(", cpp)
             if sel_type in ("sequence", "random"):
                 self.assertIn("set_auto_advance(false)", cpp)
             self.assertIn("SelectElementChangeTrigger(", cpp)
+
+    def test_transitions_schema_and_to_code(self):
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "sequence",
+                "id": "seq_tr",
+                "transition": "dissolve",
+                "transition_duration": "450ms",
+                "transition_easing": "linear",
+                "reverse_on_prev": False,
+                "elements": [_custom_child("c1"), _custom_child("c2")],
+            }
+        )
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, parent)
+        )
+        self.assertIn("set_transition(", cpp)
+        self.assertIn("TransitionType::DISSOLVE", cpp)
+        self.assertIn("450", cpp)
+        self.assertIn("TransitionEasing::LINEAR", cpp)
+        self.assertIn("false", cpp)
+
+        for bad in (
+            {"type": "sequence", "id": "b1", "transition": "star_wipe", "elements": [_custom_child("c1")]},
+            {"type": "sequence", "id": "b2", "transition_easing": "bounce", "elements": [_custom_child("c1")]},
+            {"type": "sequence", "id": "b3", "transition_duration": "-10ms", "elements": [_custom_child("c1")]},
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(bad)
 
     def test_actions_validation_and_to_code(self):
         seq_id = test_helpers.register_var("seq1", select_element.SequenceElement)

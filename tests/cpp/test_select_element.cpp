@@ -87,6 +87,15 @@ TEST(PriorityElement, SelectsFirstActiveAndBubblesComplete) {
   EXPECT_TRUE(b.is_visible());
   EXPECT_TRUE(prio.can_complete());
 
+  // Steady-state update_state should not re-trigger on_show or on_change
+  int change_count = 0;
+  prio.add_on_change_callback(
+      [&](SelectElement*, int, int) { change_count++; });
+  int b_shows = b.show_count;
+  prio.update_state();
+  EXPECT_EQ(change_count, 0);
+  EXPECT_EQ(b.show_count, b_shows);
+
   // Child completion bubbles instead of advancing
   prio.on_child_complete(&b);
   EXPECT_EQ(completed, 1);
@@ -182,6 +191,201 @@ TEST(RandomElement, QueueHistoryFairnessAndActions) {
   rnd.next();
   rnd.update_visibility(true);
   EXPECT_TRUE(a.is_visible() || b.is_visible());
+  EXPECT_FALSE(c.is_visible());
+}
+
+TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
+  auto make_fill = [](Color c) {
+    return [c](display::Display& d, const display::Rect& b) {
+      d.filled_rectangle(b.x, b.y, b.w, b.h, c);
+    };
+  };
+  const Color red(200, 0, 0);
+  const Color blue(0, 0, 200);
+  const display::Rect bounds(2, 2, 8, 4);
+
+  // SLIDE_LEFT, SLIDE_RIGHT, SLIDE_UP, SLIDE_DOWN
+  struct SlideSpec {
+    TransitionType type;
+    int px_from_x, px_from_y;
+    int px_to_x, px_to_y;
+  };
+  const SlideSpec slides[] = {
+      {TransitionType::SLIDE_LEFT, 2, 2, 9, 2},
+      {TransitionType::SLIDE_RIGHT, 9, 2, 2, 2},
+      {TransitionType::SLIDE_UP, 2, 2, 2, 5},
+      {TransitionType::SLIDE_DOWN, 2, 5, 2, 2},
+  };
+  for (const auto& s : slides) {
+    MockElement a, b;
+    a.draw_callback = make_fill(red);
+    b.draw_callback = make_fill(blue);
+    SequenceElement seq(nullptr, nullptr);
+    seq.add_element(&a);
+    seq.add_element(&b);
+    seq.set_transition(s.type, 200, TransitionEasing::LINEAR, true);
+
+    esphome::test::g_mock_millis = 0;
+    seq.update_state();  // -1 -> 0 should not transition
+    seq.update_visibility(true);
+    EXPECT_TRUE(a.is_visible());
+    EXPECT_FALSE(b.is_visible());
+
+    MockDisplay disp(16, 16);
+    seq.next();
+    seq.update_visibility(true);
+    // Both outgoing and incoming stay visible during transition
+    EXPECT_TRUE(a.is_visible());
+    EXPECT_TRUE(b.is_visible());
+
+    esphome::test::g_mock_millis = 100;  // 50%
+    seq.update_state();
+    seq.update_visibility(true);
+    seq.draw(disp, bounds);
+    EXPECT_EQ(disp.get_pixel(s.px_from_x, s.px_from_y), red);
+    EXPECT_EQ(disp.get_pixel(s.px_to_x, s.px_to_y), blue);
+    EXPECT_FALSE(disp.has_pixels_outside(bounds));
+
+    esphome::test::g_mock_millis = 200;  // Done
+    seq.update_state();
+    seq.update_visibility(true);
+    EXPECT_FALSE(a.is_visible());
+    EXPECT_TRUE(b.is_visible());
+  }
+
+  // WIPE_LEFT, WIPE_RIGHT, WIPE_UP, WIPE_DOWN
+  for (TransitionType wtype :
+       {TransitionType::WIPE_LEFT, TransitionType::WIPE_RIGHT,
+        TransitionType::WIPE_UP, TransitionType::WIPE_DOWN}) {
+    MockElement a, b;
+    a.draw_callback = make_fill(red);
+    b.draw_callback = make_fill(blue);
+    SequenceElement seq(nullptr, nullptr);
+    seq.add_element(&a);
+    seq.add_element(&b);
+    seq.set_transition(wtype, 200, TransitionEasing::LINEAR, true);
+
+    esphome::test::g_mock_millis = 0;
+    seq.update_state();
+    seq.update_visibility(true);
+    seq.next();
+    seq.update_visibility(true);
+
+    MockDisplay disp(16, 16);
+    esphome::test::g_mock_millis = 100;
+    seq.draw(disp, bounds);
+    ASSERT_TRUE(a.draw_bounds.size() == 1);
+    ASSERT_TRUE(b.draw_bounds.size() == 1);
+    EXPECT_EQ(a.draw_bounds[0], bounds);
+    EXPECT_EQ(b.draw_bounds[0], bounds);
+    EXPECT_FALSE(disp.has_pixels_outside(bounds));
+  }
+
+  // FADE
+  {
+    MockElement a, b;
+    a.draw_callback = make_fill(Color(200, 0, 0));
+    b.draw_callback = make_fill(Color(0, 200, 0));
+    SequenceElement seq(nullptr, nullptr);
+    seq.add_element(&a);
+    seq.add_element(&b);
+    seq.set_transition(TransitionType::FADE, 200, TransitionEasing::LINEAR,
+                       true);
+
+    esphome::test::g_mock_millis = 0;
+    seq.update_state();
+    seq.update_visibility(true);
+    seq.next();
+    seq.update_visibility(true);
+
+    MockDisplay disp(16, 16);
+    esphome::test::g_mock_millis = 100;  // 50% -> alpha ~128 -> ~(100,100,0)
+    seq.draw(disp, bounds);
+    Color mid = disp.get_pixel(bounds.x, bounds.y);
+    EXPECT_GE(mid.r, 98);
+    EXPECT_LE(mid.r, 102);
+    EXPECT_GE(mid.g, 98);
+    EXPECT_LE(mid.g, 102);
+    EXPECT_FALSE(disp.has_pixels_outside(bounds));
+  }
+
+  // DISSOLVE
+  {
+    MockElement a, b;
+    a.draw_callback = make_fill(red);
+    b.draw_callback = make_fill(blue);
+    SequenceElement seq(nullptr, nullptr);
+    seq.add_element(&a);
+    seq.add_element(&b);
+    seq.set_transition(TransitionType::DISSOLVE, 200, TransitionEasing::LINEAR,
+                       true);
+
+    esphome::test::g_mock_millis = 0;
+    seq.update_state();
+    seq.update_visibility(true);
+    seq.next();
+    seq.update_visibility(true);
+
+    MockDisplay disp(16, 16);
+    esphome::test::g_mock_millis =
+        100;  // 50% -> half Bayer pixels blue, half red
+    seq.draw(disp, bounds);
+    int reds = 0, blues = 0;
+    for (int y = bounds.y; y < bounds.y2(); y++) {
+      for (int x = bounds.x; x < bounds.x2(); x++) {
+        if (disp.get_pixel(x, y) == red) reds++;
+        if (disp.get_pixel(x, y) == blue) blues++;
+      }
+    }
+    EXPECT_GT(reds, 0);
+    EXPECT_GT(blues, 0);
+    EXPECT_EQ(reds + blues, bounds.w * bounds.h);
+  }
+}
+
+TEST(SelectTransition, ReverseOnPrevInterruptAndHideCancel) {
+  MockElement a, b, c;
+  a.draw_callback = [](display::Display& d, const display::Rect& rect) {
+    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(200, 0, 0));
+  };
+  b.draw_callback = [](display::Display& d, const display::Rect& rect) {
+    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(0, 200, 0));
+  };
+  c.draw_callback = [](display::Display& d, const display::Rect& rect) {
+    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(0, 0, 200));
+  };
+
+  SequenceElement seq(nullptr, nullptr);
+  seq.add_element(&a);
+  seq.add_element(&b);
+  seq.add_element(&c);
+  seq.set_transition(TransitionType::SLIDE_LEFT, 200, TransitionEasing::LINEAR,
+                     true);
+
+  esphome::test::g_mock_millis = 0;
+  seq.go_to(1);
+  seq.update_visibility(true);
+
+  // prev() reverses SLIDE_LEFT -> SLIDE_RIGHT: outgoing (b) slides right (+4)
+  seq.prev();
+  seq.update_visibility(true);
+  esphome::test::g_mock_millis = 100;
+  MockDisplay disp(8, 4);
+  seq.draw(disp, display::Rect(0, 0, 8, 4));
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 0, 0));
+  EXPECT_EQ(disp.get_pixel(7, 0), Color(0, 200, 0));
+
+  // Interrupt mid-transition to c: previous outgoing b hides, new pair is a ->
+  // c
+  seq.go_to(2);
+  seq.update_visibility(true);
+  EXPECT_FALSE(b.is_visible());
+  EXPECT_TRUE(a.is_visible());
+  EXPECT_TRUE(c.is_visible());
+
+  // Hiding cancels active transition
+  seq.update_visibility(false);
+  EXPECT_FALSE(a.is_visible());
   EXPECT_FALSE(c.is_visible());
 }
 

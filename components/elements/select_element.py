@@ -13,6 +13,35 @@ CONF_ELEMENTS = "elements"
 CONF_ELEMENT = "element"
 CONF_ADVANCE = "advance"
 CONF_AUTO_ADVANCE = "auto_advance"
+CONF_TRANSITION = "transition"
+CONF_TRANSITION_DURATION = "transition_duration"
+CONF_TRANSITION_EASING = "transition_easing"
+CONF_REVERSE_ON_PREV = "reverse_on_prev"
+
+TransitionType = shared.elements_ns.enum("TransitionType", is_class=True)
+
+TRANSITION_TYPE = {
+    "NONE": TransitionType.NONE,
+    "FADE": TransitionType.FADE,
+    "DISSOLVE": TransitionType.DISSOLVE,
+    "SLIDE_LEFT": TransitionType.SLIDE_LEFT,
+    "SLIDE_RIGHT": TransitionType.SLIDE_RIGHT,
+    "SLIDE_UP": TransitionType.SLIDE_UP,
+    "SLIDE_DOWN": TransitionType.SLIDE_DOWN,
+    "WIPE_LEFT": TransitionType.WIPE_LEFT,
+    "WIPE_RIGHT": TransitionType.WIPE_RIGHT,
+    "WIPE_UP": TransitionType.WIPE_UP,
+    "WIPE_DOWN": TransitionType.WIPE_DOWN,
+}
+
+TransitionEasing = shared.elements_ns.enum("TransitionEasing", is_class=True)
+
+TRANSITION_EASING = {
+    "LINEAR": TransitionEasing.LINEAR,
+    "EASE_IN": TransitionEasing.EASE_IN,
+    "EASE_OUT": TransitionEasing.EASE_OUT,
+    "EASE_IN_OUT": TransitionEasing.EASE_IN_OUT,
+}
 
 # Abstract Select Element
 
@@ -29,6 +58,16 @@ SELECT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
             cv.ensure_list(element_registry.TYPED_ELEMENT_SCHEMA),
             cv.Length(min=1),
         ),
+        cv.Optional(CONF_TRANSITION, default="NONE"): cv.enum(
+            TRANSITION_TYPE, upper=True, space="_"
+        ),
+        cv.Optional(
+            CONF_TRANSITION_DURATION, default="300ms"
+        ): cv.positive_time_period_milliseconds,
+        cv.Optional(CONF_TRANSITION_EASING, default="EASE_IN_OUT"): cv.enum(
+            TRANSITION_EASING, upper=True, space="_"
+        ),
+        cv.Optional(CONF_REVERSE_ON_PREV, default=True): cv.boolean,
         cv.Optional(CONF_ON_CHANGE): automation.validate_automation(
             {
                 cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(
@@ -65,6 +104,15 @@ async def select_element_to_code(config, component, parent):
             cg.add(var.add_element(element_var))
     if not config.get(CONF_AUTO_ADVANCE, True):
         cg.add(var.set_auto_advance(False))
+    if config.get(CONF_TRANSITION, "NONE") != "NONE":
+        cg.add(
+            var.set_transition(
+                config[CONF_TRANSITION],
+                config[CONF_TRANSITION_DURATION],
+                config[CONF_TRANSITION_EASING],
+                config[CONF_REVERSE_ON_PREV],
+            )
+        )
     if CONF_ON_CHANGE in config:
         CORE.add_job(_build_select_automations, config, var)
     return var

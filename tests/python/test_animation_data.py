@@ -148,3 +148,21 @@ class MeshDataTests(unittest.TestCase):
             self.assertEqual(len(shape["verts"]), nv)
             self.assertEqual(len(shape["edges"]), ne)
             self.assertEqual(len(shape["faces"]), nf)
+
+    def test_compute_face_edges(self):
+        for name, shape in self.shape_data.items():
+            edges = shape["edges"]
+            faces = shape["faces"]
+            edge_map = {(min(ea, eb), max(ea, eb)): i for i, (ea, eb) in enumerate(edges)}
+            face_edges = animation_data.compute_face_edges(shape)
+            self.assertEqual(len(face_edges), len(faces), name)
+            for face_idx, (tri, edge_tri) in enumerate(zip(faces, face_edges)):
+                self.assertEqual(len(edge_tri), 3, f"{name} face {face_idx}")
+                expected_pairs = [
+                    (min(tri[0], tri[1]), max(tri[0], tri[1])),
+                    (min(tri[1], tri[2]), max(tri[1], tri[2])),
+                    (min(tri[2], tri[0]), max(tri[2], tri[0])),
+                ]
+                for edge_idx, pair in zip(edge_tri, expected_pairs):
+                    expected = edge_map.get(pair, animation_data.NO_EDGE)
+                    self.assertEqual(edge_idx, expected, f"{name} face {face_idx}")

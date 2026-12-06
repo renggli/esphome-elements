@@ -415,4 +415,101 @@ TEST(AnimationElement, HoistedAnimationsLargeCountsAndWideBounds) {
   }
 }
 
+TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
+  static const FaceEdges kCubeFaceEdges[12] = {
+      {0, 9, NO_EDGE},  {NO_EDGE, 4, 8},  {1, 10, NO_EDGE}, {NO_EDGE, 5, 9},
+      {8, 7, NO_EDGE},  {NO_EDGE, 11, 3}, {1, 0, NO_EDGE},  {NO_EDGE, 3, 2},
+      {11, 6, NO_EDGE}, {NO_EDGE, 10, 2}, {6, 7, NO_EDGE},  {NO_EDGE, 4, 5},
+  };
+
+  const display::Rect bounds(0, 0, 24, 24);
+  for (SolidMode mode : {SolidMode::SOLID, SolidMode::HIDDEN}) {
+    SolidAnimationElement fallback_solid(nullptr, nullptr);
+    fallback_solid.set_color_scheme(&kScheme);
+    fallback_solid.set_points(kCubeVerts, 8);
+    fallback_solid.set_edges(kCubeEdges, 12);
+    fallback_solid.set_faces(kCubeFaces, kCubeNormals, 12);
+    fallback_solid.set_mode(mode);
+
+    SolidAnimationElement indexed_solid(nullptr, nullptr);
+    indexed_solid.set_color_scheme(&kScheme);
+    indexed_solid.set_points(kCubeVerts, 8);
+    indexed_solid.set_edges(kCubeEdges, 12);
+    indexed_solid.set_faces(kCubeFaces, kCubeNormals, 12);
+    indexed_solid.set_face_edges(kCubeFaceEdges);
+    indexed_solid.set_mode(mode);
+
+    MockDisplay d_fallback(24, 24);
+    MockDisplay d_indexed(24, 24);
+    fallback_solid.draw(d_fallback, bounds, 0.35f, make_ctx());
+    indexed_solid.draw(d_indexed, bounds, 0.35f, make_ctx());
+    EXPECT_GT(d_indexed.pixel_count_in(bounds), 0);
+
+    int mismatch = 0;
+    for (int y = 0; y < 24; y++) {
+      for (int x = 0; x < 24; x++) {
+        if (d_fallback.get_pixel(x, y) != d_indexed.get_pixel(x, y)) mismatch++;
+      }
+    }
+    EXPECT_EQ(mismatch, 0);
+
+    // Releasing scratch buffers on hide still renders identically after
+    // re-show.
+    indexed_solid.update_visibility(true);
+    indexed_solid.update_visibility(false);
+    indexed_solid.update_visibility(true);
+    MockDisplay d_reshow(24, 24);
+    indexed_solid.draw(d_reshow, bounds, 0.35f, make_ctx());
+    int reshow_diff = 0;
+    for (int y = 0; y < 24; y++) {
+      for (int x = 0; x < 24; x++) {
+        if (d_indexed.get_pixel(x, y) != d_reshow.get_pixel(x, y))
+          reshow_diff++;
+      }
+    }
+    EXPECT_EQ(reshow_diff, 0);
+  }
+
+  // Stateful animations release buffers on hide and reinitialize cleanly on
+  // show.
+  const display::Rect sim_bounds(0, 0, 16, 16);
+  FireAnimationElement fire(nullptr, nullptr);
+  fire.set_color_scheme(&kScheme);
+  esphome::test::g_mock_millis = 100;
+  fire.update_visibility(true);
+  MockDisplay d_fire(16, 16);
+  fire.AnimationElement::draw(d_fire, sim_bounds, make_ctx(100, 0.05f, false));
+  EXPECT_GT(d_fire.pixel_count_in(sim_bounds), 0);
+  fire.update_visibility(false);
+  fire.update_visibility(true);
+  d_fire.clear_records();
+  fire.AnimationElement::draw(d_fire, sim_bounds, make_ctx(150, 0.05f, false));
+  EXPECT_GT(d_fire.pixel_count_in(sim_bounds), 0);
+
+  LorenzAnimationElement lorenz(nullptr, nullptr);
+  lorenz.set_color_scheme(&kScheme);
+  lorenz.update_visibility(true);
+  MockDisplay d_lorenz(16, 16);
+  lorenz.AnimationElement::draw(d_lorenz, sim_bounds,
+                                make_ctx(150, 0.05f, false));
+  EXPECT_GT(d_lorenz.pixel_count_in(sim_bounds), 0);
+  lorenz.update_visibility(false);
+  lorenz.update_visibility(true);
+  d_lorenz.clear_records();
+  lorenz.AnimationElement::draw(d_lorenz, sim_bounds,
+                                make_ctx(200, 0.05f, false));
+  EXPECT_GT(d_lorenz.pixel_count_in(sim_bounds), 0);
+
+  SplatterAnimationElement splatter(nullptr, nullptr);
+  splatter.set_color_scheme(&kScheme);
+  splatter.update_visibility(true);
+  MockDisplay d_splatter(16, 16);
+  splatter.AnimationElement::draw(d_splatter, sim_bounds,
+                                  make_ctx(200, 0.05f, false));
+  splatter.update_visibility(false);
+  splatter.update_visibility(true);
+  splatter.AnimationElement::draw(d_splatter, sim_bounds,
+                                  make_ctx(250, 0.05f, false));
+}
+
 }  // namespace esphome::elements::test

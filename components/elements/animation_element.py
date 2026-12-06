@@ -401,6 +401,7 @@ SOLID_ANIMATION_ELEMENT_SCHEMA = ANIMATION_ELEMENT_SCHEMA.extend(
 Vec3Struct = shared.elements_ns.struct("Vec3")
 EdgeStruct = shared.elements_ns.struct("Edge")
 FaceStruct = shared.elements_ns.struct("Face")
+FaceEdgesStruct = shared.elements_ns.struct("FaceEdges")
 
 
 async def solid_animation_to_code(config, component, parent):
@@ -442,6 +443,14 @@ async def solid_animation_to_code(config, component, parent):
         )
         normals_array = cg.progmem_array(normals_id, normals)
 
+        face_edges = animation_data.compute_face_edges(shape)
+        face_edges_id = core.ID(
+            f"solid_shape_{shape_name}_face_edges",
+            is_declaration=True,
+            type=FaceEdgesStruct,
+        )
+        face_edges_array = cg.progmem_array(face_edges_id, face_edges)
+
         cache[shape_name] = (
             verts_array,
             len(verts),
@@ -449,6 +458,7 @@ async def solid_animation_to_code(config, component, parent):
             len(edges),
             faces_array,
             normals_array,
+            face_edges_array,
             len(faces),
         )
 
@@ -459,11 +469,13 @@ async def solid_animation_to_code(config, component, parent):
         num_edges,
         faces_array,
         normals_array,
+        face_edges_array,
         num_faces,
     ) = cache[shape_name]
     cg.add(var.set_points(verts_array, num_verts))
     cg.add(var.set_edges(edges_array, num_edges))
     cg.add(var.set_faces(faces_array, normals_array, num_faces))
+    cg.add(var.set_face_edges(face_edges_array))
     cg.add(var.set_mode(config[CONF_MODE]))
 
     return var

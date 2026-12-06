@@ -75,9 +75,12 @@ class AnimationElementTests(unittest.TestCase):
         self.assertIn("solid_shape_cube_edges", solid_cpp1)
         self.assertIn("solid_shape_cube_faces", solid_cpp1)
         self.assertIn("solid_shape_cube_normals", solid_cpp1)
+        self.assertIn("solid_shape_cube_face_edges", solid_cpp1)
         self.assertIn("SolidMode::SOLID", solid_cpp1)
         self.assertIn("sol2->set_points(solid_shape_cube_verts", solid_cpp2)
+        self.assertIn("sol2->set_face_edges(solid_shape_cube_face_edges", solid_cpp2)
         self.assertEqual(solid_cpp2.count("solid_shape_cube_verts"), 3)  # 1 decl + 2 calls
+        self.assertEqual(solid_cpp2.count("solid_shape_cube_face_edges"), 3)  # 1 decl + 2 calls
 
         test_helpers.reset_core()
         custom_cfg = element_registry.TYPED_ELEMENT_SCHEMA(

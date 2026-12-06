@@ -413,8 +413,8 @@ void MatrixAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void FireAnimationElement::on_hide() {
-  heat_buffer_.clear();
-  next_heat_.clear();
+  std::vector<float>().swap(heat_buffer_);
+  std::vector<float>().swap(next_heat_);
   sim_accum_ = 0.0f;
   Element::on_hide();
 }
@@ -476,7 +476,7 @@ void FireAnimationElement::draw(display::Display& display,
             std::clamp(h - (cooling_ * jitter * height_factor), 0.0f, 1.0f);
       }
     }
-    heat_buffer_ = next_heat_;
+    heat_buffer_.swap(next_heat_);
   }
   for (int y = 0; y < height; y++) {
     for (int x = 0; x < width; x++) {
@@ -584,6 +584,11 @@ void StarsAnimationElement::draw(display::Display& display,
 // SolidAnimationElement
 // ---------------------------------------------------------------------------
 
+void SolidAnimationElement::on_hide() {
+  scratch_.reset();
+  Element::on_hide();
+}
+
 void SolidAnimationElement::draw(display::Display& display,
                                  const display::Rect& bounds, float time,
                                  const FrameContext& /*ctx*/) {
@@ -600,10 +605,13 @@ void SolidAnimationElement::draw(display::Display& display,
   const float scale = std::min(width, height) * 0.42f;
   const float ox = (width - 1) * 0.5f, oy = (height - 1) * 0.5f;
 
-  static std::vector<float> rz;
-  static std::vector<int> px;
-  static std::vector<int> py;
-  static std::vector<uint16_t> pz;
+  if (!scratch_) {
+    scratch_ = std::make_unique<SolidScratch>();
+  }
+  auto& rz = scratch_->rz;
+  auto& px = scratch_->px;
+  auto& py = scratch_->py;
+  auto& pz = scratch_->pz;
   if (px.size() < num_points_) {
     px.resize(num_points_);
     py.resize(num_points_);
@@ -663,14 +671,14 @@ void SolidAnimationElement::draw(display::Display& display,
     return;
   }
 
-  static std::vector<uint16_t> depth_buffer;
+  auto& depth_buffer = scratch_->depth_buffer;
   const size_t buffer_size =
       static_cast<size_t>(width) * static_cast<size_t>(height);
   if (depth_buffer.size() < buffer_size) {
     depth_buffer.assign(buffer_size, 0);
   }
 
-  static std::vector<uint8_t> edge_front;
+  auto& edge_front = scratch_->edge_front;
   if (edge_front.size() < num_edges_) {
     edge_front.resize(num_edges_);
   }
@@ -717,15 +725,22 @@ void SolidAnimationElement::draw(display::Display& display,
     }
 
     // Mark edges belonging to this front-facing face
-    for (size_t e = 0; e < num_edges_; ++e) {
-      const Edge& edge = edges_[e];
-      if ((face.a == edge.a && face.b == edge.b) ||
-          (face.a == edge.b && face.b == edge.a) ||
-          (face.b == edge.a && face.c == edge.b) ||
-          (face.b == edge.b && face.c == edge.a) ||
-          (face.c == edge.a && face.a == edge.b) ||
-          (face.c == edge.b && face.a == edge.a)) {
-        edge_front[e] = 1;
+    if (face_edges_ != nullptr) {
+      const FaceEdges& fe = face_edges_[i];
+      if (fe.a < num_edges_) edge_front[fe.a] = 1;
+      if (fe.b < num_edges_) edge_front[fe.b] = 1;
+      if (fe.c < num_edges_) edge_front[fe.c] = 1;
+    } else {
+      for (size_t e = 0; e < num_edges_; ++e) {
+        const Edge& edge = edges_[e];
+        if ((face.a == edge.a && face.b == edge.b) ||
+            (face.a == edge.b && face.b == edge.a) ||
+            (face.b == edge.a && face.c == edge.b) ||
+            (face.b == edge.b && face.c == edge.a) ||
+            (face.c == edge.a && face.a == edge.b) ||
+            (face.c == edge.b && face.a == edge.a)) {
+          edge_front[e] = 1;
+        }
       }
     }
   }
@@ -917,10 +932,10 @@ void SolidAnimationElement::draw_line_depth_(display::Display& display,
     return;
   }
 
-  // Pre-allocated static vectors for zero heap allocations in steady-state loop
-  static std::vector<int> line_x;
-  static std::vector<int> line_y;
-  static std::vector<uint8_t> line_pass;
+  // Re-usable scratch vectors avoiding static retention when hidden
+  auto& line_x = scratch_->line_x;
+  auto& line_y = scratch_->line_y;
+  auto& line_pass = scratch_->line_pass;
   const size_t total_points = static_cast<size_t>(steps + 1);
   if (line_x.size() < total_points) {
     line_x.resize(total_points);
@@ -1045,7 +1060,7 @@ void LorenzAnimationElement::step_() {
 
 void LorenzAnimationElement::on_show() {
   AnimationElement::on_show();
-  points_.clear();
+  std::deque<Vec3>().swap(points_);
   sim_accum_ = 0.0f;
   x_ = (noise(1, 0, start_time_) - 0.5f) * 10.0f;
   y_ = (noise(2, 0, start_time_) - 0.5f) * 10.0f;
@@ -1053,6 +1068,12 @@ void LorenzAnimationElement::on_show() {
   for (int i = 0; i < 150; i++) {
     this->step_();
   }
+}
+
+void LorenzAnimationElement::on_hide() {
+  std::deque<Vec3>().swap(points_);
+  sim_accum_ = 0.0f;
+  Element::on_hide();
 }
 
 void LorenzAnimationElement::draw(display::Display& display,
@@ -1404,14 +1425,14 @@ void SpectralAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void SplatterAnimationElement::on_show() {
-  canvas_.clear();
+  std::vector<Color>().swap(canvas_);
   last_baked_splat_ = -1;
   activation_seed_ = random_uint32();
   AnimationElement::on_show();
 }
 
 void SplatterAnimationElement::on_hide() {
-  canvas_.clear();
+  std::vector<Color>().swap(canvas_);
   last_baked_splat_ = -1;
   AnimationElement::on_hide();
 }

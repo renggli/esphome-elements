@@ -6443,3 +6443,20 @@ SHAPE_DATA = {
         ],
     },
 }
+
+NO_EDGE = 0xFFFF
+
+
+def compute_face_edges(shape):
+    """Return [e_ab, e_bc, e_ca] edge indices for each triangular face."""
+    edge_lookup = {
+        (min(a, b), max(a, b)): idx for idx, (a, b) in enumerate(shape["edges"])
+    }
+    return [
+        [
+            edge_lookup.get((min(a, b), max(a, b)), NO_EDGE),
+            edge_lookup.get((min(b, c), max(b, c)), NO_EDGE),
+            edge_lookup.get((min(c, a), max(c, a)), NO_EDGE),
+        ]
+        for a, b, c in shape["faces"]
+    ]

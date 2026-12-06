@@ -12,7 +12,18 @@ packages:
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
 
-# Homeassistant
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          auto text = id(message)->state;
+          id(message)->publish_state(text);
+          id(message_text_element).set_text(text);
+  includes:
+    - assets/weather/weather.h
+
+# Home Assistant
 time:
   - platform: homeassistant
     id: current_time
@@ -27,6 +38,7 @@ text:
     initial_value: ""
     set_action:
       - lambda: id(message_text_element).set_text(x);
+
 # Switch
 switch:
   - id: !extend display_switch
@@ -42,223 +54,7 @@ switch:
             - time_element
             - temperature_element
             - weather_element
-
-esphome:
-  on_boot:
-    priority: -100
-    then:
-      - lambda: |-
-          auto text = id(message)->state;
-          id(message)->publish_state(text);
-          id(message_text_element).set_text(text);
-  includes:
-    - assets/weather/weather.h
-
-# Sensors
-sensor:
-  # External Sensors: Temperature
-  - id: outside_temperature
-    platform: homeassistant
-    entity_id: sensor.zurich_wiedikon_air_temperature
-    on_value:
-      then:
-        - lambda: |-
-            if (!std::isnan(x)) {
-              const float min = 0, max = 40;
-              uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
-              id(outside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
-              id(outside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
-            } else {
-              id(outside_temperature_text_element).set_text("");
-            }
-  - id: inside_temperature
-    platform: homeassistant
-    entity_id: sensor.average_home_temperature
-    on_value:
-      then:
-        - lambda: |-
-            if (!std::isnan(x)) {
-              const float min = 20, max = 30;
-              uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
-              id(inside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
-              id(inside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
-            } else {
-              id(inside_temperature_text_element).set_text("");
-            }
-  # External Sensors: Particles
-  - id: outside_particles
-    platform: homeassistant
-    entity_id: sensor.zurich_wiedikon_pm2_5_to_10
-    on_value:
-      then:
-        - lambda: |-
-            if (!std::isnan(x) && x >= 0) {
-              const float min = 2, max = 20;
-              uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x2f, 0x00);
-              id(outside_particles_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
-              id(outside_particles_text_element).set_text(str_snprintf("%.1f", 12, x));
-            } else {
-              id(outside_particles_text_element).set_text("");
-            }
-  - id: inside_particles
-    platform: homeassistant
-    entity_id: sensor.apollo_air_1_pm_10_m_weight_concentration
-    on_value:
-      then:
-        - lambda: |-
-            if (!std::isnan(x) && x >= 0) {
-              const float min = 2, max = 20;
-              uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x2f, 0x00);
-              id(inside_particles_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
-              id(inside_particles_text_element).set_text(str_snprintf("%.1f", 12, x));
-            } else {
-              id(inside_particles_text_element).set_text("");
-            }
-  # External Sensors: Sun
-  - id: sun_azimuth
-    platform: homeassistant
-    entity_id: sensor.sun_solar_azimuth
-  - id: sun_elevation
-    platform: homeassistant
-    entity_id: sensor.sun_solar_elevation
-  # External Sensors: Wind
-  - id: wind_direction
-    platform: homeassistant
-    entity_id: sensor.zurich_wiedikon_wind_direction
-  - id: wind_speed
-    platform: homeassistant
-    entity_id: sensor.zurich_wiedikon_wind_speed_scalar
-  # External Sensors: Moon
-  - id: moon_azimuth
-    platform: homeassistant
-    entity_id: sensor.zurich_moon_azimuth
-  - id: moon_elevation
-    platform: homeassistant
-    entity_id: sensor.zurich_moon_altitude
-  - id: moon_illumination
-    platform: homeassistant
-    entity_id: sensor.zurich_moon_illumination_fraction
-text_sensor:
-  # External Sensors: Weather
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_0h
-    id: weather_condition_0h
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_0h_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_1h
-    id: weather_condition_1h
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_1h_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_2h
-    id: weather_condition_2h
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_2h_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_3h
-    id: weather_condition_3h
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_3h_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_4h
-    id: weather_condition_4h
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_4h_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_5h
-    id: weather_condition_5h
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_5h_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_6h
-    id: weather_condition_6h
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_6h_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_1d
-    id: weather_condition_1d
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_1d_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_2d
-    id: weather_condition_2d
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_2d_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_3d
-    id: weather_condition_3d
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_3d_image), x);
-  - platform: homeassistant
-    entity_id: sensor.weather_condition_4d
-    id: weather_condition_4d
-    on_value:
-      then:
-        lambda: set_weather_image(id(weather_condition_4d_image), x);
-  # External Sensors: Calendar
-  - platform: homeassistant
-    id: calendar_current_event
-    entity_id: sensor.current_event
-    on_value:
-      then:
-        - lambda: id(calendar_current_event_text_element).set_text(x);
-  - platform: homeassistant
-    id: calendar_upcoming_event
-    entity_id: sensor.upcoming_event
-    on_value:
-      then:
-        - lambda: id(calendar_next_event_text_element).set_text(x);
-  # External Sensors: Dishwasher
-  - platform: homeassistant
-    id: dishwasher_status
-    entity_id: sensor.dishwasher_status
-    on_value:
-      then:
-        - lambda: id(dishwasher_status_text_element).set_text(x);
-  - platform: homeassistant
-    id: dishwasher_notification
-    entity_id: sensor.dishwasher_notification
-    on_value:
-      then:
-        - lambda: id(dishwasher_notification_text_element).set_text(x);
-  # External Sensors: Flights
-  - platform: homeassistant
-    id: flight_current_flight_number
-    entity_id: sensor.flight_current_flight_number
-    on_value:
-      then:
-        - lambda: id(flight_current_flight_number_text_element).set_text(x);
-  - platform: homeassistant
-    id: flight_current_origin
-    entity_id: sensor.flight_current_origin
-    on_value:
-      then:
-        - lambda: |-
-            id(flight_current_origin_text_element).set_text(x.empty() ? "" : x + " >");
-  - platform: homeassistant
-    id: flight_current_destination
-    entity_id: sensor.flight_current_destination
-    on_value:
-      then:
-        - lambda: |-
-            id(flight_current_destination_text_element).set_text(x.empty() ? "" : "> " + x);
-  - platform: homeassistant
-    id: flight_current_aircraft_code
-    entity_id: sensor.flight_current_aircraft_code
-    on_value:
-      then:
-        - lambda: id(flight_current_aircraft_code_text_element).set_text(x);
+            - weather_warning_element
 
 # Timer
 timer:
@@ -276,293 +72,587 @@ timer:
   remaining:
     name: Timer Remaining
 
+# Binary Sensors
+binary_sensor:
+  - id: smoke_alarm
+    platform: homeassistant
+    entity_id: binary_sensor.smoke_alarm
+
+# Sensors
+sensor:
+  # Temperature
+  - id: outside_temperature
+    platform: homeassistant
+    entity_id: sensor.meteo_swiss_temperature
+    on_value:
+      - lambda: |-
+          if (!std::isnan(x)) {
+            const float min = 0.0f, max = 40.0f;
+            uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
+            id(outside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
+            id(outside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
+          } else {
+            id(outside_temperature_text_element).set_text("");
+          }
+  - id: inside_temperature
+    platform: homeassistant
+    entity_id: sensor.average_home_temperature
+    on_value:
+      - lambda: |-
+          if (!std::isnan(x)) {
+            const float min = 20.0f, max = 30.0f;
+            uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
+            id(inside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
+            id(inside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
+          } else {
+            id(inside_temperature_text_element).set_text("");
+          }
+  # Weather Warning Level
+  - id: weather_warning_level
+    platform: homeassistant
+    entity_id: sensor.weather_warning
+    attribute: level
+    on_value:
+      - lambda: |-
+          if (std::isnan(x)) return;
+          id(weather_warning_header_text_element).set_color(
+            x >= 5.0f ? id(pink_a400) :
+            x >= 4.0f ? id(red_500) :
+            x >= 3.0f ? id(orange_500) :
+            id(yellow_500));
+          id(weather_warning_text_element).set_color(
+            x >= 5.0f ? id(pink_a200) :
+            x >= 4.0f ? id(red_400) :
+            x >= 3.0f ? id(orange_400) :
+            id(yellow_400));
+  # Sun
+  - id: sun_azimuth
+    platform: homeassistant
+    entity_id: sensor.sun_solar_azimuth
+  - id: sun_elevation
+    platform: homeassistant
+    entity_id: sensor.sun_solar_elevation
+  # Wind
+  - id: wind_direction
+    platform: homeassistant
+    entity_id: sensor.meteo_swiss_wind_direction
+  - id: wind_speed
+    platform: homeassistant
+    entity_id: sensor.meteo_swiss_wind_speed
+  # Moon
+  - id: moon_azimuth
+    platform: homeassistant
+    entity_id: sensor.zurich_moon_azimuth
+  - id: moon_elevation
+    platform: homeassistant
+    entity_id: sensor.zurich_moon_altitude
+  - id: moon_illumination
+    platform: homeassistant
+    entity_id: sensor.zurich_moon_illumination_fraction
+
+# Text Sensors
+text_sensor:
+  # Weather
+  - id: weather_condition_0h
+    platform: homeassistant
+    entity_id: sensor.weather_condition_0h
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_0h_image), x);
+  - id: weather_condition_1h
+    platform: homeassistant
+    entity_id: sensor.weather_condition_1h
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_1h_image), x);
+  - id: weather_condition_2h
+    platform: homeassistant
+    entity_id: sensor.weather_condition_2h
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_2h_image), x);
+  - id: weather_condition_3h
+    platform: homeassistant
+    entity_id: sensor.weather_condition_3h
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_3h_image), x);
+  - id: weather_condition_4h
+    platform: homeassistant
+    entity_id: sensor.weather_condition_4h
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_4h_image), x);
+  - id: weather_condition_5h
+    platform: homeassistant
+    entity_id: sensor.weather_condition_5h
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_5h_image), x);
+  - id: weather_condition_6h
+    platform: homeassistant
+    entity_id: sensor.weather_condition_6h
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_6h_image), x);
+  - id: weather_condition_1d
+    platform: homeassistant
+    entity_id: sensor.weather_condition_1d
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_1d_image), x);
+  - id: weather_condition_2d
+    platform: homeassistant
+    entity_id: sensor.weather_condition_2d
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_2d_image), x);
+  - id: weather_condition_3d
+    platform: homeassistant
+    entity_id: sensor.weather_condition_3d
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_3d_image), x);
+  - id: weather_condition_4d
+    platform: homeassistant
+    entity_id: sensor.weather_condition_4d
+    on_value:
+      - lambda: set_weather_image(id(weather_condition_4d_image), x);
+  # Calendar
+  - id: calendar_current_event
+    platform: homeassistant
+    entity_id: sensor.current_event
+    on_value:
+      - lambda: id(calendar_current_event_text_element).set_text(x);
+  - id: calendar_upcoming_event
+    platform: homeassistant
+    entity_id: sensor.upcoming_event
+    on_value:
+      - lambda: id(calendar_next_event_text_element).set_text(x);
+  # Dishwasher
+  - id: dishwasher_status
+    platform: homeassistant
+    entity_id: sensor.dishwasher_status
+    on_value:
+      - lambda: id(dishwasher_status_text_element).set_text(x);
+  - id: dishwasher_notification
+    platform: homeassistant
+    entity_id: sensor.dishwasher_notification
+    on_value:
+      - lambda: id(dishwasher_notification_text_element).set_text(x);
+  # Flights
+  - id: flight_current_flight_number
+    platform: homeassistant
+    entity_id: sensor.flight_current_flight_number
+    on_value:
+      - lambda: id(flight_current_flight_number_text_element).set_text(x);
+  - id: flight_current_origin
+    platform: homeassistant
+    entity_id: sensor.flight_current_origin
+    on_value:
+      - lambda: |-
+          id(flight_current_origin_text_element).set_text(x.empty() ? "" : x + " >");
+  - id: flight_current_destination
+    platform: homeassistant
+    entity_id: sensor.flight_current_destination
+    on_value:
+      - lambda: |-
+          id(flight_current_destination_text_element).set_text(x.empty() ? "" : "> " + x);
+  - id: flight_current_aircraft_code
+    platform: homeassistant
+    entity_id: sensor.flight_current_aircraft_code
+    on_value:
+      - lambda: id(flight_current_aircraft_code_text_element).set_text(x);
+  # Hardware Faults
+  - id: hardware_fault_header
+    platform: homeassistant
+    entity_id: sensor.hardware_faults
+    attribute: header
+    on_value:
+      - lambda: id(hardware_fault_header_text_element).set_text(x);
+  - id: hardware_faults
+    platform: homeassistant
+    entity_id: sensor.hardware_faults
+    on_value:
+      - lambda: id(hardware_faults_text_element).set_text(x);
+  # Weather Warning
+  - id: weather_warning_header
+    platform: homeassistant
+    entity_id: sensor.weather_warning
+    attribute: header
+    on_value:
+      - lambda: id(weather_warning_header_text_element).set_text(x);
+  - id: weather_warning
+    platform: homeassistant
+    entity_id: sensor.weather_warning
+    on_value:
+      - lambda: id(weather_warning_text_element).set_text(x);
+  # Air Quality
+  - id: air_quality_label
+    platform: homeassistant
+    entity_id: sensor.air_quality_label
+    on_value:
+      - lambda: |-
+          id(air_quality_label_text_element).set_color(
+            x == "AIR" ? id(cyan_400) :
+            x == "CO2" ? id(orange_500) :
+            x == "VOC" ? id(amber_500) :
+            id(red_400));
+          id(air_quality_label_text_element).set_text(x);
+  - id: air_quality_value
+    platform: homeassistant
+    entity_id: sensor.air_quality_value
+    on_value:
+      - lambda: id(air_quality_value_text_element).set_text(x);
+  # Pollen
+  - id: pollen_type
+    platform: homeassistant
+    entity_id: sensor.pollen_type
+    on_value:
+      - lambda: id(pollen_type_text_element).set_text(x);
+  - id: pollen_value
+    platform: homeassistant
+    entity_id: sensor.pollen_value
+    on_value:
+      - lambda: id(pollen_value_text_element).set_text(x);
+
+# Elements
 elements:
   id: elements_display
   display: led_display
   element:
-    type: random
-    id: primary_elements
-    transition: slide_left
-    transition_duration: 450ms
-    transition_easing: ease_in_out
-    reverse_on_prev: true
+    type: priority
     elements:
-      # Message
-      - type: static_text
-        id: message_text_element
-        font: font_spleen_5x8
-        scroll_mode: LEFT_TO_RIGHT
-        scroll_speed: 24 # pixel per second
-        color: deep_purple_400
-      # Time and Date
-      - type: timeout
-        id: time_element
-        duration: 10s
-        element:
-          type: vertical
-          elements:
-            - type: time_text
-              time: current_time
-              font: font_matrix_chunky_6
-              color: light_blue_400
-              format: "%a %e" # abbr weekday name, day of month
-            - type: time_text
-              time: current_time
-              font: font_matrix_chunky_6
-              color: cyan_400
-              format: "%b %Y" # abbr month name, year
-            - type: time_text
-              time: current_time
-              font: font_matrix_chunky_6
-              color: teal_300
-              format: "%H:%M:%S"
-      # Weather
-      - type: timeout
-        id: weather_element
-        duration: 10s
-        on_hide:
-          - then:
+      # Smoke Alarm
+      - type: custom
+        id: smoke_alert_element
+        is_active: return id(smoke_alarm).has_state() && id(smoke_alarm).state;
+        draw: |-
+          bool invert = (static_cast<int>(time * 2.0f) % 2) == 0;
+          Color bg = invert ? id(red_600) : id(black);
+          Color fg = invert ? id(white) : id(red_500);
+          display.filled_rectangle(bounds.x, bounds.y, bounds.w, bounds.h, bg);
+          display.print(bounds.x + bounds.w / 2, bounds.y + 5,
+                        id(font_matrix_chunky_8), fg, TextAlign::TOP_CENTER, "SMOKE");
+          display.print(bounds.x + bounds.w / 2, bounds.y + 19,
+                        id(font_matrix_chunky_6), fg, TextAlign::TOP_CENTER, "ALARM");
+      # Hardware & Electrical Faults
+      - type: vertical
+        id: hardware_fault_element
+        elements:
+          - type: static_text
+            id: hardware_fault_header_text_element
+            font: font_matrix_chunky_6
+            color: red_500
+          - type: static_text
+            id: hardware_faults_text_element
+            font: font_spleen_5x8
+            color: orange_400
+            scroll_mode: LEFT_TO_RIGHT
+            scroll_speed: 20
+            scroll_overflow_only: true
+      # Primary Carousel
+      - type: random
+        id: primary_elements
+        transition: slide_left
+        transition_duration: 450ms
+        transition_easing: ease_in_out
+        reverse_on_prev: true
+        elements:
+          # MeteoSwiss Weather Warning (8003)
+          - type: timeout
+            id: weather_warning_element
+            min_duration: 10s
+            max_duration: 20s
+            element:
+              type: vertical
+              elements:
+                - type: static_text
+                  id: weather_warning_header_text_element
+                  font: font_matrix_chunky_6
+                  color: yellow_500
+                - type: static_text
+                  id: weather_warning_text_element
+                  font: font_spleen_5x8
+                  color: yellow_400
+                  scroll_mode: LEFT_TO_RIGHT
+                  scroll_speed: 20
+                  scroll_overflow_only: true
+                  scroll_overflow_pause: 10s
+          # Message
+          - type: static_text
+            id: message_text_element
+            font: font_spleen_5x8
+            scroll_mode: LEFT_TO_RIGHT
+            scroll_speed: 24 # pixel per second
+            color: deep_purple_400
+          # Time and Date
+          - type: timeout
+            id: time_element
+            duration: 10s
+            element:
+              type: vertical
+              elements:
+                - type: time_text
+                  time: current_time
+                  font: font_matrix_chunky_6
+                  color: light_blue_400
+                  format: "%a %e" # abbr weekday name, day of month
+                - type: time_text
+                  time: current_time
+                  font: font_matrix_chunky_6
+                  color: cyan_400
+                  format: "%b %Y" # abbr month name, year
+                - type: time_text
+                  time: current_time
+                  font: font_matrix_chunky_6
+                  color: teal_300
+                  format: "%H:%M:%S"
+          # Weather
+          - type: timeout
+            id: weather_element
+            duration: 10s
+            on_hide:
               - elements.next: weather_sequence
-        element:
-          type: sequence
-          id: weather_sequence
-          elements:
-            - type: image
-              id: weather_condition_0h_image
-            - type: vertical
+            element:
+              type: sequence
+              id: weather_sequence
               elements:
-                - type: horizontal
+                - type: image
+                  id: weather_condition_0h_image
+                - type: vertical
                   elements:
-                    - type: image
-                      id: weather_condition_1h_image
-                      scale: 0.3
-                    - type: image
-                      id: weather_condition_2h_image
-                      scale: 0.3
-                    - type: image
-                      id: weather_condition_3h_image
-                      scale: 0.3
-                - type: horizontal
+                    - type: horizontal
+                      elements:
+                        - type: image
+                          id: weather_condition_1h_image
+                          scale: 0.3
+                        - type: image
+                          id: weather_condition_2h_image
+                          scale: 0.3
+                        - type: image
+                          id: weather_condition_3h_image
+                          scale: 0.3
+                    - type: horizontal
+                      elements:
+                        - type: image
+                          id: weather_condition_4h_image
+                          scale: 0.3
+                        - type: image
+                          id: weather_condition_5h_image
+                          scale: 0.3
+                        - type: image
+                          id: weather_condition_6h_image
+                          scale: 0.3
+                - type: vertical
                   elements:
-                    - type: image
-                      id: weather_condition_4h_image
-                      scale: 0.3
-                    - type: image
-                      id: weather_condition_5h_image
-                      scale: 0.3
-                    - type: image
-                      id: weather_condition_6h_image
-                      scale: 0.3
-            - type: vertical
+                    - type: horizontal
+                      elements:
+                        - type: image
+                          id: weather_condition_1d_image
+                          scale: 0.5
+                        - type: image
+                          id: weather_condition_2d_image
+                          scale: 0.5
+                    - type: horizontal
+                      elements:
+                        - type: image
+                          id: weather_condition_3d_image
+                          scale: 0.5
+                        - type: image
+                          id: weather_condition_4d_image
+                          scale: 0.5
+          # Calendar
+          - type: timeout
+            min_duration: 10s
+            max_duration: 30s
+            element:
+              type: vertical
+              active_mode: any
               elements:
-                - type: horizontal
-                  elements:
-                    - type: image
-                      id: weather_condition_1d_image
-                      scale: 0.5
-                    - type: image
-                      id: weather_condition_2d_image
-                      scale: 0.5
-                - type: horizontal
-                  elements:
-                    - type: image
-                      id: weather_condition_3d_image
-                      scale: 0.5
-                    - type: image
-                      id: weather_condition_4d_image
-                      scale: 0.5
-      # Calendar
-      - type: timeout
-        min_duration: 10s
-        max_duration: 30s
-        element:
-          type: vertical
-          active_mode: any
-          elements:
-            - type: static_text
-              id: calendar_current_event_text_element
-              font: font_spleen_5x8
-              color: red_400
-              scroll_mode: LEFT_TO_RIGHT
-            - type: static_text
-              id: calendar_next_event_text_element
-              font: font_spleen_5x8
-              color: amber_700
-              scroll_mode: LEFT_TO_RIGHT
-      # Dishwasher
-      - type: timeout
-        max_duration: 30s
-        element:
-          type: repeat
-          count: 2
-          element:
-            type: vertical
-            active_mode: any
-            elements:
-              - type: static_text
-                id: dishwasher_status_text_element
-                font: font_spleen_5x8
-                color: light_green_400
-                scroll_mode: LEFT_TO_RIGHT
-              - type: static_text
-                id: dishwasher_notification_text_element
-                font: font_spleen_5x8
-                color: cyan_300
-                scroll_mode: LEFT_TO_RIGHT
-      # Flight
-      - type: timeout
-        duration: 10s
-        element:
-          type: vertical
-          active_mode: any
-          elements:
-            - type: static_text
-              id: flight_current_flight_number_text_element
-              font: font_spleen_5x8
-              color: amber_500
-            - type: static_text
-              id: flight_current_origin_text_element
-              font: font_spleen_5x8
-              color: orange_300
-            - type: static_text
-              id: flight_current_destination_text_element
-              font: font_spleen_5x8
-              color: orange_300
-            - type: static_text
-              id: flight_current_aircraft_code_text_element
-              font: font_spleen_5x8
-              color: blue_gray_300
-      # Timer
-      - type: timeout
-        duration: 10s
-        element:
-          type: dynamic_text
-          font: font_matrix_chunky_6
-          lambda: |-
-            auto state = id(default_timer).get_state();
-            if (state == std::string("Stopped")) return "";
-            element.set_color(
-              state == std::string("Expired") ? id(red_500) :
-              state == std::string("Paused") ? id(blue_500) :
-              id(blue_gray_500));
-            int remaining = id(default_timer).get_remaining() / 1000;
-            int seconds = remaining % 60;
-            int minutes = (remaining - seconds) / 60;
-            const char* sign = remaining >= 0 ? "" : "-";
-            return str_snprintf("%s%d:%02d", 12, sign, abs(minutes), abs(seconds));
-      # Temperature
-      - type: timeout
-        id: temperature_element
-        duration: 10s
-        element:
-          type: vertical
-          elements:
-            - id: outside_temperature_text_element
-              type: static_text
-              font: font_matrix_chunky_8
-            - id: inside_temperature_text_element
-              type: static_text
-              font: font_matrix_chunky_8
-      # Particles
-      - type: timeout
-        duration: 10s
-        element:
-          type: vertical
-          elements:
-            - id: outside_particles_text_element
-              type: static_text
-              font: font_matrix_chunky_8
-            - id: inside_particles_text_element
-              type: static_text
-              font: font_matrix_chunky_8
-      # Sun, Moon, and Wind
-      - type: timeout
-        duration: 10s
-        element:
-          type: custom
-          is_active: |-
-            return (id(sun_azimuth).has_state() && !std::isnan(id(sun_azimuth).state)
-                 && id(sun_elevation).has_state() && !std::isnan(id(sun_elevation).state) && id(sun_elevation).state > 0)
-                || (id(moon_azimuth).has_state() && !std::isnan(id(moon_azimuth).state)
-                 && id(moon_elevation).has_state() && !std::isnan(id(moon_elevation).state) && id(moon_elevation).state > 0)
-                || (id(wind_direction).has_state() && !std::isnan(id(wind_direction).state)
-                 && id(wind_speed).has_state() && !std::isnan(id(wind_speed).state));
-          draw: |-
-            const float offset = 3;
-            int center_x = bounds.x + bounds.w / 2;
-            int center_y = bounds.y + bounds.h / 2;
-            int radius = std::min(bounds.w, bounds.h) / 2 - offset;
-            bool has_sun = id(sun_azimuth).has_state() && !std::isnan(id(sun_azimuth).state)
-                        && id(sun_elevation).has_state() && !std::isnan(id(sun_elevation).state)
-                        && id(sun_elevation).state > 0;
-            bool has_moon = id(moon_azimuth).has_state() && !std::isnan(id(moon_azimuth).state)
-                        && id(moon_elevation).has_state() && !std::isnan(id(moon_elevation).state)
-                        && id(moon_elevation).state > 0;
-            bool has_wind = id(wind_direction).has_state() && !std::isnan(id(wind_direction).state)
-                         && id(wind_speed).has_state() && !std::isnan(id(wind_speed).state);
-            // draw sun
-            if (has_sun) {
-              float azimuth = id(sun_azimuth).state - 90;
-              float elevation = id(sun_elevation).state;
-              float pos_r = radius * remap(cos(radians(elevation)), 0.0, 1.0, 0.5, 1.0);
-              int pos_x = (pos_r * cos(radians(azimuth))) + center_x;
-              int pos_y = (pos_r * sin(radians(azimuth))) + center_y;
-              display.filled_circle(pos_x, pos_y, offset, id(yellow_500));
-              display.printf(center_x, center_y + 1, id(font_matrix_chunky_6),
-                id(yellow_500), TextAlign::TOP_CENTER, "%.0f°", elevation);
-            }
-            // draw moon
-            if (has_moon) {
-              float azimuth = id(moon_azimuth).state - 90;
-              float elevation = id(moon_elevation).state;
-              float pos_r = radius * remap(cos(radians(elevation)), 0.0, 1.0, 0.5, 1.0);
-              int pos_x = (pos_r * cos(radians(azimuth))) + center_x;
-              int pos_y = (pos_r * sin(radians(azimuth))) + center_y;
-              if (id(moon_illumination).has_state() && !std::isnan(id(moon_illumination).state)) {
-                uint8_t value = remap<int, float>(id(moon_illumination).state, 0.0, 100.0, 0x00, 0xff);
-                display.filled_circle(pos_x, pos_y, offset, ESPHSVColor(0x00, 0x00, value).to_rgb());
-              }
-              display.circle(pos_x, pos_y, offset, id(gray_500));
-              if (!has_sun) {
-                display.printf(center_x, center_y - 1, id(font_matrix_chunky_6),
-                  id(gray_500), TextAlign::TOP_CENTER, "%.0f°", elevation);
-              }
-            }
-            // draw wind
-            if (has_wind) {
-              for (int i = -1; i <= 1; i++) {
-                float angle = id(wind_direction).state + 10 * i - 90;
-                display.line_at_angle(center_x, center_y, angle,
-                    radius - offset, radius + offset, id(light_blue_500));
-              }
-              display.printf(center_x, center_y - offset, id(font_matrix_chunky_6),
-                  id(light_blue_500), TextAlign::BOTTOM_CENTER, "%.0f", id(wind_speed).state);
-            }
-      # Analog Clock
-      - type: timeout
-        duration: 10s
-        element:
-          type: clock
-          time: current_time
-          minute_markers:
-            color: blue_800
-          hour_markers:
-            color: blue_800
-          quarter_markers:
-            color: blue_800
-          second_hand:
-            color: red_800
-          minute_hand:
-            color: gray_300
-          hour_hand:
-            color: gray_300
-      # Animations
-      - type: timeout
-        duration: 20s
-        on_hide:
-          - then:
+                - type: static_text
+                  id: calendar_current_event_text_element
+                  font: font_spleen_5x8
+                  color: red_400
+                  scroll_mode: LEFT_TO_RIGHT
+                - type: static_text
+                  id: calendar_next_event_text_element
+                  font: font_spleen_5x8
+                  color: amber_700
+                  scroll_mode: LEFT_TO_RIGHT
+          # Dishwasher
+          - type: timeout
+            max_duration: 30s
+            element:
+              type: repeat
+              count: 2
+              element:
+                type: vertical
+                active_mode: any
+                elements:
+                  - type: static_text
+                    id: dishwasher_status_text_element
+                    font: font_spleen_5x8
+                    color: light_green_400
+                    scroll_mode: LEFT_TO_RIGHT
+                  - type: static_text
+                    id: dishwasher_notification_text_element
+                    font: font_spleen_5x8
+                    color: cyan_300
+                    scroll_mode: LEFT_TO_RIGHT
+          # Flight
+          - type: timeout
+            duration: 10s
+            element:
+              type: vertical
+              active_mode: any
+              elements:
+                - type: static_text
+                  id: flight_current_flight_number_text_element
+                  font: font_spleen_5x8
+                  color: amber_500
+                - type: static_text
+                  id: flight_current_origin_text_element
+                  font: font_spleen_5x8
+                  color: orange_300
+                - type: static_text
+                  id: flight_current_destination_text_element
+                  font: font_spleen_5x8
+                  color: orange_300
+                - type: static_text
+                  id: flight_current_aircraft_code_text_element
+                  font: font_spleen_5x8
+                  color: blue_gray_300
+          # Timer
+          - type: timeout
+            duration: 10s
+            element:
+              type: dynamic_text
+              font: font_matrix_chunky_6
+              lambda: |-
+                const std::string state = id(default_timer).get_state();
+                if (state == "Stopped") return "";
+                element.set_color(
+                  state == "Expired" ? id(red_500) :
+                  state == "Paused" ? id(blue_500) :
+                  id(blue_gray_500));
+                int remaining = id(default_timer).get_remaining() / 1000;
+                int seconds = remaining % 60;
+                int minutes = (remaining - seconds) / 60;
+                const char* sign = remaining >= 0 ? "" : "-";
+                return str_snprintf("%s%d:%02d", 12, sign, abs(minutes), abs(seconds));
+          # Temperature
+          - type: timeout
+            id: temperature_element
+            duration: 10s
+            element:
+              type: vertical
+              elements:
+                - type: static_text
+                  id: outside_temperature_text_element
+                  font: font_matrix_chunky_8
+                - type: static_text
+                  id: inside_temperature_text_element
+                  font: font_matrix_chunky_8
+          # Air Quality
+          - type: timeout
+            duration: 10s
+            element:
+              type: vertical
+              elements:
+                - type: static_text
+                  id: air_quality_label_text_element
+                  font: font_matrix_chunky_6
+                  color: orange_400
+                - type: static_text
+                  id: air_quality_value_text_element
+                  font: font_matrix_chunky_8
+                  color: white
+          # Pollen
+          - type: timeout
+            duration: 10s
+            element:
+              type: vertical
+              elements:
+                - type: static_text
+                  id: pollen_type_text_element
+                  font: font_spleen_5x8
+                  color: yellow_500
+                - type: static_text
+                  id: pollen_value_text_element
+                  font: font_matrix_chunky_8
+                  color: amber_300
+          # Sun, Moon, and Wind
+          - type: timeout
+            duration: 10s
+            element:
+              type: custom
+              is_active: |-
+                auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
+                return (valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f)
+                    || (valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f)
+                    || (valid(id(wind_direction)) && valid(id(wind_speed)));
+              draw: |-
+                auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
+                const float offset = 3.0f;
+                int center_x = bounds.x + bounds.w / 2;
+                int center_y = bounds.y + bounds.h / 2;
+                float radius = std::min(bounds.w, bounds.h) / 2.0f - offset;
+                bool has_sun = valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f;
+                bool has_moon = valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f;
+                bool has_wind = valid(id(wind_direction)) && valid(id(wind_speed));
+                // Sun
+                if (has_sun) {
+                  float azimuth = id(sun_azimuth).state - 90.0f;
+                  float elevation = id(sun_elevation).state;
+                  float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
+                  int pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
+                  int pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
+                  display.filled_circle(pos_x, pos_y, offset, id(yellow_500));
+                  display.printf(center_x, center_y + 1, id(font_matrix_chunky_6),
+                    id(yellow_500), TextAlign::TOP_CENTER, "%.0f°", elevation);
+                }
+                // Moon
+                if (has_moon) {
+                  float azimuth = id(moon_azimuth).state - 90.0f;
+                  float elevation = id(moon_elevation).state;
+                  float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
+                  int pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
+                  int pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
+                  if (valid(id(moon_illumination))) {
+                    uint8_t value = remap<int, float>(id(moon_illumination).state, 0.0f, 100.0f, 0x00, 0xff);
+                    display.filled_circle(pos_x, pos_y, offset, ESPHSVColor(0x00, 0x00, value).to_rgb());
+                  }
+                  display.circle(pos_x, pos_y, offset, id(gray_500));
+                  if (!has_sun) {
+                    display.printf(center_x, center_y - 1, id(font_matrix_chunky_6),
+                      id(gray_500), TextAlign::TOP_CENTER, "%.0f°", elevation);
+                  }
+                }
+                // Wind
+                if (has_wind) {
+                  for (int i = -1; i <= 1; i++) {
+                    float angle = id(wind_direction).state + 10.0f * i - 90.0f;
+                    display.line_at_angle(center_x, center_y, angle,
+                        radius - offset, radius + offset, id(light_blue_500));
+                  }
+                  display.printf(center_x, center_y - offset, id(font_matrix_chunky_6),
+                      id(light_blue_500), TextAlign::BOTTOM_CENTER, "%.0f", id(wind_speed).state);
+                }
+          # Analog Clock
+          - type: timeout
+            duration: 10s
+            element:
+              type: clock
+              time: current_time
+              minute_markers:
+                color: blue_800
+              hour_markers:
+                color: blue_800
+              quarter_markers:
+                color: blue_800
+              second_hand:
+                color: red_800
+              minute_hand:
+                color: gray_300
+              hour_hand:
+                color: gray_300
+          # Animations
+          - type: timeout
+            duration: 20s
+            on_hide:
               - elements.next: animation_sequence
-        element:
-          type: random
-          id: animation_sequence
-          elements: !include common/animations.yaml
+            element:
+              type: random
+              id: animation_sequence
+              elements: !include common/animations.yaml

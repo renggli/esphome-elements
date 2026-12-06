@@ -50,6 +50,9 @@ class ElementComponent : public Component {
 #ifdef USE_WEBSERVER
 class ElementComponentHandler : public AsyncWebHandler {
  public:
+  static constexpr int MAX_BMP_DIMENSION = 512;
+  static constexpr int MAX_BMP_PIXELS = 512 * 512;
+
   ElementComponentHandler(ElementComponent* component)
       : component_(component) {}
 

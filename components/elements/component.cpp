@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "display.h"
 #include "element.h"
@@ -120,6 +122,26 @@ using BMPInfoHeader = struct __attribute__((packed)) {
   uint32_t biClrImportant;  // Number of important colors (0 for all)
 };
 
+namespace {
+
+template <typename Stream>
+void write_bytes(Stream* stream, const uint8_t* data, size_t len) {
+  if constexpr (requires { stream->write(data, len); }) {
+    stream->write(data, len);
+  } else if constexpr (requires {
+                         stream->print(std::string(
+                             reinterpret_cast<const char*>(data), len));
+                       }) {
+    stream->print(std::string(reinterpret_cast<const char*>(data), len));
+  } else {
+    for (size_t i = 0; i < len; ++i) {
+      stream->write(data[i]);
+    }
+  }
+}
+
+}  // namespace
+
 void ElementComponentHandler::handleRequest(AsyncWebServerRequest* request) {
   // Fetch display dimensions of the component.
   int width = 0, height = 0;
@@ -129,17 +151,27 @@ void ElementComponentHandler::handleRequest(AsyncWebServerRequest* request) {
     height = display_component->get_height();
   }
   if (request->hasParam("width")) {
-    width = static_cast<int>(
-        parse_number<uint32_t>(request->getParam("width")->value().c_str())
-            .value_or(0));
+    auto parsed =
+        parse_number<uint32_t>(request->getParam("width")->value().c_str());
+    if (!parsed.has_value() || *parsed == 0 || *parsed > MAX_BMP_DIMENSION) {
+      request->send(400, "text/plain", "Invalid display dimensions.");
+      return;
+    }
+    width = static_cast<int>(*parsed);
   }
   if (request->hasParam("height")) {
-    height = static_cast<int>(
-        parse_number<uint32_t>(request->getParam("height")->value().c_str())
-            .value_or(0));
+    auto parsed =
+        parse_number<uint32_t>(request->getParam("height")->value().c_str());
+    if (!parsed.has_value() || *parsed == 0 || *parsed > MAX_BMP_DIMENSION) {
+      request->send(400, "text/plain", "Invalid display dimensions.");
+      return;
+    }
+    height = static_cast<int>(*parsed);
   }
-  if (height <= 0 || width <= 0) {
-    request->send(500, "text/plain", "Invalid display dimensions.");
+  if (height <= 0 || width <= 0 || width > MAX_BMP_DIMENSION ||
+      height > MAX_BMP_DIMENSION ||
+      static_cast<int64_t>(width) * height > MAX_BMP_PIXELS) {
+    request->send(400, "text/plain", "Invalid display dimensions.");
     return;
   }
 
@@ -181,29 +213,25 @@ void ElementComponentHandler::handleRequest(AsyncWebServerRequest* request) {
       .biClrImportant = 0,
   };
 
-  // Send the response.
+  // Send the response using buffered header and row writes.
   AsyncResponseStream* stream = request->beginResponseStream("image/bmp");
-  const auto* file_header_ptr = reinterpret_cast<const uint8_t*>(&file_header);
-  for (int i = 0; i < sizeof(file_header); i++) {
-    stream->write(file_header_ptr[i]);
-  }
-  const auto* info_header_ptr = reinterpret_cast<const uint8_t*>(&info_header);
-  for (int i = 0; i < sizeof(info_header); i++) {
-    stream->write(info_header_ptr[i]);
-  }
+  write_bytes(stream, reinterpret_cast<const uint8_t*>(&file_header),
+              sizeof(file_header));
+  write_bytes(stream, reinterpret_cast<const uint8_t*>(&info_header),
+              sizeof(info_header));
+  std::vector<uint8_t> row_buf(static_cast<size_t>(row_stride_bytes), 0);
   for (int y = height - 1; y >= 0; --y) {
     for (int x = 0; x < width; ++x) {
       Color color = display_buffer.get_pixel(x, y);
-      stream->write(color.b);
-      stream->write(color.g);
-      stream->write(color.r);
+      const size_t offset = static_cast<size_t>(x) * 3;
+      row_buf[offset] = color.b;
+      row_buf[offset + 1] = color.g;
+      row_buf[offset + 2] = color.r;
     }
-    for (int i = 0; i < row_padding_bytes; ++i) {
-      stream->write(0);
-    }
+    write_bytes(stream, row_buf.data(), row_buf.size());
   }
 
-  // Server the data.
+  // Serve the data.
   request->send(stream);
 }
 #endif

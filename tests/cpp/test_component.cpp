@@ -62,16 +62,23 @@ TEST(ElementComponent, WebServerHandlerStreamsValidBmp) {
   AsyncWebServerRequest ok_req(HTTP_GET, "/icon.bmp");
   EXPECT_TRUE(handler->canHandle(&ok_req));
 
-  // Invalid dimensions query
+  // Invalid and oversized dimensions query
   AsyncWebServerRequest invalid_req(HTTP_GET, "/icon.bmp");
   invalid_req.set_param("width", "0");
   handler->handleRequest(&invalid_req);
-  EXPECT_EQ(invalid_req.response_code(), 500);
+  EXPECT_EQ(invalid_req.response_code(), 400);
+
+  AsyncWebServerRequest oversized_req(HTTP_GET, "/icon.bmp");
+  oversized_req.set_param("width", "1024");
+  oversized_req.set_param("height", "1024");
+  handler->handleRequest(&oversized_req);
+  EXPECT_EQ(oversized_req.response_code(), 400);
 
   // Valid 3x2 BMP: row_data=9, padding=3, stride=12, headers=54 -> 78 bytes
   handler->handleRequest(&ok_req);
   EXPECT_EQ(ok_req.response_code(), 200);
   EXPECT_EQ(ok_req.response_content_type(), "image/bmp");
+  EXPECT_EQ(ok_req.response_write_calls(), size_t(4));  // 2 headers + 2 rows
   const auto& bmp = ok_req.response_bytes();
   ASSERT_TRUE(bmp.size() == 78);
   EXPECT_EQ(bmp[0], 'B');

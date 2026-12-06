@@ -27,13 +27,26 @@ class AsyncResponseStream {
   explicit AsyncResponseStream(std::string content_type)
       : content_type_(std::move(content_type)) {}
 
-  void write(uint8_t byte) { bytes_.push_back(byte); }
+  void write(uint8_t byte) {
+    bytes_.push_back(byte);
+    write_calls_++;
+  }
+  void write(const uint8_t* data, size_t len) {
+    bytes_.insert(bytes_.end(), data, data + len);
+    write_calls_++;
+  }
+  void print(const std::string& str) {
+    bytes_.insert(bytes_.end(), str.begin(), str.end());
+    write_calls_++;
+  }
   const std::string& content_type() const { return content_type_; }
   const std::vector<uint8_t>& bytes() const { return bytes_; }
+  size_t write_calls() const { return write_calls_; }
 
  private:
   std::string content_type_;
   std::vector<uint8_t> bytes_;
+  size_t write_calls_ = 0;
 };
 
 class AsyncWebServerRequest {
@@ -84,6 +97,9 @@ class AsyncWebServerRequest {
   const std::vector<uint8_t>& response_bytes() const {
     static const std::vector<uint8_t> kEmpty;
     return stream_ ? stream_->bytes() : kEmpty;
+  }
+  size_t response_write_calls() const {
+    return stream_ ? stream_->write_calls() : 0;
   }
 
  private:

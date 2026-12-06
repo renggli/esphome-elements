@@ -362,4 +362,57 @@ TEST(AnimationElement, DtSteppingAndReadOnlyIsolation) {
   EXPECT_GT(d_lor0.pixel_count_in(bounds), 0);
 }
 
+TEST(AnimationElement, HoistedAnimationsLargeCountsAndWideBounds) {
+  {
+    MockDisplay disp(80, 16);
+    display::Rect wide(0, 0, 80, 16);
+
+    MetaballsAnimationElement metaballs(nullptr, nullptr);
+    metaballs.set_color_scheme(&kScheme);
+    metaballs.set_count(20);
+    metaballs.draw(disp, wide, 0.4f, make_ctx());
+    EXPECT_GT(disp.pixel_count_in(wide), 0);
+
+    disp.clear_records();
+    RipplesAnimationElement ripples(nullptr, nullptr);
+    ripples.set_color_scheme(&kScheme);
+    ripples.set_count(20);
+    ripples.draw(disp, wide, 0.4f, make_ctx());
+    EXPECT_GT(disp.pixel_count_in(wide), 0);
+
+    disp.clear_records();
+    VoronoiAnimationElement voronoi(nullptr, nullptr);
+    voronoi.set_color_scheme(&kScheme);
+    voronoi.set_count(20);
+    voronoi.draw(disp, wide, 0.4f, make_ctx());
+    EXPECT_GT(disp.pixel_count_in(wide), 0);
+
+    disp.clear_records();
+    PlasmaAnimationElement plasma(nullptr, nullptr);
+    plasma.set_color_scheme(&kScheme);
+    plasma.draw(disp, wide, 0.4f, make_ctx());
+    EXPECT_GT(disp.pixel_count_in(wide), 0);
+
+    disp.clear_records();
+    WaveAnimationElement wave(nullptr, nullptr);
+    wave.set_color_scheme(&kScheme);
+    wave.draw(disp, wide, 0.4f, make_ctx());
+    EXPECT_GT(disp.pixel_count_in(wide), 0);
+
+    disp.clear_records();
+    SpectralAnimationElement spectral(nullptr, nullptr);
+    spectral.set_color_scheme(&kScheme);
+    spectral.set_length(12.0f);
+    spectral.draw(disp, wide, 0.4f, make_ctx());
+    EXPECT_GT(disp.pixel_count_in(wide), 0);
+
+    disp.clear_records();
+    StarsAnimationElement stars(nullptr, nullptr);
+    stars.set_color_scheme(&kScheme);
+    stars.set_density(0.4f);
+    stars.draw(disp, wide, 0.4f, make_ctx());
+    EXPECT_GT(disp.pixel_count_in(wide), 0);
+  }
+}
+
 }  // namespace esphome::elements::test

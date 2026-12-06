@@ -28,7 +28,7 @@ Four core ideas guide the design:
 
 ## The Element Tree
 
-Every node in the tree participates in four behaviors. It can report whether it currently has content to show (activeness), track whether it sits on the active display path (visibility), notify its parent when a display cycle finishes (completion), and draw into whatever region its parent gives it.
+Every node in the tree participates in four behaviors. It can report whether it currently has content to show (activeness), track whether it sits on the active display path (visibility), notify its parent when a display cycle finishes (completion), and draw into whatever region its parent gives it. A shared `FrameContext` (`frame_time`, `dt`, `read_only`) is passed into `update_state()` and `draw()` so all visible elements align to a single frame timestamp and `/icon.bmp` snapshots render without advancing scrolling text or stateful simulations.
 
 The elements fall into four roles:
 

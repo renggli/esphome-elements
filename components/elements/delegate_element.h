@@ -17,8 +17,9 @@ class DelegateElement : public Element {
   bool is_active() override;
   bool can_complete() const override;
   void update_visibility(bool now_visible) override;
-  void update_state() override;
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void update_state(const FrameContext& ctx) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
   void on_child_complete(Element* child) override;
 
  protected:
@@ -46,7 +47,7 @@ class TimeoutElement : public DelegateElement {
     max_duration_ms_ = max_duration_ms;
   }
 
-  void update_state() override;
+  void update_state(const FrameContext& ctx) override;
   void on_show() override;
   void on_child_complete(Element* child) override;
 
@@ -82,7 +83,8 @@ class PaddingElement : public DelegateElement {
 
   void set_insets(Insets insets) { insets_ = insets; }
 
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
 
  protected:
   Insets insets_;

@@ -18,10 +18,10 @@ bool DelegateElement::can_complete() const {
   return element_ != nullptr && element_->can_complete();
 }
 
-void DelegateElement::update_state() {
-  Element::update_state();
+void DelegateElement::update_state(const FrameContext& ctx) {
+  Element::update_state(ctx);
   if (element_ == nullptr) return;
-  element_->update_state();
+  element_->update_state(ctx);
 }
 
 void DelegateElement::update_visibility(bool now_visible) {
@@ -31,9 +31,10 @@ void DelegateElement::update_visibility(bool now_visible) {
 }
 
 void DelegateElement::draw(display::Display& display,
-                           const display::Rect& bounds) {
+                           const display::Rect& bounds,
+                           const FrameContext& ctx) {
   if (element_ == nullptr) return;
-  element_->draw(display, bounds);
+  element_->draw(display, bounds, ctx);
 }
 
 void DelegateElement::on_child_complete(Element* /*child*/) {
@@ -49,16 +50,16 @@ bool TimeoutElement::can_complete() const {
          DelegateElement::can_complete();
 }
 
-void TimeoutElement::update_state() {
-  DelegateElement::update_state();
+void TimeoutElement::update_state(const FrameContext& ctx) {
+  DelegateElement::update_state(ctx);
   if (!this->visible_) return;
-  uint32_t now = millis();
+  uint32_t now = ctx.frame_time;
   uint32_t limit = max_duration_ms_ > 0
                        ? max_duration_ms_
                        : (element_ != nullptr && element_->can_complete()
                               ? 0
                               : min_duration_ms_);
-  if (limit > 0 && now - start_time_ >= limit) {
+  if (limit > 0 && now >= start_time_ && now - start_time_ >= limit) {
     start_time_ = now;
     on_complete();
   }
@@ -100,14 +101,15 @@ void RepeatElement::on_child_complete(Element* /*child*/) {
 // ---------------------------------------------------------------------------
 
 void PaddingElement::draw(display::Display& display,
-                          const display::Rect& bounds) {
+                          const display::Rect& bounds,
+                          const FrameContext& ctx) {
   int w = bounds.w - insets_.left - insets_.right;
   int h = bounds.h - insets_.top - insets_.bottom;
   if (element_ == nullptr || w <= 0 || h <= 0) return;
   display::Rect inner(static_cast<int16_t>(bounds.x + insets_.left),
                       static_cast<int16_t>(bounds.y + insets_.top),
                       static_cast<int16_t>(w), static_cast<int16_t>(h));
-  element_->draw(display, inner);
+  element_->draw(display, inner, ctx);
 }
 
 }  // namespace esphome::elements

@@ -8,7 +8,8 @@
 namespace esphome::elements {
 
 void RectangleElement::draw(display::Display& display,
-                            const display::Rect& bounds) {
+                            const display::Rect& bounds,
+                            const FrameContext& /*ctx*/) {
   if (bounds.w <= 0 || bounds.h <= 0) {
     return;
   }

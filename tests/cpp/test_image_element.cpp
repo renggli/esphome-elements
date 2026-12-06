@@ -17,7 +17,7 @@ TEST(ImageElement, ActiveClearAndNativeDraw) {
   elem.set_anchor({.fraction = {.x = 0.0f, .y = 0.0f}});
   elem.set_align(display::ImageAlign::TOP_LEFT);
   display::Rect bounds(5, 6, 10, 10);
-  elem.draw(disp, bounds);
+  elem.draw(disp, bounds, make_ctx());
 
   ASSERT_TRUE(disp.image_calls.size() == 1);
   EXPECT_EQ(disp.image_calls[0].x, 5);
@@ -27,7 +27,7 @@ TEST(ImageElement, ActiveClearAndNativeDraw) {
 
   elem.clear_image();
   EXPECT_FALSE(elem.is_active());
-  elem.draw(disp, bounds);
+  elem.draw(disp, bounds, make_ctx());
   EXPECT_EQ(disp.image_calls.size(), size_t(1));
 }
 
@@ -46,7 +46,7 @@ TEST(ImageElement, ScaledDownscaleBoxFilterAndAlignments) {
   elem.set_align(display::ImageAlign::TOP_LEFT);
 
   MockDisplay disp(16, 16);
-  elem.draw(disp, display::Rect(2, 3, 10, 10));
+  elem.draw(disp, display::Rect(2, 3, 10, 10), make_ctx());
   EXPECT_EQ(disp.image_calls.size(), size_t(0));
   // Average of non-transparent (100 and 200) = 150
   EXPECT_EQ(disp.get_pixel(2, 3), Color(150, 0, 0));
@@ -56,7 +56,7 @@ TEST(ImageElement, ScaledDownscaleBoxFilterAndAlignments) {
   disp.clear_records();
   elem.set_align(display::ImageAlign::CENTER);
   elem.set_anchor({.fraction = {.x = 0.5f, .y = 0.5f}});
-  elem.draw(disp, display::Rect(0, 0, 10, 10));
+  elem.draw(disp, display::Rect(0, 0, 10, 10), make_ctx());
   // center=(5,5), dst=2x2 -> origin=(4,4) -> pixel (0,0) at (4,4), (1,1) at
   // (5,5)
   EXPECT_EQ(disp.get_pixel(4, 4), Color(150, 0, 0));
@@ -65,14 +65,14 @@ TEST(ImageElement, ScaledDownscaleBoxFilterAndAlignments) {
   disp.clear_records();
   elem.set_align(display::ImageAlign::BOTTOM_RIGHT);
   elem.set_anchor({.fraction = {.x = 1.0f, .y = 1.0f}});
-  elem.draw(disp, display::Rect(0, 0, 10, 10));
+  elem.draw(disp, display::Rect(0, 0, 10, 10), make_ctx());
   EXPECT_EQ(disp.get_pixel(8, 8), Color(150, 0, 0));
   EXPECT_EQ(disp.get_pixel(9, 9), Color(0, 255, 0));
 
   // Very small scale that rounds to 0x0 should safely no-op
   disp.clear_records();
   elem.set_scale(0.01f);
-  elem.draw(disp, display::Rect(0, 0, 10, 10));
+  elem.draw(disp, display::Rect(0, 0, 10, 10), make_ctx());
   EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 10, 10)), 0);
 }
 
@@ -86,7 +86,7 @@ TEST(ImageElement, UpscaleDrawsExpandedRegion) {
   elem.set_align(display::ImageAlign::TOP_LEFT);
 
   MockDisplay disp(8, 8);
-  elem.draw(disp, display::Rect(1, 1, 6, 6));
+  elem.draw(disp, display::Rect(1, 1, 6, 6), make_ctx());
   EXPECT_EQ(disp.get_pixel(1, 1), Color(0, 0, 255));
   EXPECT_EQ(disp.get_pixel(2, 2), Color(0, 0, 255));
   EXPECT_EQ(disp.get_pixel(3, 3), Color::BLACK);

@@ -21,7 +21,8 @@ class ImageElement : public Element {
   void set_align(display::ImageAlign align) { align_ = align; }
   void set_scale(float scale) { scale_ = scale; }
 
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
   bool is_active() override;
 
  protected:

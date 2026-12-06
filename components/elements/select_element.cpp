@@ -40,9 +40,10 @@ class DefaultSelectTransition : public SelectTransition {
     to_buf_.reset();
   }
 
-  void update() override {
+  void update(uint32_t now) override {
     if (from_index_ != -1 &&
-        (duration_ms_ == 0 || millis() - start_time_ >= duration_ms_)) {
+        (duration_ms_ == 0 ||
+         (now >= start_time_ && now - start_time_ >= duration_ms_))) {
       cancel();
     }
   }
@@ -51,27 +52,30 @@ class DefaultSelectTransition : public SelectTransition {
   bool is_active() const override { return from_index_ != -1; }
 
   void draw(Element* from, Element* to, display::Display& display,
-            const display::Rect& bounds) override {
+            const display::Rect& bounds, const FrameContext& ctx) override {
     if (from == nullptr || to == nullptr || bounds.w <= 0 || bounds.h <= 0) {
-      if (to != nullptr) to->draw(display, bounds);
+      if (to != nullptr) to->draw(display, bounds, ctx);
       return;
     }
 
-    float raw_t = std::clamp(static_cast<float>(millis() - start_time_) /
-                                 static_cast<float>(duration_ms_),
-                             0.0f, 1.0f);
+    float raw_t =
+        ctx.frame_time >= start_time_
+            ? std::clamp(static_cast<float>(ctx.frame_time - start_time_) /
+                             static_cast<float>(duration_ms_),
+                         0.0f, 1.0f)
+            : 0.0f;
     float p = apply_easing_(raw_t);
     TransitionType mode = effective_type_();
 
     if (mode == TransitionType::FADE || mode == TransitionType::DISSOLVE) {
-      draw_buffered_(from, to, display, bounds, mode, p);
+      draw_buffered_(from, to, display, bounds, ctx, mode, p);
     } else if (mode == TransitionType::WIPE_LEFT ||
                mode == TransitionType::WIPE_RIGHT ||
                mode == TransitionType::WIPE_UP ||
                mode == TransitionType::WIPE_DOWN) {
-      draw_wipe_(from, to, display, bounds, mode, p);
+      draw_wipe_(from, to, display, bounds, ctx, mode, p);
     } else {
-      draw_slide_(from, to, display, bounds, mode, p);
+      draw_slide_(from, to, display, bounds, ctx, mode, p);
     }
   }
 
@@ -117,8 +121,8 @@ class DefaultSelectTransition : public SelectTransition {
   }
 
   static void draw_slide_(Element* from, Element* to, display::Display& display,
-                          const display::Rect& bounds, TransitionType mode,
-                          float p) {
+                          const display::Rect& bounds, const FrameContext& ctx,
+                          TransitionType mode, float p) {
     ScopedDisplayClip clip(display, bounds);
     int dx = static_cast<int>(std::lround(p * bounds.w));
     int dy = static_cast<int>(std::lround(p * bounds.h));
@@ -145,13 +149,13 @@ class DefaultSelectTransition : public SelectTransition {
       default:
         break;
     }
-    from->draw(display, from_bounds);
-    to->draw(display, to_bounds);
+    from->draw(display, from_bounds, ctx);
+    to->draw(display, to_bounds, ctx);
   }
 
   static void draw_wipe_(Element* from, Element* to, display::Display& display,
-                         const display::Rect& bounds, TransitionType mode,
-                         float p) {
+                         const display::Rect& bounds, const FrameContext& ctx,
+                         TransitionType mode, float p) {
     int split_x = static_cast<int>(std::lround(p * bounds.w));
     int split_y = static_cast<int>(std::lround(p * bounds.h));
     display::Rect from_clip(bounds.x, bounds.y, 0, 0);
@@ -193,17 +197,17 @@ class DefaultSelectTransition : public SelectTransition {
 
     if (from_clip.w > 0 && from_clip.h > 0) {
       ScopedDisplayClip clip(display, from_clip);
-      from->draw(display, bounds);
+      from->draw(display, bounds, ctx);
     }
     if (to_clip.w > 0 && to_clip.h > 0) {
       ScopedDisplayClip clip(display, to_clip);
-      to->draw(display, bounds);
+      to->draw(display, bounds, ctx);
     }
   }
 
   void draw_buffered_(Element* from, Element* to, display::Display& display,
-                      const display::Rect& bounds, TransitionType mode,
-                      float p) {
+                      const display::Rect& bounds, const FrameContext& ctx,
+                      TransitionType mode, float p) {
     if (!from_buf_ || from_buf_->get_width() != bounds.w ||
         from_buf_->get_height() != bounds.h) {
       from_buf_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
@@ -214,15 +218,15 @@ class DefaultSelectTransition : public SelectTransition {
     }
     if (!from_buf_->is_valid() || !to_buf_->is_valid()) {
       cancel();
-      to->draw(display, bounds);
+      to->draw(display, bounds, ctx);
       return;
     }
 
     const display::Rect local(0, 0, bounds.w, bounds.h);
     from_buf_->clear();
-    from->draw(*from_buf_, local);
+    from->draw(*from_buf_, local, ctx);
     to_buf_->clear();
-    to->draw(*to_buf_, local);
+    to->draw(*to_buf_, local, ctx);
 
     ScopedDisplayClip clip(display, bounds);
     if (mode == TransitionType::FADE) {
@@ -297,13 +301,13 @@ bool SelectElement::is_active() {
   return false;
 }
 
-void SelectElement::update_state() {
+void SelectElement::update_state(const FrameContext& ctx) {
   if (transition_ != nullptr) {
-    transition_->update();
+    transition_->update(ctx.frame_time);
   }
-  Element::update_state();
+  Element::update_state(ctx);
   for (Element* element : elements_) {
-    element->update_state();
+    element->update_state(ctx);
   }
 }
 
@@ -319,21 +323,23 @@ void SelectElement::update_visibility(bool now_visible) {
   }
 }
 
-void SelectElement::draw(display::Display& display,
-                         const display::Rect& bounds) {
+void SelectElement::draw(display::Display& display, const display::Rect& bounds,
+                         const FrameContext& ctx) {
   if (index_ == -1) return;
   if (transition_ != nullptr) {
-    transition_->update();
+    if (!ctx.read_only) {
+      transition_->update(ctx.frame_time);
+    }
     if (transition_->is_active()) {
       int from_index = transition_->get_from_index();
       if (from_index >= 0 && from_index < static_cast<int>(elements_.size())) {
         transition_->draw(elements_[from_index], elements_[index_], display,
-                          bounds);
+                          bounds, ctx);
         return;
       }
     }
   }
-  elements_[index_]->draw(display, bounds);
+  elements_[index_]->draw(display, bounds, ctx);
 }
 
 void SelectElement::on_child_complete(Element* child) {
@@ -417,8 +423,8 @@ bool PriorityElement::can_complete() const {
          elements_[index_]->can_complete();
 }
 
-void PriorityElement::update_state() {
-  SelectElement::update_state();
+void PriorityElement::update_state(const FrameContext& ctx) {
+  SelectElement::update_state(ctx);
   int next = find_active_index_();
   if (next != index_) {
     go_to(next);
@@ -437,8 +443,8 @@ void PriorityElement::on_child_complete(Element* child) {
 // RandomElement
 // ---------------------------------------------------------------------------
 
-void RandomElement::update_state() {
-  SelectElement::update_state();
+void RandomElement::update_state(const FrameContext& ctx) {
+  SelectElement::update_state(ctx);
   if (index_ == -1 || !elements_[index_]->is_active()) {
     next();
   }
@@ -522,8 +528,8 @@ void RandomElement::next() {
 // SequenceElement
 // ---------------------------------------------------------------------------
 
-void SequenceElement::update_state() {
-  SelectElement::update_state();
+void SequenceElement::update_state(const FrameContext& ctx) {
+  SelectElement::update_state(ctx);
   if (index_ == -1 || !elements_[index_]->is_active()) {
     next();
   }

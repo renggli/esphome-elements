@@ -170,6 +170,11 @@ class MockDisplay : public display::Display {
   std::vector<Color> pixels_;
 };
 
+inline FrameContext make_ctx(uint32_t ms = 0, float dt = 0.05f,
+                             bool read_only = false) {
+  return FrameContext{.frame_time = ms, .dt = dt, .read_only = read_only};
+}
+
 class MockElement : public Element {
  public:
   MockElement(ElementComponent* component = nullptr, Element* parent = nullptr,
@@ -182,7 +187,10 @@ class MockElement : public Element {
   bool is_active() override { return active_; }
   bool can_complete() const override { return completable_; }
 
-  void update_state() override { update_state_count++; }
+  void update_state(const FrameContext& ctx) override {
+    update_state_count++;
+    last_update_ctx = ctx;
+  }
 
   void on_show() override {
     show_count++;
@@ -194,7 +202,9 @@ class MockElement : public Element {
     Element::on_hide();
   }
 
-  void draw(display::Display& display, const display::Rect& bounds) override {
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override {
+    last_draw_ctx = ctx;
     draw_bounds.push_back(bounds);
     if (draw_callback) {
       draw_callback(display, bounds);
@@ -206,6 +216,8 @@ class MockElement : public Element {
   int show_count = 0;
   int hide_count = 0;
   int update_state_count = 0;
+  FrameContext last_update_ctx;
+  FrameContext last_draw_ctx;
   std::vector<display::Rect> draw_bounds;
   std::function<void(display::Display&, const display::Rect&)> draw_callback;
 };

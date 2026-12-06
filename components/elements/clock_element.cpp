@@ -10,8 +10,8 @@ bool ClockElement::is_active() {
   return time_ != nullptr && time_->now().is_valid();
 }
 
-void ClockElement::draw(display::Display& display,
-                        const display::Rect& bounds) {
+void ClockElement::draw(display::Display& display, const display::Rect& bounds,
+                        const FrameContext& /*ctx*/) {
   if (time_ == nullptr) return;
   const auto time = time_->now();
   if (!time.is_valid()) return;

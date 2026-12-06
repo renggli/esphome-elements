@@ -25,13 +25,13 @@ TEST(RectangleElement, TypeNameAndSolidFill) {
   display::Rect bounds(3, 4, 5, 6);
 
   // Default fill without explicit color or color_scheme is Color::WHITE.
-  rect.draw(disp, bounds);
+  rect.draw(disp, bounds, make_ctx());
   EXPECT_EQ(disp.pixel_count_in(bounds), 30);
   EXPECT_EQ(disp.get_pixel(3, 4), Color::WHITE);
 
   disp.clear_records();
   rect.set_color(Color(10, 20, 30));
-  rect.draw(disp, bounds);
+  rect.draw(disp, bounds, make_ctx());
 
   EXPECT_EQ(disp.pixel_count_in(bounds), 30);
   EXPECT_FALSE(disp.has_pixels_outside(bounds));
@@ -45,10 +45,10 @@ TEST(RectangleElement, EmptyAndZeroBoundsAreNoOps) {
   rect.set_color_scheme(&kTestGradient);
 
   MockDisplay disp(8, 8);
-  rect.draw(disp, display::Rect(0, 0, 0, 4));
-  rect.draw(disp, display::Rect(0, 0, 4, 0));
-  rect.draw(disp, display::Rect(0, 0, -2, 4));
-  rect.draw(disp, display::Rect(0, 0, 4, -2));
+  rect.draw(disp, display::Rect(0, 0, 0, 4), make_ctx());
+  rect.draw(disp, display::Rect(0, 0, 4, 0), make_ctx());
+  rect.draw(disp, display::Rect(0, 0, -2, 4), make_ctx());
+  rect.draw(disp, display::Rect(0, 0, 4, -2), make_ctx());
 
   EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 8, 8)), 0);
 }
@@ -65,7 +65,7 @@ TEST(RectangleElement, GradientDirections) {
 
   // Horizontal: left edge start, right edge end, constant vertically.
   rect.set_direction(GradientDirection::HORIZONTAL);
-  rect.draw(disp, bounds);
+  rect.draw(disp, bounds, make_ctx());
   EXPECT_EQ(disp.get_pixel(2, 3), start);
   EXPECT_EQ(disp.get_pixel(2, 7), start);
   EXPECT_EQ(disp.get_pixel(4, 5), mid);
@@ -76,7 +76,7 @@ TEST(RectangleElement, GradientDirections) {
   // Vertical: top edge start, bottom edge end, constant horizontally.
   disp.clear_records();
   rect.set_direction(GradientDirection::VERTICAL);
-  rect.draw(disp, bounds);
+  rect.draw(disp, bounds, make_ctx());
   EXPECT_EQ(disp.get_pixel(2, 3), start);
   EXPECT_EQ(disp.get_pixel(6, 3), start);
   EXPECT_EQ(disp.get_pixel(4, 5), mid);
@@ -86,7 +86,7 @@ TEST(RectangleElement, GradientDirections) {
   // Diagonal: top-left start, center mid, bottom-right end.
   disp.clear_records();
   rect.set_direction(GradientDirection::DIAGONAL);
-  rect.draw(disp, bounds);
+  rect.draw(disp, bounds, make_ctx());
   EXPECT_EQ(disp.get_pixel(2, 3), start);
   EXPECT_EQ(disp.get_pixel(4, 5), mid);
   EXPECT_EQ(disp.get_pixel(6, 7), end);
@@ -94,7 +94,7 @@ TEST(RectangleElement, GradientDirections) {
   // Radial: center start, corners end.
   disp.clear_records();
   rect.set_direction(GradientDirection::RADIAL);
-  rect.draw(disp, bounds);
+  rect.draw(disp, bounds, make_ctx());
   EXPECT_EQ(disp.get_pixel(4, 5), start);
   EXPECT_EQ(disp.get_pixel(2, 3), end);
   EXPECT_EQ(disp.get_pixel(6, 7), end);
@@ -109,15 +109,15 @@ TEST(RectangleElement, SinglePixelDimensionsDoNotDivideByZero) {
                    GradientDirection::DIAGONAL, GradientDirection::RADIAL}) {
     disp.clear_records();
     rect.set_direction(dir);
-    rect.draw(disp, display::Rect(1, 1, 1, 1));
+    rect.draw(disp, display::Rect(1, 1, 1, 1), make_ctx());
     EXPECT_EQ(disp.get_pixel(1, 1), kGradientStops[0]);
 
     disp.clear_records();
-    rect.draw(disp, display::Rect(2, 1, 4, 1));
+    rect.draw(disp, display::Rect(2, 1, 4, 1), make_ctx());
     EXPECT_EQ(disp.pixel_count_in(display::Rect(2, 1, 4, 1)), 4);
 
     disp.clear_records();
-    rect.draw(disp, display::Rect(1, 2, 1, 4));
+    rect.draw(disp, display::Rect(1, 2, 1, 4), make_ctx());
     EXPECT_EQ(disp.pixel_count_in(display::Rect(1, 2, 1, 4)), 4);
   }
 }
@@ -135,7 +135,7 @@ TEST(RectangleElement, OverlayBlendIntegration) {
   overlay.add_element(&fg, OverlayItem{BlendMode::ADD, 128});
 
   MockDisplay disp(3, 2);
-  overlay.draw(disp, display::Rect(0, 0, 3, 2));
+  overlay.draw(disp, display::Rect(0, 0, 3, 2), make_ctx());
 
   // ADD clamps dst+src before opacity lerp:
   // x=0 (src.r=16): ADD(100,16)=116 -> lerp(100,116,128/255) ≈ 108.

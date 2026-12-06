@@ -15,9 +15,9 @@ TEST(DelegateElement, NullSafetyAndForwarding) {
   MockDisplay disp(20, 20);
   EXPECT_FALSE(empty.is_active());
   EXPECT_FALSE(empty.can_complete());
-  empty.update_state();
+  empty.update_state(make_ctx());
   empty.update_visibility(true);
-  empty.draw(disp, display::Rect(0, 0, 20, 20));
+  empty.draw(disp, display::Rect(0, 0, 20, 20), make_ctx());
   empty.dump_config(0);
 
   MockElement child(nullptr, nullptr, true, true);
@@ -29,8 +29,8 @@ TEST(DelegateElement, NullSafetyAndForwarding) {
   EXPECT_TRUE(del.is_active());
   EXPECT_TRUE(del.can_complete());
   del.update_visibility(true);
-  del.update_state();
-  del.draw(disp, display::Rect(1, 2, 10, 12));
+  del.update_state(make_ctx());
+  del.draw(disp, display::Rect(1, 2, 10, 12), make_ctx());
   EXPECT_EQ(child.update_state_count, 1);
   ASSERT_TRUE(child.draw_bounds.size() == 1);
   EXPECT_EQ(child.draw_bounds[0], display::Rect(1, 2, 10, 12));
@@ -50,16 +50,16 @@ TEST(TimeoutElement, DurationMinMaxAndHiddenSuppression) {
   EXPECT_TRUE(fixed.can_complete());
   // Hidden suppression
   esphome::test::g_mock_millis = 500;
-  fixed.update_state();
+  fixed.update_state(make_ctx(500));
   EXPECT_EQ(completed, 0);
 
   // Show at t=500 -> completes at t=600
   fixed.update_visibility(true);
   esphome::test::g_mock_millis = 599;
-  fixed.update_state();
+  fixed.update_state(make_ctx(599));
   EXPECT_EQ(completed, 0);
   esphome::test::g_mock_millis = 600;
-  fixed.update_state();
+  fixed.update_state(make_ctx(600));
   EXPECT_EQ(completed, 1);
 
   // Min duration with completable child: child blocked before min, allowed
@@ -84,7 +84,7 @@ TEST(TimeoutElement, DurationMinMaxAndHiddenSuppression) {
 
   // Max duration fires even if child hasn't completed
   esphome::test::g_mock_millis = 420;
-  bounded.update_state();
+  bounded.update_state(make_ctx(420));
   EXPECT_EQ(bounded_done, 2);
 
   // Min duration with non-completable child falls back to min_duration as limit
@@ -96,7 +96,7 @@ TEST(TimeoutElement, DurationMinMaxAndHiddenSuppression) {
   esphome::test::g_mock_millis = 0;
   min_only.update_visibility(true);
   esphome::test::g_mock_millis = 50;
-  min_only.update_state();
+  min_only.update_state(make_ctx(50));
   EXPECT_EQ(min_done, 1);
 }
 
@@ -137,13 +137,13 @@ TEST(PaddingElement, InsetsCollapseAndNestedPadding) {
   outer_pad.set_insets({.top = 2, .right = 3, .bottom = 2, .left = 3});
 
   MockDisplay disp(32, 32);
-  outer_pad.draw(disp, display::Rect(0, 0, 20, 12));
+  outer_pad.draw(disp, display::Rect(0, 0, 20, 12), make_ctx());
   ASSERT_TRUE(child.draw_bounds.size() == 1);
   EXPECT_EQ(child.draw_bounds[0], display::Rect(5, 3, 10, 6));
 
   // Collapse when insets consume all space
   child.draw_bounds.clear();
-  outer_pad.draw(disp, display::Rect(0, 0, 6, 4));
+  outer_pad.draw(disp, display::Rect(0, 0, 6, 4), make_ctx());
   EXPECT_EQ(child.draw_bounds.size(), size_t(0));
 }
 

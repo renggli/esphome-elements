@@ -48,7 +48,8 @@ bool TextElement::can_complete() const {
   return true;
 }
 
-void TextElement::draw(display::Display& display, const display::Rect& bounds) {
+void TextElement::draw(display::Display& display, const display::Rect& bounds,
+                       const FrameContext& ctx) {
   // Update the text, if necessary.
   std::string new_text = get_text();
   if (text_ != new_text) {
@@ -59,6 +60,8 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds) {
   // If there is no text, skip drawing.
   if (text_.empty()) return;
 
+  const uint32_t now = ctx.frame_time;
+  bool current_overflow = is_overflowing_;
   if (scroll_mode_ != ScrollMode::NONE && scroll_overflow_only_) {
     if (request_measurement_) {
       Point<int> base_point = anchor_.get(bounds);
@@ -70,21 +73,21 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds) {
       measured_align_ = align_;
       request_measurement_ = false;
     }
-    bool overflows = (scroll_mode_ == ScrollMode::LEFT_TO_RIGHT ||
-                      scroll_mode_ == ScrollMode::RIGHT_TO_LEFT)
-                         ? (measured_extent_.x > bounds.w)
-                         : (measured_extent_.y > bounds.h);
-    if (overflows != is_overflowing_) {
-      is_overflowing_ = overflows;
+    current_overflow = (scroll_mode_ == ScrollMode::LEFT_TO_RIGHT ||
+                        scroll_mode_ == ScrollMode::RIGHT_TO_LEFT)
+                           ? (measured_extent_.x > bounds.w)
+                           : (measured_extent_.y > bounds.h);
+    if (!ctx.read_only && current_overflow != is_overflowing_) {
+      is_overflowing_ = current_overflow;
       scroll_offset_ = 0.0f;
-      last_scroll_time_ = millis();
-      static_start_time_ = last_scroll_time_;
+      last_scroll_time_ = now;
+      static_start_time_ = now;
       has_static_start_ = true;
     }
   }
 
   bool should_scroll = scroll_mode_ != ScrollMode::NONE &&
-                       (!scroll_overflow_only_ || is_overflowing_);
+                       (!scroll_overflow_only_ || current_overflow);
 
   Anchor draw_anchor = anchor_;
   TextAlign draw_align = align_;
@@ -108,11 +111,12 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds) {
 
   // Update the placement, if we scroll.
   if (should_scroll) {
-    uint32_t now = millis();
-    if (last_scroll_time_ > 0) {
-      scroll_offset_ += (now - last_scroll_time_) * scroll_speed_ / 1000.0f;
+    if (!ctx.read_only) {
+      if (last_scroll_time_ > 0 && now >= last_scroll_time_) {
+        scroll_offset_ += (now - last_scroll_time_) * scroll_speed_ / 1000.0f;
+      }
+      last_scroll_time_ = now;
     }
-    last_scroll_time_ = now;
     int dist = static_cast<int>(scroll_offset_);
     Point<int> delta = {
         .x = (scroll_mode_ == ScrollMode::RIGHT_TO_LEFT ? 1 : 0) -
@@ -128,8 +132,10 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds) {
     };
     if (current.x + measured_extent_.x < bounds.x || current.x > bounds.x2() ||
         current.y + measured_extent_.y < bounds.y || current.y > bounds.y2()) {
-      scroll_offset_ = 0.0f;
-      on_complete();
+      if (!ctx.read_only) {
+        scroll_offset_ = 0.0f;
+        on_complete();
+      }
       return;
     }
   }
@@ -141,13 +147,13 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds) {
                   background_color_);
   }
 
-  if (!should_scroll && scroll_mode_ != ScrollMode::NONE &&
+  if (!ctx.read_only && !should_scroll && scroll_mode_ != ScrollMode::NONE &&
       scroll_overflow_only_ && scroll_overflow_pause_ms_ > 0) {
-    uint32_t now = millis();
     if (!has_static_start_) {
       static_start_time_ = now;
       has_static_start_ = true;
-    } else if (now - static_start_time_ >= scroll_overflow_pause_ms_) {
+    } else if (now >= static_start_time_ &&
+               now - static_start_time_ >= scroll_overflow_pause_ms_) {
       static_start_time_ = now;
       on_complete();
     }

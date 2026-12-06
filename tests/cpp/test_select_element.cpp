@@ -22,7 +22,7 @@ TEST(SelectElement, NavigationTriggersAndAutoAdvance) {
   });
 
   seq.update_visibility(true);
-  seq.update_state();
+  seq.update_state(make_ctx());
   seq.update_visibility(true);
   EXPECT_TRUE(a.is_visible());
   EXPECT_FALSE(b.is_visible());
@@ -62,7 +62,7 @@ TEST(SelectElement, NavigationTriggersAndAutoAdvance) {
 
   // Drawing draws active child only
   MockDisplay disp(16, 16);
-  seq.draw(disp, display::Rect(1, 2, 10, 10));
+  seq.draw(disp, display::Rect(1, 2, 10, 10), make_ctx());
   ASSERT_TRUE(c.draw_bounds.size() == 1);
   EXPECT_EQ(c.draw_bounds[0], display::Rect(1, 2, 10, 10));
 }
@@ -81,7 +81,7 @@ TEST(PriorityElement, SelectsFirstActiveAndBubblesComplete) {
   prio.add_on_complete_callback([&](Element*) { completed++; });
 
   prio.update_visibility(true);
-  prio.update_state();
+  prio.update_state(make_ctx());
   prio.update_visibility(true);
   EXPECT_FALSE(a.is_visible());
   EXPECT_TRUE(b.is_visible());
@@ -92,7 +92,7 @@ TEST(PriorityElement, SelectsFirstActiveAndBubblesComplete) {
   prio.add_on_change_callback(
       [&](SelectElement*, int, int) { change_count++; });
   int b_shows = b.show_count;
-  prio.update_state();
+  prio.update_state(make_ctx());
   EXPECT_EQ(change_count, 0);
   EXPECT_EQ(b.show_count, b_shows);
 
@@ -102,7 +102,7 @@ TEST(PriorityElement, SelectsFirstActiveAndBubblesComplete) {
 
   // Higher priority becomes active
   a.active_ = true;
-  prio.update_state();
+  prio.update_state(make_ctx());
   prio.update_visibility(true);
   EXPECT_TRUE(a.is_visible());
   EXPECT_FALSE(prio.can_complete());
@@ -111,7 +111,7 @@ TEST(PriorityElement, SelectsFirstActiveAndBubblesComplete) {
   a.active_ = false;
   b.active_ = false;
   c.active_ = false;
-  prio.update_state();
+  prio.update_state(make_ctx());
   prio.update_visibility(true);
   EXPECT_FALSE(prio.is_active());
 }
@@ -126,7 +126,7 @@ TEST(SequenceElement, WrapAroundSkipsInactiveAndHandlesAllInactive) {
   seq.add_element(&b);
   seq.add_element(&c);
 
-  seq.update_state();
+  seq.update_state(make_ctx());
   seq.update_visibility(true);
   EXPECT_TRUE(a.is_visible());
 
@@ -226,7 +226,7 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
     seq.set_transition(s.type, 200, TransitionEasing::LINEAR, true);
 
     esphome::test::g_mock_millis = 0;
-    seq.update_state();  // -1 -> 0 should not transition
+    seq.update_state(make_ctx(0));  // -1 -> 0 should not transition
     seq.update_visibility(true);
     EXPECT_TRUE(a.is_visible());
     EXPECT_FALSE(b.is_visible());
@@ -239,15 +239,15 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
     EXPECT_TRUE(b.is_visible());
 
     esphome::test::g_mock_millis = 100;  // 50%
-    seq.update_state();
+    seq.update_state(make_ctx(100));
     seq.update_visibility(true);
-    seq.draw(disp, bounds);
+    seq.draw(disp, bounds, make_ctx(100));
     EXPECT_EQ(disp.get_pixel(s.px_from_x, s.px_from_y), red);
     EXPECT_EQ(disp.get_pixel(s.px_to_x, s.px_to_y), blue);
     EXPECT_FALSE(disp.has_pixels_outside(bounds));
 
     esphome::test::g_mock_millis = 200;  // Done
-    seq.update_state();
+    seq.update_state(make_ctx(200));
     seq.update_visibility(true);
     EXPECT_FALSE(a.is_visible());
     EXPECT_TRUE(b.is_visible());
@@ -266,14 +266,14 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
     seq.set_transition(wtype, 200, TransitionEasing::LINEAR, true);
 
     esphome::test::g_mock_millis = 0;
-    seq.update_state();
+    seq.update_state(make_ctx(0));
     seq.update_visibility(true);
     seq.next();
     seq.update_visibility(true);
 
     MockDisplay disp(16, 16);
     esphome::test::g_mock_millis = 100;
-    seq.draw(disp, bounds);
+    seq.draw(disp, bounds, make_ctx(100));
     ASSERT_TRUE(a.draw_bounds.size() == 1);
     ASSERT_TRUE(b.draw_bounds.size() == 1);
     EXPECT_EQ(a.draw_bounds[0], bounds);
@@ -293,14 +293,14 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
                        true);
 
     esphome::test::g_mock_millis = 0;
-    seq.update_state();
+    seq.update_state(make_ctx(0));
     seq.update_visibility(true);
     seq.next();
     seq.update_visibility(true);
 
     MockDisplay disp(16, 16);
     esphome::test::g_mock_millis = 100;  // 50% -> alpha ~128 -> ~(100,100,0)
-    seq.draw(disp, bounds);
+    seq.draw(disp, bounds, make_ctx(100));
     Color mid = disp.get_pixel(bounds.x, bounds.y);
     EXPECT_GE(mid.r, 98);
     EXPECT_LE(mid.r, 102);
@@ -321,7 +321,7 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
                        true);
 
     esphome::test::g_mock_millis = 0;
-    seq.update_state();
+    seq.update_state(make_ctx(0));
     seq.update_visibility(true);
     seq.next();
     seq.update_visibility(true);
@@ -329,7 +329,7 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
     MockDisplay disp(16, 16);
     esphome::test::g_mock_millis =
         100;  // 50% -> half Bayer pixels blue, half red
-    seq.draw(disp, bounds);
+    seq.draw(disp, bounds, make_ctx(100));
     int reds = 0, blues = 0;
     for (int y = bounds.y; y < bounds.y2(); y++) {
       for (int x = bounds.x; x < bounds.x2(); x++) {
@@ -371,7 +371,7 @@ TEST(SelectTransition, ReverseOnPrevInterruptAndHideCancel) {
   seq.update_visibility(true);
   esphome::test::g_mock_millis = 100;
   MockDisplay disp(8, 4);
-  seq.draw(disp, display::Rect(0, 0, 8, 4));
+  seq.draw(disp, display::Rect(0, 0, 8, 4), make_ctx(100));
   EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 0, 0));
   EXPECT_EQ(disp.get_pixel(7, 0), Color(0, 200, 0));
 

@@ -8,8 +8,8 @@ namespace esphome::elements {
 
 bool ImageElement::is_active() { return image_ != nullptr; }
 
-void ImageElement::draw(display::Display& display,
-                        const display::Rect& bounds) {
+void ImageElement::draw(display::Display& display, const display::Rect& bounds,
+                        const FrameContext& /*ctx*/) {
   if (image_ == nullptr) {
     return;
   }

@@ -43,7 +43,8 @@ class ClockElement : public Element {
 
   /// Returns true when the backing clock has a valid synced time.
   bool is_active() override;
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
 
  protected:
   time::RealTimeClock* time_ = nullptr;

@@ -38,11 +38,11 @@ class SelectTransition {
   virtual ~SelectTransition() = default;
   virtual void start(int from_index, bool reversed) = 0;
   virtual void cancel() = 0;
-  virtual void update() = 0;
+  virtual void update(uint32_t now) = 0;
   virtual int get_from_index() const = 0;
   virtual bool is_active() const = 0;
   virtual void draw(Element* from, Element* to, display::Display& display,
-                    const display::Rect& bounds) = 0;
+                    const display::Rect& bounds, const FrameContext& ctx) = 0;
 };
 
 /// Base class for containers that display one active child at a time.
@@ -56,9 +56,10 @@ class SelectElement : public Element {
   void add_element(Element* element);
 
   bool is_active() override;
-  void update_state() override;
+  void update_state(const FrameContext& ctx) override;
   void update_visibility(bool now_visible) override;
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
   void on_child_complete(Element* child) override;
 
   void set_auto_advance(bool auto_advance) { auto_advance_ = auto_advance; }
@@ -166,7 +167,7 @@ class PriorityElement : public SelectElement {
   const char* get_type_name() const override { return "priority"; }
 
   bool can_complete() const override;
-  void update_state() override;
+  void update_state(const FrameContext& ctx) override;
   void on_child_complete(Element* child) override;
 
   void prev() override {}
@@ -188,7 +189,7 @@ class RandomElement : public SelectElement {
 
   const char* get_type_name() const override { return "random"; }
 
-  void update_state() override;
+  void update_state(const FrameContext& ctx) override;
 
   void prev() override;
   void next() override;
@@ -259,7 +260,7 @@ class SequenceElement : public SelectElement {
 
   const char* get_type_name() const override { return "sequence"; }
 
-  void update_state() override;
+  void update_state(const FrameContext& ctx) override;
 
   void prev() override;
   void next() override;

@@ -64,11 +64,14 @@ void verify_animation_bounds(elements_test::TestContext& _ctx, T& anim,
   MockDisplay disp(32, 32);
   esphome::test::g_mock_millis = 100;
   anim.update_visibility(true);
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32));
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32),
+                              make_ctx(100, 0.05f));
   esphome::test::g_mock_millis = 500;
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32));
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32),
+                              make_ctx(500, 0.05f));
   esphome::test::g_mock_millis = 2500;
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32));
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32),
+                              make_ctx(2500, 0.05f));
   if (check_pixels) {
     int count = disp.pixel_count_in(display::Rect(0, 0, 32, 32));
     if (count == 0) {
@@ -81,7 +84,7 @@ void verify_animation_bounds(elements_test::TestContext& _ctx, T& anim,
   disp.clear_records();
   display::Rect inset(6, 5, 18, 16);
   esphome::test::g_mock_millis = 900;
-  anim.AnimationElement::draw(disp, inset);
+  anim.AnimationElement::draw(disp, inset, make_ctx(900, 0.05f));
   EXPECT_FALSE(disp.has_pixels_outside(inset));
 
   anim.update_visibility(false);
@@ -103,7 +106,8 @@ TEST(AnimationElement, TimingAndDefaultColorScheme) {
   anim.update_visibility(true);
   esphome::test::g_mock_millis = 2500;
   MockDisplay disp(16, 16);
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 16, 16));
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 16, 16),
+                              make_ctx(2500, 0.05f));
   EXPECT_NEAR(captured_time, 3.0f, 0.01f);
   EXPECT_EQ(disp.get_pixel(0, 0), Color::WHITE);
 
@@ -224,13 +228,13 @@ TEST(SolidAnimationElement, WireHiddenSolidAndDegenerateBounds) {
 
     MockDisplay disp(32, 32);
     display::Rect inset(4, 3, 20, 22);
-    solid.draw(disp, inset, 1.0f);
+    solid.draw(disp, inset, 1.0f, make_ctx());
     EXPECT_GT(disp.pixel_count_in(inset), 0);
     EXPECT_FALSE(disp.has_pixels_outside(inset));
 
     // Empty and 0-size bounds safely no-op
     disp.clear_records();
-    solid.draw(disp, display::Rect(0, 0, 0, 10), 1.0f);
+    solid.draw(disp, display::Rect(0, 0, 0, 10), 1.0f, make_ctx());
     EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 32, 32)), 0);
   }
 }
@@ -254,10 +258,10 @@ TEST(SolidAnimationElement, InterleavedDepthBufferIsolation) {
   MockDisplay interleaved(32, 32);
   display::Rect full(0, 0, 32, 32);
 
-  cube.draw(alone, full, 0.7f);
-  oct.draw(interleaved, full, 1.9f);
+  cube.draw(alone, full, 0.7f, make_ctx());
+  oct.draw(interleaved, full, 1.9f, make_ctx());
   interleaved.clear_records();
-  cube.draw(interleaved, full, 0.7f);
+  cube.draw(interleaved, full, 0.7f, make_ctx());
 
   int mismatches = 0;
   for (int y = 0; y < 32; y++) {
@@ -277,13 +281,13 @@ TEST(AnimationElement, InterferenceCountAndSpectralLengthAffectOutput) {
   i1.set_color_scheme(&kScheme);
   i1.set_count(1);
   MockDisplay d1(16, 16);
-  i1.draw(d1, bounds, 0.5f);
+  i1.draw(d1, bounds, 0.5f, make_ctx());
 
   InterferenceAnimationElement i4(nullptr, nullptr);
   i4.set_color_scheme(&kScheme);
   i4.set_count(4);
   MockDisplay d4(16, 16);
-  i4.draw(d4, bounds, 0.5f);
+  i4.draw(d4, bounds, 0.5f, make_ctx());
 
   int diff_interference = 0;
   for (int y = 0; y < 16; y++) {
@@ -297,13 +301,13 @@ TEST(AnimationElement, InterferenceCountAndSpectralLengthAffectOutput) {
   s_short.set_color_scheme(&kScheme);
   s_short.set_length(2.0f);
   MockDisplay ds(16, 16);
-  s_short.draw(ds, bounds, 0.5f);
+  s_short.draw(ds, bounds, 0.5f, make_ctx());
 
   SpectralAnimationElement s_long(nullptr, nullptr);
   s_long.set_color_scheme(&kScheme);
   s_long.set_length(24.0f);
   MockDisplay dl(16, 16);
-  s_long.draw(dl, bounds, 0.5f);
+  s_long.draw(dl, bounds, 0.5f, make_ctx());
 
   int diff_spectral = 0;
   for (int y = 0; y < 16; y++) {
@@ -312,6 +316,50 @@ TEST(AnimationElement, InterferenceCountAndSpectralLengthAffectOutput) {
     }
   }
   EXPECT_GT(diff_spectral, 0);
+}
+
+TEST(AnimationElement, DtSteppingAndReadOnlyIsolation) {
+  const display::Rect bounds(0, 0, 16, 16);
+
+  // Fire does not advance on dt==0 or read_only snapshots after seeding.
+  FireAnimationElement fire(nullptr, nullptr);
+  fire.set_color_scheme(&kScheme);
+  esphome::test::g_mock_millis = 100;
+  fire.update_visibility(true);
+  MockDisplay d_fire1(16, 16);
+  fire.AnimationElement::draw(d_fire1, bounds, make_ctx(100, 0.05f, false));
+  EXPECT_GT(d_fire1.pixel_count_in(bounds), 0);
+
+  MockDisplay d_fire_ro(16, 16);
+  fire.AnimationElement::draw(d_fire_ro, bounds, make_ctx(5000, 0.5f, true));
+  MockDisplay d_fire_zero(16, 16);
+  fire.AnimationElement::draw(d_fire_zero, bounds, make_ctx(200, 0.0f, false));
+  int fire_diff = 0;
+  for (int y = 0; y < 16; y++) {
+    for (int x = 0; x < 16; x++) {
+      if (d_fire1.get_pixel(x, y) != d_fire_ro.get_pixel(x, y) ||
+          d_fire1.get_pixel(x, y) != d_fire_zero.get_pixel(x, y)) {
+        fire_diff++;
+      }
+    }
+  }
+  EXPECT_EQ(fire_diff, 0);
+
+  // Lorenz pushes points only when !read_only and dt >= kLorenzStep.
+  LorenzAnimationElement lorenz(nullptr, nullptr);
+  lorenz.set_color_scheme(&kScheme);
+  esphome::test::g_mock_millis = 100;
+  lorenz.update_visibility(true);
+  MockDisplay d_lor0(16, 16);
+  // dt=0 leaves < 2 points (0px drawn)
+  lorenz.AnimationElement::draw(d_lor0, bounds, make_ctx(100, 0.0f, false));
+  EXPECT_EQ(d_lor0.pixel_count_in(bounds), 0);
+  // read_only also leaves simulation untouched
+  lorenz.AnimationElement::draw(d_lor0, bounds, make_ctx(500, 0.5f, true));
+  EXPECT_EQ(d_lor0.pixel_count_in(bounds), 0);
+  // dt=0.05f advances 2 steps -> draws line
+  lorenz.AnimationElement::draw(d_lor0, bounds, make_ctx(150, 0.05f, false));
+  EXPECT_GT(d_lor0.pixel_count_in(bounds), 0);
 }
 
 }  // namespace esphome::elements::test

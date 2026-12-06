@@ -35,7 +35,7 @@ TEST(ClockElement, MarkersHandsAndInsetBounds) {
 
   MockDisplay disp(32, 32);
   display::Rect bounds(4, 2, 20, 24);  // center=(14, 14), radius=10
-  clock.draw(disp, bounds);
+  clock.draw(disp, bounds, make_ctx());
 
   // 60 markers + 3 hands = 63 line_at_angle calls
   ASSERT_TRUE(disp.angle_calls.size() == 63);
@@ -58,7 +58,7 @@ TEST(ClockElement, MarkersHandsAndInsetBounds) {
   clock.set_second_hand({.visible = false});
   clock.set_minute_hand({.visible = true, .smooth = false});
   clock.set_hour_hand({.visible = true, .smooth = true});
-  clock.draw(disp, bounds);
+  clock.draw(disp, bounds, make_ctx());
 
   ASSERT_TRUE(disp.angle_calls.size() == 2);
   EXPECT_NEAR(disp.angle_calls[0].angle, 15.0f, 0.01f);  // 3.5h -> 15 deg
@@ -72,7 +72,7 @@ TEST(ClockElement, TimeSyncAwareness) {
 
   // Without a clock reference
   EXPECT_FALSE(clock.is_active());
-  clock.draw(disp, bounds);
+  clock.draw(disp, bounds, make_ctx());
   EXPECT_EQ(disp.angle_calls.size(), size_t(0));
 
   // Unsynced clock (valid == false)
@@ -82,7 +82,7 @@ TEST(ClockElement, TimeSyncAwareness) {
   rtc.set_time(unsynced);
   clock.set_time(&rtc);
   EXPECT_FALSE(clock.is_active());
-  clock.draw(disp, bounds);
+  clock.draw(disp, bounds, make_ctx());
   EXPECT_EQ(disp.angle_calls.size(), size_t(0));
 
   // Synced clock (valid == true)
@@ -91,7 +91,7 @@ TEST(ClockElement, TimeSyncAwareness) {
   synced.hour = 12;
   rtc.set_time(synced);
   EXPECT_TRUE(clock.is_active());
-  clock.draw(disp, bounds);
+  clock.draw(disp, bounds, make_ctx());
   EXPECT_GT(disp.angle_calls.size(), size_t(0));
 }
 

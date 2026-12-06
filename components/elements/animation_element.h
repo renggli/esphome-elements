@@ -22,9 +22,10 @@ class AnimationElement : public Element {
   }
   void set_speed(float speed) { speed_ = speed; }
 
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
   virtual void draw(display::Display& display, const display::Rect& bounds,
-                    float time) = 0;
+                    float time, const FrameContext& ctx) = 0;
 
   void on_show() override;
 
@@ -43,8 +44,8 @@ class MetaballsAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "meatballs_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   int count_{3};
@@ -56,8 +57,8 @@ class PlasmaAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "plasma_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float get_time_scale_() const override { return 1.0f / 5.0f; }
@@ -69,8 +70,8 @@ class RipplesAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "ripples_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   int count_{8};
@@ -81,8 +82,8 @@ class SpiralAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "spiral_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float get_time_scale_() const override { return 1.0f / 5.0f; }
@@ -94,8 +95,8 @@ class VoronoiAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "voronoi_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   int count_{5};
@@ -110,8 +111,8 @@ class InterferenceAnimationElement : public AnimationElement {
   }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   int count_{3};
@@ -123,8 +124,8 @@ class JuliaAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "julia_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float get_time_scale_() const override { return 1.0f / 5.0f; }
@@ -138,8 +139,8 @@ class MatrixAnimationElement : public AnimationElement {
   void set_density(float density) { density_ = density; }
   void set_length(float length) { length_ = length; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float length_{10.0f};
@@ -156,12 +157,13 @@ class FireAnimationElement : public AnimationElement {
   void set_cooling(float cooling) { cooling_ = cooling; }
 
   void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float strength_{0.98f};
   float cooling_{0.02f};
+  float sim_accum_{0.0f};
   std::vector<float> heat_buffer_;
   std::vector<float> next_heat_;
   float get_time_scale_() const override { return 5.0f; }
@@ -172,8 +174,8 @@ class TunnelAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "tunnel_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float get_time_scale_() const override { return 1.0f / 2.0f; }
@@ -184,8 +186,8 @@ class WaveAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "wave_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float get_time_scale_() const override { return 1.0f / 3.0f; }
@@ -198,8 +200,8 @@ class StarsAnimationElement : public AnimationElement {
 
   void set_density(float density) { density_ = density; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float density_{0.05f};
@@ -251,8 +253,8 @@ class SolidAnimationElement : public AnimationElement {
   }
   void set_mode(SolidMode mode) { mode_ = mode; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   void rasterize_triangle_(display::Display& display, uint16_t* depth_buffer,
@@ -286,14 +288,15 @@ class LorenzAnimationElement : public AnimationElement {
   void set_beta(float beta) { beta_ = beta; }
 
   void on_show() override;
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   void step_();
 
   std::deque<Vec3> points_;
   float x_{0.1f}, y_{0.0f}, z_{0.0f};
+  float sim_accum_{0.0f};
   int length_{300};
   float sigma_{10.0f};
   float rho_{28.0f};
@@ -315,8 +318,8 @@ class CustomAnimationElement : public AnimationElement {
     is_active_ = std::move(is_active);
   }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
   bool is_active() override;
 
@@ -334,8 +337,8 @@ class CausticsAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "caustics_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float get_time_scale_() const override { return 1.0f; }
@@ -347,8 +350,8 @@ class ClockworkAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "clockwork_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   int count_{3};
@@ -361,8 +364,8 @@ class FrizzleAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "frizzle_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   int count_{6};
@@ -375,8 +378,8 @@ class SpectralAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "spectral_animation"; }
 
   void set_length(float length) { length_ = length; }
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float length_{12.0f};
@@ -391,8 +394,8 @@ class SplatterAnimationElement : public AnimationElement {
   void set_count(int count) { count_ = count; }
   void on_show() override;
   void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   int count_{5};
@@ -409,8 +412,8 @@ class BlackholeAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "blackhole_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
-            float time) override;
+  void draw(display::Display& display, const display::Rect& bounds, float time,
+            const FrameContext& ctx) override;
 
  protected:
   float get_time_scale_() const override { return 1.0f / 1.25f; }

@@ -54,7 +54,7 @@ class ContainerElement : public Element {
   bool can_complete() const override;
 
   void update_visibility(bool now_visible) override;
-  void update_state() override;
+  void update_state(const FrameContext& ctx) override;
 
   void on_show() override;
   void on_child_complete(Element* child) override;
@@ -80,7 +80,8 @@ class OverlayBlender {
   virtual void set_item(size_t index, OverlayItem item) = 0;
   virtual OverlayItem get_item(size_t index) const = 0;
   virtual void draw(const std::vector<Element*>& elements,
-                    display::Display& display, const display::Rect& bounds) = 0;
+                    display::Display& display, const display::Rect& bounds,
+                    const FrameContext& ctx) = 0;
   virtual void on_hide() = 0;
 };
 
@@ -106,7 +107,8 @@ class OverlayElement : public ContainerElement {
   float get_opacity(size_t index) const;
 
   void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
 
  protected:
   std::unique_ptr<OverlayBlender> blender_;
@@ -155,7 +157,8 @@ class FlexElement : public ContainerElement {
   void add_element(Element* element, FlexItem item = {});
 
   void update_visibility(bool now_visible) override;
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
 
  protected:
   std::vector<FlexItem> items_;

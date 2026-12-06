@@ -29,7 +29,8 @@ class RectangleElement : public Element {
   }
   void set_direction(GradientDirection direction) { direction_ = direction; }
 
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
 
  protected:
   Color color_{Color::WHITE};

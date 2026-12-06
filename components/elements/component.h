@@ -11,6 +11,7 @@
 namespace esphome::elements {
 
 class Element;
+struct FrameContext;
 
 /// The ESPHome component that displays elements.
 class ElementComponent : public Component {
@@ -28,11 +29,18 @@ class ElementComponent : public Component {
   Element* get_root() const { return root_; }
 
   /// Draws the element onto the provided display.
-  void draw(display::Display& display);
+  void draw(display::Display& display, bool read_only = false);
+  /// Draws the element onto the provided display using an explicit frame
+  /// context.
+  void draw(display::Display& display, const FrameContext& ctx);
 
  protected:
   Element* root_ = nullptr;
   display::Display* display_ = nullptr;
+  uint32_t last_loop_time_ = 0;
+  bool has_loop_time_ = false;
+  uint32_t last_draw_time_ = 0;
+  bool has_draw_time_ = false;
 
 #ifdef USE_WEBSERVER
   friend class ElementComponentHandler;

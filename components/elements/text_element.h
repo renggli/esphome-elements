@@ -47,7 +47,8 @@ class TextElement : public Element {
 
   bool can_complete() const override;
 
-  void draw(display::Display& display, const display::Rect& bounds) override;
+  void draw(display::Display& display, const display::Rect& bounds,
+            const FrameContext& ctx) override;
 
   /// Called when the element becomes visible; resets scroll position.
   void on_show() override;

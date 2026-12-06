@@ -7,6 +7,13 @@
 
 namespace esphome::elements {
 
+/// Per-frame execution context passed through update_state() and draw().
+struct FrameContext {
+  uint32_t frame_time = 0;
+  float dt = 0.0f;
+  bool read_only = false;
+};
+
 /// Abstract superclass of all elements.
 class Element {
  public:
@@ -30,7 +37,8 @@ class Element {
       __attribute__((format(printf, 2, 3)));
 
   /// Abstract method that draws this element into `bounds` on `display`.
-  virtual void draw(display::Display& display, const display::Rect& bounds) = 0;
+  virtual void draw(display::Display& display, const display::Rect& bounds,
+                    const FrameContext& ctx) = 0;
 
   /// Property of an element indicating if it wants to be shown. Parents
   /// might decide to skip the display of the element if it returns false.
@@ -45,7 +53,7 @@ class Element {
 
   /// Called before drawing each frame to let elements update their internal
   /// state (e.g. which child to display). Must not fire any events.
-  virtual void update_state() {}
+  virtual void update_state(const FrameContext& ctx) {}
 
   /// Recursively updates visible_ and fires on_show/on_hide as needed.
   /// Called by ElementComponent before draw, after update_state.

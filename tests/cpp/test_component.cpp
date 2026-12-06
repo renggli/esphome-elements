@@ -96,6 +96,7 @@ TEST(ElementComponent, WebServerHandlerStreamsValidBmp) {
   handler->handleRequest(&override_req);
   EXPECT_EQ(override_req.response_code(), 200);
   EXPECT_EQ(override_req.response_bytes().size(), size_t(54 + 12 * 2));
+  EXPECT_TRUE(root.last_draw_ctx.read_only);
 }
 
 }  // namespace esphome::elements::test

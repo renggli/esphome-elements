@@ -43,10 +43,10 @@ bool ContainerElement::is_active() {
   return false;
 }
 
-void ContainerElement::update_state() {
-  Element::update_state();
+void ContainerElement::update_state(const FrameContext& ctx) {
+  Element::update_state(ctx);
   for (Element* element : elements_) {
-    element->update_state();
+    element->update_state(ctx);
   }
 }
 
@@ -118,7 +118,7 @@ class DefaultOverlayBlender : public OverlayBlender {
   void on_hide() override { canvas_.reset(); }
 
   void draw(const std::vector<Element*>& elements, display::Display& display,
-            const display::Rect& bounds) override {
+            const display::Rect& bounds, const FrameContext& ctx) override {
     if (elements.empty() || bounds.w <= 0 || bounds.h <= 0) return;
 
     if (!canvas_ || canvas_->get_width() != bounds.w ||
@@ -127,7 +127,7 @@ class DefaultOverlayBlender : public OverlayBlender {
     }
     if (!canvas_->is_valid()) {
       for (Element* element : elements) {
-        element->draw(display, bounds);
+        element->draw(display, bounds, ctx);
       }
       return;
     }
@@ -138,10 +138,10 @@ class DefaultOverlayBlender : public OverlayBlender {
       OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
       if (item.opacity == 0) continue;
       if (item.blend_mode == BlendMode::NORMAL && item.opacity == 255) {
-        elements[i]->draw(*canvas_, local);
+        elements[i]->draw(*canvas_, local, ctx);
       } else {
         BlendDisplay proxy(*canvas_, item.blend_mode, item.opacity);
-        elements[i]->draw(proxy, local);
+        elements[i]->draw(proxy, local, ctx);
       }
     }
 
@@ -204,13 +204,14 @@ void OverlayElement::on_hide() {
 }
 
 void OverlayElement::draw(display::Display& display,
-                          const display::Rect& bounds) {
+                          const display::Rect& bounds,
+                          const FrameContext& ctx) {
   if (blender_ != nullptr) {
-    blender_->draw(elements_, display, bounds);
+    blender_->draw(elements_, display, bounds, ctx);
     return;
   }
   for (Element* element : elements_) {
-    element->draw(display, bounds);
+    element->draw(display, bounds, ctx);
   }
 }
 
@@ -232,7 +233,8 @@ void FlexElement::update_visibility(bool now_visible) {
   }
 }
 
-void FlexElement::draw(display::Display& display, const display::Rect& bounds) {
+void FlexElement::draw(display::Display& display, const display::Rect& bounds,
+                       const FrameContext& ctx) {
   if (elements_.empty()) return;
 
   int main_size = direction_ == FlexDirection::ROW ? bounds.w : bounds.h;
@@ -334,7 +336,7 @@ void FlexElement::draw(display::Display& display, const display::Rect& bounds) {
                               static_cast<int16_t>(bounds.y + item_pos),
                               static_cast<int16_t>(cross_size),
                               static_cast<int16_t>(clamped_size));
-      elements_[i]->draw(display, child_bounds);
+      elements_[i]->draw(display, child_bounds, ctx);
     }
 
     cursor = item_pos + item_size + gap_;

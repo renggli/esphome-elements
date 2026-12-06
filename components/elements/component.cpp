@@ -1,5 +1,6 @@
 #include "component.h"
 
+#include <algorithm>
 #include <cstdint>
 
 #include "display.h"
@@ -41,16 +42,48 @@ void ElementComponent::dump_config() {
 
 void ElementComponent::loop() {
   if (root_ == nullptr) return;
+  const uint32_t now = millis();
+  float dt = has_loop_time_
+                 ? static_cast<float>(now - last_loop_time_) / 1000.0f
+                 : 0.0f;
+  dt = std::clamp(dt, 0.0f, 0.25f);
+  last_loop_time_ = now;
+  has_loop_time_ = true;
+
+  FrameContext ctx{.frame_time = now, .dt = dt, .read_only = false};
   root_->update_visibility(true);
-  root_->update_state();
+  root_->update_state(ctx);
   root_->update_visibility(true);
 }
 
-void ElementComponent::draw(display::Display& display) {
+void ElementComponent::draw(display::Display& display, bool read_only) {
+  if (read_only) {
+    FrameContext ctx{
+        .frame_time = has_draw_time_ ? last_draw_time_ : millis(),
+        .dt = 0.0f,
+        .read_only = true,
+    };
+    draw(display, ctx);
+    return;
+  }
+  const uint32_t now = millis();
+  float dt = has_draw_time_
+                 ? static_cast<float>(now - last_draw_time_) / 1000.0f
+                 : 0.0f;
+  dt = std::clamp(dt, 0.0f, 0.25f);
+  last_draw_time_ = now;
+  has_draw_time_ = true;
+
+  FrameContext ctx{.frame_time = now, .dt = dt, .read_only = false};
+  draw(display, ctx);
+}
+
+void ElementComponent::draw(display::Display& display,
+                            const FrameContext& ctx) {
   if (root_ == nullptr) return;
   display::Rect bounds(0, 0, static_cast<int16_t>(display.get_width()),
                        static_cast<int16_t>(display.get_height()));
-  root_->draw(display, bounds);
+  root_->draw(display, bounds, ctx);
 }
 
 #ifdef USE_WEBSERVER
@@ -116,7 +149,7 @@ void ElementComponentHandler::handleRequest(AsyncWebServerRequest* request) {
     request->send(500, "text/plain", "Unable to allocate display buffer.");
     return;
   }
-  component_->draw(display_buffer);
+  component_->draw(display_buffer, true);
 
   // Calculate BMP properties
   int bytes_per_pixel = 3;  // RGB (24-bit)

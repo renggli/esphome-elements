@@ -42,11 +42,15 @@ float fract(float v) { return v - std::floor(v); }
 // ---------------------------------------------------------------------------
 
 void AnimationElement::draw(display::Display& display,
-                            const display::Rect& bounds) {
+                            const display::Rect& bounds,
+                            const FrameContext& ctx) {
   if (color_scheme_ == nullptr) set_color_scheme(&DEFAULT_SCHEME);
-  float time =
-      ((millis() - start_time_) / 1000.0f) * speed_ * get_time_scale_();
-  draw(display, bounds, time);
+  const float elapsed_s =
+      ctx.frame_time >= start_time_
+          ? static_cast<float>(ctx.frame_time - start_time_) / 1000.0f
+          : 0.0f;
+  float time = elapsed_s * speed_ * get_time_scale_();
+  draw(display, bounds, time, ctx);
 }
 
 void AnimationElement::on_show() {
@@ -59,7 +63,8 @@ void AnimationElement::on_show() {
 // ---------------------------------------------------------------------------
 
 void MetaballsAnimationElement::draw(display::Display& display,
-                                     const display::Rect& bounds, float time) {
+                                     const display::Rect& bounds, float time,
+                                     const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
@@ -88,7 +93,8 @@ void MetaballsAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void PlasmaAnimationElement::draw(display::Display& display,
-                                  const display::Rect& bounds, float time) {
+                                  const display::Rect& bounds, float time,
+                                  const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
@@ -114,7 +120,8 @@ void PlasmaAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void RipplesAnimationElement::draw(display::Display& display,
-                                   const display::Rect& bounds, float time) {
+                                   const display::Rect& bounds, float time,
+                                   const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   float max_radius = std::max(width, height) * 0.6f;
@@ -147,7 +154,8 @@ void RipplesAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void SpiralAnimationElement::draw(display::Display& display,
-                                  const display::Rect& bounds, float time) {
+                                  const display::Rect& bounds, float time,
+                                  const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
@@ -175,7 +183,8 @@ void SpiralAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void VoronoiAnimationElement::draw(display::Display& display,
-                                   const display::Rect& bounds, float time) {
+                                   const display::Rect& bounds, float time,
+                                   const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
@@ -208,8 +217,8 @@ void VoronoiAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void InterferenceAnimationElement::draw(display::Display& display,
-                                        const display::Rect& bounds,
-                                        float time) {
+                                        const display::Rect& bounds, float time,
+                                        const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   const int n = std::clamp(count_, 1, 12);
@@ -248,7 +257,8 @@ void InterferenceAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void JuliaAnimationElement::draw(display::Display& display,
-                                 const display::Rect& bounds, float time) {
+                                 const display::Rect& bounds, float time,
+                                 const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   float off_x = 0.2f * std::sin(time * TWO_PI_F * 0.11f);
@@ -283,7 +293,8 @@ void JuliaAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void MatrixAnimationElement::draw(display::Display& display,
-                                  const display::Rect& bounds, float time) {
+                                  const display::Rect& bounds, float time,
+                                  const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   for (int x = 0; x < width; ++x) {
@@ -315,46 +326,69 @@ void MatrixAnimationElement::draw(display::Display& display,
 void FireAnimationElement::on_hide() {
   heat_buffer_.clear();
   next_heat_.clear();
+  sim_accum_ = 0.0f;
   Element::on_hide();
 }
 
 void FireAnimationElement::draw(display::Display& display,
-                                const display::Rect& bounds, float time) {
+                                const display::Rect& bounds, float time,
+                                const FrameContext& ctx) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
-  int size = width * height;
-  if (heat_buffer_.size() != size) {
+  if (width <= 0 || height <= 0) return;
+  const int size = width * height;
+  if (ctx.read_only) {
+    if ((int)heat_buffer_.size() != size) return;
+    for (int y = 0; y < height; y++) {
+      for (int x = 0; x < width; x++) {
+        float heat = std::pow(heat_buffer_[y * width + x], 0.8f);
+        display.draw_pixel_at(ox + x, oy + y, get_color_(heat));
+      }
+    }
+    return;
+  }
+
+  if ((int)heat_buffer_.size() != size) {
     heat_buffer_.assign(size, 0.0f);
   }
   // Use a second buffer for the next state to avoid using already-cooled pixels
   // in the same pass
-  if (next_heat_.size() != size) {
+  if ((int)next_heat_.size() != size) {
     next_heat_.assign(size, 0.0f);
   }
-  // Seed the bottom row with noise
-  for (int x = 0; x < width; x++) {
-    // Seed with full [0, 1] range, but keep it hot overall
-    next_heat_[(height - 1) * width + x] =
-        std::pow(noise(x, (int)time, start_time_), 0.5f);
-  }
-  // Propagate heat upwards with diffusion and cooling
-  for (int y = 0; y < height - 1; y++) {
+
+  constexpr float kFireStep = 0.05f;
+  constexpr int kMaxFireSteps = 4;
+  sim_accum_ += ctx.dt * speed_;
+  int steps = 0;
+  while (sim_accum_ >= kFireStep && steps < kMaxFireSteps) {
+    sim_accum_ -= kFireStep;
+    ++steps;
+    // Seed the bottom row with noise
     for (int x = 0; x < width; x++) {
-      // Average 3 cells below to diffuse upwards
-      float h = 0;
-      h += heat_buffer_[(y + 1) * width + std::max(0, x - 1)];
-      h += heat_buffer_[(y + 1) * width + x];
-      h += heat_buffer_[(y + 1) * width + std::min(width - 1, x + 1)];
-      h = (h / 3.0f) * strength_;
-      // Random jitter for the cooling factor makes it look "wispy"
-      float jitter = 0.8f + 0.4f * noise(x, y, (int)(time * 2.0f));
-      // Cooling factor increases with height to ensure it hits black at the top
-      float height_factor = 1.0f + (float)(height - 1 - y) / height;
-      next_heat_[y * width + x] =
-          std::clamp(h - (cooling_ * jitter * height_factor), 0.0f, 1.0f);
+      // Seed with full [0, 1] range, but keep it hot overall
+      next_heat_[(height - 1) * width + x] =
+          std::pow(noise(x, (int)time, start_time_), 0.5f);
     }
+    // Propagate heat upwards with diffusion and cooling
+    for (int y = 0; y < height - 1; y++) {
+      for (int x = 0; x < width; x++) {
+        // Average 3 cells below to diffuse upwards
+        float h = 0;
+        h += heat_buffer_[(y + 1) * width + std::max(0, x - 1)];
+        h += heat_buffer_[(y + 1) * width + x];
+        h += heat_buffer_[(y + 1) * width + std::min(width - 1, x + 1)];
+        h = (h / 3.0f) * strength_;
+        // Random jitter for the cooling factor makes it look "wispy"
+        float jitter = 0.8f + 0.4f * noise(x, y, (int)(time * 2.0f));
+        // Cooling factor increases with height to ensure it hits black at top
+        float height_factor = 1.0f + (float)(height - 1 - y) / height;
+        next_heat_[y * width + x] =
+            std::clamp(h - (cooling_ * jitter * height_factor), 0.0f, 1.0f);
+      }
+    }
+    heat_buffer_ = next_heat_;
   }
-  heat_buffer_ = next_heat_;
   for (int y = 0; y < height; y++) {
     for (int x = 0; x < width; x++) {
       // Apply a gamma-like curve to "stretch" the lower heat values
@@ -370,7 +404,8 @@ void FireAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void TunnelAnimationElement::draw(display::Display& display,
-                                  const display::Rect& bounds, float time) {
+                                  const display::Rect& bounds, float time,
+                                  const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
@@ -393,7 +428,8 @@ void TunnelAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void WaveAnimationElement::draw(display::Display& display,
-                                const display::Rect& bounds, float time) {
+                                const display::Rect& bounds, float time,
+                                const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
@@ -413,7 +449,8 @@ void WaveAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void StarsAnimationElement::draw(display::Display& display,
-                                 const display::Rect& bounds, float time) {
+                                 const display::Rect& bounds, float time,
+                                 const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   float threshold = 1.0f - density_;
@@ -441,7 +478,8 @@ void StarsAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void SolidAnimationElement::draw(display::Display& display,
-                                 const display::Rect& bounds, float time) {
+                                 const display::Rect& bounds, float time,
+                                 const FrameContext& /*ctx*/) {
   const int bx = bounds.x, by = bounds.y;
   const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0 || points_ == nullptr || num_points_ == 0) {
@@ -901,6 +939,7 @@ void LorenzAnimationElement::step_() {
 void LorenzAnimationElement::on_show() {
   AnimationElement::on_show();
   points_.clear();
+  sim_accum_ = 0.0f;
   x_ = (noise(1, 0, start_time_) - 0.5f) * 10.0f;
   y_ = (noise(2, 0, start_time_) - 0.5f) * 10.0f;
   z_ = noise(3, 0, start_time_) * 20.0f + 10.0f;
@@ -910,15 +949,24 @@ void LorenzAnimationElement::on_show() {
 }
 
 void LorenzAnimationElement::draw(display::Display& display,
-                                  const display::Rect& bounds, float time) {
+                                  const display::Rect& bounds, float time,
+                                  const FrameContext& ctx) {
   ScopedDisplayClip clip(display, bounds);
   const int width = bounds.w, height = bounds.h;
-  for (int i = 0; i < 2; i++) {
-    this->step_();
-    points_.push_back({x_, y_, z_});
-  }
-  while (points_.size() > (size_t)length_) {
-    points_.pop_front();
+  if (!ctx.read_only) {
+    constexpr float kLorenzStep = 0.025f;
+    constexpr int kMaxLorenzSteps = 8;
+    sim_accum_ += ctx.dt * speed_;
+    int steps = 0;
+    while (sim_accum_ >= kLorenzStep && steps < kMaxLorenzSteps) {
+      sim_accum_ -= kLorenzStep;
+      this->step_();
+      points_.push_back({x_, y_, z_});
+      ++steps;
+    }
+    while (points_.size() > (size_t)length_) {
+      points_.pop_front();
+    }
   }
   if (points_.size() < 2) return;
   float ax = time * TWO_PI_F * 0.2f;
@@ -952,7 +1000,8 @@ void LorenzAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void CustomAnimationElement::draw(display::Display& display,
-                                  const display::Rect& bounds, float time) {
+                                  const display::Rect& bounds, float time,
+                                  const FrameContext& /*ctx*/) {
   if (draw_) {
     ScopedDisplayClip clip(display, bounds);
     draw_(*this, display, bounds, time);
@@ -995,7 +1044,8 @@ void CustomAnimationElement::test_draw_(CustomAnimationElement& element,
 // ---------------------------------------------------------------------------
 
 void CausticsAnimationElement::draw(display::Display& display,
-                                    const display::Rect& bounds, float time) {
+                                    const display::Rect& bounds, float time,
+                                    const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   const float inv_w = 1.0f / (float)width;
@@ -1029,7 +1079,8 @@ void CausticsAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void ClockworkAnimationElement::draw(display::Display& display,
-                                     const display::Rect& bounds, float time) {
+                                     const display::Rect& bounds, float time,
+                                     const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   const int gear_count = std::clamp(count_, 1, 3);
@@ -1122,7 +1173,8 @@ void ClockworkAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void FrizzleAnimationElement::draw(display::Display& display,
-                                   const display::Rect& bounds, float time) {
+                                   const display::Rect& bounds, float time,
+                                   const FrameContext& /*ctx*/) {
   ScopedDisplayClip clip(display, bounds);
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
@@ -1183,7 +1235,8 @@ void FrizzleAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void SpectralAnimationElement::draw(display::Display& display,
-                                    const display::Rect& bounds, float time) {
+                                    const display::Rect& bounds, float time,
+                                    const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   const int n_wisps = 3;
@@ -1317,36 +1370,42 @@ void SplatterAnimationElement::render_splat_(display::Display* display,
 }
 
 void SplatterAnimationElement::draw(display::Display& display,
-                                    const display::Rect& bounds, float time) {
+                                    const display::Rect& bounds, float time,
+                                    const FrameContext& ctx) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
   int size = width * height;
-  if ((int)canvas_.size() != size) {
-    canvas_.assign(size, Color(0, 0, 0, 0));
-    last_baked_splat_ = -1;
-  }
-
   const float splat_interval = 2.5f / (float)std::clamp(count_, 1, 8);
   int current_splat = (int)(time / splat_interval);
-
-  // Bake any completed splats into canvas
-  for (int s = last_baked_splat_ + 1; s < current_splat; ++s) {
-    render_splat_(nullptr, bounds, s, 1.0f, true);
-    last_baked_splat_ = s;
-  }
-
   float tau = time - (float)current_splat * splat_interval;
-  if (tau >= 0.25f && current_splat > last_baked_splat_) {
-    render_splat_(nullptr, bounds, current_splat, 1.0f, true);
-    last_baked_splat_ = current_splat;
+
+  if (!ctx.read_only) {
+    if ((int)canvas_.size() != size) {
+      canvas_.assign(size, Color(0, 0, 0, 0));
+      last_baked_splat_ = -1;
+    }
+
+    // Bake any completed splats into canvas
+    for (int s = last_baked_splat_ + 1; s < current_splat; ++s) {
+      render_splat_(nullptr, bounds, s, 1.0f, true);
+      last_baked_splat_ = s;
+    }
+
+    if (tau >= 0.25f && current_splat > last_baked_splat_) {
+      render_splat_(nullptr, bounds, current_splat, 1.0f, true);
+      last_baked_splat_ = current_splat;
+    }
   }
 
-  // Draw accumulated canvas
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      Color c = canvas_[y * width + x];
-      if (c.raw_32 != 0) {
-        display.draw_pixel_at(ox + x, oy + y, c);
+  // Draw accumulated canvas if initialized for this viewport size
+  if ((int)canvas_.size() == size) {
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        Color c = canvas_[y * width + x];
+        if (c.raw_32 != 0) {
+          display.draw_pixel_at(ox + x, oy + y, c);
+        }
       }
     }
   }
@@ -1362,7 +1421,8 @@ void SplatterAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void BlackholeAnimationElement::draw(display::Display& display,
-                                     const display::Rect& bounds, float time) {
+                                     const display::Rect& bounds, float time,
+                                     const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   const int min_dim = std::min(width, height);

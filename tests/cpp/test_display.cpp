@@ -80,6 +80,40 @@ TEST(Display, ScopedDisplayClipSkipsFullDisplayAndClipsSubRect) {
   EXPECT_EQ(disp.get_pixel(3, 3), display::COLOR_OFF);
   EXPECT_EQ(disp.get_pixel(4, 3), Color::WHITE);
   EXPECT_EQ(disp.get_pixel(3, 4), Color::WHITE);
+
+  // Negative origin should still activate clipping
+  disp.clear_records();
+  {
+    ScopedDisplayClip neg(disp, display::Rect(-5, 0, 10, 8));
+    EXPECT_EQ(disp.clip_start_count, 1);
+    disp.draw_pixel_at(5, 0, Color::WHITE);
+    disp.draw_pixel_at(4, 0, Color::WHITE);
+  }
+  EXPECT_EQ(disp.clip_end_count, 1);
+  EXPECT_EQ(disp.get_pixel(5, 0), display::COLOR_OFF);
+  EXPECT_EQ(disp.get_pixel(4, 0), Color::WHITE);
+}
+
+TEST(Display, BlendDisplayPreservesUntouchedPixelsAndRespectsClipping) {
+  ImageDisplay target(4, 4);
+  Color bg(20, 40, 60);
+  target.fill(bg);
+
+  BlendDisplay proxy(target, BlendMode::ADD, 255);
+  EXPECT_EQ(proxy.get_width(), 4);
+  EXPECT_EQ(proxy.get_height(), 4);
+  EXPECT_EQ(proxy.get_display_type(), display::DisplayType::DISPLAY_TYPE_COLOR);
+
+  proxy.start_clipping(display::Rect(1, 1, 2, 2));
+  proxy.draw_pixel_at(0, 0, Color(10, 10, 10));  // clipped
+  proxy.draw_pixel_at(1, 1, Color(10, 20, 30));  // inside
+  proxy.end_clipping();
+
+  // Clipped and untouched pixels remain equal to background
+  EXPECT_EQ(target.get_pixel(0, 0), bg);
+  EXPECT_EQ(target.get_pixel(2, 2), bg);
+  // Drawn pixel is additive blended
+  EXPECT_EQ(target.get_pixel(1, 1), Color(30, 60, 90));
 }
 
 }  // namespace esphome::elements::test

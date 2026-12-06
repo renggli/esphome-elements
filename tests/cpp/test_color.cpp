@@ -28,4 +28,39 @@ TEST(ColorScheme, SingleColor) {
   EXPECT_EQ(scheme.get_color(1.0f), only[0]);
 }
 
+TEST(ColorBlend, AllModesAndOpacities) {
+  Color dst(100, 200, 50, 40);
+  Color src(200, 100, 250, 20);
+
+  // Opacity 0 preserves destination
+  EXPECT_EQ(blend_color(dst, src, BlendMode::NORMAL, 0), dst);
+  EXPECT_EQ(blend_color(dst, src, BlendMode::ADD, 0), dst);
+
+  // Full opacity (255)
+  EXPECT_EQ(blend_color(dst, src, BlendMode::NORMAL, 255), src);
+  EXPECT_EQ(blend_color(dst, src, BlendMode::ADD, 255),
+            Color(255, 255, 255, 60));
+  EXPECT_EQ(blend_color(dst, Color::BLACK, BlendMode::ADD, 255), dst);
+  EXPECT_EQ(blend_color(dst, Color::BLACK, BlendMode::SCREEN, 255), dst);
+  EXPECT_EQ(blend_color(dst, Color::WHITE, BlendMode::MULTIPLY, 255),
+            Color(100, 200, 50, 0));
+  EXPECT_EQ(blend_color(dst, Color::BLACK, BlendMode::MULTIPLY, 255),
+            Color::BLACK);
+  EXPECT_EQ(blend_color(dst, src, BlendMode::LIGHTEN, 255),
+            Color(200, 200, 250, 40));
+  EXPECT_EQ(blend_color(dst, Color::BLACK, BlendMode::LIGHTEN, 255), dst);
+  EXPECT_EQ(blend_color(dst, src, BlendMode::DARKEN, 255),
+            Color(100, 100, 50, 20));
+
+  // SCREEN: 255 - round((155 * 55) / 255) = 255 - 33 = 222 for r
+  Color screened = blend_color(Color(100, 0, 255), Color(200, 255, 0),
+                               BlendMode::SCREEN, 255);
+  EXPECT_EQ(screened, Color(222, 255, 255));
+
+  // Partial opacity (~50%, opacity=128)
+  Color half = blend_color(Color(0, 200, 100), Color(200, 0, 100),
+                           BlendMode::NORMAL, 128);
+  EXPECT_EQ(half, Color(100, 100, 100));
+}
+
 }  // namespace esphome::elements::test

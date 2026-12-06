@@ -48,4 +48,10 @@ void ImageDisplay::draw(int x, int y, display::Display* display, Color color_on,
   }
 }
 
+void BlendDisplay::draw_pixel_at(int x, int y, Color color) {
+  if (this->is_point_clipped(x, y)) return;
+  Color dst = target_.get_pixel(x, y);
+  target_.draw_pixel_at(x, y, blend_color(dst, color, mode_, opacity_));
+}
+
 }  // namespace esphome::elements

@@ -1,11 +1,14 @@
 import colorsys
+import logging
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
 import esphome.core as core
 from esphome.components import color
-from esphome.const import CONF_COLOR
+from esphome.const import CONF_COLOR, CONF_ID
 from . import shared
+
+_LOGGER = logging.getLogger(__name__)
 
 CONF_CS_FROM = "from"
 CONF_CS_HUE_OFFSET = "hue_offset"
@@ -112,12 +115,45 @@ async def color_to_code(config):
 # ---------------------------------------------------------------------------
 
 
+def _resolve_color_id(color_id: core.ID) -> tuple[int, int, int, int] | None:
+    """Resolve an ESPHome `color:` component ID from CORE.config to (r, g, b, w)."""
+    root_config = core.CORE.config
+    if not isinstance(root_config, dict):
+        return None
+    entries = root_config.get(color.DOMAIN)
+    if not isinstance(entries, list):
+        return None
+    target = str(color_id)
+    for entry in entries:
+        if not isinstance(entry, dict) or CONF_ID not in entry:
+            continue
+        if str(entry[CONF_ID]) != target:
+            continue
+        if color.CONF_HEX in entry:
+            hex_val = entry[color.CONF_HEX]
+            if isinstance(hex_val, tuple):
+                r, g, b = hex_val
+            else:
+                r, g, b = color.hex_color(str(hex_val).lstrip("#"))
+            return (r, g, b, 0)
+        return color.from_rgbw(entry)
+    return None
+
+
 def _parse_color_to_rgb(config) -> tuple[float, float, float]:
     """Return (r, g, b) ∈ [0, 1] from a COLOR_SCHEMA config value."""
     if isinstance(config, tuple):
         r, g, b, _ = config
         return r / 255.0, g / 255.0, b / 255.0
-    # ESPHome ColorStruct ID – can't resolve at config time; treat as white.
+    if isinstance(config, core.ID):
+        resolved = _resolve_color_id(config)
+        if resolved is not None:
+            r, g, b, _ = resolved
+            return r / 255.0, g / 255.0, b / 255.0
+        _LOGGER.warning(
+            "Could not resolve color ID '%s' for color_scheme; falling back to white",
+            config,
+        )
     return 1.0, 1.0, 1.0
 
 

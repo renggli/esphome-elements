@@ -2,6 +2,7 @@ import unittest
 
 import esphome.config_validation as cv
 from esphome.components import color as esphome_color
+from esphome.core import CORE
 
 import test_helpers
 from elements import color
@@ -10,6 +11,7 @@ from elements import color
 class ColorTests(unittest.TestCase):
     def setUp(self):
         test_helpers.reset_core()
+        CORE.config = None
 
     def test_hex_rgb_hsv_validation(self):
         self.assertEqual(color.COLOR_SCHEMA("#123456"), (0x12, 0x34, 0x56, 0))
@@ -92,3 +94,62 @@ class ColorTests(unittest.TestCase):
         self.assertIn("PROGMEM", main_cpp)
         self.assertIn(", 3)", main_cpp)
         self.assertTrue(str(var).startswith("color_scheme_"))
+
+    def test_named_color_ids_in_color_schemes(self):
+        red_id = test_helpers.register_var("theme_red", esphome_color.ColorStruct)
+        blue_id = test_helpers.register_var("theme_blue", esphome_color.ColorStruct)
+        mix_id = test_helpers.register_var("theme_mix", esphome_color.ColorStruct)
+        missing_id = test_helpers.register_var("theme_missing", esphome_color.ColorStruct)
+
+        red_cfg = esphome_color.CONFIG_SCHEMA({"id": "theme_red", "hex": "ff0000"})
+        blue_cfg = esphome_color.CONFIG_SCHEMA({"id": "theme_blue", "hex": "0000ff"})
+        mix_cfg = esphome_color.CONFIG_SCHEMA(
+            {"id": "theme_mix", "red": "50%", "green_int": 128, "blue": 1.0, "white_int": 64}
+        )
+        CORE.config = {"color": [red_cfg, blue_cfg, mix_cfg]}
+
+        # Unresolved ID logs a warning and falls back cleanly to white.
+        with self.assertLogs(color._LOGGER, level="WARNING"):
+            self.assertEqual(color._parse_color_to_rgb(missing_id), (1.0, 1.0, 1.0))
+
+        # Static, gradient, monochromatic, and sequence schemes resolve named IDs.
+        static_cfg = color.COLOR_SCHEME_SCHEMA({"type": "static", "color": str(red_id), "steps": 1})
+        static_sampler = color._scheme_config_to_sampler(static_cfg)
+        self.assertEqual(color._hsv_to_rgb8(*static_sampler(0.0)), (255, 0, 0))
+
+        grad_cfg = color.COLOR_SCHEME_SCHEMA(
+            {"type": "gradient", "from": str(red_id), "to": str(blue_id), "steps": 3}
+        )
+        grad_data = color._compute_sampled_data(color._scheme_config_to_sampler(grad_cfg), 3)
+        self.assertEqual([int(c) for c in grad_data[0]], [255, 0, 0, 0])
+        self.assertEqual([int(c) for c in grad_data[2]], [0, 0, 255, 0])
+
+        mono_cfg = color.COLOR_SCHEME_SCHEMA(
+            {"type": "monochromatic", "color": str(blue_id), "min_brightness": 0.2}
+        )
+        mono_sampler = color._scheme_config_to_sampler(mono_cfg)
+        self.assertEqual(color._hsv_to_rgb8(*mono_sampler(1.0)), (0, 0, 255))
+
+        seq_cfg = color.COLOR_SCHEME_SCHEMA(
+            {
+                "type": "sequence",
+                "schemes": [
+                    {"type": "static", "color": str(mix_id)},
+                    {"type": "static", "color": str(red_id)},
+                ],
+                "steps": 2,
+            }
+        )
+        seq_data = color._compute_sampled_data(color._scheme_config_to_sampler(seq_cfg), 2)
+        self.assertEqual([int(c) for c in seq_data[0]], [127, 128, 255, 0])
+        self.assertEqual([int(c) for c in seq_data[1]], [255, 0, 0, 0])
+
+        # Codegen emits resolved RGB LUT entries rather than falling back to white.
+        _, main_cpp, _ = test_helpers.run_to_code(color.color_scheme_to_code(grad_cfg))
+        self.assertIn("0xff, 0x00, 0x00, 0x00", main_cpp.lower())
+        self.assertIn("0x00, 0x00, 0xff, 0x00", main_cpp.lower())
+
+        # CORE.config is None fallback.
+        CORE.config = None
+        with self.assertLogs(color._LOGGER, level="WARNING"):
+            self.assertEqual(color._parse_color_to_rgb(red_id), (1.0, 1.0, 1.0))

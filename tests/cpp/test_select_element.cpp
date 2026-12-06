@@ -1,3 +1,4 @@
+#include "delegate_element.h"
 #include "mocks/test_helpers.h"
 #include "select_element.h"
 #include "test_framework.h"
@@ -517,6 +518,102 @@ TEST(SelectElement, ImmediateReconciliationPreventsOneFrameBlankAndStaleShow) {
   parent_seq.draw(disp, display::Rect(0, 0, 8, 4), make_ctx(150));
   EXPECT_TRUE(nested_leaf.is_visible());
   EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 100, 50));
+}
+
+TEST(SelectElement, ReentrantGoToTimeoutExpiryAndDrawTransitionCleanup) {
+  // 1. Self-reselection where on_hide calls go_to(-1) does not crash or
+  // re-show.
+  MockElement self_elem;
+  SequenceElement self_seq(nullptr, nullptr);
+  self_seq.add_element(&self_elem);
+  self_seq.update_visibility(true);
+  self_seq.go_to(0);
+  EXPECT_TRUE(self_elem.is_visible());
+  bool triggered_hide = false;
+  self_elem.add_on_hide_callback([&](Element*) {
+    if (!triggered_hide) {
+      triggered_hide = true;
+      self_seq.go_to(-1);
+    }
+  });
+  self_seq.go_to(0);
+  EXPECT_FALSE(self_elem.is_visible());
+
+  // 2. on_show re-entering go_to(C) ends cleanly on C without stale
+  // out-of-order on_change(A, B) firing after on_change(B, C).
+  MockElement a, b, c;
+  SequenceElement chain_seq(nullptr, nullptr);
+  chain_seq.add_element(&a);
+  chain_seq.add_element(&b);
+  chain_seq.add_element(&c);
+  std::vector<std::pair<int, int>> changes;
+  chain_seq.add_on_change_callback([&](SelectElement*, int from, int to) {
+    changes.emplace_back(from, to);
+  });
+  b.add_on_show_callback([&](Element*) { chain_seq.go_to(2); });
+
+  chain_seq.update_visibility(true);
+  chain_seq.go_to(0);
+  changes.clear();
+  chain_seq.go_to(1);
+  EXPECT_FALSE(a.is_visible());
+  EXPECT_FALSE(b.is_visible());
+  EXPECT_TRUE(c.is_visible());
+  for (const auto& entry : changes) {
+    EXPECT_TRUE(entry.first != 0 || entry.second != 1);
+  }
+  ASSERT_TRUE(changes.size() == 1);
+  EXPECT_EQ(changes[0].first, 1);
+  EXPECT_EQ(changes[0].second, 2);
+
+  // 3. TimeoutElement expiring during SequenceElement::update_state() updates
+  // the newly selected child on the same tick and skips stale from_index.
+  esphome::test::g_mock_millis = 1000;
+  SequenceElement timeout_seq(nullptr, nullptr);
+  timeout_seq.set_transition(TransitionType::SLIDE_LEFT, 500);
+  MockElement warm_child, next_child;
+  TimeoutElement t0(nullptr, &timeout_seq);
+  t0.set_duration(100);
+  t0.set_element(&warm_child);
+  timeout_seq.add_element(&t0);
+  timeout_seq.add_element(&next_child);
+  timeout_seq.update_visibility(true);
+  timeout_seq.update_state(make_ctx(1000));
+  timeout_seq.update_visibility(true);
+  EXPECT_TRUE(warm_child.is_visible());
+  EXPECT_EQ(warm_child.update_state_count, 1);
+  EXPECT_EQ(next_child.update_state_count, 0);
+
+  // Timeout fires inside update_state at 1150ms -> starts transition to
+  // next_child and updates next_child on the same tick without re-updating
+  // outgoing warm_child twice in one frame.
+  esphome::test::g_mock_millis = 1150;
+  timeout_seq.update_state(make_ctx(1150));
+  EXPECT_TRUE(t0.is_visible());
+  EXPECT_EQ(warm_child.update_state_count, 2);
+  EXPECT_TRUE(next_child.is_visible());
+  EXPECT_EQ(next_child.update_state_count, 1);
+
+  // 4. Transition finishing inside draw() immediately hides the outgoing child.
+  MockElement x, y;
+  SequenceElement finish_seq(nullptr, nullptr);
+  finish_seq.set_transition(TransitionType::SLIDE_LEFT, 200);
+  finish_seq.add_element(&x);
+  finish_seq.add_element(&y);
+  esphome::test::g_mock_millis = 2000;
+  finish_seq.update_visibility(true);
+  finish_seq.update_state(make_ctx(2000));
+  finish_seq.update_visibility(true);
+  finish_seq.next();
+  EXPECT_TRUE(x.is_visible());
+  EXPECT_TRUE(y.is_visible());
+  int x_hides_before = x.hide_count;
+
+  MockDisplay disp(8, 4);
+  finish_seq.draw(disp, display::Rect(0, 0, 8, 4), make_ctx(2250));
+  EXPECT_FALSE(x.is_visible());
+  EXPECT_EQ(x.hide_count, x_hides_before + 1);
+  EXPECT_TRUE(y.is_visible());
 }
 
 }  // namespace esphome::elements::test

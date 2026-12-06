@@ -99,6 +99,7 @@ class SelectElement : public Element {
 
   std::vector<Element*> elements_;
   int index_ = -1;
+  uint32_t selection_epoch_ = 0;
   bool auto_advance_ = true;
   bool next_transition_reversed_ = false;
   std::unique_ptr<SelectTransition> transition_;

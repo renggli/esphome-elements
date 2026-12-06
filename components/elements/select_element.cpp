@@ -326,12 +326,17 @@ void SelectElement::update_state(const FrameContext& ctx) {
     transition_->update(ctx.frame_time);
   }
   Element::update_state(ctx);
-  int from_index = transition_ != nullptr ? transition_->get_from_index() : -1;
-  if (index_ >= 0 && index_ < static_cast<int>(elements_.size())) {
-    elements_[index_]->update_state(ctx);
+  const int active_index = index_;
+  const uint32_t epoch = selection_epoch_;
+  if (active_index >= 0 && active_index < static_cast<int>(elements_.size())) {
+    elements_[active_index]->update_state(ctx);
   }
+  if (selection_epoch_ != epoch) {
+    update_new_active_child_(active_index, ctx);
+  }
+  int from_index = transition_ != nullptr ? transition_->get_from_index() : -1;
   if (from_index >= 0 && from_index < static_cast<int>(elements_.size()) &&
-      from_index != index_) {
+      from_index != index_ && from_index != active_index) {
     elements_[from_index]->update_state(ctx);
   }
 }
@@ -341,10 +346,14 @@ void SelectElement::update_visibility(bool now_visible) {
   if (!this->visible_ && transition_ != nullptr) {
     transition_->cancel();
   }
+  const uint32_t epoch = selection_epoch_;
   int from_index = transition_ != nullptr ? transition_->get_from_index() : -1;
   for (int i = 0; i < (int)elements_.size(); i++) {
     elements_[i]->update_visibility(this->visible_ &&
                                     (i == index_ || i == from_index));
+    if (selection_epoch_ != epoch) {
+      break;
+    }
   }
 }
 
@@ -357,7 +366,11 @@ void SelectElement::draw(display::Display& display, const display::Rect& bounds,
   if (index_ < 0 || index_ >= static_cast<int>(elements_.size())) return;
   if (transition_ != nullptr) {
     if (!ctx.read_only) {
+      const bool was_active = transition_->is_active();
       transition_->update(ctx.frame_time);
+      if (was_active && !transition_->is_active()) {
+        update_visibility(this->visible_);
+      }
     }
     if (transition_->is_active()) {
       int from_index = transition_->get_from_index();
@@ -411,6 +424,7 @@ void SelectElement::go_to(int index) {
   }
   if (index != index_) {
     int from = index_;
+    const uint32_t epoch = ++selection_epoch_;
     if (transition_ != nullptr) {
       if (this->visible_ && from >= 0 && index >= 0) {
         transition_->start(from, reversed);
@@ -422,14 +436,21 @@ void SelectElement::go_to(int index) {
     if (this->visible_) {
       update_visibility(true);
     }
-    on_change(from, index);
+    if (selection_epoch_ == epoch) {
+      on_change(from, index);
+    }
   } else if (index_ >= 0 && index_ < static_cast<int>(elements_.size())) {
+    Element* target = elements_[index_];
+    const int target_index = index_;
+    const uint32_t epoch = ++selection_epoch_;
     if (transition_ != nullptr) {
       transition_->cancel();
     }
-    elements_[index_]->update_visibility(false);
-    elements_[index_]->update_visibility(this->visible_);
-    on_change(index_, index_);
+    target->update_visibility(false);
+    if (selection_epoch_ == epoch && index_ == target_index) {
+      target->update_visibility(this->visible_);
+      on_change(target_index, target_index);
+    }
   }
 }
 

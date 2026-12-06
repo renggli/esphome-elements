@@ -149,4 +149,15 @@ TEST(RectangleElement, OverlayBlendIntegration) {
   EXPECT_LT(left.r, right.r);
 }
 
+TEST(RectangleElement, DisjointParentClipDrawsZeroPixels) {
+  RectangleElement rect(nullptr, nullptr);
+  rect.set_color(Color::WHITE);
+
+  MockDisplay disp(10, 10);
+  disp.start_clipping(display::Rect(0, 0, 4, 10));
+  rect.draw(disp, display::Rect(6, 0, 4, 10), make_ctx());
+  disp.end_clipping();
+  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 10, 10)), 0);
+}
+
 }  // namespace esphome::elements::test

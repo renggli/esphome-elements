@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 
 #include "esphome/core/color.h"
@@ -16,9 +15,10 @@ class ColorScheme {
 
   Color get_color(float p) const {
     if (size_ == 0) return Color::BLACK;
-    const float clamped = std::clamp(p, 0.0f, 1.0f);
-    const size_t index = static_cast<size_t>(
-        std::lround(clamped * static_cast<float>(size_ - 1)));
+    if (!(p > 0.0f)) return colors_[0];
+    if (p >= 1.0f) return colors_[size_ - 1];
+    const size_t index =
+        static_cast<size_t>(p * static_cast<float>(size_ - 1) + 0.5f);
     return colors_[std::min(index, size_ - 1)];
   }
 

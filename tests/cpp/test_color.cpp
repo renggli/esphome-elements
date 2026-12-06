@@ -1,3 +1,5 @@
+#include <limits>
+
 #include "color.h"
 #include "test_framework.h"
 
@@ -20,6 +22,13 @@ TEST(ColorScheme, LookupAndClamping) {
   EXPECT_EQ(scheme.get_color(1.0f), colors[2]);
   EXPECT_EQ(scheme.get_color(1.5f), colors[2]);
   EXPECT_EQ(scheme.get_color(2.0f), colors[2]);
+  EXPECT_EQ(scheme.get_color(-0.0f), colors[0]);
+  EXPECT_EQ(scheme.get_color(std::numeric_limits<float>::quiet_NaN()),
+            colors[0]);
+  EXPECT_EQ(scheme.get_color(-std::numeric_limits<float>::infinity()),
+            colors[0]);
+  EXPECT_EQ(scheme.get_color(std::numeric_limits<float>::infinity()),
+            colors[2]);
 
   ColorScheme empty(nullptr, 0);
   EXPECT_EQ(empty.get_color(0.5f), Color::BLACK);

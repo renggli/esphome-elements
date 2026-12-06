@@ -2,6 +2,7 @@ import esphome.config_validation as cv
 import esphome.codegen as cg
 import esphome.automation as automation
 from esphome.const import CONF_CLEAR, CONF_ID, CONF_INDEX, CONF_TRIGGER_ID
+from esphome.core import CORE, CoroPriority, coroutine_with_priority
 
 from . import shared
 from . import element
@@ -11,13 +12,15 @@ CONF_ON_CHANGE = "on_change"
 CONF_ELEMENTS = "elements"
 CONF_ELEMENT = "element"
 CONF_ADVANCE = "advance"
+CONF_AUTO_ADVANCE = "auto_advance"
 
 # Abstract Select Element
 
 SelectElement = shared.elements_ns.class_("SelectElement", element.Element)
 SelectElementRef = SelectElement.operator("ref")
 SelectElementChangeTrigger = shared.elements_ns.class_(
-    "SelectElementChangeTrigger", automation.Trigger.template(cg.int_, cg.int_)
+    "SelectElementChangeTrigger",
+    automation.Trigger.template(SelectElementRef, cg.int_, cg.int_),
 )
 
 SELECT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
@@ -37,6 +40,21 @@ SELECT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
 )
 
 
+@coroutine_with_priority(CoroPriority.AUTOMATION)
+async def _build_select_automations(config, var):
+    for conf in config.get(CONF_ON_CHANGE, []):
+        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
+        await automation.build_automation(
+            trigger,
+            [
+                (SelectElementRef, "element"),
+                (cg.int_, "from_index"),
+                (cg.int_, "to_index"),
+            ],
+            conf,
+        )
+
+
 async def select_element_to_code(config, component, parent):
     var = await element.element_to_code(config, component, parent)
     if elements_configs := config.get(CONF_ELEMENTS):
@@ -45,12 +63,10 @@ async def select_element_to_code(config, component, parent):
                 conf, component, var
             )
             cg.add(var.add_element(element_var))
-
-    for conf in config.get(CONF_ON_CHANGE, []):
-        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
-        await automation.build_automation(
-            trigger, [(cg.int_, "from_index"), (cg.int_, "to_index")], conf
-        )
+    if not config.get(CONF_AUTO_ADVANCE, True):
+        cg.add(var.set_auto_advance(False))
+    if CONF_ON_CHANGE in config:
+        CORE.add_job(_build_select_automations, config, var)
     return var
 
 
@@ -127,6 +143,7 @@ RandomElement = shared.elements_ns.class_("RandomElement", SelectElement)
 RANDOM_ELEMENT_SCHEMA = SELECT_ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(RandomElement),
+        cv.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
     }
 )
 
@@ -193,6 +210,7 @@ SequenceElement = shared.elements_ns.class_("SequenceElement", SelectElement)
 SEQUENCE_ELEMENT_SCHEMA = SELECT_ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(SequenceElement),
+        cv.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
     }
 )
 

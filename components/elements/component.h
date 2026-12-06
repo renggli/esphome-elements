@@ -34,9 +34,6 @@ class ElementComponent : public Component {
   Element* root_ = nullptr;
   display::Display* display_ = nullptr;
 
-  uint32_t current_ms_ = millis();
-  uint32_t delta_ms_ = 0;
-
 #ifdef USE_WEBSERVER
   friend class ElementComponentHandler;
 #endif

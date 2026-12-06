@@ -8,6 +8,7 @@ from . import element_registry
 
 CONF_ELEMENTS = "elements"
 CONF_ACTIVE_MODE = "active_mode"
+CONF_COMPLETE_MODE = "complete_mode"
 
 # Active Mode
 
@@ -18,6 +19,16 @@ ACTIVE_MODE = {
     "ANY": ActiveMode.ANY,
     "ALL": ActiveMode.ALL,
     "NEVER": ActiveMode.NEVER,
+}
+
+# Complete Mode
+
+CompleteMode = shared.elements_ns.enum("CompleteMode", is_class=True)
+
+COMPLETE_MODE = {
+    "ALL": CompleteMode.ALL,
+    "ANY": CompleteMode.ANY,
+    "NEVER": CompleteMode.NEVER,
 }
 
 # Abstract Container Element
@@ -31,6 +42,7 @@ CONTAINER_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
             cv.Length(min=1),
         ),
         cv.Optional(CONF_ACTIVE_MODE): cv.enum(ACTIVE_MODE, upper=True, space="_"),
+        cv.Optional(CONF_COMPLETE_MODE): cv.enum(COMPLETE_MODE, upper=True, space="_"),
     }
 )
 
@@ -45,6 +57,8 @@ async def container_element_to_code(config, component, parent):
             cg.add(var.add_element(element_var))
     if conf := config.get(CONF_ACTIVE_MODE):
         cg.add(var.set_active_mode(conf))
+    if CONF_COMPLETE_MODE in config:
+        cg.add(var.set_complete_mode(config[CONF_COMPLETE_MODE]))
     return var
 
 

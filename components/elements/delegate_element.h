@@ -9,57 +9,67 @@ class DelegateElement : public Element {
  public:
   using Element::Element;
 
-  void set_element(Element* element) { element_ = element; };
+  void set_element(Element* element) { element_ = element; }
 
   void dump_config(int level) override;
 
   bool is_active() override;
+  bool can_complete() const override;
   void update_visibility(bool now_visible) override;
   void update_state() override;
   void draw(display::Display& display) override;
+  void on_child_complete(Element* child) override;
 
  protected:
   Element* element_ = nullptr;
 };
 
-/// Element that fires on_complete after a configurable duration of being
-/// visible.
+/// Element that fires on_complete based on configurable time bounds and child
+/// completion.
 class TimeoutElement : public DelegateElement {
  public:
   using DelegateElement::DelegateElement;
 
   const char* get_type_name() const override { return "timeout"; }
 
-  void set_duration(uint32_t duration_ms) { duration_ms_ = duration_ms; }
+  bool can_complete() const override;
+
+  void set_duration(uint32_t duration_ms) {
+    min_duration_ms_ = duration_ms;
+    max_duration_ms_ = duration_ms;
+  }
+  void set_min_duration(uint32_t min_duration_ms) {
+    min_duration_ms_ = min_duration_ms;
+  }
+  void set_max_duration(uint32_t max_duration_ms) {
+    max_duration_ms_ = max_duration_ms;
+  }
 
   void update_state() override;
-
   void on_show() override;
-  void on_hide() override;
-
-  /// Register a callback for when the timeout elapses.
-  /// Fires once per duration_ms while the element remains visible.
-  void add_on_complete_callback(
-      std::function<void(TimeoutElement*)>&& callback) {
-    on_complete_callbacks_.add(std::move(callback));
-  }
-
-  /// Called when the timeout elapses.
-  void on_complete();
+  void on_child_complete(Element* child) override;
 
  protected:
-  uint32_t duration_ms_ = 0;
+  uint32_t min_duration_ms_ = 0;
+  uint32_t max_duration_ms_ = 0;
   uint32_t start_time_ = 0;
-
-  LazyCallbackManager<void(TimeoutElement*)> on_complete_callbacks_;
 };
 
-class TimeoutElementCompleteTrigger : public Trigger<TimeoutElement&> {
+/// Element that fires on_complete after its child completes `count` times.
+class RepeatElement : public DelegateElement {
  public:
-  explicit TimeoutElementCompleteTrigger(TimeoutElement* parent) {
-    parent->add_on_complete_callback(
-        [this](TimeoutElement* element) { trigger(*element); });
-  }
+  using DelegateElement::DelegateElement;
+
+  const char* get_type_name() const override { return "repeat"; }
+
+  void set_count(uint32_t count) { count_ = count; }
+
+  void on_show() override;
+  void on_child_complete(Element* child) override;
+
+ protected:
+  uint32_t count_ = 1;
+  uint32_t completed_count_ = 0;
 };
 
 }  // namespace esphome::elements

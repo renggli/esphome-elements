@@ -18,6 +18,16 @@ enum class ActiveMode : std::uint8_t {
   NEVER,
 };
 
+/// Strategy to infer the completion of a container from its children.
+enum class CompleteMode : std::uint8_t {
+  /// The container completes once all active completable children complete.
+  ALL,
+  /// The container completes when any active child completes.
+  ANY,
+  /// The container never completes from its children.
+  NEVER,
+};
+
 /// Element that holds a list of child elements. Subclasses decide how many
 /// are drawn and which ones are considered visible.
 class ContainerElement : public Element {
@@ -29,18 +39,29 @@ class ContainerElement : public Element {
   void set_active_mode(ActiveMode active_mode) { active_mode_ = active_mode; }
   ActiveMode get_active_mode() { return active_mode_; }
 
+  void set_complete_mode(CompleteMode complete_mode) {
+    complete_mode_ = complete_mode;
+  }
+  CompleteMode get_complete_mode() const { return complete_mode_; }
+
   void add_element(Element* element);
 
   void dump_config(int level) override;
 
   bool is_active() override;
+  bool can_complete() const override;
 
   void update_visibility(bool now_visible) override;
   void update_state() override;
 
+  void on_show() override;
+  void on_child_complete(Element* child) override;
+
  protected:
   std::vector<Element*> elements_;
+  std::vector<bool> completed_;
   ActiveMode active_mode_;
+  CompleteMode complete_mode_ = CompleteMode::ALL;
 };
 
 /// Draws multiple elements on top of each other (all visible simultaneously).

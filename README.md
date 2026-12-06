@@ -59,6 +59,7 @@ All elements support the following triggers out-of-the-box:
 
 - **on_show** (Optional, Action): An automation to perform when the element becomes visible on the display. This is useful for performing setup tasks or starting other actions.
 - **on_hide** (Optional, Action): An automation to perform when the element is no longer visible on the display. This can be used to clean up resources or stop actions.
+- **on_complete** (Optional, Action): An automation to perform when the element finishes displaying (supported on elements that can complete, such as scrolling text, composition containers, `timeout`, and `repeat`). Completions also bubble up to parent elements (for example, `sequence` and `random` auto-advance by default when their active child completes).
 
 ### Text Elements
 
@@ -82,9 +83,8 @@ All text elements support the following configuration variables:
 - **anchor** (Optional, Anchor): Specifies the reference point of the text box with an absolute `offset` and/or a relative `fraction`. This is used in conjunction with align to position the text.
 - **align** (Optional, enum): Specifies how the text is aligned at the point defined by the anchor. Possible values are
   `TOP`, `CENTER_VERTICAL`, `BASELINE`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER` (default), `CENTER_RIGHT`, `BASELINE_LEFT`, `BASELINE_CENTER`, `BASELINE_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, and `BOTTOM_RIGHT`.
-- **scroll_mode** (Optional, enum): Specifies the scrolling behavior of the text, if any. Useful for long texts that exceed the display area. Possible values are `NONE` (default), `LEFT_TO_RIGHT`, `RIGHT_TO_LEFT`, `BOTTOM_TO_TOP`, and `TOP_TO_BOTTOM`. If scrolling is enabled, an `on_complete` trigger is fired each time the animation completes a full pass.
+- **scroll_mode** (Optional, enum): Specifies the scrolling behavior of the text, if any. Useful for long texts that exceed the display area. Possible values are `NONE` (default), `LEFT_TO_RIGHT`, `RIGHT_TO_LEFT`, `BOTTOM_TO_TOP`, and `TOP_TO_BOTTOM`. If scrolling is enabled, an `on_complete` trigger is fired each time the animation completes a full pass. Empty text is treated as inactive (`is_active()` returns `false`) and automatically skipped by selection elements.
 - **scroll_speed** (Optional, float): Specifies the speed of the scrolling animation in pixels per second.
-- **on_complete** (Optional, Action): An automation to perform when the text has finished displaying. For scrolling text, this fires once per completed scroll pass. For static or empty text, this fires once per visibility cycle.
 
 The following example scrolls the string "Hello World" over the display:
 
@@ -261,6 +261,10 @@ The following configuration variables are supported:
   - `ANY`: the container is active, if any of its children are (default for `overlay`);
   - `ALL`: the container is active, if all of its children are (default for `horizontal` and `vertical`); and
   - `NEVER`: the container is never active.
+- **complete_mode** (Optional, enum): Specifies how child `on_complete` events propagate to the container. Possible values are:
+  - `ALL` (default): completes once every active child capable of completing has completed at least once;
+  - `ANY`: completes whenever any active child completes; and
+  - `NEVER`: ignores child completions.
 - **elements** (Required, Array&lt;Element&gt;): A list of child elements in the desired drawing order.
 
 The following example displays the string "Time" above the current time:
@@ -282,8 +286,8 @@ elements:
 This category of elements displays exactly one child at a time, with different strategies for choosing which one.
 
 - `priority`: Displays the first active child element in its list, re-evaluated each frame based on each child's `is_active` state.
-- `sequence`: Presents its children in a defined order. Use the `elements.next` and `elements.prev` actions to advance to the next or previous active child.
-- `random`: Shows its active children in a random order, avoiding recently shown items. Use the `elements.next` and `elements.prev` actions to advance to another child.
+- `sequence`: Presents its active children in a defined order, automatically advancing when the current child completes (configurable via `auto_advance`) and skipping inactive children. Use the `elements.next` and `elements.prev` actions to advance manually.
+- `random`: Shows its active children in a random order, avoiding recently shown items, automatically advancing when the current child completes (configurable via `auto_advance`) and skipping inactive children. Use the `elements.next` and `elements.prev` actions to advance manually.
 
 **Navigation Actions:**
 
@@ -296,15 +300,19 @@ Both require the `id` of the target element.
 The following configuration variables are supported:
 
 - **elements** (Required, Array&lt;Element&gt;): A list of child elements.
+- **auto_advance** (Optional, boolean, only on `sequence` and `random`): Whether to automatically advance to the next active child when the current child completes. Defaults to `true`.
 - **on_change** (Optional, Action): An automation to perform when the active child changes. The variables `from_index` and `to_index` provide the indices of the transition.
 
 ### Delegate Elements
 
 Changes the default behavior of elements by wrapping them.
 
-- `timeout`: Wraps a single child element and fires an `on_complete` trigger after a configurable duration of being visible. The timer resets each time the element becomes visible.
-  - **duration** (Optional, time): The time after which the `on_complete` trigger fires.
-  - **on_complete** (Optional, Action): An automation to perform when the timeout elapses.
+- `timeout`: Wraps a single child element and fires `on_complete` based on configurable time bounds and child completion. The timer resets each time the element becomes visible or completes.
+  - **duration** (Optional, time): Exact duration after which `on_complete` fires (cannot be combined with `min_duration` or `max_duration`).
+  - **min_duration** (Optional, time): Minimum visible time before a child's `on_complete` can trigger `timeout`'s `on_complete` (or before completing a non-completing child when `max_duration` is unset).
+  - **max_duration** (Optional, time): Maximum visible time after which `on_complete` fires even if the child has not completed.
+- `repeat`: Wraps a single child element and fires `on_complete` after the child completes a configured number of times.
+  - **count** (Optional, int): Number of child completions required before `on_complete` fires (default `1`).
 
 The following configuration variable is supported:
 

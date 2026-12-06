@@ -34,6 +34,15 @@ void Element::on_hide() {
   on_hide_callbacks_.call(this);
 }
 
+void Element::on_complete() {
+  ESP_LOGI(ELEMENT_TAG, "Triggering `on_complete` for %s (%p)", get_type_name(),
+           this);
+  on_complete_callbacks_.call(this);
+  if (parent_ != nullptr) {
+    parent_->on_child_complete(this);
+  }
+}
+
 void Element::update_visibility(bool now_visible) {
   if (!visible_ && now_visible) {
     visible_ = true;

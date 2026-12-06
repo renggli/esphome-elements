@@ -20,6 +20,10 @@ class SelectElement : public Element {
   bool is_active() override;
   void update_state() override;
   void update_visibility(bool now_visible) override;
+  void draw(display::Display& display) override;
+  void on_child_complete(Element* child) override;
+
+  void set_auto_advance(bool auto_advance) { auto_advance_ = auto_advance; }
 
   /// Return the index of an element, or -1 if not found.
   int index_of(const Element* element) const;
@@ -50,6 +54,7 @@ class SelectElement : public Element {
  protected:
   std::vector<Element*> elements_;
   int index_ = -1;
+  bool auto_advance_ = true;
   LazyCallbackManager<void(SelectElement*, int, int)> on_change_callbacks_;
 };
 
@@ -115,8 +120,9 @@ class PriorityElement : public SelectElement {
 
   const char* get_type_name() const override { return "priority"; }
 
-  void draw(display::Display& display) override;
+  bool can_complete() const override;
   void update_state() override;
+  void on_child_complete(Element* child) override;
 
   void prev() override {}
   void next() override {}
@@ -137,7 +143,6 @@ class RandomElement : public SelectElement {
 
   const char* get_type_name() const override { return "random"; }
 
-  void draw(display::Display& display) override;
   void update_state() override;
 
   void prev() override;
@@ -209,7 +214,6 @@ class SequenceElement : public SelectElement {
 
   const char* get_type_name() const override { return "sequence"; }
 
-  void draw(display::Display& display) override;
   void update_state() override;
 
   void prev() override;

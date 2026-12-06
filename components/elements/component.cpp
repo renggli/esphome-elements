@@ -40,6 +40,7 @@ void ElementComponent::dump_config() {
 
 void ElementComponent::loop() {
   if (root_ == nullptr) return;
+  root_->update_visibility(true);
   root_->update_state();
   root_->update_visibility(true);
 }

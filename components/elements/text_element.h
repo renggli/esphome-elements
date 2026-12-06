@@ -36,21 +36,14 @@ class TextElement : public Element {
   /// Property indicating whether this element has text to display.
   bool is_active() override;
 
+  bool can_complete() const override {
+    return scroll_mode_ != ScrollMode::NONE;
+  }
+
   void draw(display::Display& display) override;
 
   /// Called when the element becomes visible; resets scroll position.
   void on_show() override;
-
-  /// Called when the element is hidden; resets scroll and completion state.
-  void on_hide() override;
-
-  /// Register a callback for when the text has finished displaying.
-  void add_on_complete_callback(std::function<void(TextElement*)>&& callback) {
-    on_complete_callbacks_.add(std::move(callback));
-  }
-
-  /// Called when the text has finished displaying.
-  void on_complete();
 
  protected:
   display::BaseFont* font_ = nullptr;
@@ -68,19 +61,6 @@ class TextElement : public Element {
   bool request_measurement_ = true;
   Point<int> measured_position_;
   Point<int> measured_extent_;
-
-  /// True after on_complete has fired; reset by on_show/on_hide.
-  bool complete_ = false;
-
-  LazyCallbackManager<void(TextElement*)> on_complete_callbacks_;
-};
-
-class TextElementCompleteTrigger : public Trigger<TextElement&> {
- public:
-  explicit TextElementCompleteTrigger(TextElement* parent) {
-    parent->add_on_complete_callback(
-        [this](TextElement* element) { trigger(*element); });
-  }
 };
 
 /// Text element that displays a fixed string.

@@ -2,8 +2,6 @@
 
 namespace esphome::elements {
 
-static const char* const TEXT_ELEMENT_TAG = "elements.text";
-
 using display::TextAlign;
 
 const int TEXT_ALIGN_X = (int)TextAlign::LEFT |
@@ -20,14 +18,8 @@ void TextElement::draw(display::Display& display) {
     request_measurement_ = true;
   }
 
-  // If there is no text, signal completion once and skip drawing.
-  if (text_.empty()) {
-    if (!complete_) {
-      complete_ = true;
-      on_complete();
-    }
-    return;
-  }
+  // If there is no text, skip drawing.
+  if (text_.empty()) return;
 
   // Compute the placement of the text.
   Point<int> point = anchor_.get(Point<int>::from_extent(display));
@@ -64,7 +56,6 @@ void TextElement::draw(display::Display& display) {
         current.y + measured_extent_.y < 0 ||
         current.y > display.get_height()) {
       scroll_offset_ = 0.0f;
-      complete_ = false;
       on_complete();
       return;
     }
@@ -99,21 +90,7 @@ void TextElement::on_show() {
   }
   scroll_offset_ = 0.0f;
   last_scroll_time_ = millis();
-  complete_ = false;
   Element::on_show();
-}
-
-void TextElement::on_hide() {
-  scroll_offset_ = 0.0f;
-  last_scroll_time_ = 0;
-  complete_ = false;
-  Element::on_hide();
-}
-
-void TextElement::on_complete() {
-  ESP_LOGI(TEXT_ELEMENT_TAG, "Triggering `on_complete` for %s (%p)",
-           get_type_name(), this);
-  on_complete_callbacks_.call(this);
 }
 
 bool TextElement::is_active() { return !get_text().empty(); }

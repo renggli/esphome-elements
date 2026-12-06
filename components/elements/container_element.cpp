@@ -1,5 +1,7 @@
 #include "container_element.h"
 
+#include <algorithm>
+
 #include "display.h"
 
 namespace esphome::elements {
@@ -10,6 +12,7 @@ namespace esphome::elements {
 
 void ContainerElement::add_element(Element* element) {
   elements_.push_back(element);
+  completed_.push_back(false);
 }
 
 void ContainerElement::dump_config(int level) {
@@ -50,6 +53,45 @@ void ContainerElement::update_visibility(bool now_visible) {
   Element::update_visibility(now_visible);
   for (Element* element : elements_) {
     element->update_visibility(this->visible_);
+  }
+}
+
+bool ContainerElement::can_complete() const {
+  if (complete_mode_ == CompleteMode::NEVER) return false;
+  for (Element* element : elements_) {
+    if (element->can_complete()) return true;
+  }
+  return false;
+}
+
+void ContainerElement::on_show() {
+  std::fill(completed_.begin(), completed_.end(), false);
+  Element::on_show();
+}
+
+void ContainerElement::on_child_complete(Element* child) {
+  if (!this->visible_) return;
+  switch (complete_mode_) {
+    case CompleteMode::NEVER:
+      return;
+    case CompleteMode::ANY:
+      on_complete();
+      return;
+    case CompleteMode::ALL:
+      for (size_t i = 0; i < elements_.size(); i++) {
+        if (elements_[i] == child) {
+          completed_[i] = true;
+        }
+      }
+      for (size_t i = 0; i < elements_.size(); i++) {
+        if (elements_[i]->is_active() && elements_[i]->can_complete() &&
+            !completed_[i]) {
+          return;
+        }
+      }
+      std::fill(completed_.begin(), completed_.end(), false);
+      on_complete();
+      return;
   }
 }
 

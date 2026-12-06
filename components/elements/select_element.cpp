@@ -42,6 +42,20 @@ void SelectElement::update_visibility(bool now_visible) {
   }
 }
 
+void SelectElement::draw(display::Display& display) {
+  if (index_ != -1) {
+    elements_[index_]->draw(display);
+  }
+}
+
+void SelectElement::on_child_complete(Element* child) {
+  if (!this->visible_ || !auto_advance_) return;
+  if (index_ >= 0 && index_ < static_cast<int>(elements_.size()) &&
+      elements_[index_] == child) {
+    next();
+  }
+}
+
 int SelectElement::index_of(const Element* element) const {
   if (element == nullptr) return -1;
   for (size_t i = 0; i < elements_.size(); i++) {
@@ -84,8 +98,6 @@ void SelectElement::on_change(int from_index, int to_index) {
 // PriorityElement
 // ---------------------------------------------------------------------------
 
-static const char* const PRIORITY_ELEMENT_TAG = "elements.priority";
-
 int PriorityElement::find_active_index_() const {
   for (int i = 0; i < (int)elements_.size(); i++) {
     if (elements_[i]->is_active()) {
@@ -95,14 +107,21 @@ int PriorityElement::find_active_index_() const {
   return -1;
 }
 
+bool PriorityElement::can_complete() const {
+  return index_ >= 0 && index_ < static_cast<int>(elements_.size()) &&
+         elements_[index_]->can_complete();
+}
+
 void PriorityElement::update_state() {
   SelectElement::update_state();
   go_to(find_active_index_());
 }
 
-void PriorityElement::draw(display::Display& display) {
-  if (index_ != -1) {
-    elements_[index_]->draw(display);
+void PriorityElement::on_child_complete(Element* child) {
+  if (!this->visible_) return;
+  if (index_ >= 0 && index_ < static_cast<int>(elements_.size()) &&
+      elements_[index_] == child) {
+    on_complete();
   }
 }
 
@@ -110,18 +129,10 @@ void PriorityElement::draw(display::Display& display) {
 // RandomElement
 // ---------------------------------------------------------------------------
 
-static const char* const RANDOM_ELEMENT_TAG = "elements.random";
-
 void RandomElement::update_state() {
   SelectElement::update_state();
-  if (index_ == -1) {
+  if (index_ == -1 || !elements_[index_]->is_active()) {
     next();
-  }
-}
-
-void RandomElement::draw(display::Display& display) {
-  if (index_ != -1) {
-    elements_[index_]->draw(display);
   }
 }
 
@@ -194,6 +205,8 @@ void RandomElement::next() {
     int index = candidates[random_uint32() % candidates.size()];
     update_history_();
     go_to(index);
+  } else if (index_ != -1 && !elements_[index_]->is_active()) {
+    go_to(-1);
   }
 }
 
@@ -201,40 +214,42 @@ void RandomElement::next() {
 // SequenceElement
 // ---------------------------------------------------------------------------
 
-static const char* const SEQUENCE_ELEMENT_TAG = "elements.sequence";
-
 void SequenceElement::update_state() {
   SelectElement::update_state();
-  if (index_ == -1) {
+  if (index_ == -1 || !elements_[index_]->is_active()) {
     next();
-  }
-}
-
-void SequenceElement::draw(display::Display& display) {
-  if (index_ != -1) {
-    elements_[index_]->draw(display);
   }
 }
 
 void SequenceElement::prev() {
   int count = elements_.size();
-  for (int offset = 1; offset < count; offset++) {
-    int new_index = (index_ - offset + count) % count;
-    if (elements_[new_index]->is_active()) {
+  if (count == 0) return;
+  int start = index_ == -1 ? count - 1 : index_ - 1;
+  for (int offset = 0; offset < count; offset++) {
+    int new_index = (start - offset + count) % count;
+    if (new_index != index_ && elements_[new_index]->is_active()) {
       go_to(new_index);
       return;
     }
+  }
+  if (index_ != -1 && !elements_[index_]->is_active()) {
+    go_to(-1);
   }
 }
 
 void SequenceElement::next() {
   int count = elements_.size();
-  for (int offset = 1; offset < count; offset++) {
-    int new_index = (index_ + offset) % count;
-    if (elements_[new_index]->is_active()) {
+  if (count == 0) return;
+  int start = index_ == -1 ? 0 : index_ + 1;
+  for (int offset = 0; offset < count; offset++) {
+    int new_index = (start + offset) % count;
+    if (new_index != index_ && elements_[new_index]->is_active()) {
       go_to(new_index);
       return;
     }
+  }
+  if (index_ != -1 && !elements_[index_]->is_active()) {
+    go_to(-1);
   }
 }
 

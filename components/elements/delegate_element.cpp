@@ -14,6 +14,10 @@ bool DelegateElement::is_active() {
   return element_ != nullptr && element_->is_active();
 }
 
+bool DelegateElement::can_complete() const {
+  return element_ != nullptr && element_->can_complete();
+}
+
 void DelegateElement::update_state() {
   Element::update_state();
   if (element_ == nullptr) return;
@@ -31,38 +35,63 @@ void DelegateElement::draw(display::Display& display) {
   element_->draw(display);
 }
 
+void DelegateElement::on_child_complete(Element* /*child*/) {
+  if (this->visible_) on_complete();
+}
+
 // ---------------------------------------------------------------------------
 // TimeoutElement
 // ---------------------------------------------------------------------------
 
-static const char* const TIMEOUT_ELEMENT_TAG = "elements.timeout";
+bool TimeoutElement::can_complete() const {
+  return min_duration_ms_ > 0 || max_duration_ms_ > 0 ||
+         DelegateElement::can_complete();
+}
 
 void TimeoutElement::update_state() {
   DelegateElement::update_state();
-  if (this->visible_) {
-    uint32_t current_ms = millis();
-    if (start_time_ != 0 && current_ms - start_time_ >= duration_ms_) {
-      start_time_ = current_ms;
-      on_complete();
-    }
+  if (!this->visible_) return;
+  uint32_t now = millis();
+  uint32_t limit = max_duration_ms_ > 0
+                       ? max_duration_ms_
+                       : (element_ != nullptr && element_->can_complete()
+                              ? 0
+                              : min_duration_ms_);
+  if (limit > 0 && now - start_time_ >= limit) {
+    start_time_ = now;
+    on_complete();
   }
 }
 
 void TimeoutElement::on_show() {
   start_time_ = millis();
-  if (start_time_ == 0) start_time_ = 1;
   DelegateElement::on_show();
 }
 
-void TimeoutElement::on_hide() {
-  start_time_ = 0;
-  DelegateElement::on_hide();
+void TimeoutElement::on_child_complete(Element* /*child*/) {
+  if (!this->visible_) return;
+  uint32_t now = millis();
+  if (now - start_time_ >= min_duration_ms_) {
+    start_time_ = now;
+    on_complete();
+  }
 }
 
-void TimeoutElement::on_complete() {
-  ESP_LOGI(TIMEOUT_ELEMENT_TAG, "Triggering `on_complete` for %s (%p): %lu ms",
-           get_type_name(), this, duration_ms_);
-  on_complete_callbacks_.call(this);
+// ---------------------------------------------------------------------------
+// RepeatElement
+// ---------------------------------------------------------------------------
+
+void RepeatElement::on_show() {
+  completed_count_ = 0;
+  DelegateElement::on_show();
+}
+
+void RepeatElement::on_child_complete(Element* /*child*/) {
+  if (!this->visible_) return;
+  if (++completed_count_ >= count_) {
+    completed_count_ = 0;
+    on_complete();
+  }
 }
 
 }  // namespace esphome::elements

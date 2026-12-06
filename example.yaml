@@ -290,16 +290,10 @@ elements:
         scroll_mode: LEFT_TO_RIGHT
         scroll_speed: 24 # pixel per second
         color: deep_purple_400
-        on_complete:
-          - then:
-              - elements.next: primary_elements
       # Time and Date
       - type: timeout
         id: time_element
         duration: 10s
-        on_complete:
-          - then:
-              - elements.next: primary_elements
         element:
           type: vertical
           elements:
@@ -324,7 +318,6 @@ elements:
         duration: 10s
         on_complete:
           - then:
-              - elements.next: primary_elements
               - elements.next: weather_sequence
         element:
           type: sequence
@@ -376,10 +369,8 @@ elements:
                       scale: 0.5
       # Calendar
       - type: timeout
-        duration: 10s
-        on_complete:
-          - then:
-              - elements.next: primary_elements
+        min_duration: 10s
+        max_duration: 30s
         element:
           type: vertical
           active_mode: any
@@ -396,30 +387,27 @@ elements:
               scroll_mode: LEFT_TO_RIGHT
       # Dishwasher
       - type: timeout
-        duration: 10s
-        on_complete:
-          - then:
-              - elements.next: primary_elements
+        max_duration: 30s
         element:
-          type: vertical
-          active_mode: any
-          elements:
-            - type: static_text
-              id: dishwasher_status_text_element
-              font: font_spleen_5x8
-              color: light_green_400
-              scroll_mode: LEFT_TO_RIGHT
-            - type: static_text
-              id: dishwasher_notification_text_element
-              font: font_spleen_5x8
-              color: cyan_300
-              scroll_mode: LEFT_TO_RIGHT
+          type: repeat
+          count: 2
+          element:
+            type: vertical
+            active_mode: any
+            elements:
+              - type: static_text
+                id: dishwasher_status_text_element
+                font: font_spleen_5x8
+                color: light_green_400
+                scroll_mode: LEFT_TO_RIGHT
+              - type: static_text
+                id: dishwasher_notification_text_element
+                font: font_spleen_5x8
+                color: cyan_300
+                scroll_mode: LEFT_TO_RIGHT
       # Flight
       - type: timeout
         duration: 10s
-        on_complete:
-          - then:
-              - elements.next: primary_elements
         element:
           type: vertical
           active_mode: any
@@ -443,9 +431,6 @@ elements:
       # Timer
       - type: timeout
         duration: 10s
-        on_complete:
-          - then:
-              - elements.next: primary_elements
         element:
           type: dynamic_text
           font: font_matrix_chunky_6
@@ -465,9 +450,6 @@ elements:
       - type: timeout
         id: temperature_element
         duration: 10s
-        on_complete:
-          - then:
-              - elements.next: primary_elements
         element:
           type: vertical
           elements:
@@ -480,9 +462,6 @@ elements:
       # Particles
       - type: timeout
         duration: 10s
-        on_complete:
-          - then:
-              - elements.next: primary_elements
         element:
           type: vertical
           elements:
@@ -495,9 +474,6 @@ elements:
       # Sun, Moon, and Wind
       - type: timeout
         duration: 10s
-        on_complete:
-          - then:
-              - elements.next: primary_elements
         element:
           type: custom
           is_active: |-
@@ -561,9 +537,6 @@ elements:
       # Analog Clock
       - type: timeout
         duration: 10s
-        on_complete:
-          - then:
-              - elements.next: primary_elements
         element:
           type: clock
           time: current_time
@@ -584,7 +557,6 @@ elements:
         duration: 20s
         on_complete:
           - then:
-              - elements.next: primary_elements
               - elements.next: animation_sequence
         element:
           type: random

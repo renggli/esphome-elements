@@ -36,6 +36,9 @@ class Element {
   /// might decide to skip the display of the element if it returns false.
   virtual bool is_active() { return true; }
 
+  /// Returns true if this element can naturally fire `on_complete`.
+  virtual bool can_complete() const { return false; }
+
   /// Property indicating if this element is currently visible (drawn by its
   /// parent).
   bool is_visible() const { return visible_; }
@@ -64,6 +67,17 @@ class Element {
   /// Called when the element transitions from visible to hidden.
   virtual void on_hide();
 
+  /// Register a callback for when the element has finished displaying.
+  void add_on_complete_callback(std::function<void(Element*)>&& callback) {
+    on_complete_callbacks_.add(std::move(callback));
+  }
+
+  /// Called when the element has finished displaying.
+  virtual void on_complete();
+
+  /// Called when a direct child finishes displaying.
+  virtual void on_child_complete(Element* child) {}
+
  protected:
   ElementComponent* component_;
   Element* parent_;
@@ -73,6 +87,7 @@ class Element {
 
   LazyCallbackManager<void(Element*)> on_show_callbacks_;
   LazyCallbackManager<void(Element*)> on_hide_callbacks_;
+  LazyCallbackManager<void(Element*)> on_complete_callbacks_;
 };
 
 class ElementShowTrigger : public Trigger<Element&> {
@@ -87,6 +102,14 @@ class ElementHideTrigger : public Trigger<Element&> {
  public:
   explicit ElementHideTrigger(Element* parent) {
     parent->add_on_hide_callback(
+        [this](Element* element) { trigger(*element); });
+  }
+};
+
+class ElementCompleteTrigger : public Trigger<Element&> {
+ public:
+  explicit ElementCompleteTrigger(Element* parent) {
+    parent->add_on_complete_callback(
         [this](Element* element) { trigger(*element); });
   }
 };

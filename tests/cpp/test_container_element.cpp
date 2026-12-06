@@ -97,6 +97,63 @@ TEST(OverlayElement, BlendedModesOpacityZeroAndHideCleanup) {
   EXPECT_EQ(disp.get_pixel(3, 4), Color(200, 150, 255));
 }
 
+TEST(OverlayElement, RuntimeBlendSettersAndOpacityClamping) {
+  MockElement bg, fg;
+  bg.draw_callback = [](display::Display& d, const display::Rect& b) {
+    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(100, 100, 100));
+  };
+  fg.draw_callback = [](display::Display& d, const display::Rect& b) {
+    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(100, 50, 100));
+  };
+
+  OverlayElement overlay(nullptr, nullptr);
+  overlay.add_element(&bg);
+  overlay.add_element(&fg);
+
+  // Defaults and out-of-bounds safety
+  EXPECT_NEAR(overlay.get_opacity(1), 1.0f, 0.001f);
+  overlay.set_opacity(5, 0.2f);
+  overlay.set_blend_mode(5, BlendMode::ADD);
+  EXPECT_NEAR(overlay.get_opacity(5), 1.0f, 0.001f);
+
+  // Lazy activation via set_blend_mode and set_opacity with clamping
+  overlay.set_blend_mode(1, BlendMode::ADD);
+  overlay.set_opacity(1, 2.0f);
+  EXPECT_NEAR(overlay.get_opacity(1), 1.0f, 0.001f);
+
+  MockDisplay disp(4, 4);
+  overlay.draw(disp, display::Rect(0, 0, 4, 4));
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 150, 200));
+
+  overlay.set_opacity(1, -0.5f);
+  EXPECT_NEAR(overlay.get_opacity(1), 0.0f, 0.001f);
+  overlay.draw(disp, display::Rect(0, 0, 4, 4));
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(100, 100, 100));
+
+  // set_item sets both blend mode and byte opacity; set_blend_mode /
+  // set_opacity preserve the sibling field when updating individually.
+  overlay.set_item(1, OverlayItem{BlendMode::ADD, 128});
+  EXPECT_NEAR(overlay.get_opacity(1), 128.0f / 255.0f, 0.005f);
+  overlay.set_blend_mode(1, BlendMode::MULTIPLY);
+  EXPECT_NEAR(overlay.get_opacity(1), 128.0f / 255.0f, 0.005f);
+  disp.clear_records();
+  overlay.draw(disp, display::Rect(0, 0, 4, 4));
+  // MULTIPLY of (100,100,100) and (100,50,100) is (~39, ~20, ~39), blended at
+  // ~50%
+  // -> R ≈ 70, G ≈ 60, B ≈ 70.
+  Color mult_half = disp.get_pixel(0, 0);
+  EXPECT_GT(mult_half.g, 55);
+  EXPECT_LT(mult_half.g, 65);
+  EXPECT_GT(mult_half.r, mult_half.g);
+
+  overlay.set_opacity(1, 1.0f);
+  disp.clear_records();
+  overlay.draw(disp, display::Rect(0, 0, 4, 4));
+  Color mult_full = disp.get_pixel(0, 0);
+  EXPECT_LT(mult_full.r, 42);
+  EXPECT_LT(mult_full.g, 22);
+}
+
 TEST(FlexElement, RowWeightedGrowAndColumnDirection) {
   MockElement a, b, c;
   FlexElement flex(nullptr, nullptr);

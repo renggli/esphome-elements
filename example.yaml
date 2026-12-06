@@ -282,6 +282,10 @@ elements:
   element:
     type: random
     id: primary_elements
+    transition: slide_left
+    transition_duration: 450ms
+    transition_easing: ease_in_out
+    reverse_on_prev: true
     elements:
       # Message
       - type: static_text
@@ -316,7 +320,7 @@ elements:
       - type: timeout
         id: weather_element
         duration: 10s
-        on_complete:
+        on_hide:
           - then:
               - elements.next: weather_sequence
         element:
@@ -555,7 +559,7 @@ elements:
       # Animations
       - type: timeout
         duration: 20s
-        on_complete:
+        on_hide:
           - then:
               - elements.next: animation_sequence
         element:

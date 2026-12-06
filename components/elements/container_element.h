@@ -78,6 +78,7 @@ class OverlayBlender {
  public:
   virtual ~OverlayBlender() = default;
   virtual void set_item(size_t index, OverlayItem item) = 0;
+  virtual OverlayItem get_item(size_t index) const = 0;
   virtual void draw(const std::vector<Element*>& elements,
                     display::Display& display, const display::Rect& bounds) = 0;
   virtual void on_hide() = 0;
@@ -93,6 +94,16 @@ class OverlayElement : public ContainerElement {
 
   using ContainerElement::add_element;
   void add_element(Element* element, OverlayItem item);
+
+  /// Update compositing options for a child layer at runtime.
+  void set_item(size_t index, OverlayItem item);
+  /// Update the blend mode for a child layer, preserving its opacity.
+  void set_blend_mode(size_t index, BlendMode mode);
+  /// Update the opacity [0.0, 1.0] for a child layer, preserving its blend
+  /// mode.
+  void set_opacity(size_t index, float opacity);
+  /// Return the normalized opacity [0.0, 1.0] of a child layer.
+  float get_opacity(size_t index) const;
 
   void on_hide() override;
   void draw(display::Display& display, const display::Rect& bounds) override;

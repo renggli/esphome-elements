@@ -1,0 +1,140 @@
+external_components:
+  - source: github://renggli/esphome-clock
+  - source:
+      type: local
+      path: components
+
+packages:
+  matrix_fonts: !include assets/fonts/matrix.yaml
+  hardware_config: !include common/hardware.yaml
+  display_config: !include common/display.yaml
+
+esphome:
+  merge_warnings: false
+
+globals:
+  - id: blend_start_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+
+elements:
+  id: elements_display
+  display: led_display
+  element:
+    # Full-screen 2x2 blend showcase over animated wave background
+    type: overlay
+    id: blend_stage
+    elements:
+      # Layer 0: warm animated wave background
+      - type: wave_animation
+        speed: 0.4
+        color_scheme:
+          type: gradient
+          from: "#3e1000"
+          to: "#ff8f00"
+
+      # Layer 1 (top half): blended rotating cube (top-left) and inset gradient rectangle (top-right)
+      - type: padding
+        bottom: 16
+        blend_mode: normal
+        opacity: 0.0
+        element:
+          type: horizontal
+          elements:
+            - type: solid_animation
+              flex: 1
+              shape: cube
+              mode: solid
+              speed: 1.0
+              color_scheme:
+                type: gradient
+                from: "#002080"
+                to: "#00e5ff"
+            - type: padding
+              flex: 1
+              all: 2
+              element:
+                type: rectangle
+                direction: diagonal
+                color_scheme:
+                  type: sequence
+                  schemes:
+                    - type: gradient
+                      from: "#001030"
+                      to: "#00e5ff"
+                    - type: gradient
+                      from: "#00e5ff"
+                      to: "#ffffff"
+
+      # Layer 2 (bottom half, unblended): blend mode label (bottom-left) and opacity (bottom-right)
+      - type: padding
+        top: 16
+        element:
+          type: horizontal
+          elements:
+            - type: sequence
+              flex: 1
+              id: primary_elements
+              on_change:
+                - lambda: |-
+                    static constexpr elements::BlendMode kModes[] = {
+                        elements::BlendMode::NORMAL,
+                        elements::BlendMode::ADD,
+                        elements::BlendMode::SCREEN,
+                        elements::BlendMode::MULTIPLY,
+                        elements::BlendMode::LIGHTEN,
+                        elements::BlendMode::DARKEN,
+                    };
+                    if (to_index >= 0 && to_index < 6) {
+                      id(blend_stage).set_blend_mode(1, kModes[to_index]);
+                    }
+                    id(blend_start_ms) = millis();
+              elements:
+                - type: timeout
+                  duration: 10s
+                  element: &hud_label
+                    type: static_text
+                    font: font_matrix_light_6
+                    anchor:
+                      fraction: { x: 0.5, y: 0.5 }
+                    align: CENTER
+                    color: "#ffffff"
+                    text: "NORM"
+                - type: timeout
+                  duration: 10s
+                  element: { <<: *hud_label, text: "ADD" }
+                - type: timeout
+                  duration: 10s
+                  element: { <<: *hud_label, text: "SCRN" }
+                - type: timeout
+                  duration: 10s
+                  element: { <<: *hud_label, text: "MULT" }
+                - type: timeout
+                  duration: 10s
+                  element: { <<: *hud_label, text: "LGHT" }
+                - type: timeout
+                  duration: 10s
+                  element: { <<: *hud_label, text: "DARK" }
+
+            - type: dynamic_text
+              flex: 1
+              font: font_matrix_light_6
+              anchor:
+                fraction: { x: 0.5, y: 0.5 }
+              align: CENTER
+              color: "#ffffff"
+              lambda: |-
+                uint32_t elapsed = (millis() - id(blend_start_ms)) % 10000;
+                float op = 0.0f;
+                if (elapsed < 1000) {
+                  op = 0.0f;
+                } else if (elapsed < 4000) {
+                  op = (elapsed - 1000) / 3000.0f;
+                } else if (elapsed < 6000) {
+                  op = 1.0f;
+                } else if (elapsed < 9000) {
+                  op = 1.0f - (elapsed - 6000) / 3000.0f;
+                }
+                id(blend_stage).set_opacity(1, op);
+                return str_snprintf("%.1f", 6, op);

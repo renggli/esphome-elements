@@ -47,7 +47,7 @@ elements:
 
 [![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
 
-For a complete configuration example demonstrating various features, refer to [example.yaml](example.yaml), [example_animations.yaml](example_animations.yaml), and [example_transitions.yaml](example_transitions.yaml).
+For a complete configuration example demonstrating various features, refer to [example.yaml](example.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), and [example_blends.yaml](example_blends.yaml).
 
 ## Elements
 
@@ -219,6 +219,23 @@ The `solid_animation` renders 3D polyhedra with depth testing and supports:
   - **Primitives & Others:** `pyramid`, `cylinder`, `cone`, `torus`, `diamond`, `rhombic_dodecahedron`, `triangular_prism`, `pentagonal_prism`, `square_antiprism`, `pentagonal_antiprism`, `triangular_bipyramid`, `square_bipyramid`, `pentagonal_bipyramid`, `sphere`
 
 ![3D Shapes Overview](assets/shapes.png)
+
+### Rectangle Element
+
+Fills its bounding rectangle with a solid color or a `color_scheme` gradient.
+
+- **color** (Optional, ID or #rrggbb): Solid fill color (mutually exclusive with `color_scheme`). Defaults to white (`#ffffff`).
+- **color_scheme** (Optional, ColorScheme): Gradient palette filling the bounds (mutually exclusive with `color`). Supports the same scheme types as [Animation Elements](#animation-elements).
+- **direction** (Optional, enum): Gradient axis when `color_scheme` is set: `horizontal` (default), `vertical`, `diagonal`, or `radial`.
+
+```yaml
+type: rectangle
+direction: diagonal
+color_scheme:
+  type: gradient
+  from: "#001030"
+  to: "#00e5ff"
+```
 
 ### Custom Element
 

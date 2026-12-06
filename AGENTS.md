@@ -2,7 +2,7 @@
 
 ## Build & Test
 
-- Build command: `esphome compile <config.yaml>` (`example.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `screen.yaml`)
+- Build command: `esphome compile <config.yaml>` (`example.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `screen.yaml`)
 - Run all unit tests: `./bin/test.sh` (or `./bin/test.sh python` / `./bin/test.sh cpp`)
 - Python tests (`tests/python/`): parallel `unittest` modules (`test_<module>.py`) covering schemas, code generation, color schemes, and 3D mesh topology; executed against the Python environment providing `esphome`
 - C++ tests (`tests/cpp/`): parallel host C++20 test suites (`test_<module>.cpp`) compiled with `-std=c++20 -fsanitize=address,undefined` against lightweight ESPHome header mocks in `tests/cpp/mocks/` (`MockDisplay`, `MockFont`, `MockElement`)
@@ -26,14 +26,15 @@
 - `assets/` - Shared assets (fonts, colors, weather images)
 - `example.yaml` - Primary config for 32x32 LED matrix
 - `example_animations.yaml` - Animation showcase config
-- `example_transitions.yaml` - Screen transition and blend mode showcase config
+- `example_blends.yaml` - Layer blend mode showcase config
+- `example_transitions.yaml` - Screen transition showcase config
 - `screen.yaml` - Alternate config for 320x480 LCD display
 - `common/compatibility.h` - C++ compatibility header (`PI`, `radians`)
 
 ## Architecture
 
 - `elements` component manages a tree of `Element` objects
-- Elements: text (static/dynamic/time), image, custom, clock, animations, composition (flex/horizontal/vertical/overlay), selection (priority/sequence/random), delegate (timeout/repeat/padding)
+- Elements: text (static/dynamic/time), image, rectangle, custom, clock, animations, composition (flex/horizontal/vertical/overlay), selection (priority/sequence/random), delegate (timeout/repeat/padding)
 - Animations include blackhole, caustics, clockwork, fire, frizzle, interference, julia, lorenz, matrix, meatballs, plasma, ripples, solid (3D shapes), spectral, spiral, splatter, stars, tunnel, voronoi, wave
 - `solid_animation` renders 3D polyhedra via depth buffer with modes: `wire`, `hidden`, `solid`
 - Element components auto-load: `display`, `image`, `time`

@@ -5,6 +5,7 @@ from . import (
     container_element,
     delegate_element,
     image_element,
+    rectangle_element,
     select_element,
     text_element,
 )

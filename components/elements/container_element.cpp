@@ -111,6 +111,10 @@ class DefaultOverlayBlender : public OverlayBlender {
     items_[index] = item;
   }
 
+  OverlayItem get_item(size_t index) const override {
+    return index < items_.size() ? items_[index] : OverlayItem{};
+  }
+
   void on_hide() override { canvas_.reset(); }
 
   void draw(const std::vector<Element*>& elements, display::Display& display,
@@ -155,13 +159,41 @@ class DefaultOverlayBlender : public OverlayBlender {
 
 void OverlayElement::add_element(Element* element, OverlayItem item) {
   ContainerElement::add_element(element);
-  if (blender_ != nullptr || item.blend_mode != BlendMode::NORMAL ||
-      item.opacity != 255) {
-    if (blender_ == nullptr) {
-      blender_ = std::make_unique<DefaultOverlayBlender>();
-    }
-    blender_->set_item(elements_.size() - 1, item);
+  set_item(elements_.size() - 1, item);
+}
+
+void OverlayElement::set_item(size_t index, OverlayItem item) {
+  if (index >= elements_.size()) return;
+  if (blender_ == nullptr && item.blend_mode == BlendMode::NORMAL &&
+      item.opacity == 255) {
+    return;
   }
+  if (blender_ == nullptr) {
+    blender_ = std::make_unique<DefaultOverlayBlender>();
+  }
+  blender_->set_item(index, item);
+}
+
+void OverlayElement::set_blend_mode(size_t index, BlendMode mode) {
+  if (index >= elements_.size()) return;
+  OverlayItem item =
+      blender_ != nullptr ? blender_->get_item(index) : OverlayItem{};
+  item.blend_mode = mode;
+  set_item(index, item);
+}
+
+void OverlayElement::set_opacity(size_t index, float opacity) {
+  if (index >= elements_.size()) return;
+  OverlayItem item =
+      blender_ != nullptr ? blender_->get_item(index) : OverlayItem{};
+  float clamped = std::clamp(opacity, 0.0f, 1.0f);
+  item.opacity = static_cast<uint8_t>(std::lround(clamped * 255.0f));
+  set_item(index, item);
+}
+
+float OverlayElement::get_opacity(size_t index) const {
+  if (blender_ == nullptr || index >= elements_.size()) return 1.0f;
+  return static_cast<float>(blender_->get_item(index).opacity) / 255.0f;
 }
 
 void OverlayElement::on_hide() {

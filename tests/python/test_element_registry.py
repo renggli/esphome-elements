@@ -18,7 +18,7 @@ class ElementRegistryTests(unittest.TestCase):
             "fire_animation", "flex", "frizzle_animation", "horizontal", "image",
             "interference_animation", "julia_animation", "lorenz_animation",
             "matrix_animation", "meatballs_animation", "overlay", "padding",
-            "plasma_animation", "priority", "random", "repeat",
+            "plasma_animation", "priority", "random", "rectangle", "repeat",
             "ripples_animation", "sequence", "solid_animation",
             "spectral_animation", "spiral_animation", "splatter_animation",
             "stars_animation", "static_text", "time_text", "timeout",

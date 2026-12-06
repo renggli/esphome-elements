@@ -9,7 +9,7 @@ namespace esphome::elements {
 bool ImageElement::is_active() { return image_ != nullptr; }
 
 void ImageElement::on_hide() {
-  std::vector<Color>().swap(scaled_cache_);
+  scaled_cache_.reset();
   invalidate_cache_();
   Element::on_hide();
 }
@@ -20,6 +20,7 @@ void ImageElement::draw(display::Display& display, const display::Rect& bounds,
     return;
   }
   ScopedDisplayClip clip(display, bounds);
+  if (clip.is_empty()) return;
   Point<int> point = anchor_.get(bounds);
   if (scale_ == 1.0f) {
     display.image(point.x, point.y, image_, align_);
@@ -27,6 +28,7 @@ void ImageElement::draw(display::Display& display, const display::Rect& bounds,
   }
   const int src_w = image_->get_width();
   const int src_h = image_->get_height();
+  if (src_w <= 0 || src_h <= 0) return;
   const int dst_w = std::lround(src_w * scale_);
   const int dst_h = std::lround(src_h * scale_);
   if (dst_w <= 0 || dst_h <= 0) return;
@@ -65,25 +67,36 @@ Point<int> ImageElement::calculate_alignment_(int x, int y, int dst_w,
 
 void ImageElement::draw_scaled_(display::Display& display, int x, int y,
                                 int src_w, int src_h, int dst_w, int dst_h) {
-  const size_t expected_size = static_cast<size_t>(dst_w) * dst_h;
-  if (cached_image_ != image_ || cached_dst_w_ != dst_w ||
-      cached_dst_h_ != dst_h || scaled_cache_.size() != expected_size) {
-    scaled_cache_.resize(expected_size);
+  const size_t expected_size =
+      static_cast<size_t>(dst_w) * static_cast<size_t>(dst_h);
+  const bool cache_valid = cached_image_ == image_ && cached_dst_w_ == dst_w &&
+                           cached_dst_h_ == dst_h &&
+                           scaled_cache_.size() == expected_size;
+  if (!cache_valid) {
+    const bool use_cache = scaled_cache_.resize(expected_size);
     for (int dst_y = 0; dst_y < dst_h; dst_y++) {
       int src_y_start = dst_y * src_h / dst_h;
-      int src_y_end = (dst_y + 1) * src_h / dst_h;
-      if (src_y_end == src_y_start) {
-        src_y_end++;
-      }
+      int src_y_end = std::min(src_h, (dst_y + 1) * src_h / dst_h);
+      if (src_y_end <= src_y_start)
+        src_y_end = std::min(src_h, src_y_start + 1);
+      const size_t row = static_cast<size_t>(dst_y) * dst_w;
       for (int dst_x = 0; dst_x < dst_w; dst_x++) {
         int src_x_start = dst_x * src_w / dst_w;
-        int src_x_end = (dst_x + 1) * src_w / dst_w;
-        if (src_x_end == src_x_start) {
-          src_x_end++;
-        }
-        scaled_cache_[static_cast<size_t>(dst_y) * dst_w + dst_x] =
+        int src_x_end = std::min(src_w, (dst_x + 1) * src_w / dst_w);
+        if (src_x_end <= src_x_start)
+          src_x_end = std::min(src_w, src_x_start + 1);
+        const Color color =
             sample_box_(src_x_start, src_x_end, src_y_start, src_y_end);
+        if (use_cache) {
+          scaled_cache_[row + dst_x] = color;
+        } else if (color.raw_32 != 0) {
+          display.draw_pixel_at(x + dst_x, y + dst_y, color);
+        }
       }
+    }
+    if (!use_cache) {
+      invalidate_cache_();
+      return;
     }
     cached_image_ = image_;
     cached_dst_w_ = dst_w;
@@ -91,10 +104,10 @@ void ImageElement::draw_scaled_(display::Display& display, int x, int y,
   }
 
   for (int dst_y = 0; dst_y < dst_h; dst_y++) {
+    const size_t row = static_cast<size_t>(dst_y) * dst_w;
     for (int dst_x = 0; dst_x < dst_w; dst_x++) {
-      const Color color =
-          scaled_cache_[static_cast<size_t>(dst_y) * dst_w + dst_x];
-      if (color.w != 0 || color.r != 0 || color.g != 0 || color.b != 0) {
+      const Color color = scaled_cache_[row + dst_x];
+      if (color.raw_32 != 0) {
         display.draw_pixel_at(x + dst_x, y + dst_y, color);
       }
     }

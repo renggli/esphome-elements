@@ -69,4 +69,33 @@ TEST(Element, CompleteBubblingAndTriggers) {
   child.dump_config(0);
 }
 
+TEST(Element, RAMBufferLifecycleAndSwap) {
+  RAMBuffer<uint16_t> buf;
+  EXPECT_TRUE(buf.empty());
+  EXPECT_EQ(buf.size(), size_t(0));
+  EXPECT_TRUE(buf.assign(4, 42));
+  EXPECT_EQ(buf.size(), size_t(4));
+  EXPECT_EQ(buf[3], 42);
+
+  buf.zero();
+  EXPECT_EQ(buf[0], 0);
+  EXPECT_EQ(buf[3], 0);
+
+  RAMBuffer<uint16_t> other;
+  EXPECT_TRUE(other.assign(2, 99));
+  buf.swap(other);
+  EXPECT_EQ(buf.size(), size_t(2));
+  EXPECT_EQ(buf[1], 99);
+  EXPECT_EQ(other.size(), size_t(4));
+
+  RAMBuffer<uint16_t> moved(std::move(buf));
+  EXPECT_TRUE(buf.empty());
+  EXPECT_EQ(moved.size(), size_t(2));
+  EXPECT_EQ(moved[0], 99);
+
+  moved.reset();
+  EXPECT_TRUE(moved.empty());
+  EXPECT_EQ(moved.data(), nullptr);
+}
+
 }  // namespace esphome::elements::test

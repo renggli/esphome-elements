@@ -1,7 +1,5 @@
 #pragma once
 
-#include <vector>
-
 #include "element.h"
 #include "esphome/components/display/display.h"
 #include "esphome/components/image/image.h"
@@ -52,7 +50,7 @@ class ImageElement : public Element {
   Anchor anchor_ = {};
   display::ImageAlign align_ = display::ImageAlign::CENTER;
   float scale_ = 1.0f;
-  std::vector<Color> scaled_cache_;
+  RAMBuffer<Color> scaled_cache_;
   image::Image* cached_image_ = nullptr;
   int cached_dst_w_ = 0;
   int cached_dst_h_ = 0;

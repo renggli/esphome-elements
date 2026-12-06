@@ -128,6 +128,14 @@ TEST(ImageElement, ScaledCacheReuseInvalidationAndHideRelease) {
   img.pixel_reads = 0;
   elem.draw(disp, display::Rect(0, 0, 8, 8), make_ctx());
   EXPECT_GT(img.pixel_reads, 0);
+
+  // Zero-size source image safely skips scaled drawing without reading pixels.
+  image::Image empty_img(0, 0);
+  elem.set_image(&empty_img);
+  disp.clear_records();
+  elem.draw(disp, display::Rect(0, 0, 8, 8), make_ctx());
+  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 8, 8)), 0);
+  EXPECT_EQ(empty_img.pixel_reads, 0);
 }
 
 }  // namespace esphome::elements::test

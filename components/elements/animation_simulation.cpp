@@ -11,7 +11,7 @@ namespace esphome::elements {
 
 namespace {
 
-inline float fire_gamma(float heat) {
+inline float fire_gamma_byte(uint8_t heat) {
   static const std::array<float, 256> kGammaLut = [] {
     std::array<float, 256> lut{};
     for (int i = 0; i < 256; ++i) {
@@ -19,9 +19,7 @@ inline float fire_gamma(float heat) {
     }
     return lut;
   }();
-  if (!(heat > 0.0f)) return 0.0f;
-  if (heat >= 1.0f) return 1.0f;
-  return kGammaLut[static_cast<size_t>(heat * 255.0f + 0.5f)];
+  return kGammaLut[heat];
 }
 
 }  // namespace
@@ -64,8 +62,8 @@ void MatrixAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void FireAnimationElement::on_hide() {
-  std::vector<float>().swap(heat_buffer_);
-  std::vector<float>().swap(next_heat_);
+  heat_buffer_.reset();
+  next_heat_.reset();
   sim_accum_ = 0.0f;
   Element::on_hide();
 }
@@ -76,25 +74,26 @@ void FireAnimationElement::draw(display::Display& display,
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0) return;
-  const int size = width * height;
+  const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height);
   if (ctx.read_only) {
-    if ((int)heat_buffer_.size() != size) return;
+    if (heat_buffer_.size() != size) return;
     for (int y = 0; y < height; y++) {
       for (int x = 0; x < width; x++) {
-        float heat = fire_gamma(heat_buffer_[y * width + x]);
+        float heat =
+            fire_gamma_byte(heat_buffer_[static_cast<size_t>(y) * width + x]);
         display.draw_pixel_at(ox + x, oy + y, get_color_(heat));
       }
     }
     return;
   }
 
-  if ((int)heat_buffer_.size() != size) {
-    heat_buffer_.assign(size, 0.0f);
+  if (heat_buffer_.size() != size && !heat_buffer_.assign(size, 0)) {
+    return;
   }
   // Use a second buffer for the next state to avoid using already-cooled pixels
   // in the same pass
-  if ((int)next_heat_.size() != size) {
-    next_heat_.assign(size, 0.0f);
+  if (next_heat_.size() != size && !next_heat_.assign(size, 0)) {
+    return;
   }
 
   constexpr float kFireStep = 0.05f;
@@ -105,35 +104,39 @@ void FireAnimationElement::draw(display::Display& display,
     sim_accum_ -= kFireStep;
     ++steps;
     // Seed the bottom row with noise
+    const size_t bottom_row = static_cast<size_t>(height - 1) * width;
     for (int x = 0; x < width; x++) {
       // Seed with full [0, 1] range, but keep it hot overall
-      next_heat_[(height - 1) * width + x] =
-          std::sqrt(animation_noise(x, (int)time, start_time_));
+      float seeded = std::sqrt(animation_noise(x, (int)time, start_time_));
+      next_heat_[bottom_row + x] = static_cast<uint8_t>(
+          std::clamp(seeded * 255.0f + 0.5f, 0.0f, 255.0f));
     }
     // Propagate heat upwards with diffusion and cooling
     for (int y = 0; y < height - 1; y++) {
+      const size_t src_row = static_cast<size_t>(y + 1) * width;
+      const size_t dst_row = static_cast<size_t>(y) * width;
+      float height_factor = 1.0f + static_cast<float>(height - 1 - y) / height;
       for (int x = 0; x < width; x++) {
         // Average 3 cells below to diffuse upwards
-        float h = 0;
-        h += heat_buffer_[(y + 1) * width + std::max(0, x - 1)];
-        h += heat_buffer_[(y + 1) * width + x];
-        h += heat_buffer_[(y + 1) * width + std::min(width - 1, x + 1)];
-        h = (h / 3.0f) * strength_;
+        uint32_t sum = heat_buffer_[src_row + std::max(0, x - 1)] +
+                       heat_buffer_[src_row + x] +
+                       heat_buffer_[src_row + std::min(width - 1, x + 1)];
+        float h = (static_cast<float>(sum) / (3.0f * 255.0f)) * strength_;
         // Random jitter for the cooling factor makes it look "wispy"
         float jitter = 0.8f + 0.4f * animation_noise(x, y, (int)(time * 2.0f));
-        // Cooling factor increases with height to ensure it hits black at top
-        float height_factor = 1.0f + (float)(height - 1 - y) / height;
-        next_heat_[y * width + x] =
+        float cooled =
             std::clamp(h - (cooling_ * jitter * height_factor), 0.0f, 1.0f);
+        next_heat_[dst_row + x] = static_cast<uint8_t>(cooled * 255.0f + 0.5f);
       }
     }
     heat_buffer_.swap(next_heat_);
   }
   for (int y = 0; y < height; y++) {
+    const size_t row = static_cast<size_t>(y) * width;
     for (int x = 0; x < width; x++) {
       // Apply a gamma-like curve to "stretch" the lower heat values
       // (reds/oranges)
-      float heat = fire_gamma(heat_buffer_[y * width + x]);
+      float heat = fire_gamma_byte(heat_buffer_[row + x]);
       display.draw_pixel_at(ox + x, oy + y, get_color_(heat));
     }
   }
@@ -327,14 +330,14 @@ void FrizzleAnimationElement::draw(display::Display& display,
 // ---------------------------------------------------------------------------
 
 void SplatterAnimationElement::on_show() {
-  std::vector<Color>().swap(canvas_);
+  canvas_.reset();
   last_baked_splat_ = -1;
   activation_seed_ = random_uint32();
   AnimationElement::on_show();
 }
 
 void SplatterAnimationElement::on_hide() {
-  std::vector<Color>().swap(canvas_);
+  canvas_.reset();
   last_baked_splat_ = -1;
   AnimationElement::on_hide();
 }
@@ -413,14 +416,16 @@ void SplatterAnimationElement::draw(display::Display& display,
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0) return;
-  int size = width * height;
+  const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height);
   const float splat_interval = 2.5f / (float)std::clamp(count_, 1, 8);
   int current_splat = (int)(time / splat_interval);
   float tau = time - (float)current_splat * splat_interval;
 
   if (!ctx.read_only) {
-    if ((int)canvas_.size() != size) {
-      canvas_.assign(size, Color(0, 0, 0, 0));
+    if (canvas_.size() != size) {
+      if (!canvas_.assign(size, Color(0, 0, 0, 0))) {
+        return;
+      }
       last_baked_splat_ = -1;
     }
 
@@ -437,10 +442,10 @@ void SplatterAnimationElement::draw(display::Display& display,
   }
 
   // Draw accumulated canvas if initialized for this viewport size
-  if ((int)canvas_.size() == size) {
+  if (canvas_.size() == size) {
     for (int y = 0; y < height; ++y) {
       for (int x = 0; x < width; ++x) {
-        Color c = canvas_[y * width + x];
+        Color c = canvas_[static_cast<size_t>(y) * width + x];
         if (c.raw_32 != 0) {
           display.draw_pixel_at(ox + x, oy + y, c);
         }

@@ -67,7 +67,7 @@ class SolidAnimationElement : public AnimationElement {
     std::vector<int> px;
     std::vector<int> py;
     std::vector<uint16_t> pz;
-    std::vector<uint16_t> depth_buffer;
+    RAMBuffer<uint16_t> depth_buffer;
     std::vector<uint8_t> edge_front;
     std::vector<int> line_x;
     std::vector<int> line_y;

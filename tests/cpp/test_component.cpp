@@ -95,8 +95,10 @@ TEST(ElementComponent, WebServerHandlerStreamsValidBmp) {
   EXPECT_EQ(invalid_req.response_code(), 400);
 
   AsyncWebServerRequest oversized_req(HTTP_GET, "/icon.bmp");
-  oversized_req.set_param("width", "1024");
-  oversized_req.set_param("height", "1024");
+  oversized_req.set_param(
+      "width", std::to_string(ElementComponentHandler::MAX_BMP_DIMENSION + 1));
+  oversized_req.set_param(
+      "height", std::to_string(ElementComponentHandler::MAX_BMP_DIMENSION + 1));
   handler->handleRequest(&oversized_req);
   EXPECT_EQ(oversized_req.response_code(), 400);
 

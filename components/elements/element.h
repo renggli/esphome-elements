@@ -1,6 +1,11 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <type_traits>
+#include <utility>
 
 #include "component.h"
 #include "esphome/components/display/display.h"
@@ -8,6 +13,95 @@
 #include "esphome/core/helpers.h"
 
 namespace esphome::elements {
+
+/// Fixed-capacity buffer backed by ESPHome's RAMAllocator<T> so large
+/// frame-sized buffers prefer PSRAM when available and fail cleanly on OOM.
+template <typename T>
+class RAMBuffer {
+  static_assert(std::is_trivially_copyable_v<T>);
+
+ public:
+  RAMBuffer() = default;
+  ~RAMBuffer() { reset(); }
+
+  RAMBuffer(const RAMBuffer&) = delete;
+  RAMBuffer& operator=(const RAMBuffer&) = delete;
+
+  RAMBuffer(RAMBuffer&& other) noexcept
+      : data_(other.data_), size_(other.size_) {
+    other.data_ = nullptr;
+    other.size_ = 0;
+  }
+
+  RAMBuffer& operator=(RAMBuffer&& other) noexcept {
+    if (this != &other) {
+      reset();
+      data_ = other.data_;
+      size_ = other.size_;
+      other.data_ = nullptr;
+      other.size_ = 0;
+    }
+    return *this;
+  }
+
+  /// Allocate storage for `count` uninitialized elements, returning false on
+  /// allocation failure.
+  bool resize(size_t count) {
+    if (count == 0) {
+      reset();
+      return true;
+    }
+    if (count == size_ && data_ != nullptr) return true;
+    reset();
+    data_ = allocator_.allocate(count);
+    if (data_ == nullptr) return false;
+    size_ = count;
+    return true;
+  }
+
+  bool assign(size_t count, const T& value) {
+    if (!resize(count)) return false;
+    fill(value);
+    return true;
+  }
+
+  void reset() {
+    if (data_ != nullptr) {
+      allocator_.deallocate(data_, size_);
+      data_ = nullptr;
+      size_ = 0;
+    }
+  }
+
+  void swap(RAMBuffer& other) noexcept {
+    std::swap(data_, other.data_);
+    std::swap(size_, other.size_);
+  }
+
+  void zero() {
+    if (data_ != nullptr && size_ > 0) {
+      std::memset(data_, 0, size_ * sizeof(T));
+    }
+  }
+
+  void fill(const T& value) {
+    if (data_ != nullptr && size_ > 0) {
+      std::fill_n(data_, size_, value);
+    }
+  }
+
+  T* data() { return data_; }
+  const T* data() const { return data_; }
+  size_t size() const { return size_; }
+  bool empty() const { return size_ == 0; }
+  T& operator[](size_t i) { return data_[i]; }
+  const T& operator[](size_t i) const { return data_[i]; }
+
+ protected:
+  RAMAllocator<T> allocator_;
+  T* data_ = nullptr;
+  size_t size_ = 0;
+};
 
 /// Returns wrap-safe elapsed milliseconds from `start` to `now` (0 if behind).
 inline uint32_t elapsed_ms(uint32_t now, uint32_t start) {

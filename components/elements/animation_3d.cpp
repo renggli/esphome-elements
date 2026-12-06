@@ -106,8 +106,11 @@ void SolidAnimationElement::draw(display::Display& display,
   auto& depth_buffer = scratch_->depth_buffer;
   const size_t buffer_size =
       static_cast<size_t>(width) * static_cast<size_t>(height);
-  if (depth_buffer.size() < buffer_size) {
-    depth_buffer.assign(buffer_size, 0);
+  if (depth_buffer.size() != buffer_size) {
+    if (!depth_buffer.resize(buffer_size)) {
+      return;
+    }
+    depth_buffer.zero();
   }
 
   auto& edge_front = scratch_->edge_front;

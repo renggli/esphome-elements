@@ -50,8 +50,12 @@ class ElementComponent : public Component {
 #ifdef USE_WEBSERVER
 class ElementComponentHandler : public AsyncWebHandler {
  public:
+#ifdef USE_PSRAM
   static constexpr int MAX_BMP_DIMENSION = 512;
-  static constexpr int MAX_BMP_PIXELS = 512 * 512;
+#else
+  static constexpr int MAX_BMP_DIMENSION = 128;
+#endif
+  static constexpr int MAX_BMP_PIXELS = MAX_BMP_DIMENSION * MAX_BMP_DIMENSION;
 
   ElementComponentHandler(ElementComponent* component)
       : component_(component) {}

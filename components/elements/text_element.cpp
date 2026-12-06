@@ -48,13 +48,28 @@ bool TextElement::can_complete() const {
   return true;
 }
 
-void TextElement::draw(display::Display& display, const display::Rect& bounds,
-                       const FrameContext& ctx) {
-  // Update the text, if necessary.
+void TextElement::refresh_text_(uint32_t frame_time, bool cache_result) {
   std::string new_text = get_text();
   if (text_ != new_text) {
-    text_ = new_text;
+    text_ = std::move(new_text);
     request_measurement_ = true;
+  }
+  if (cache_result) {
+    text_cache_frame_ = frame_time;
+    text_cached_ = true;
+  }
+}
+
+void TextElement::update_state(const FrameContext& ctx) {
+  Element::update_state(ctx);
+  refresh_text_(ctx.frame_time, true);
+}
+
+void TextElement::draw(display::Display& display, const display::Rect& bounds,
+                       const FrameContext& ctx) {
+  // Update the text if not cached for this frame.
+  if (!text_cached_ || text_cache_frame_ != ctx.frame_time) {
+    refresh_text_(ctx.frame_time, !ctx.read_only);
   }
 
   // If there is no text, skip drawing.
@@ -168,7 +183,15 @@ void TextElement::on_show() {
   Element::on_show();
 }
 
-bool TextElement::is_active() { return !get_text().empty(); }
+void TextElement::on_hide() {
+  invalidate_text_cache_();
+  Element::on_hide();
+}
+
+bool TextElement::is_active() {
+  if (text_cached_) return !text_.empty();
+  return !get_text().empty();
+}
 
 std::string StaticTextElement::get_text() { return text_; }
 

@@ -47,13 +47,18 @@ class TextElement : public Element {
 
   bool can_complete() const override;
 
+  void update_state(const FrameContext& ctx) override;
   void draw(display::Display& display, const display::Rect& bounds,
             const FrameContext& ctx) override;
 
   /// Called when the element becomes visible; resets scroll position.
   void on_show() override;
+  void on_hide() override;
 
  protected:
+  void refresh_text_(uint32_t frame_time, bool cache_result);
+  void invalidate_text_cache_() { text_cached_ = false; }
+
   display::BaseFont* font_ = nullptr;
   Color color_ = Color::WHITE;
   Color background_color_ = Color::BLACK;
@@ -71,6 +76,8 @@ class TextElement : public Element {
   uint32_t static_start_time_ = 0;
 
   std::string text_;
+  bool text_cached_ = false;
+  uint32_t text_cache_frame_ = 0;
   bool request_measurement_ = true;
   Point<int> measured_point_;
   Point<int> measured_position_;
@@ -85,7 +92,10 @@ class StaticTextElement : public TextElement {
 
   const char* get_type_name() const override { return "static_text"; }
 
-  void set_text(std::string text) { text_ = std::move(text); }
+  void set_text(std::string text) {
+    text_ = std::move(text);
+    invalidate_text_cache_();
+  }
   std::string get_text() override;
 
  protected:
@@ -103,6 +113,7 @@ class DynamicTextElement : public TextElement {
 
   void set_lambda(std::function<std::string(DynamicTextElement&)> lambda) {
     lambda_ = std::move(lambda);
+    invalidate_text_cache_();
   }
 
  protected:
@@ -118,8 +129,14 @@ class TimeTextElement : public TextElement {
 
   std::string get_text() override;
 
-  void set_time(time::RealTimeClock* time) { time_ = time; }
-  void set_format(std::string format) { format_ = std::move(format); }
+  void set_time(time::RealTimeClock* time) {
+    time_ = time;
+    invalidate_text_cache_();
+  }
+  void set_format(std::string format) {
+    format_ = std::move(format);
+    invalidate_text_cache_();
+  }
 
  protected:
   time::RealTimeClock* time_ = nullptr;

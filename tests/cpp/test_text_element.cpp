@@ -293,4 +293,35 @@ TEST(TextElement, ScrollOverflowPauseAndDynamicTransitions) {
   EXPECT_EQ(disp.print_calls.back().align, display::TextAlign::CENTER);
 }
 
+TEST(TextElement, PerFrameTextCacheDeduplicatesEvaluations) {
+  MockDisplay disp(24, 16);
+  MockFont font(6, 8);
+  int eval_count = 0;
+
+  DynamicTextElement dt(nullptr, nullptr);
+  dt.set_font(&font);
+  dt.set_lambda([&](DynamicTextElement&) {
+    eval_count++;
+    return std::string("42");
+  });
+
+  // Same frame_time across update_state -> is_active -> draw evaluates once.
+  dt.update_state(make_ctx(1000));
+  EXPECT_EQ(eval_count, 1);
+  EXPECT_TRUE(dt.is_active());
+  EXPECT_EQ(eval_count, 1);
+  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1000));
+  EXPECT_EQ(eval_count, 1);
+
+  // New frame_time refreshes the text.
+  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1050));
+  EXPECT_EQ(eval_count, 2);
+
+  // Hiding invalidates the cache.
+  dt.update_visibility(true);
+  dt.update_visibility(false);
+  EXPECT_TRUE(dt.is_active());
+  EXPECT_EQ(eval_count, 3);
+}
+
 }  // namespace esphome::elements::test

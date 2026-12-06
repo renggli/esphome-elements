@@ -306,8 +306,13 @@ void SelectElement::update_state(const FrameContext& ctx) {
     transition_->update(ctx.frame_time);
   }
   Element::update_state(ctx);
-  for (Element* element : elements_) {
-    element->update_state(ctx);
+  int from_index = transition_ != nullptr ? transition_->get_from_index() : -1;
+  if (index_ >= 0 && index_ < static_cast<int>(elements_.size())) {
+    elements_[index_]->update_state(ctx);
+  }
+  if (from_index >= 0 && from_index < static_cast<int>(elements_.size()) &&
+      from_index != index_) {
+    elements_[from_index]->update_state(ctx);
   }
 }
 

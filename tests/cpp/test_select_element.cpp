@@ -389,4 +389,36 @@ TEST(SelectTransition, ReverseOnPrevInterruptAndHideCancel) {
   EXPECT_FALSE(c.is_visible());
 }
 
+TEST(SelectElement, UpdateStateScopedToActiveAndOutgoingChildren) {
+  MockElement a, b, c;
+  SequenceElement seq(nullptr, nullptr);
+  seq.add_element(&a);
+  seq.add_element(&b);
+  seq.add_element(&c);
+  seq.set_transition(TransitionType::SLIDE_LEFT, 200, TransitionEasing::LINEAR,
+                     true);
+
+  seq.update_visibility(true);
+  seq.update_state(make_ctx(0));  // index becomes 0 after initial selection
+  seq.update_visibility(true);
+
+  a.update_state_count = 0;
+  b.update_state_count = 0;
+  c.update_state_count = 0;
+
+  // Steady state: only active child (a) receives update_state.
+  seq.update_state(make_ctx(50));
+  EXPECT_EQ(a.update_state_count, 1);
+  EXPECT_EQ(b.update_state_count, 0);
+  EXPECT_EQ(c.update_state_count, 0);
+
+  // During active transition (0 -> 1): both a and b receive update_state, c
+  // does not.
+  seq.next();
+  seq.update_state(make_ctx(100));
+  EXPECT_EQ(a.update_state_count, 2);
+  EXPECT_EQ(b.update_state_count, 1);
+  EXPECT_EQ(c.update_state_count, 0);
+}
+
 }  // namespace esphome::elements::test

@@ -41,11 +41,14 @@ void apply_scroll_placement(ScrollMode mode, Anchor& anchor, TextAlign& align) {
 
 bool TextElement::can_complete() const {
   if (scroll_mode_ == ScrollMode::NONE) return false;
-  if (scroll_overflow_only_ && !is_overflowing_ &&
-      scroll_overflow_pause_ms_ == 0) {
-    return false;
+  if (scroll_overflow_only_) {
+    if (!has_measured_overflow_) {
+      return scroll_speed_ > 0.0f || scroll_overflow_pause_ms_ > 0;
+    }
+    return is_overflowing_ ? (scroll_speed_ > 0.0f)
+                           : (scroll_overflow_pause_ms_ > 0);
   }
-  return true;
+  return scroll_speed_ > 0.0f;
 }
 
 void TextElement::refresh_text_(uint32_t frame_time, bool cache_result) {
@@ -53,6 +56,7 @@ void TextElement::refresh_text_(uint32_t frame_time, bool cache_result) {
   if (text_ != new_text) {
     text_ = std::move(new_text);
     has_measured_extent_ = false;
+    has_measured_overflow_ = false;
     request_measurement_ = true;
   }
   if (cache_result) {
@@ -82,8 +86,11 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
   }
   const std::string& active_text = *active_text_ptr;
 
-  // If there is no font or text, skip drawing.
-  if (font_ == nullptr || active_text.empty()) return;
+  // If there is no font or text or the bounds are empty, skip drawing.
+  if (font_ == nullptr || active_text.empty() || bounds.w <= 0 ||
+      bounds.h <= 0) {
+    return;
+  }
 
   Point<int> extent = measured_extent_;
   const bool have_cached_extent =
@@ -107,13 +114,16 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
                         scroll_mode_ == ScrollMode::RIGHT_TO_LEFT)
                            ? (extent.x > bounds.w)
                            : (extent.y > bounds.h);
-    if (!ctx.read_only && current_overflow != is_overflowing_) {
-      is_overflowing_ = current_overflow;
-      scroll_offset_ = 0.0f;
-      last_scroll_time_ = now;
-      has_last_scroll_time_ = true;
-      static_start_time_ = now;
-      has_static_start_ = true;
+    if (!ctx.read_only) {
+      has_measured_overflow_ = true;
+      if (current_overflow != is_overflowing_) {
+        is_overflowing_ = current_overflow;
+        scroll_offset_ = 0.0f;
+        last_scroll_time_ = now;
+        has_last_scroll_time_ = true;
+        static_start_time_ = now;
+        has_static_start_ = true;
+      }
     }
   }
 
@@ -229,6 +239,7 @@ void TextElement::on_show() {
 void TextElement::on_hide() {
   has_last_scroll_time_ = false;
   has_static_start_ = false;
+  is_overflowing_ = false;
   invalidate_text_cache_();
   Element::on_hide();
 }

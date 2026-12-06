@@ -28,6 +28,7 @@ class TextElement : public Element {
     auto guard = lock_component_();
     font_ = font;
     has_measured_extent_ = false;
+    has_measured_overflow_ = false;
     request_measurement_ = true;
   }
   void set_color(Color color) {
@@ -50,6 +51,7 @@ class TextElement : public Element {
   void set_scroll_mode(ScrollMode scroll_mode) {
     auto guard = lock_component_();
     scroll_mode_ = scroll_mode;
+    has_measured_overflow_ = false;
   }
   void set_scroll_speed(float scroll_speed) {
     auto guard = lock_component_();
@@ -59,6 +61,7 @@ class TextElement : public Element {
   void set_scroll_overflow_only(bool scroll_overflow_only) {
     auto guard = lock_component_();
     scroll_overflow_only_ = scroll_overflow_only;
+    has_measured_overflow_ = false;
   }
   /// Pause duration in milliseconds before static overflowing-disabled text
   /// completes (0 disables completion when text fits).
@@ -82,7 +85,10 @@ class TextElement : public Element {
 
  protected:
   void refresh_text_(uint32_t frame_time, bool cache_result);
-  void invalidate_text_cache_() { text_cached_ = false; }
+  void invalidate_text_cache_() {
+    text_cached_ = false;
+    has_measured_overflow_ = false;
+  }
 
   display::BaseFont* font_ = nullptr;
   Color color_ = Color::WHITE;
@@ -98,6 +104,7 @@ class TextElement : public Element {
   bool scroll_overflow_only_ = false;
   uint32_t scroll_overflow_pause_ms_ = 0;
   bool is_overflowing_ = false;
+  bool has_measured_overflow_ = false;
   bool has_static_start_ = false;
   uint32_t static_start_time_ = 0;
 

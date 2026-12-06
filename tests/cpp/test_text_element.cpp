@@ -1,3 +1,4 @@
+#include "delegate_element.h"
 #include "mocks/test_helpers.h"
 #include "test_framework.h"
 #include "text_element.h"
@@ -390,6 +391,76 @@ TEST(TextElement, NullGuardsAndDirectionalExitWithEntryOffset) {
     EXPECT_EQ(completed, 0);
     EXPECT_EQ(d.print_calls.size(), size_t(1));
   }
+}
+
+TEST(TextElement, OverflowCanCompleteBeforeDrawZeroSpeedAndEmptyBounds) {
+  MockFont font(6, 8);
+
+  // 1. scroll_overflow_only + pause=0 returns true before first draw so a
+  // parent TimeoutElement with min_duration waits instead of aborting early.
+  StaticTextElement st(nullptr, nullptr);
+  st.set_font(&font);
+  st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  st.set_scroll_speed(20.0f);
+  st.set_scroll_overflow_only(true);
+  st.set_scroll_overflow_pause(0);
+  st.set_text("LONG OVERFLOWING TEXT");
+
+  TimeoutElement timeout(nullptr, nullptr);
+  timeout.set_min_duration(500);
+  timeout.set_element(&st);
+  int timeout_completed = 0;
+  timeout.add_on_complete_callback([&](Element*) { timeout_completed++; });
+
+  EXPECT_TRUE(st.can_complete());
+  esphome::test::g_mock_millis = 1000;
+  timeout.update_visibility(true);
+  // Even after min_duration elapses before draw, update_state does not force a
+  // hard cutoff on potentially scrolling text.
+  esphome::test::g_mock_millis = 2000;
+  timeout.update_state(make_ctx(2000));
+  EXPECT_EQ(timeout_completed, 0);
+
+  // Once short text is drawn & measured as non-overflowing, can_complete()
+  // becomes false and min_duration triggers timeout completion.
+  st.set_text("OK");
+  EXPECT_TRUE(st.can_complete());  // re-invalidated until measured
+  MockDisplay disp(24, 16);
+  timeout.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(2000));
+  EXPECT_FALSE(st.can_complete());
+  timeout.update_state(make_ctx(2050));
+  EXPECT_EQ(timeout_completed, 1);
+
+  // 2. Zero scroll speed cannot complete unless non-overflowing pause > 0.
+  StaticTextElement zero_speed(nullptr, nullptr);
+  zero_speed.set_font(&font);
+  zero_speed.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  zero_speed.set_scroll_speed(0.0f);
+  zero_speed.set_text("HELLO");
+  EXPECT_FALSE(zero_speed.can_complete());
+
+  zero_speed.set_scroll_overflow_only(true);
+  zero_speed.set_scroll_overflow_pause(500);
+  EXPECT_TRUE(zero_speed.can_complete());
+  zero_speed.set_text("VERY LONG TEXT");
+  zero_speed.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(2100));
+  EXPECT_FALSE(zero_speed.can_complete());
+
+  // 3. Empty bounds must not mark text overflowing or reset scroll offset.
+  StaticTextElement empty_guard(nullptr, nullptr);
+  empty_guard.set_font(&font);
+  empty_guard.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  empty_guard.set_scroll_speed(10.0f);
+  empty_guard.set_scroll_overflow_only(true);
+  empty_guard.set_text("HELLO WORLD");
+  esphome::test::g_mock_millis = 3000;
+  empty_guard.update_visibility(true);
+  empty_guard.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(3000));
+  empty_guard.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(3500));
+  int x_before_empty = disp.print_calls.back().x;
+  empty_guard.draw(disp, display::Rect(0, 0, 0, 16), make_ctx(3600));
+  empty_guard.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(3600));
+  EXPECT_LE(disp.print_calls.back().x, x_before_empty);
 }
 
 }  // namespace esphome::elements::test

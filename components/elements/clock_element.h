@@ -41,10 +41,12 @@ class ClockElement : public Element {
   }
   void set_hour_hand(const ClockOptions hour_hand) { hour_hand_ = hour_hand; }
 
+  /// Returns true when the backing clock has a valid synced time.
+  bool is_active() override;
   void draw(display::Display& display, const display::Rect& bounds) override;
 
  protected:
-  time::RealTimeClock* time_;
+  time::RealTimeClock* time_ = nullptr;
   ClockOptions minute_markers_;
   ClockOptions hour_markers_;
   ClockOptions quarter_markers_;

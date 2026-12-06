@@ -64,4 +64,35 @@ TEST(ClockElement, MarkersHandsAndInsetBounds) {
   EXPECT_NEAR(disp.angle_calls[0].angle, 15.0f, 0.01f);  // 3.5h -> 15 deg
 }
 
+TEST(ClockElement, TimeSyncAwareness) {
+  ClockElement clock(nullptr, nullptr);
+  clock.set_hour_hand({.visible = true});
+  MockDisplay disp(32, 32);
+  display::Rect bounds(0, 0, 32, 32);
+
+  // Without a clock reference
+  EXPECT_FALSE(clock.is_active());
+  clock.draw(disp, bounds);
+  EXPECT_EQ(disp.angle_calls.size(), size_t(0));
+
+  // Unsynced clock (valid == false)
+  time::RealTimeClock rtc;
+  ESPTime unsynced;
+  unsynced.valid = false;
+  rtc.set_time(unsynced);
+  clock.set_time(&rtc);
+  EXPECT_FALSE(clock.is_active());
+  clock.draw(disp, bounds);
+  EXPECT_EQ(disp.angle_calls.size(), size_t(0));
+
+  // Synced clock (valid == true)
+  ESPTime synced;
+  synced.valid = true;
+  synced.hour = 12;
+  rtc.set_time(synced);
+  EXPECT_TRUE(clock.is_active());
+  clock.draw(disp, bounds);
+  EXPECT_GT(disp.angle_calls.size(), size_t(0));
+}
+
 }  // namespace esphome::elements::test

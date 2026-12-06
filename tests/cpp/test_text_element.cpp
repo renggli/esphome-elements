@@ -28,8 +28,18 @@ TEST(TextElement, VariantsActiveAndContent) {
   t.second = 9;
   rtc.set_time(t);
   TimeTextElement tt(nullptr, nullptr);
+  EXPECT_FALSE(tt.is_active());
+  EXPECT_EQ(tt.get_text(), "");
+
+  ESPTime invalid_time;
+  invalid_time.valid = false;
+  rtc.set_time(invalid_time);
   tt.set_time(&rtc);
   tt.set_format("%H:%M:%S");
+  EXPECT_FALSE(tt.is_active());
+  EXPECT_EQ(tt.get_text(), "");
+
+  rtc.set_time(t);
   EXPECT_TRUE(tt.is_active());
   EXPECT_EQ(tt.get_text(), "14:05:09");
 }

@@ -6,8 +6,16 @@
 
 namespace esphome::elements {
 
+bool ClockElement::is_active() {
+  return time_ != nullptr && time_->now().is_valid();
+}
+
 void ClockElement::draw(display::Display& display,
                         const display::Rect& bounds) {
+  if (time_ == nullptr) return;
+  const auto time = time_->now();
+  if (!time.is_valid()) return;
+
   ScopedDisplayClip clip(display, bounds);
 
   // Center the clock in the middle of the bounds.
@@ -33,7 +41,6 @@ void ClockElement::draw(display::Display& display,
   }
 
   // Compute fractional times.
-  const auto time = time_->now();
   float seconds = time.second;
   if (second_hand_.smooth) {
     struct timeval tv;

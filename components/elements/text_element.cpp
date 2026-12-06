@@ -169,7 +169,10 @@ std::string StaticTextElement::get_text() { return text_; }
 std::string DynamicTextElement::get_text() { return lambda_(*this); }
 
 std::string TimeTextElement::get_text() {
-  return time_->now().strftime(format_);
+  if (time_ == nullptr) return "";
+  auto now = time_->now();
+  if (!now.is_valid()) return "";
+  return now.strftime(format_);
 }
 
 }  // namespace esphome::elements

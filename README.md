@@ -71,7 +71,7 @@ There are three text elements with the following specific configuration variable
    - **text** (Required, string): The string to be displayed. This string remains constant and does not change dynamically.
 2. `dynamic_text` uses a lambda function to generate the string
    - **lambda** (Required, lambda): A lambda function that returns the string to be displayed. This allows the text to update dynamically based on sensor values, variables, or other changing conditions. The lambda function should return a value of type string, possibly an empty string.
-3. `time_text` uses a format string to display date and time
+3. `time_text` uses a format string to display date and time (automatically reports inactive until time is synced):
    - **time** (Required, ID): The ID of a [time component](https://esphome.io/components/time/index.html). This specifies the source of the time for the clock.
    - **format** (Required, string): A format string that defines how the date and time should be displayed. This string uses format specifiers (e.g., `%Y` for year, `%m` for month, `%H` for hour) as defined by the C `strftime` function.
 
@@ -138,7 +138,7 @@ image: cat
 
 ### Clock Element
 
-Shows a configurable analog clock on the display.
+Shows a configurable analog clock on the display (automatically reports inactive until time is synced).
 
 The following configuration variables are supported:
 

@@ -121,7 +121,7 @@ class TimeTextElement : public TextElement {
   void set_format(std::string format) { format_ = std::move(format); }
 
  protected:
-  time::RealTimeClock* time_;
+  time::RealTimeClock* time_ = nullptr;
   std::string format_;
 };
 

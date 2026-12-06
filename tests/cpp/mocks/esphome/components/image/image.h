@@ -13,10 +13,20 @@ class Image : public display::BaseImage {
       : width_(width), height_(height), pixels_(width * height, Color::BLACK) {}
 
   void set_pixel(int x, int y, Color color) {
+    if (color.w == 0 && (color.r != 0 || color.g != 0 || color.b != 0)) {
+      color.w = 0xFF;
+    }
+    set_pixel_raw(x, y, color);
+  }
+
+  void set_pixel_raw(int x, int y, Color color) {
     if (0 <= x && x < width_ && 0 <= y && y < height_) {
       pixels_[x + y * width_] = color;
     }
   }
+
+  void set_has_transparency(bool value) { has_transparency_ = value; }
+  bool has_transparency() const { return has_transparency_; }
 
   Color get_pixel(int x, int y) const {
     pixel_reads++;
@@ -31,8 +41,8 @@ class Image : public display::BaseImage {
     for (int iy = 0; iy < height_; iy++) {
       for (int ix = 0; ix < width_; ix++) {
         Color c = get_pixel(ix, iy);
-        if (c.r != 0 || c.g != 0 || c.b != 0 || c.w != 0) {
-          display->draw_pixel_at(x + ix, y + iy, c);
+        if (!has_transparency_ || c.w >= 0x80) {
+          display->draw_pixel_at(x + ix, y + iy, Color(c.r, c.g, c.b, 0));
         }
       }
     }
@@ -46,6 +56,7 @@ class Image : public display::BaseImage {
 
   int width_;
   int height_;
+  bool has_transparency_ = true;
   std::vector<Color> pixels_;
 };
 

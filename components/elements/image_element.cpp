@@ -91,8 +91,9 @@ void ImageElement::draw_scaled_(display::Display& display, int x, int y,
             sample_box_(src_x_start, src_x_end, src_y_start, src_y_end);
         if (use_cache) {
           scaled_cache_[row + dst_x] = color;
-        } else if (color.raw_32 != 0) {
-          display.draw_pixel_at(x + dst_x, y + dst_y, color);
+        } else if (color.w != 0) {
+          display.draw_pixel_at(x + dst_x, y + dst_y,
+                                Color(color.r, color.g, color.b, 0));
         }
       }
     }
@@ -109,8 +110,9 @@ void ImageElement::draw_scaled_(display::Display& display, int x, int y,
     const size_t row = static_cast<size_t>(dst_y) * dst_w;
     for (int dst_x = 0; dst_x < dst_w; dst_x++) {
       const Color color = scaled_cache_[row + dst_x];
-      if (color.raw_32 != 0) {
-        display.draw_pixel_at(x + dst_x, y + dst_y, color);
+      if (color.w != 0) {
+        display.draw_pixel_at(x + dst_x, y + dst_y,
+                              Color(color.r, color.g, color.b, 0));
       }
     }
   }
@@ -118,18 +120,18 @@ void ImageElement::draw_scaled_(display::Display& display, int x, int y,
 
 Color ImageElement::sample_box_(int x_start, int x_end, int y_start,
                                 int y_end) const {
+  const bool has_transparency = image_->has_transparency();
   int count = 0;
-  uint32_t r = 0, g = 0, b = 0, w = 0;
+  uint32_t r = 0, g = 0, b = 0;
   for (int sy = y_start; sy < y_end; sy++) {
     for (int sx = x_start; sx < x_end; sx++) {
       const Color color = image_->get_pixel(sx, sy);
-      if (color.w == 0 && color.r == 0 && color.g == 0 && color.b == 0) {
+      if (has_transparency && color.w < 0x80) {
         continue;
       }
       r += color.r;
       g += color.g;
       b += color.b;
-      w += color.w;
       count++;
     }
   }
@@ -138,10 +140,10 @@ Color ImageElement::sample_box_(int x_start, int x_end, int y_start,
         static_cast<uint8_t>(r / count),
         static_cast<uint8_t>(g / count),
         static_cast<uint8_t>(b / count),
-        static_cast<uint8_t>(w / count),
+        0xFF,
     };
   }
-  return Color::BLACK;
+  return Color(0, 0, 0, 0);
 }
 
 }  // namespace esphome::elements

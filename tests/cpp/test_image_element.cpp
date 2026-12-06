@@ -138,4 +138,55 @@ TEST(ImageElement, ScaledCacheReuseInvalidationAndHideRelease) {
   EXPECT_EQ(empty_img.pixel_reads, 0);
 }
 
+TEST(ImageElement, OpaqueBlackPreservedAndTransparencyAndWhiteLeakFixed) {
+  MockDisplay disp(8, 8);
+  disp.fill(Color(50, 60, 70));
+
+  // 1. Opaque image draws black pixels over non-black background when scaled.
+  image::Image opaque_img(2, 2);
+  opaque_img.set_has_transparency(false);
+  opaque_img.set_pixel_raw(0, 0, Color(0, 0, 0, 0xFF));
+  opaque_img.set_pixel_raw(1, 0, Color(0, 0, 0, 0));
+  opaque_img.set_pixel_raw(0, 1, Color(100, 120, 140, 0xFF));
+  opaque_img.set_pixel_raw(1, 1, Color(100, 120, 140, 0xFF));
+
+  ImageElement elem(nullptr, nullptr);
+  elem.set_image(&opaque_img);
+  elem.set_scale(2.0f);  // 4x4 output
+  elem.set_anchor({.fraction = {.x = 0.0f, .y = 0.0f}});
+  elem.set_align(display::ImageAlign::TOP_LEFT);
+  elem.draw(disp, display::Rect(0, 0, 8, 8), make_ctx());
+
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(0, 0, 0, 0));
+  EXPECT_EQ(disp.get_pixel(2, 0), Color(0, 0, 0, 0));
+  EXPECT_EQ(disp.get_pixel(0, 2), Color(100, 120, 140, 0));
+  EXPECT_EQ(disp.get_pixel(0, 2).w, uint8_t(0));
+  // Outside image retains background.
+  EXPECT_EQ(disp.get_pixel(5, 5), Color(50, 60, 70));
+
+  // 2. Transparent image: opaque black (w=0xFF) draws black, while chroma-key
+  // (0,1,0,0) and alpha-0 (255,0,0,0) pixels are skipped cleanly.
+  disp.fill(Color(50, 60, 70));
+  image::Image trans_img(4, 2);
+  trans_img.set_has_transparency(true);
+  // Left 2x2 box: opaque black + chroma-key + alpha-0 -> averages only opaque
+  // black -> (0,0,0,0) written.
+  trans_img.set_pixel_raw(0, 0, Color(0, 0, 0, 0xFF));
+  trans_img.set_pixel_raw(1, 0, Color(0, 1, 0, 0));
+  trans_img.set_pixel_raw(0, 1, Color(255, 0, 0, 0));
+  trans_img.set_pixel_raw(1, 1, Color(0, 1, 0, 0));
+  // Right 2x2 box: all transparent (chroma-key + alpha-0) -> skipped!
+  trans_img.set_pixel_raw(2, 0, Color(0, 1, 0, 0));
+  trans_img.set_pixel_raw(3, 0, Color(255, 0, 0, 0));
+  trans_img.set_pixel_raw(2, 1, Color(0, 0, 0, 0));
+  trans_img.set_pixel_raw(3, 1, Color(0, 0, 0, 0));
+
+  elem.set_image(&trans_img);
+  elem.set_scale(0.5f);  // 2x1 output
+  elem.draw(disp, display::Rect(0, 0, 8, 8), make_ctx());
+
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(0, 0, 0, 0));
+  EXPECT_EQ(disp.get_pixel(1, 0), Color(50, 60, 70));
+}
+
 }  // namespace esphome::elements::test

@@ -63,20 +63,28 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            const float min = 0, max = 40;
-            uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
-            id(outside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
-            id(outside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
+            if (!std::isnan(x)) {
+              const float min = 0, max = 40;
+              uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
+              id(outside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
+              id(outside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
+            } else {
+              id(outside_temperature_text_element).set_text("");
+            }
   - id: inside_temperature
     platform: homeassistant
     entity_id: sensor.average_home_temperature
     on_value:
       then:
         - lambda: |-
-            const float min = 20, max = 30;
-            uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
-            id(inside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
-            id(inside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
+            if (!std::isnan(x)) {
+              const float min = 20, max = 30;
+              uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
+              id(inside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
+              id(inside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
+            } else {
+              id(inside_temperature_text_element).set_text("");
+            }
   # External Sensors: Particles
   - id: outside_particles
     platform: homeassistant
@@ -84,14 +92,13 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            if (x >= 0) {
+            if (!std::isnan(x) && x >= 0) {
               const float min = 2, max = 20;
               uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x2f, 0x00);
               id(outside_particles_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
               id(outside_particles_text_element).set_text(str_snprintf("%.1f", 12, x));
             } else {
-              id(outside_particles_text_element).set_color(id(blue_gray_500));
-              id(outside_particles_text_element).set_text("n/a");
+              id(outside_particles_text_element).set_text("");
             }
   - id: inside_particles
     platform: homeassistant
@@ -99,14 +106,13 @@ sensor:
     on_value:
       then:
         - lambda: |-
-            if (x >= 0) {
+            if (!std::isnan(x) && x >= 0) {
               const float min = 2, max = 20;
               uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x2f, 0x00);
               id(inside_particles_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
               id(inside_particles_text_element).set_text(str_snprintf("%.1f", 12, x));
             } else {
-              id(inside_particles_text_element).set_color(id(blue_gray_500));
-              id(inside_particles_text_element).set_text("n/a");
+              id(inside_particles_text_element).set_text("");
             }
   # External Sensors: Sun
   - id: sun_azimuth
@@ -238,7 +244,7 @@ text_sensor:
     entity_id: sensor.flight_current_origin
     on_value:
       then:
-        - lambda: |- 
+        - lambda: |-
             id(flight_current_origin_text_element).set_text(x.empty() ? "" : x + " >");
   - platform: homeassistant
     id: flight_current_destination
@@ -421,7 +427,7 @@ elements:
             - type: static_text
               id: flight_current_flight_number_text_element
               font: font_spleen_5x8
-              color: amber_500              
+              color: amber_500
             - type: static_text
               id: flight_current_origin_text_element
               font: font_spleen_5x8
@@ -495,22 +501,25 @@ elements:
         element:
           type: custom
           is_active: |-
-            return (id(sun_azimuth).has_state() && id(sun_elevation).has_state() && id(sun_elevation).state > 0)
-                || (id(moon_azimuth).has_state() && id(moon_elevation).has_state() && id(moon_elevation).state > 0)
-                || (id(wind_direction).has_state() && id(wind_speed).has_state());
+            return (id(sun_azimuth).has_state() && !std::isnan(id(sun_azimuth).state)
+                 && id(sun_elevation).has_state() && !std::isnan(id(sun_elevation).state) && id(sun_elevation).state > 0)
+                || (id(moon_azimuth).has_state() && !std::isnan(id(moon_azimuth).state)
+                 && id(moon_elevation).has_state() && !std::isnan(id(moon_elevation).state) && id(moon_elevation).state > 0)
+                || (id(wind_direction).has_state() && !std::isnan(id(wind_direction).state)
+                 && id(wind_speed).has_state() && !std::isnan(id(wind_speed).state));
           draw: |-
             const float offset = 3;
             int center_x = display.get_width() / 2;
             int center_y = display.get_height() / 2;
             int radius = std::min(center_x, center_y) - offset;
-            bool has_sun = id(sun_azimuth).has_state()
-                        && id(sun_elevation).has_state()
+            bool has_sun = id(sun_azimuth).has_state() && !std::isnan(id(sun_azimuth).state)
+                        && id(sun_elevation).has_state() && !std::isnan(id(sun_elevation).state)
                         && id(sun_elevation).state > 0;
-            bool has_moon = id(moon_azimuth).has_state()
-                        && id(moon_elevation).has_state()
+            bool has_moon = id(moon_azimuth).has_state() && !std::isnan(id(moon_azimuth).state)
+                        && id(moon_elevation).has_state() && !std::isnan(id(moon_elevation).state)
                         && id(moon_elevation).state > 0;
-            bool has_wind = id(wind_direction).has_state()
-                        && id(wind_speed).has_state();
+            bool has_wind = id(wind_direction).has_state() && !std::isnan(id(wind_direction).state)
+                         && id(wind_speed).has_state() && !std::isnan(id(wind_speed).state);
             // draw sun
             if (has_sun) {
               float azimuth = id(sun_azimuth).state - 90;
@@ -529,7 +538,7 @@ elements:
               float pos_r = radius * remap(cos(radians(elevation)), 0.0, 1.0, 0.5, 1.0);
               int pos_x = (pos_r * cos(radians(azimuth))) + center_x;
               int pos_y = (pos_r * sin(radians(azimuth))) + center_y;
-              if (id(moon_illumination).has_state()) {
+              if (id(moon_illumination).has_state() && !std::isnan(id(moon_illumination).state)) {
                 uint8_t value = remap<int, float>(id(moon_illumination).state, 0.0, 100.0, 0x00, 0xff);
                 display.filled_circle(pos_x, pos_y, offset, ESPHSVColor(0x00, 0x00, value).to_rgb());
               }
@@ -540,7 +549,7 @@ elements:
               }
             }
             // draw wind
-            if (id(wind_direction).has_state() && id(wind_speed).has_state()) {
+            if (has_wind) {
               for (int i = -1; i <= 1; i++) {
                 float angle = id(wind_direction).state + 10 * i - 90;
                 display.line_at_angle(center_x, center_y, angle,

@@ -2,9 +2,29 @@
 
 #include <sys/time.h>
 
+#include <algorithm>
+
 #include "display.h"
 
 namespace esphome::elements {
+
+namespace {
+
+float resolve_smooth_seconds(const ESPTime& time, const timeval& tv) {
+  long usec = tv.tv_usec;
+  if (time.timestamp > 0) {
+    if (tv.tv_sec > time.timestamp) {
+      usec = 999999L;
+    } else if (tv.tv_sec < time.timestamp) {
+      usec = 0L;
+    }
+  }
+  usec = std::clamp(usec, 0L, 999999L);
+  return static_cast<float>(time.second) +
+         static_cast<float>(usec) / 1000000.0f;
+}
+
+}  // namespace
 
 bool ClockElement::is_active() {
   return time_ != nullptr && time_->now().is_valid();
@@ -12,7 +32,7 @@ bool ClockElement::is_active() {
 
 void ClockElement::draw(display::Display& display, const display::Rect& bounds,
                         const FrameContext& /*ctx*/) {
-  if (time_ == nullptr) return;
+  if (time_ == nullptr || bounds.w <= 0 || bounds.h <= 0) return;
   const auto time = time_->now();
   if (!time.is_valid()) return;
 
@@ -45,7 +65,7 @@ void ClockElement::draw(display::Display& display, const display::Rect& bounds,
   if (second_hand_.smooth) {
     struct timeval tv;
     if (gettimeofday(&tv, nullptr) == 0) {
-      seconds += tv.tv_usec / 1000000.0f;
+      seconds = resolve_smooth_seconds(time, tv);
     }
   }
   float minutes = time.minute;

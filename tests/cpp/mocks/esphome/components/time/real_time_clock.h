@@ -14,6 +14,7 @@ struct ESPTime {
   uint8_t month = 1;
   uint16_t year = 2026;
   bool valid = true;
+  time_t timestamp = 0;
 
   bool is_valid() const { return valid; }
 

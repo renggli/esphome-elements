@@ -212,20 +212,28 @@ void InterferenceAnimationElement::draw(display::Display& display,
                                         float time) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  const int n = std::clamp(count_, 1, 12);
   const float k = 0.55f;
   const float omega = time * TWO_PI_F * 1.5f;
-  const float cos0 = 1.0f, sin0 = 0.0f;
-  const float cos1 = -0.5f, sin1 = 0.8660254f;
-  const float cos2 = -0.5f, sin2 = -0.8660254f;
+  float cos_a[12];
+  float sin_a[12];
+  float phase_a[12];
+  for (int i = 0; i < n; ++i) {
+    float angle = (float)i * (TWO_PI_F / (float)n);
+    cos_a[i] = std::cos(angle);
+    sin_a[i] = std::sin(angle);
+    phase_a[i] = (i % 2 == 0) ? -omega : omega * 0.7f;
+  }
 
   for (int y = 0; y < height; ++y) {
     float fy = (float)y - (float)height * 0.5f;
     for (int x = 0; x < width; ++x) {
       float fx = (float)x - (float)width * 0.5f;
-      float w1 = std::cos((fx * cos0 + fy * sin0) * k - omega);
-      float w2 = std::cos((fx * cos1 + fy * sin1) * k - omega);
-      float w3 = std::cos((fx * cos2 + fy * sin2) * k + omega * 0.7f);
-      float sum = (w1 + w2 + w3) / 3.0f;
+      float sum = 0.0f;
+      for (int i = 0; i < n; ++i) {
+        sum += std::cos((fx * cos_a[i] + fy * sin_a[i]) * k + phase_a[i]);
+      }
+      sum /= (float)n;
       float intensity = sum * sum;
       if (intensity < 0.20f) {
         intensity = 0.0f;
@@ -1179,9 +1187,11 @@ void SpectralAnimationElement::draw(display::Display& display,
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   const int n_wisps = 3;
+  const float falloff_len = std::max(1.0f, length_);
   for (int y = 0; y < height; ++y) {
     float fy = (float)y;
     float norm_y = fy / (float)height;
+    float falloff = std::exp(-static_cast<float>(height - 1 - y) / falloff_len);
     for (int x = 0; x < width; ++x) {
       float fx = (float)x;
       float total_val = 0.0f;
@@ -1194,7 +1204,7 @@ void SpectralAnimationElement::draw(display::Display& display,
         float dx = fx - wisp_x;
         float sigma = 1.3f + 0.8f * (1.0f - norm_y);
         float intensity = std::exp(-(dx * dx) / (2.0f * sigma * sigma)) *
-                          (0.3f + 0.7f * norm_y);
+                          (0.3f + 0.7f * norm_y) * falloff;
         total_val += intensity;
       }
       if (total_val > 0.12f) {

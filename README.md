@@ -209,7 +209,7 @@ All animations support the following configuration variables:
 - **color_scheme** (Optional, ColorScheme): Configures the color palette and gradients of the animation. Depending on the `type`, it can be `static`, `gradient`, `sequence`, `mirror`, `inverse`, `rainbow` (full 360° HSV hue rotation with optional `hue_offset`, `saturation`, and `value`), `monochromatic`, `analogous`, `complementary`, `split_complementary`, `triadic`, or `square`. Scheme colors support hex literals, RGB/HSV objects, and named ESPHome `color:` IDs.
 - **speed** (Optional, float): A multiplier to speed up or slow down the animation. Defaults to `1.0`.
 
-Depending on the animation type, extra options like `strength`, `cooling`, `length`, `density`, `fade_steps`, `count`, `shape`, `mode`, or `layers` might also be available.
+Depending on the animation type, extra options like `strength`, `cooling`, `length`, `density`, `count`, `shape`, `mode`, or `layers` might also be available.
 
 The `solid_animation` renders 3D polyhedra with depth testing and supports:
 

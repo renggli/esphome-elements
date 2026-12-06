@@ -12,11 +12,17 @@ TEST(ColorScheme, LookupAndClamping) {
   ColorScheme scheme(colors, 3);
 
   EXPECT_EQ(scheme.get_color(0.0f), colors[0]);
+  EXPECT_EQ(scheme.get_color(-0.5f), colors[0]);
+  EXPECT_EQ(scheme.get_color(-100.0f), colors[0]);
   EXPECT_EQ(scheme.get_color(0.24f), colors[0]);
   EXPECT_EQ(scheme.get_color(0.26f), colors[1]);
   EXPECT_EQ(scheme.get_color(0.5f), colors[1]);
   EXPECT_EQ(scheme.get_color(1.0f), colors[2]);
   EXPECT_EQ(scheme.get_color(1.5f), colors[2]);
+  EXPECT_EQ(scheme.get_color(2.0f), colors[2]);
+
+  ColorScheme empty(nullptr, 0);
+  EXPECT_EQ(empty.get_color(0.5f), Color::BLACK);
 }
 
 TEST(ColorScheme, SingleColor) {

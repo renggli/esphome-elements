@@ -270,4 +270,48 @@ TEST(SolidAnimationElement, InterleavedDepthBufferIsolation) {
   EXPECT_EQ(mismatches, 0);
 }
 
+TEST(AnimationElement, InterferenceCountAndSpectralLengthAffectOutput) {
+  display::Rect bounds(0, 0, 16, 16);
+
+  InterferenceAnimationElement i1(nullptr, nullptr);
+  i1.set_color_scheme(&kScheme);
+  i1.set_count(1);
+  MockDisplay d1(16, 16);
+  i1.draw(d1, bounds, 0.5f);
+
+  InterferenceAnimationElement i4(nullptr, nullptr);
+  i4.set_color_scheme(&kScheme);
+  i4.set_count(4);
+  MockDisplay d4(16, 16);
+  i4.draw(d4, bounds, 0.5f);
+
+  int diff_interference = 0;
+  for (int y = 0; y < 16; y++) {
+    for (int x = 0; x < 16; x++) {
+      if (d1.get_pixel(x, y) != d4.get_pixel(x, y)) diff_interference++;
+    }
+  }
+  EXPECT_GT(diff_interference, 0);
+
+  SpectralAnimationElement s_short(nullptr, nullptr);
+  s_short.set_color_scheme(&kScheme);
+  s_short.set_length(2.0f);
+  MockDisplay ds(16, 16);
+  s_short.draw(ds, bounds, 0.5f);
+
+  SpectralAnimationElement s_long(nullptr, nullptr);
+  s_long.set_color_scheme(&kScheme);
+  s_long.set_length(24.0f);
+  MockDisplay dl(16, 16);
+  s_long.draw(dl, bounds, 0.5f);
+
+  int diff_spectral = 0;
+  for (int y = 0; y < 16; y++) {
+    for (int x = 0; x < 16; x++) {
+      if (ds.get_pixel(x, y) != dl.get_pixel(x, y)) diff_spectral++;
+    }
+  }
+  EXPECT_GT(diff_spectral, 0);
+}
+
 }  // namespace esphome::elements::test

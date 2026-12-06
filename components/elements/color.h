@@ -15,8 +15,11 @@ class ColorScheme {
       : colors_(colors), size_(size) {}
 
   Color get_color(float p) const {
-    const size_t index = std::lround(p * (size_ - 1));
-    return colors_[std::clamp<size_t>(index, 0, size_ - 1)];
+    if (size_ == 0) return Color::BLACK;
+    const float clamped = std::clamp(p, 0.0f, 1.0f);
+    const size_t index = static_cast<size_t>(
+        std::lround(clamped * static_cast<float>(size_ - 1)));
+    return colors_[std::min(index, size_ - 1)];
   }
 
  private:

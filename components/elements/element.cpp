@@ -1,5 +1,8 @@
 #include "element.h"
 
+#include <cstdarg>
+#include <cstdio>
+
 #include "esphome/core/log.h"
 
 namespace esphome::elements {

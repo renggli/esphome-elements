@@ -1,5 +1,6 @@
 #include "image_element.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "display.h"

@@ -535,4 +535,79 @@ TEST(AnimationElement, MillisRolloverAndBehindStartTime) {
   EXPECT_NEAR(seen_time, 0.1f, 0.002f);
 }
 
+TEST(AnimationElement, EmptyBoundsNullMeshAndOptimizedShaders) {
+  MockDisplay disp(24, 24);
+  MetaballsAnimationElement metaballs(nullptr, nullptr);
+  PlasmaAnimationElement plasma(nullptr, nullptr);
+  RipplesAnimationElement ripples(nullptr, nullptr);
+  SpiralAnimationElement spiral(nullptr, nullptr);
+  VoronoiAnimationElement voronoi(nullptr, nullptr);
+  InterferenceAnimationElement interference(nullptr, nullptr);
+  JuliaAnimationElement julia(nullptr, nullptr);
+  MatrixAnimationElement matrix(nullptr, nullptr);
+  FireAnimationElement fire(nullptr, nullptr);
+  TunnelAnimationElement tunnel(nullptr, nullptr);
+  WaveAnimationElement wave(nullptr, nullptr);
+  StarsAnimationElement stars(nullptr, nullptr);
+  LorenzAnimationElement lorenz(nullptr, nullptr);
+  CausticsAnimationElement caustics(nullptr, nullptr);
+  ClockworkAnimationElement clockwork(nullptr, nullptr);
+  FrizzleAnimationElement frizzle(nullptr, nullptr);
+  SpectralAnimationElement spectral(nullptr, nullptr);
+  SplatterAnimationElement splatter(nullptr, nullptr);
+  BlackholeAnimationElement blackhole(nullptr, nullptr);
+  SolidAnimationElement solid(nullptr, nullptr);
+  solid.set_points(kCubeVerts, 8);
+  solid.set_edges(kCubeEdges, 12);
+  solid.set_faces(kCubeFaces, kCubeNormals, 12);
+
+  AnimationElement* all[] = {
+      &metaballs,    &plasma,   &ripples,  &spiral,    &voronoi,
+      &interference, &julia,    &matrix,   &fire,      &tunnel,
+      &wave,         &stars,    &lorenz,   &caustics,  &clockwork,
+      &frizzle,      &spectral, &splatter, &blackhole, &solid,
+  };
+  for (AnimationElement* anim : all) {
+    anim->set_color_scheme(&kScheme);
+    anim->update_visibility(true);
+    anim->AnimationElement::draw(disp, display::Rect(0, 0, 0, 0),
+                                 make_ctx(200, 0.05f, false));
+    anim->AnimationElement::draw(disp, display::Rect(0, 0, 0, 16),
+                                 make_ctx(250, 0.05f, false));
+    anim->AnimationElement::draw(disp, display::Rect(0, 0, -4, 16),
+                                 make_ctx(300, 0.05f, false));
+  }
+  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 24, 24)), 0);
+
+  // SolidAnimationElement safely handles null normals / null edges.
+  SolidAnimationElement partial_solid(nullptr, nullptr);
+  partial_solid.set_color_scheme(&kScheme);
+  partial_solid.set_points(kCubeVerts, 8);
+  partial_solid.set_mode(SolidMode::WIRE);
+  partial_solid.draw(disp, display::Rect(0, 0, 16, 16), 0.3f, make_ctx());
+  partial_solid.set_faces(kCubeFaces, nullptr, 12);
+  partial_solid.set_mode(SolidMode::SOLID);
+  partial_solid.draw(disp, display::Rect(0, 0, 16, 16), 0.3f, make_ctx());
+  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 16, 16)), 0);
+
+  partial_solid.set_faces(kCubeFaces, kCubeNormals, 12);
+  partial_solid.draw(disp, display::Rect(0, 0, 16, 16), 0.3f, make_ctx());
+  EXPECT_GT(disp.pixel_count_in(display::Rect(0, 0, 16, 16)), 0);
+
+  // Hoisted Interference, Caustics, and Clockwork render across wide bounds.
+  MockDisplay wide_disp(80, 16);
+  display::Rect wide(0, 0, 80, 16);
+  interference.set_count(6);
+  interference.draw(wide_disp, wide, 0.4f, make_ctx());
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+
+  wide_disp.clear_records();
+  caustics.draw(wide_disp, wide, 0.4f, make_ctx());
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+
+  wide_disp.clear_records();
+  clockwork.draw(wide_disp, wide, 0.4f, make_ctx());
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+}
+
 }  // namespace esphome::elements::test

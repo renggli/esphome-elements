@@ -26,9 +26,14 @@ void MetaballsAnimationElement::draw(display::Display& display,
   Blob stack_blobs[kStackCap];
   std::vector<Blob> heap_blobs;
   Blob* blobs = stack_blobs;
+  float stack_dy2[kStackCap];
+  std::vector<float> heap_dy2;
+  float* dy2 = stack_dy2;
   if (count_ > kStackCap) {
     heap_blobs.resize(static_cast<size_t>(count_));
     blobs = heap_blobs.data();
+    heap_dy2.resize(static_cast<size_t>(count_));
+    dy2 = heap_dy2.data();
   }
   const float base_phase = time * TWO_PI_F;
   for (int i = 0; i < count_; i++) {
@@ -41,12 +46,17 @@ void MetaballsAnimationElement::draw(display::Display& display,
   }
 
   for (int y = 0; y < height; ++y) {
+    const float fy = static_cast<float>(y);
+    for (int i = 0; i < count_; i++) {
+      float dy = fy - blobs[i].cy;
+      dy2[i] = dy * dy;
+    }
     for (int x = 0; x < width; ++x) {
       float val = 0;
+      const float fx = static_cast<float>(x);
       for (int i = 0; i < count_; i++) {
-        float dx = x - blobs[i].cx;
-        float dy = y - blobs[i].cy;
-        float dist2 = dx * dx + dy * dy;
+        float dx = fx - blobs[i].cx;
+        float dist2 = dx * dx + dy2[i];
         val += 80.0f / (dist2 + 1.0f);
       }
       val = std::min(val / 5.5f, 0.85f);
@@ -155,8 +165,13 @@ void RipplesAnimationElement::draw(display::Display& display,
       for (int i = 0; i < count_; i++) {
         float dx = x - ripples[i].cx;
         float dy = y - ripples[i].cy;
+        float reach = ripples[i].radius + 5.0f;
+        if (std::abs(dx) > reach || std::abs(dy) > reach) continue;
         float diff = std::sqrt(dx * dx + dy * dy) - ripples[i].radius;
-        val += std::exp(-(diff * diff) * kInvSigma2) * ripples[i].fade;
+        float diff2 = diff * diff;
+        if (diff2 <= 20.0f) {
+          val += std::exp(-diff2 * kInvSigma2) * ripples[i].fade;
+        }
       }
       if (val < 0.05f) {
         val = 0.0f;
@@ -177,6 +192,7 @@ void SpiralAnimationElement::draw(display::Display& display,
                                   const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float cx = width / 2.0f;
@@ -247,7 +263,8 @@ void VoronoiAnimationElement::draw(display::Display& display,
         min_dist_sq = std::min(dist_sq, min_dist_sq);
       }
       float min_dist = std::sqrt(min_dist_sq);
-      float val = 1.0f - std::min(std::pow(min_dist * inv_scale, 1.5f), 1.0f);
+      float d = min_dist * inv_scale;
+      float val = 1.0f - std::min(d * std::sqrt(d), 1.0f);
       display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
@@ -262,6 +279,7 @@ void InterferenceAnimationElement::draw(display::Display& display,
                                         const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
   const int n = std::clamp(count_, 1, 12);
   const float k = 0.55f;
   const float omega = time * TWO_PI_F * 1.5f;
@@ -269,21 +287,51 @@ void InterferenceAnimationElement::draw(display::Display& display,
   float sin_a[12];
   float phase_a[12];
   for (int i = 0; i < n; ++i) {
-    float angle = (float)i * (TWO_PI_F / (float)n);
+    float angle = static_cast<float>(i) * (TWO_PI_F / static_cast<float>(n));
     cos_a[i] = std::cos(angle);
     sin_a[i] = std::sin(angle);
     phase_a[i] = (i % 2 == 0) ? -omega : omega * 0.7f;
   }
 
+  struct TrigPair {
+    float c, s;
+  };
+  constexpr size_t kStackPairs = 128;
+  TrigPair stack_x[kStackPairs];
+  std::vector<TrigPair> heap_x;
+  TrigPair* px = stack_x;
+  const size_t total_x = static_cast<size_t>(width) * static_cast<size_t>(n);
+  if (total_x > kStackPairs) {
+    heap_x.resize(total_x);
+    px = heap_x.data();
+  }
+  const float half_w = static_cast<float>(width) * 0.5f;
+  for (int x = 0; x < width; ++x) {
+    const float fx_k = (static_cast<float>(x) - half_w) * k;
+    TrigPair* col = &px[static_cast<size_t>(x) * static_cast<size_t>(n)];
+    for (int i = 0; i < n; ++i) {
+      const float ax = fx_k * cos_a[i];
+      col[i] = {std::cos(ax), std::sin(ax)};
+    }
+  }
+
+  const float inv_n = 1.0f / static_cast<float>(n);
+  const float half_h = static_cast<float>(height) * 0.5f;
+  TrigPair row_y[12];
   for (int y = 0; y < height; ++y) {
-    float fy = (float)y - (float)height * 0.5f;
+    const float fy_k = (static_cast<float>(y) - half_h) * k;
+    for (int i = 0; i < n; ++i) {
+      const float ay = fy_k * sin_a[i] + phase_a[i];
+      row_y[i] = {std::cos(ay), std::sin(ay)};
+    }
     for (int x = 0; x < width; ++x) {
-      float fx = (float)x - (float)width * 0.5f;
+      const TrigPair* col =
+          &px[static_cast<size_t>(x) * static_cast<size_t>(n)];
       float sum = 0.0f;
       for (int i = 0; i < n; ++i) {
-        sum += std::cos((fx * cos_a[i] + fy * sin_a[i]) * k + phase_a[i]);
+        sum += col[i].c * row_y[i].c - col[i].s * row_y[i].s;
       }
-      sum /= (float)n;
+      sum *= inv_n;
       float intensity = sum * sum;
       if (intensity < 0.20f) {
         intensity = 0.0f;
@@ -302,6 +350,7 @@ void JuliaAnimationElement::draw(display::Display& display,
                                  const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
   float off_x = 0.2f * std::sin(time * TWO_PI_F * 0.11f);
   float off_y = 0.2f * std::cos(time * TWO_PI_F * 0.13f);
   float zoom = 2.0f + 1.5f * std::sin(time * TWO_PI_F * 0.17f);
@@ -338,6 +387,7 @@ void TunnelAnimationElement::draw(display::Display& display,
                                   const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float dx = x - width / 2.0f;
@@ -398,6 +448,7 @@ void CausticsAnimationElement::draw(display::Display& display,
                                     const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
   const float inv_w = 1.0f / (float)width;
   const float inv_h = 1.0f / (float)height;
   for (int y = 0; y < height; ++y) {
@@ -417,8 +468,8 @@ void CausticsAnimationElement::draw(display::Display& display,
         v = v_next;
         sum += std::abs(std::sin(u) * std::cos(v));
       }
-      float intensity = std::pow(sum * 0.25f, 3.0f);
-      float val = std::clamp(intensity, 0.0f, 1.0f);
+      float t = sum * 0.25f;
+      float val = std::clamp(t * t * t, 0.0f, 1.0f);
       display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
@@ -433,6 +484,7 @@ void ClockworkAnimationElement::draw(display::Display& display,
                                      const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
   const int gear_count = std::clamp(count_, 1, 3);
   const float cx0 =
       (float)width * (0.5f + 0.14f * std::sin(time * TWO_PI_F * 0.25f));
@@ -554,7 +606,10 @@ void SpectralAnimationElement::draw(display::Display& display,
       float total_val = 0.0f;
       for (int w = 0; w < kWisps; ++w) {
         float dx = fx - wisp_x[w];
-        total_val += std::exp(-(dx * dx) * inv_2sigma2) * row_gain;
+        float exponent = (dx * dx) * inv_2sigma2;
+        if (exponent <= 6.0f) {
+          total_val += std::exp(-exponent) * row_gain;
+        }
       }
       if (total_val > 0.12f) {
         display.draw_pixel_at(

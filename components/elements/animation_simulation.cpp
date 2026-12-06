@@ -1,12 +1,30 @@
 #include "animation_simulation.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "display.h"
 #include "esphome/core/helpers.h"
 
 namespace esphome::elements {
+
+namespace {
+
+inline float fire_gamma(float heat) {
+  static const std::array<float, 256> kGammaLut = [] {
+    std::array<float, 256> lut{};
+    for (int i = 0; i < 256; ++i) {
+      lut[i] = std::pow(static_cast<float>(i) / 255.0f, 0.8f);
+    }
+    return lut;
+  }();
+  if (!(heat > 0.0f)) return 0.0f;
+  if (heat >= 1.0f) return 1.0f;
+  return kGammaLut[static_cast<size_t>(heat * 255.0f + 0.5f)];
+}
+
+}  // namespace
 
 // ---------------------------------------------------------------------------
 // MatrixAnimationElement
@@ -17,6 +35,7 @@ void MatrixAnimationElement::draw(display::Display& display,
                                   const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
   for (int x = 0; x < width; ++x) {
     if (animation_noise(x, 0, 123) > (1.0f - density_)) {
       uint32_t column_seed = animation_hash(x + start_time_);
@@ -62,7 +81,7 @@ void FireAnimationElement::draw(display::Display& display,
     if ((int)heat_buffer_.size() != size) return;
     for (int y = 0; y < height; y++) {
       for (int x = 0; x < width; x++) {
-        float heat = std::pow(heat_buffer_[y * width + x], 0.8f);
+        float heat = fire_gamma(heat_buffer_[y * width + x]);
         display.draw_pixel_at(ox + x, oy + y, get_color_(heat));
       }
     }
@@ -89,7 +108,7 @@ void FireAnimationElement::draw(display::Display& display,
     for (int x = 0; x < width; x++) {
       // Seed with full [0, 1] range, but keep it hot overall
       next_heat_[(height - 1) * width + x] =
-          std::pow(animation_noise(x, (int)time, start_time_), 0.5f);
+          std::sqrt(animation_noise(x, (int)time, start_time_));
     }
     // Propagate heat upwards with diffusion and cooling
     for (int y = 0; y < height - 1; y++) {
@@ -114,7 +133,7 @@ void FireAnimationElement::draw(display::Display& display,
     for (int x = 0; x < width; x++) {
       // Apply a gamma-like curve to "stretch" the lower heat values
       // (reds/oranges)
-      float heat = std::pow(heat_buffer_[y * width + x], 0.8f);
+      float heat = fire_gamma(heat_buffer_[y * width + x]);
       display.draw_pixel_at(ox + x, oy + y, get_color_(heat));
     }
   }
@@ -187,8 +206,9 @@ void LorenzAnimationElement::on_hide() {
 void LorenzAnimationElement::draw(display::Display& display,
                                   const display::Rect& bounds, float time,
                                   const FrameContext& ctx) {
-  ScopedDisplayClip clip(display, bounds);
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
+  ScopedDisplayClip clip(display, bounds);
   if (!ctx.read_only) {
     constexpr float kLorenzStep = 0.025f;
     constexpr int kMaxLorenzSteps = 8;
@@ -211,23 +231,26 @@ void LorenzAnimationElement::draw(display::Display& display,
   float cy_r = std::cos(ay), sy_r = std::sin(ay);
   float scale = std::min(width, height) * 0.015f;
   float ox = bounds.x + width * 0.5f, oy = bounds.y + height * 0.5f;
+  auto project = [&](const Vec3& pt, int& out_x, int& out_y) {
+    const float pz = pt.z - 24.0f;
+    const float y1 = pt.y * cx_r - pz * sx_r;
+    const float z1 = pt.y * sx_r + pz * cx_r;
+    const float x2 = pt.x * cy_r + z1 * sy_r;
+    out_x = static_cast<int>(ox + x2 * scale);
+    out_y = static_cast<int>(oy - y1 * scale);
+  };
+  int prev_px = 0;
+  int prev_py = 0;
+  project(points_[0], prev_px, prev_py);
+  const float inv_count = 1.0f / static_cast<float>(points_.size());
   for (size_t i = 1; i < points_.size(); i++) {
-    Vec3 p1 = points_[i - 1];
-    Vec3 p2 = points_[i];
-    p1.z -= 24.0f;
-    p2.z -= 24.0f;
-    float y1_1 = p1.y * cx_r - p1.z * sx_r;
-    float z1_1 = p1.y * sx_r + p1.z * cx_r;
-    float x2_1 = p1.x * cy_r + z1_1 * sy_r;
-    int px1 = (int)(ox + x2_1 * scale);
-    int py1 = (int)(oy - y1_1 * scale);
-    float y1_2 = p2.y * cx_r - p2.z * sx_r;
-    float z1_2 = p2.y * sx_r + p2.z * cx_r;
-    float x2_2 = p2.x * cy_r + z1_2 * sy_r;
-    int px2 = (int)(ox + x2_2 * scale);
-    int py2 = (int)(oy - y1_2 * scale);
-    float p = (float)i / points_.size();
-    display.line(px1, py1, px2, py2, get_color_(p));
+    int cur_px = 0;
+    int cur_py = 0;
+    project(points_[i], cur_px, cur_py);
+    display.line(prev_px, prev_py, cur_px, cur_py,
+                 get_color_(static_cast<float>(i) * inv_count));
+    prev_px = cur_px;
+    prev_py = cur_py;
   }
 }
 
@@ -238,9 +261,10 @@ void LorenzAnimationElement::draw(display::Display& display,
 void FrizzleAnimationElement::draw(display::Display& display,
                                    const display::Rect& bounds, float time,
                                    const FrameContext& /*ctx*/) {
-  ScopedDisplayClip clip(display, bounds);
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
+  ScopedDisplayClip clip(display, bounds);
   const int count = std::clamp(count_, 1, 12);
   const uint32_t step = (uint32_t)(time * 18.0f);
   const float cx = (float)width * 0.5f;

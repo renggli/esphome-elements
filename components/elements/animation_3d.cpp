@@ -68,7 +68,11 @@ void SolidAnimationElement::draw(display::Display& display,
     max_py = std::max(max_py, py[i]);
   }
 
-  if (mode_ == SolidMode::WIRE || faces_ == nullptr || num_faces_ == 0) {
+  if (mode_ == SolidMode::WIRE || faces_ == nullptr || num_faces_ == 0 ||
+      normals_ == nullptr) {
+    if (edges_ == nullptr || num_edges_ == 0) {
+      return;
+    }
     ScopedDisplayClip clip(display, bounds);
     // Draw background lines first
     for (size_t i = 0; i < num_edges_; i++) {
@@ -107,10 +111,12 @@ void SolidAnimationElement::draw(display::Display& display,
   }
 
   auto& edge_front = scratch_->edge_front;
-  if (edge_front.size() < num_edges_) {
+  if (edges_ != nullptr && edge_front.size() < num_edges_) {
     edge_front.resize(num_edges_);
   }
-  std::fill_n(edge_front.begin(), num_edges_, 0);
+  if (edges_ != nullptr && num_edges_ > 0) {
+    std::fill_n(edge_front.begin(), num_edges_, 0);
+  }
 
   constexpr float LX = -0.577350269f;
   constexpr float LY = 0.577350269f;
@@ -153,21 +159,23 @@ void SolidAnimationElement::draw(display::Display& display,
     }
 
     // Mark edges belonging to this front-facing face
-    if (face_edges_ != nullptr) {
-      const FaceEdges& fe = face_edges_[i];
-      if (fe.a < num_edges_) edge_front[fe.a] = 1;
-      if (fe.b < num_edges_) edge_front[fe.b] = 1;
-      if (fe.c < num_edges_) edge_front[fe.c] = 1;
-    } else {
-      for (size_t e = 0; e < num_edges_; ++e) {
-        const Edge& edge = edges_[e];
-        if ((face.a == edge.a && face.b == edge.b) ||
-            (face.a == edge.b && face.b == edge.a) ||
-            (face.b == edge.a && face.c == edge.b) ||
-            (face.b == edge.b && face.c == edge.a) ||
-            (face.c == edge.a && face.a == edge.b) ||
-            (face.c == edge.b && face.a == edge.a)) {
-          edge_front[e] = 1;
+    if (edges_ != nullptr && num_edges_ > 0) {
+      if (face_edges_ != nullptr) {
+        const FaceEdges& fe = face_edges_[i];
+        if (fe.a < num_edges_) edge_front[fe.a] = 1;
+        if (fe.b < num_edges_) edge_front[fe.b] = 1;
+        if (fe.c < num_edges_) edge_front[fe.c] = 1;
+      } else {
+        for (size_t e = 0; e < num_edges_; ++e) {
+          const Edge& edge = edges_[e];
+          if ((face.a == edge.a && face.b == edge.b) ||
+              (face.a == edge.b && face.b == edge.a) ||
+              (face.b == edge.a && face.c == edge.b) ||
+              (face.b == edge.b && face.c == edge.a) ||
+              (face.c == edge.a && face.a == edge.b) ||
+              (face.c == edge.b && face.a == edge.a)) {
+            edge_front[e] = 1;
+          }
         }
       }
     }
@@ -175,7 +183,7 @@ void SolidAnimationElement::draw(display::Display& display,
 
   constexpr uint16_t BIAS = 2048;
 
-  if (mode_ == SolidMode::HIDDEN) {
+  if (edges_ != nullptr && mode_ == SolidMode::HIDDEN) {
     for (size_t i = 0; i < num_edges_; i++) {
       if (!edge_front[i]) {
         continue;
@@ -190,7 +198,7 @@ void SolidAnimationElement::draw(display::Display& display,
                        py[edge.a], pz[edge.a], px[edge.b], py[edge.b],
                        pz[edge.b], BIAS, color);
     }
-  } else if (mode_ == SolidMode::SOLID) {
+  } else if (edges_ != nullptr && mode_ == SolidMode::SOLID) {
     const Color edge_color = get_color_(1.0f);
     for (size_t i = 0; i < num_edges_; i++) {
       if (!edge_front[i]) {
@@ -481,6 +489,7 @@ void BlackholeAnimationElement::draw(display::Display& display,
                                      const FrameContext& /*ctx*/) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
   const int min_dim = std::min(width, height);
   const int step = std::max(1, min_dim / 32);
 

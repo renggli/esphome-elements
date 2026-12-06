@@ -24,7 +24,11 @@ class TextElement : public Element {
   /// Returns the text to display. Subclasses provide the content.
   virtual std::string get_text() = 0;
 
-  void set_font(display::BaseFont* font) { font_ = font; }
+  void set_font(display::BaseFont* font) {
+    font_ = font;
+    has_measured_extent_ = false;
+    request_measurement_ = true;
+  }
   void set_color(Color color) { color_ = color; }
   void set_background_color(Color color) { background_color_ = color; }
   void set_anchor(Anchor anchor) { anchor_ = anchor; }
@@ -80,6 +84,7 @@ class TextElement : public Element {
   bool text_cached_ = false;
   uint32_t text_cache_frame_ = 0;
   bool request_measurement_ = true;
+  bool has_measured_extent_ = false;
   Point<int> measured_point_;
   Point<int> measured_position_;
   Point<int> measured_extent_;

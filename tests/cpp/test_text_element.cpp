@@ -351,4 +351,45 @@ TEST(TextElement, ScrollWorksAtZeroMillisAndAcrossRollover) {
   EXPECT_EQ(disp.print_calls.back().x, x_wrap0 - 2);
 }
 
+TEST(TextElement, NullGuardsAndDirectionalExitWithEntryOffset) {
+  MockDisplay disp(24, 16);
+  StaticTextElement no_font(nullptr, nullptr);
+  no_font.set_text("NoFont");
+  no_font.draw(disp, display::Rect(0, 0, 24, 16), make_ctx());
+  EXPECT_EQ(disp.print_calls.size(), size_t(0));
+
+  DynamicTextElement no_lambda(nullptr, nullptr);
+  EXPECT_FALSE(no_lambda.is_active());
+  EXPECT_EQ(no_lambda.get_text(), "");
+
+  // Non-zero entry offset must not trigger immediate exit completion.
+  MockFont font(6, 8);
+  struct OffsetCase {
+    ScrollMode mode;
+    Point<int> offset;
+  };
+  const OffsetCase cases[] = {
+      {ScrollMode::LEFT_TO_RIGHT, {.x = 4, .y = 0}},
+      {ScrollMode::RIGHT_TO_LEFT, {.x = -4, .y = 0}},
+      {ScrollMode::BOTTOM_TO_TOP, {.x = 0, .y = 4}},
+      {ScrollMode::TOP_TO_BOTTOM, {.x = 0, .y = -4}},
+  };
+  for (const auto& c : cases) {
+    MockDisplay d(24, 16);
+    StaticTextElement st(nullptr, nullptr);
+    st.set_font(&font);
+    st.set_scroll_mode(c.mode);
+    st.set_scroll_speed(20.0f);
+    st.set_anchor({.offset = c.offset, .fraction = {0.5f, 0.5f}});
+    st.set_text("HI");
+    int completed = 0;
+    st.add_on_complete_callback([&](Element*) { completed++; });
+
+    st.update_visibility(true);
+    st.draw(d, display::Rect(0, 0, 24, 16), make_ctx(1000));
+    EXPECT_EQ(completed, 0);
+    EXPECT_EQ(d.print_calls.size(), size_t(1));
+  }
+}
+
 }  // namespace esphome::elements::test

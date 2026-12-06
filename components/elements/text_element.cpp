@@ -52,6 +52,7 @@ void TextElement::refresh_text_(uint32_t frame_time, bool cache_result) {
   std::string new_text = get_text();
   if (text_ != new_text) {
     text_ = std::move(new_text);
+    has_measured_extent_ = false;
     request_measurement_ = true;
   }
   if (cache_result) {
@@ -72,21 +73,20 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
     refresh_text_(ctx.frame_time, !ctx.read_only);
   }
 
-  // If there is no text, skip drawing.
-  if (text_.empty()) return;
+  // If there is no font or text, skip drawing.
+  if (font_ == nullptr || text_.empty()) return;
 
   const uint32_t now = ctx.frame_time;
   bool current_overflow = is_overflowing_;
   if (scroll_mode_ != ScrollMode::NONE && scroll_overflow_only_) {
-    if (request_measurement_) {
-      Point<int> base_point = anchor_.get(bounds);
-      display.get_text_bounds(base_point.x, base_point.y, text_.c_str(), font_,
-                              align_, &measured_position_.x,
-                              &measured_position_.y, &measured_extent_.x,
-                              &measured_extent_.y);
-      measured_point_ = base_point;
-      measured_align_ = align_;
-      request_measurement_ = false;
+    if (!has_measured_extent_) {
+      int dummy_x = 0;
+      int dummy_y = 0;
+      display.get_text_bounds(0, 0, text_.c_str(), font_,
+                              display::TextAlign::TOP_LEFT, &dummy_x, &dummy_y,
+                              &measured_extent_.x, &measured_extent_.y);
+      has_measured_extent_ = true;
+      request_measurement_ = true;
     }
     current_overflow = (scroll_mode_ == ScrollMode::LEFT_TO_RIGHT ||
                         scroll_mode_ == ScrollMode::RIGHT_TO_LEFT)
@@ -114,14 +114,16 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
   // Compute the placement of the text.
   Point<int> point = draw_anchor.get(bounds);
 
-  // Measure the text, if necessary, using the un-scrolled base point.
-  if (request_measurement_ || point != measured_point_ ||
-      draw_align != measured_align_) {
+  // Measure the scrolling origin once whenever text, font, point, or align
+  // changes.
+  if (should_scroll && (request_measurement_ || point != measured_point_ ||
+                        draw_align != measured_align_)) {
     display.get_text_bounds(point.x, point.y, text_.c_str(), font_, draw_align,
                             &measured_position_.x, &measured_position_.y,
                             &measured_extent_.x, &measured_extent_.y);
     measured_point_ = point;
     measured_align_ = draw_align;
+    has_measured_extent_ = true;
     request_measurement_ = false;
   }
 
@@ -148,8 +150,24 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
         .x = measured_position_.x + delta.x * dist,
         .y = measured_position_.y + delta.y * dist,
     };
-    if (current.x + measured_extent_.x < bounds.x || current.x > bounds.x2() ||
-        current.y + measured_extent_.y < bounds.y || current.y > bounds.y2()) {
+    bool exited = false;
+    switch (scroll_mode_) {
+      case ScrollMode::LEFT_TO_RIGHT:
+        exited = current.x + measured_extent_.x < bounds.x;
+        break;
+      case ScrollMode::RIGHT_TO_LEFT:
+        exited = current.x > bounds.x2();
+        break;
+      case ScrollMode::BOTTOM_TO_TOP:
+        exited = current.y + measured_extent_.y < bounds.y;
+        break;
+      case ScrollMode::TOP_TO_BOTTOM:
+        exited = current.y > bounds.y2();
+        break;
+      case ScrollMode::NONE:
+        break;
+    }
+    if (exited) {
       if (!ctx.read_only) {
         scroll_offset_ = 0.0f;
         on_complete();
@@ -201,7 +219,10 @@ bool TextElement::is_active() {
 
 std::string StaticTextElement::get_text() { return text_; }
 
-std::string DynamicTextElement::get_text() { return lambda_(*this); }
+std::string DynamicTextElement::get_text() {
+  if (!lambda_) return "";
+  return lambda_(*this);
+}
 
 std::string TimeTextElement::get_text() {
   if (time_ == nullptr) return "";

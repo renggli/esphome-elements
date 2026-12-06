@@ -35,11 +35,62 @@ class TextElementTests(unittest.TestCase):
         self.assertIn("ScrollMode::LEFT_TO_RIGHT", cpp)
         self.assertIn("set_scroll_speed(15.0f)", cpp)
         self.assertIn("TextAlign::TOP_LEFT", cpp)
+        self.assertNotIn("set_scroll_overflow_only", cpp)
+        self.assertNotIn("set_scroll_overflow_pause", cpp)
 
         with self.assertRaises(cv.Invalid):
             element_registry.TYPED_ELEMENT_SCHEMA(
                 {"type": "static_text", "id": "bad", "font": str(f_id), "scroll_speed": -1}
             )
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "static_text",
+                    "id": "bad_pause",
+                    "font": str(f_id),
+                    "scroll_overflow_pause": "-1s",
+                }
+            )
+
+    def test_scroll_overflow_options_to_code(self):
+        f_id = test_helpers.register_var("f_small", font.Font)
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "static_text",
+                "id": "st_ovf",
+                "font": str(f_id),
+                "text": "OK",
+                "scroll_mode": "left_to_right",
+                "scroll_overflow_only": True,
+                "scroll_overflow_pause": "3s",
+            }
+        )
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, parent)
+        )
+        self.assertIn("st_ovf->set_scroll_overflow_only(true)", cpp)
+        self.assertIn("st_ovf->set_scroll_overflow_pause(3000)", cpp)
+
+        test_helpers.reset_core()
+        f_id = test_helpers.register_var("f_small", font.Font)
+        cfg_zero = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "static_text",
+                "id": "st_ovf0",
+                "font": str(f_id),
+                "text": "OK",
+                "scroll_overflow_only": True,
+                "scroll_overflow_pause": "0s",
+            }
+        )
+        _, cpp_zero, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg_zero, comp, parent)
+        )
+        self.assertIn("st_ovf0->set_scroll_overflow_only(true)", cpp_zero)
+        self.assertNotIn("set_scroll_overflow_pause", cpp_zero)
 
     def test_dynamic_and_time_text_to_code(self):
         f_id = test_helpers.register_var("f_small", font.Font)

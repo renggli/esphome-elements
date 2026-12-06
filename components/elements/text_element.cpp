@@ -12,6 +12,42 @@ const int TEXT_ALIGN_X = (int)TextAlign::LEFT |
 const int TEXT_ALIGN_Y = (int)TextAlign::TOP | (int)TextAlign::CENTER_VERTICAL |
                          (int)TextAlign::BASELINE | (int)TextAlign::BOTTOM;
 
+namespace {
+
+void apply_scroll_placement(ScrollMode mode, Anchor& anchor, TextAlign& align) {
+  switch (mode) {
+    case ScrollMode::NONE:
+      break;
+    case ScrollMode::LEFT_TO_RIGHT:
+      anchor.fraction.x = 1.0f;
+      align = TextAlign((int(align) & ~TEXT_ALIGN_X) | int(TextAlign::LEFT));
+      break;
+    case ScrollMode::RIGHT_TO_LEFT:
+      anchor.fraction.x = 0.0f;
+      align = TextAlign((int(align) & ~TEXT_ALIGN_X) | int(TextAlign::RIGHT));
+      break;
+    case ScrollMode::BOTTOM_TO_TOP:
+      anchor.fraction.y = 1.0f;
+      align = TextAlign((int(align) & ~TEXT_ALIGN_Y) | int(TextAlign::TOP));
+      break;
+    case ScrollMode::TOP_TO_BOTTOM:
+      anchor.fraction.y = 0.0f;
+      align = TextAlign((int(align) & ~TEXT_ALIGN_Y) | int(TextAlign::BOTTOM));
+      break;
+  }
+}
+
+}  // namespace
+
+bool TextElement::can_complete() const {
+  if (scroll_mode_ == ScrollMode::NONE) return false;
+  if (scroll_overflow_only_ && !is_overflowing_ &&
+      scroll_overflow_pause_ms_ == 0) {
+    return false;
+  }
+  return true;
+}
+
 void TextElement::draw(display::Display& display, const display::Rect& bounds) {
   // Update the text, if necessary.
   std::string new_text = get_text();
@@ -23,20 +59,55 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds) {
   // If there is no text, skip drawing.
   if (text_.empty()) return;
 
+  if (scroll_mode_ != ScrollMode::NONE && scroll_overflow_only_) {
+    if (request_measurement_) {
+      Point<int> base_point = anchor_.get(bounds);
+      display.get_text_bounds(base_point.x, base_point.y, text_.c_str(), font_,
+                              align_, &measured_position_.x,
+                              &measured_position_.y, &measured_extent_.x,
+                              &measured_extent_.y);
+      measured_point_ = base_point;
+      measured_align_ = align_;
+      request_measurement_ = false;
+    }
+    bool overflows = (scroll_mode_ == ScrollMode::LEFT_TO_RIGHT ||
+                      scroll_mode_ == ScrollMode::RIGHT_TO_LEFT)
+                         ? (measured_extent_.x > bounds.w)
+                         : (measured_extent_.y > bounds.h);
+    if (overflows != is_overflowing_) {
+      is_overflowing_ = overflows;
+      scroll_offset_ = 0.0f;
+      last_scroll_time_ = millis();
+      static_start_time_ = last_scroll_time_;
+      has_static_start_ = true;
+    }
+  }
+
+  bool should_scroll = scroll_mode_ != ScrollMode::NONE &&
+                       (!scroll_overflow_only_ || is_overflowing_);
+
+  Anchor draw_anchor = anchor_;
+  TextAlign draw_align = align_;
+  if (should_scroll) {
+    apply_scroll_placement(scroll_mode_, draw_anchor, draw_align);
+  }
+
   // Compute the placement of the text.
-  Point<int> point = anchor_.get(bounds);
+  Point<int> point = draw_anchor.get(bounds);
 
   // Measure the text, if necessary, using the un-scrolled base point.
-  if (request_measurement_ || point != measured_point_) {
-    display.get_text_bounds(point.x, point.y, text_.c_str(), font_, align_,
+  if (request_measurement_ || point != measured_point_ ||
+      draw_align != measured_align_) {
+    display.get_text_bounds(point.x, point.y, text_.c_str(), font_, draw_align,
                             &measured_position_.x, &measured_position_.y,
                             &measured_extent_.x, &measured_extent_.y);
     measured_point_ = point;
+    measured_align_ = draw_align;
     request_measurement_ = false;
   }
 
   // Update the placement, if we scroll.
-  if (scroll_mode_ != ScrollMode::NONE) {
+  if (should_scroll) {
     uint32_t now = millis();
     if (last_scroll_time_ > 0) {
       scroll_offset_ += (now - last_scroll_time_) * scroll_speed_ / 1000.0f;
@@ -64,35 +135,30 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds) {
   }
 
   // Draw the text.
-  ScopedDisplayClip clip(display, bounds);
-  display.print(point.x, point.y, font_, color_, align_, text_.c_str(),
-                background_color_);
+  {
+    ScopedDisplayClip clip(display, bounds);
+    display.print(point.x, point.y, font_, color_, draw_align, text_.c_str(),
+                  background_color_);
+  }
+
+  if (!should_scroll && scroll_mode_ != ScrollMode::NONE &&
+      scroll_overflow_only_ && scroll_overflow_pause_ms_ > 0) {
+    uint32_t now = millis();
+    if (!has_static_start_) {
+      static_start_time_ = now;
+      has_static_start_ = true;
+    } else if (now - static_start_time_ >= scroll_overflow_pause_ms_) {
+      static_start_time_ = now;
+      on_complete();
+    }
+  }
 }
 
 void TextElement::on_show() {
-  switch (scroll_mode_) {
-    case ScrollMode::NONE:
-      break;
-    case ScrollMode::LEFT_TO_RIGHT:
-      anchor_.fraction.x = 1.0f;
-      align_ = TextAlign((int(align_) & ~TEXT_ALIGN_X) | int(TextAlign::LEFT));
-      break;
-    case ScrollMode::RIGHT_TO_LEFT:
-      anchor_.fraction.x = 0.0f;
-      align_ = TextAlign((int(align_) & ~TEXT_ALIGN_X) | int(TextAlign::RIGHT));
-      break;
-    case ScrollMode::BOTTOM_TO_TOP:
-      anchor_.fraction.y = 1.0f;
-      align_ = TextAlign((int(align_) & ~TEXT_ALIGN_Y) | int(TextAlign::TOP));
-      break;
-    case ScrollMode::TOP_TO_BOTTOM:
-      anchor_.fraction.y = 0.0f;
-      align_ =
-          TextAlign((int(align_) & ~TEXT_ALIGN_Y) | int(TextAlign::BOTTOM));
-      break;
-  }
   scroll_offset_ = 0.0f;
   last_scroll_time_ = millis();
+  static_start_time_ = last_scroll_time_;
+  has_static_start_ = true;
   Element::on_show();
 }
 

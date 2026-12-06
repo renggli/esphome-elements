@@ -32,13 +32,20 @@ class TextElement : public Element {
 
   void set_scroll_mode(ScrollMode scroll_mode) { scroll_mode_ = scroll_mode; }
   void set_scroll_speed(float scroll_speed) { scroll_speed_ = scroll_speed; }
+  /// Scroll only when the rendered text exceeds the element's bounds.
+  void set_scroll_overflow_only(bool scroll_overflow_only) {
+    scroll_overflow_only_ = scroll_overflow_only;
+  }
+  /// Pause duration in milliseconds before static overflowing-disabled text
+  /// completes (0 disables completion when text fits).
+  void set_scroll_overflow_pause(uint32_t pause_ms) {
+    scroll_overflow_pause_ms_ = pause_ms;
+  }
 
   /// Property indicating whether this element has text to display.
   bool is_active() override;
 
-  bool can_complete() const override {
-    return scroll_mode_ != ScrollMode::NONE;
-  }
+  bool can_complete() const override;
 
   void draw(display::Display& display, const display::Rect& bounds) override;
 
@@ -56,12 +63,18 @@ class TextElement : public Element {
   float scroll_speed_ = 10.0f;  // pixels per second
   float scroll_offset_ = 0.0f;
   uint32_t last_scroll_time_ = 0;
+  bool scroll_overflow_only_ = false;
+  uint32_t scroll_overflow_pause_ms_ = 0;
+  bool is_overflowing_ = false;
+  bool has_static_start_ = false;
+  uint32_t static_start_time_ = 0;
 
   std::string text_;
   bool request_measurement_ = true;
   Point<int> measured_point_;
   Point<int> measured_position_;
   Point<int> measured_extent_;
+  display::TextAlign measured_align_ = display::TextAlign::CENTER;
 };
 
 /// Text element that displays a fixed string.

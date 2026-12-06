@@ -17,6 +17,8 @@ CONF_FONT = "font"
 CONF_FORMAT = "format"
 CONF_LAMBDA = "lambda"
 CONF_SCROLL_MODE = "scroll_mode"
+CONF_SCROLL_OVERFLOW_ONLY = "scroll_overflow_only"
+CONF_SCROLL_OVERFLOW_PAUSE = "scroll_overflow_pause"
 CONF_SCROLL_SPEED = "scroll_speed"
 CONF_TEXT = "text"
 CONF_TIME = "time"
@@ -74,6 +76,8 @@ TEXT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
         ),
         cv.Optional(CONF_SCROLL_MODE): cv.enum(SCROLL_MODE, upper=True, space="_"),
         cv.Optional(CONF_SCROLL_SPEED): cv.float_range(min=0),
+        cv.Optional(CONF_SCROLL_OVERFLOW_ONLY, default=False): cv.boolean,
+        cv.Optional(CONF_SCROLL_OVERFLOW_PAUSE): cv.positive_time_period_milliseconds,
     }
 )
 
@@ -98,6 +102,10 @@ async def text_element_to_code(config, component, parent):
         cg.add(var.set_scroll_mode(conf))
     if conf := config.get(CONF_SCROLL_SPEED):
         cg.add(var.set_scroll_speed(conf))
+    if config.get(CONF_SCROLL_OVERFLOW_ONLY):
+        cg.add(var.set_scroll_overflow_only(True))
+    if (conf := config.get(CONF_SCROLL_OVERFLOW_PAUSE)) and conf.total_milliseconds > 0:
+        cg.add(var.set_scroll_overflow_pause(conf))
     return var
 
 

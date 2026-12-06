@@ -105,4 +105,151 @@ TEST(TextElement, ScrollingFourDirectionsAndCompletion) {
   }
 }
 
+TEST(TextElement, ScrollOverflowOnlySkipsShortAndScrollsLong) {
+  MockFont font(6, 8);
+
+  // Short string ("OK" = 12px wide in 24px viewport) renders statically at
+  // configured anchor/align and never completes when pause == 0.
+  {
+    MockDisplay disp(24, 16);
+    StaticTextElement st(nullptr, nullptr);
+    st.set_font(&font);
+    st.set_anchor({.offset = {0, 0}, .fraction = {0.5f, 0.5f}});
+    st.set_align(display::TextAlign::CENTER);
+    st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    st.set_scroll_speed(20.0f);
+    st.set_scroll_overflow_only(true);
+    st.set_text("OK");
+
+    int completed = 0;
+    st.add_on_complete_callback([&](Element*) { completed++; });
+
+    esphome::test::g_mock_millis = 1000;
+    st.update_visibility(true);
+    st.draw(disp, display::Rect(0, 0, 24, 16));
+    EXPECT_FALSE(st.can_complete());
+    ASSERT_TRUE(disp.print_calls.size() == 1);
+    EXPECT_EQ(disp.print_calls[0].x, 12);
+    EXPECT_EQ(disp.print_calls[0].y, 8);
+    EXPECT_EQ(disp.print_calls[0].align, display::TextAlign::CENTER);
+
+    for (int i = 0; i < 10; i++) {
+      esphome::test::g_mock_millis += 1000;
+      st.draw(disp, display::Rect(0, 0, 24, 16));
+      EXPECT_EQ(disp.print_calls.back().x, 12);
+      EXPECT_EQ(disp.print_calls.back().y, 8);
+    }
+    EXPECT_EQ(completed, 0);
+  }
+
+  // Long string ("HELLO WORLD" = 66px > 24px) scrolls and completes.
+  {
+    MockDisplay disp(24, 16);
+    StaticTextElement st(nullptr, nullptr);
+    st.set_font(&font);
+    st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    st.set_scroll_speed(20.0f);
+    st.set_scroll_overflow_only(true);
+    st.set_text("HELLO WORLD");
+
+    int completed = 0;
+    st.add_on_complete_callback([&](Element*) { completed++; });
+
+    esphome::test::g_mock_millis = 1000;
+    st.update_visibility(true);
+    st.draw(disp, display::Rect(0, 0, 24, 16));
+    EXPECT_TRUE(st.can_complete());
+    ASSERT_TRUE(disp.print_calls.size() == 1);
+    int x0 = disp.print_calls[0].x;
+    EXPECT_EQ(x0, 24);
+    EXPECT_EQ(disp.print_calls[0].align, display::TextAlign::CENTER_LEFT);
+
+    esphome::test::g_mock_millis = 1250;
+    st.draw(disp, display::Rect(0, 0, 24, 16));
+    EXPECT_LT(disp.print_calls.back().x, x0);
+
+    for (int i = 0; i < 30 && completed == 0; i++) {
+      esphome::test::g_mock_millis += 500;
+      st.draw(disp, display::Rect(0, 0, 24, 16));
+    }
+    EXPECT_EQ(completed, 1);
+  }
+
+  // Vertical overflow check uses bounds.h against font height (8px).
+  {
+    StaticTextElement st(nullptr, nullptr);
+    st.set_font(&font);
+    st.set_scroll_mode(ScrollMode::BOTTOM_TO_TOP);
+    st.set_scroll_speed(20.0f);
+    st.set_scroll_overflow_only(true);
+    st.set_text("A");
+
+    MockDisplay disp_fit(24, 16);
+    esphome::test::g_mock_millis = 1000;
+    st.update_visibility(true);
+    st.draw(disp_fit, display::Rect(0, 0, 24, 16));
+    EXPECT_FALSE(st.can_complete());
+
+    MockDisplay disp_small(24, 6);
+    esphome::test::g_mock_millis = 2000;
+    st.draw(disp_small, display::Rect(0, 0, 24, 6));
+    EXPECT_TRUE(st.can_complete());
+  }
+}
+
+TEST(TextElement, ScrollOverflowPauseAndDynamicTransitions) {
+  MockDisplay disp(24, 16);
+  MockFont font(6, 8);
+  std::string current = "OK";
+  DynamicTextElement dt(nullptr, nullptr);
+  dt.set_font(&font);
+  dt.set_anchor({.offset = {0, 0}, .fraction = {0.5f, 0.5f}});
+  dt.set_align(display::TextAlign::CENTER);
+  dt.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  dt.set_scroll_speed(20.0f);
+  dt.set_scroll_overflow_only(true);
+  dt.set_scroll_overflow_pause(2000);
+  dt.set_lambda([&](DynamicTextElement&) { return current; });
+
+  int completed = 0;
+  dt.add_on_complete_callback([&](Element*) { completed++; });
+
+  esphome::test::g_mock_millis = 1000;
+  dt.update_visibility(true);
+  dt.draw(disp, display::Rect(0, 0, 24, 16));
+  EXPECT_TRUE(dt.can_complete());
+  EXPECT_EQ(completed, 0);
+
+  esphome::test::g_mock_millis = 2999;
+  dt.draw(disp, display::Rect(0, 0, 24, 16));
+  EXPECT_EQ(completed, 0);
+
+  esphome::test::g_mock_millis = 3000;
+  dt.draw(disp, display::Rect(0, 0, 24, 16));
+  EXPECT_EQ(completed, 1);
+
+  esphome::test::g_mock_millis = 5000;
+  dt.draw(disp, display::Rect(0, 0, 24, 16));
+  EXPECT_EQ(completed, 2);
+
+  // Switch to overflowing text -> starts scrolling from scroll placement.
+  current = "VERY LONG MESSAGE";
+  esphome::test::g_mock_millis = 5100;
+  dt.draw(disp, display::Rect(0, 0, 24, 16));
+  EXPECT_EQ(disp.print_calls.back().align, display::TextAlign::CENTER_LEFT);
+  EXPECT_EQ(disp.print_calls.back().x, 24);
+
+  esphome::test::g_mock_millis = 5350;  // +5px scroll
+  dt.draw(disp, display::Rect(0, 0, 24, 16));
+  EXPECT_LT(disp.print_calls.back().x, 24);
+
+  // Switch back to short text -> original centered placement preserved!
+  current = "HI";
+  esphome::test::g_mock_millis = 5400;
+  dt.draw(disp, display::Rect(0, 0, 24, 16));
+  EXPECT_EQ(disp.print_calls.back().x, 12);
+  EXPECT_EQ(disp.print_calls.back().y, 8);
+  EXPECT_EQ(disp.print_calls.back().align, display::TextAlign::CENTER);
+}
+
 }  // namespace esphome::elements::test

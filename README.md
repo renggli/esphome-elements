@@ -85,6 +85,8 @@ All text elements support the following configuration variables:
   `TOP`, `CENTER_VERTICAL`, `BASELINE`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER` (default), `CENTER_RIGHT`, `BASELINE_LEFT`, `BASELINE_CENTER`, `BASELINE_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, and `BOTTOM_RIGHT`.
 - **scroll_mode** (Optional, enum): Specifies the scrolling behavior of the text, if any. Useful for long texts that exceed the display area. Possible values are `NONE` (default), `LEFT_TO_RIGHT`, `RIGHT_TO_LEFT`, `BOTTOM_TO_TOP`, and `TOP_TO_BOTTOM`. If scrolling is enabled, an `on_complete` trigger is fired each time the animation completes a full pass. Empty text is treated as inactive (`is_active()` returns `false`) and automatically skipped by selection elements.
 - **scroll_speed** (Optional, float): Specifies the speed of the scrolling animation in pixels per second.
+- **scroll_overflow_only** (Optional, boolean): When `true`, renders the text statically at its configured `anchor` and `align` if it fits within the element bounds along the scroll axis, and scrolls only when it overflows. Defaults to `false`.
+- **scroll_overflow_pause** (Optional, time): Duration after which static text rendered via `scroll_overflow_only` fires `on_complete`. When omitted or `0s`, fitting text stays static and does not trigger `on_complete`.
 
 The following example scrolls the string "Hello World" over the display:
 

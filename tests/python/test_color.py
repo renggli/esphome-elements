@@ -153,3 +153,27 @@ class ColorTests(unittest.TestCase):
         CORE.config = None
         with self.assertLogs(color._LOGGER, level="WARNING"):
             self.assertEqual(color._parse_color_to_rgb(red_id), (1.0, 1.0, 1.0))
+
+    def test_color_scheme_deduplication(self):
+        red_id = test_helpers.register_var("dup_red", esphome_color.ColorStruct)
+        CORE.config = {
+            "color": [esphome_color.CONFIG_SCHEMA({"id": "dup_red", "hex": "ff0000"})]
+        }
+        cfg_hex = color.COLOR_SCHEME_SCHEMA(
+            {"type": "gradient", "from": "#ff0000", "to": "#0000ff", "steps": 4}
+        )
+        cfg_named = color.COLOR_SCHEME_SCHEMA(
+            {"type": "gradient", "from": str(red_id), "to": "#0000ff", "steps": 4}
+        )
+        cfg_diff = color.COLOR_SCHEME_SCHEMA(
+            {"type": "gradient", "from": "#00ff00", "to": "#0000ff", "steps": 4}
+        )
+
+        var1, cpp1, _ = test_helpers.run_to_code(color.color_scheme_to_code(cfg_hex))
+        var2, cpp2, _ = test_helpers.run_to_code(color.color_scheme_to_code(cfg_named))
+        var3, cpp3, _ = test_helpers.run_to_code(color.color_scheme_to_code(cfg_diff))
+
+        self.assertEqual(str(var1), str(var2))
+        self.assertNotEqual(str(var1), str(var3))
+        self.assertEqual(cpp3.count("PROGMEM"), 2)
+        self.assertEqual(cpp1, cpp2)

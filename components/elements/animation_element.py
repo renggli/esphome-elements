@@ -405,43 +405,65 @@ FaceStruct = shared.elements_ns.struct("Face")
 
 async def solid_animation_to_code(config, component, parent):
     var = await animation_element_to_code(config, component, parent)
-    shape = SHAPE_DATA[config[CONF_SHAPE]]
+    shape_name = config[CONF_SHAPE]
+    cache = core.CORE.data.setdefault("elements_solid_shapes", {})
+    if shape_name not in cache:
+        shape = SHAPE_DATA[shape_name]
 
-    verts = [[float(value) for value in vert] for vert in shape["verts"]]
-    verts_id = core.ID(
-        f"{config[CONF_ID]}_verts",
-        is_declaration=True,
-        type=Vec3Struct,
-    )
-    verts_array = cg.progmem_array(verts_id, verts)
-    cg.add(var.set_points(verts_array, len(verts)))
+        verts = [[float(value) for value in vert] for vert in shape["verts"]]
+        verts_id = core.ID(
+            f"solid_shape_{shape_name}_verts",
+            is_declaration=True,
+            type=Vec3Struct,
+        )
+        verts_array = cg.progmem_array(verts_id, verts)
 
-    edges = [[int(value) for value in edge] for edge in shape["edges"]]
-    edges_id = core.ID(
-        f"{config[CONF_ID]}_edges",
-        is_declaration=True,
-        type=EdgeStruct,
-    )
-    edges_array = cg.progmem_array(edges_id, edges)
-    cg.add(var.set_edges(edges_array, len(edges)))
+        edges = [[int(value) for value in edge] for edge in shape["edges"]]
+        edges_id = core.ID(
+            f"solid_shape_{shape_name}_edges",
+            is_declaration=True,
+            type=EdgeStruct,
+        )
+        edges_array = cg.progmem_array(edges_id, edges)
 
-    faces = [[int(value) for value in face] for face in shape["faces"]]
-    faces_id = core.ID(
-        f"{config[CONF_ID]}_faces",
-        is_declaration=True,
-        type=FaceStruct,
-    )
-    faces_array = cg.progmem_array(faces_id, faces)
+        faces = [[int(value) for value in face] for face in shape["faces"]]
+        faces_id = core.ID(
+            f"solid_shape_{shape_name}_faces",
+            is_declaration=True,
+            type=FaceStruct,
+        )
+        faces_array = cg.progmem_array(faces_id, faces)
 
-    normals = [[float(value) for value in normal] for normal in shape["normals"]]
-    normals_id = core.ID(
-        f"{config[CONF_ID]}_normals",
-        is_declaration=True,
-        type=Vec3Struct,
-    )
-    normals_array = cg.progmem_array(normals_id, normals)
+        normals = [[float(value) for value in normal] for normal in shape["normals"]]
+        normals_id = core.ID(
+            f"solid_shape_{shape_name}_normals",
+            is_declaration=True,
+            type=Vec3Struct,
+        )
+        normals_array = cg.progmem_array(normals_id, normals)
 
-    cg.add(var.set_faces(faces_array, normals_array, len(shape["faces"])))
+        cache[shape_name] = (
+            verts_array,
+            len(verts),
+            edges_array,
+            len(edges),
+            faces_array,
+            normals_array,
+            len(faces),
+        )
+
+    (
+        verts_array,
+        num_verts,
+        edges_array,
+        num_edges,
+        faces_array,
+        normals_array,
+        num_faces,
+    ) = cache[shape_name]
+    cg.add(var.set_points(verts_array, num_verts))
+    cg.add(var.set_edges(edges_array, num_edges))
+    cg.add(var.set_faces(faces_array, normals_array, num_faces))
     cg.add(var.set_mode(config[CONF_MODE]))
 
     return var

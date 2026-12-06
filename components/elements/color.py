@@ -511,14 +511,19 @@ def _compute_sampled_data(sampler, steps):
 
 
 async def color_scheme_to_code(config):
-    """Emit a ColorScheme* with a precomputed LUT from the Python sampler."""
+    """Emit or reuse a ColorScheme* with a precomputed LUT from the Python sampler."""
     global _color_scheme_counter
-    _color_scheme_counter += 1
 
     sampler = _scheme_config_to_sampler(config)
     steps = config.get(CONF_CS_STEPS, 32)
-
     scheme_data = _compute_sampled_data(sampler, steps)
+
+    cache_key = tuple(tuple(int(c) for c in row) for row in scheme_data)
+    cache = core.CORE.data.setdefault("elements_color_schemes", {})
+    if cache_key in cache:
+        return cache[cache_key]
+
+    _color_scheme_counter += 1
     scheme_data_id = core.ID(
         f"color_scheme_data_{_color_scheme_counter}",
         is_declaration=True,
@@ -531,4 +536,6 @@ async def color_scheme_to_code(config):
         type=ColorScheme,
     )
 
-    return cg.new_Pvariable(scheme_object_id, scheme_array, steps)
+    scheme_var = cg.new_Pvariable(scheme_object_id, scheme_array, steps)
+    cache[cache_key] = scheme_var
+    return scheme_var

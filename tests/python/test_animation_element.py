@@ -59,15 +59,25 @@ class AnimationElementTests(unittest.TestCase):
         comp = cg.MockObj("comp", "->")
         parent = cg.RawExpression("nullptr")
 
-        solid_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+        solid_cfg1 = element_registry.TYPED_ELEMENT_SCHEMA(
             {"type": "solid_animation", "id": "sol1", "shape": "cube", "mode": "solid"}
         )
-        _, solid_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(solid_cfg, comp, parent))
-        self.assertIn("sol1_verts", solid_cpp)
-        self.assertIn("sol1_edges", solid_cpp)
-        self.assertIn("sol1_faces", solid_cpp)
-        self.assertIn("sol1_normals", solid_cpp)
-        self.assertIn("SolidMode::SOLID", solid_cpp)
+        solid_cfg2 = element_registry.TYPED_ELEMENT_SCHEMA(
+            {"type": "solid_animation", "id": "sol2", "shape": "cube", "mode": "wire"}
+        )
+        _, solid_cpp1, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(solid_cfg1, comp, parent)
+        )
+        _, solid_cpp2, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(solid_cfg2, comp, parent)
+        )
+        self.assertIn("solid_shape_cube_verts", solid_cpp1)
+        self.assertIn("solid_shape_cube_edges", solid_cpp1)
+        self.assertIn("solid_shape_cube_faces", solid_cpp1)
+        self.assertIn("solid_shape_cube_normals", solid_cpp1)
+        self.assertIn("SolidMode::SOLID", solid_cpp1)
+        self.assertIn("sol2->set_points(solid_shape_cube_verts", solid_cpp2)
+        self.assertEqual(solid_cpp2.count("solid_shape_cube_verts"), 3)  # 1 decl + 2 calls
 
         test_helpers.reset_core()
         custom_cfg = element_registry.TYPED_ELEMENT_SCHEMA(

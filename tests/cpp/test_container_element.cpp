@@ -292,4 +292,38 @@ TEST(FlexElement, JustifyContentModesAndDegenerateBounds) {
   EXPECT_EQ(x.draw_bounds.size(), size_t(0));
 }
 
+TEST(OverlayElement,
+     BlendedOverlayPreservesUntouchedBackgroundAndExplicitBlack) {
+  MockDisplay disp(8, 8);
+  disp.fill(Color(10, 20, 30));
+
+  MockElement layer0, layer1;
+  layer0.draw_callback = [](display::Display& d, const display::Rect& b) {
+    d.draw_pixel_at(b.x + 1, b.y + 1, Color(100, 50, 20));
+    d.draw_pixel_at(b.x + 2, b.y + 2, Color::BLACK);
+  };
+  layer1.draw_callback = [](display::Display& d, const display::Rect& b) {
+    d.draw_pixel_at(b.x + 1, b.y + 1, Color(50, 100, 30));
+    d.draw_pixel_at(b.x + 3, b.y + 1, Color(40, 80, 120));
+  };
+
+  OverlayElement overlay(nullptr, nullptr);
+  overlay.add_element(&layer0,
+                      {.blend_mode = BlendMode::NORMAL, .opacity = 255});
+  overlay.add_element(&layer1, {.blend_mode = BlendMode::ADD, .opacity = 255});
+
+  display::Rect bounds(1, 1, 5, 5);
+  overlay.draw(disp, bounds, make_ctx());
+
+  // Untouched pixel inside overlay bounds preserves underlying background.
+  EXPECT_EQ(disp.get_pixel(1, 1), Color(10, 20, 30));
+  EXPECT_EQ(disp.get_pixel(5, 5), Color(10, 20, 30));
+  // Overlapping pixels blend normally.
+  EXPECT_EQ(disp.get_pixel(2, 2), Color(150, 150, 50));
+  // Explicitly drawn black pixel overwrites underlying background.
+  EXPECT_EQ(disp.get_pixel(3, 3), Color::BLACK);
+  // Blended sparse pixel drawn only on layer1 composites cleanly.
+  EXPECT_EQ(disp.get_pixel(4, 2), Color(40, 80, 120));
+}
+
 }  // namespace esphome::elements::test

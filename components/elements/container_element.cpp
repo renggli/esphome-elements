@@ -102,6 +102,34 @@ void ContainerElement::on_child_complete(Element* child) {
 
 namespace {
 
+class MaskedDisplay : public display::Display {
+ public:
+  MaskedDisplay(ImageDisplay& target, uint8_t* written_mask)
+      : target_(target), written_mask_(written_mask) {}
+
+  display::DisplayType get_display_type() override {
+    return display::DisplayType::DISPLAY_TYPE_COLOR;
+  }
+  void HOT draw_pixel_at(int x, int y, Color color) override {
+    if (this->is_point_clipped(x, y)) return;
+    if (0 <= x && x < target_.get_width() && 0 <= y &&
+        y < target_.get_height()) {
+      target_.draw_pixel_at(x, y, color);
+      if (written_mask_ != nullptr) {
+        written_mask_[x + y * target_.get_width()] = 1;
+      }
+    }
+  }
+
+ protected:
+  ImageDisplay& target_;
+  uint8_t* written_mask_;
+
+  void update() override {}
+  int get_width_internal() override { return target_.get_width(); }
+  int get_height_internal() override { return target_.get_height(); }
+};
+
 class DefaultOverlayBlender : public OverlayBlender {
  public:
   void set_item(size_t index, OverlayItem item) override {
@@ -115,7 +143,10 @@ class DefaultOverlayBlender : public OverlayBlender {
     return index < items_.size() ? items_[index] : OverlayItem{};
   }
 
-  void on_hide() override { canvas_.reset(); }
+  void on_hide() override {
+    canvas_.reset();
+    written_mask_.reset();
+  }
 
   void draw(const std::vector<Element*>& elements, display::Display& display,
             const display::Rect& bounds, const FrameContext& ctx) override {
@@ -130,26 +161,40 @@ class DefaultOverlayBlender : public OverlayBlender {
       }
     }
     if (!needs_blend) {
-      if (!ctx.read_only) canvas_.reset();
+      if (!ctx.read_only) {
+        canvas_.reset();
+        written_mask_.reset();
+      }
       for (Element* element : elements) {
         element->draw(display, bounds, ctx);
       }
       return;
     }
 
+    const size_t pixel_count =
+        static_cast<size_t>(bounds.w) * static_cast<size_t>(bounds.h);
     std::unique_ptr<ImageDisplay> local_canvas;
+    RAMBuffer<uint8_t> local_mask;
     ImageDisplay* target_canvas = nullptr;
+    uint8_t* mask_data = nullptr;
     if (ctx.read_only) {
       local_canvas = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
       target_canvas = local_canvas.get();
+      if (local_mask.assign(pixel_count, 0)) {
+        mask_data = local_mask.data();
+      }
     } else {
       if (!canvas_ || canvas_->get_width() != bounds.w ||
           canvas_->get_height() != bounds.h) {
         canvas_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
       }
       target_canvas = canvas_.get();
+      if (written_mask_.assign(pixel_count, 0)) {
+        mask_data = written_mask_.data();
+      }
     }
-    if (target_canvas == nullptr || !target_canvas->is_valid()) {
+    if (target_canvas == nullptr || !target_canvas->is_valid() ||
+        mask_data == nullptr) {
       for (Element* element : elements) {
         element->draw(display, bounds, ctx);
       }
@@ -162,21 +207,31 @@ class DefaultOverlayBlender : public OverlayBlender {
       OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
       if (item.opacity == 0) continue;
       if (item.blend_mode == BlendMode::NORMAL && item.opacity == 255) {
-        elements[i]->draw(*target_canvas, local, ctx);
+        MaskedDisplay proxy(*target_canvas, mask_data);
+        elements[i]->draw(proxy, local, ctx);
       } else {
-        BlendDisplay proxy(*target_canvas, item.blend_mode, item.opacity);
+        BlendDisplay proxy(*target_canvas, item.blend_mode, item.opacity,
+                           mask_data);
         elements[i]->draw(proxy, local, ctx);
       }
     }
 
     ScopedDisplayClip clip(display, bounds);
-    target_canvas->draw(bounds.x, bounds.y, &display, display::COLOR_ON,
-                        display::COLOR_OFF);
+    for (int y = 0; y < bounds.h; y++) {
+      const size_t row = static_cast<size_t>(y) * bounds.w;
+      for (int x = 0; x < bounds.w; x++) {
+        if (mask_data[row + x] != 0) {
+          display.draw_pixel_at(bounds.x + x, bounds.y + y,
+                                target_canvas->get_pixel(x, y));
+        }
+      }
+    }
   }
 
  protected:
   std::vector<OverlayItem> items_;
   std::unique_ptr<ImageDisplay> canvas_;
+  RAMBuffer<uint8_t> written_mask_;
 };
 
 }  // namespace

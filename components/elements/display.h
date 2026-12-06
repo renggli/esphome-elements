@@ -43,8 +43,12 @@ class ImageDisplay : public display::BaseImage, public display::Display {
 /// Stack-allocated display proxy that blends drawn pixels onto `target`.
 class BlendDisplay : public display::Display {
  public:
-  BlendDisplay(ImageDisplay& target, BlendMode mode, uint8_t opacity)
-      : target_(target), mode_(mode), opacity_(opacity) {}
+  BlendDisplay(ImageDisplay& target, BlendMode mode, uint8_t opacity,
+               uint8_t* written_mask = nullptr)
+      : target_(target),
+        mode_(mode),
+        opacity_(opacity),
+        written_mask_(written_mask) {}
 
   display::DisplayType get_display_type() override {
     return display::DisplayType::DISPLAY_TYPE_COLOR;
@@ -55,6 +59,7 @@ class BlendDisplay : public display::Display {
   ImageDisplay& target_;
   BlendMode mode_;
   uint8_t opacity_;
+  uint8_t* written_mask_;
 
   void update() override {}
   int get_width_internal() override { return target_.get_width(); }

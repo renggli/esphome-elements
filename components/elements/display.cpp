@@ -69,8 +69,13 @@ void ImageDisplay::draw(int x, int y, display::Display* display, Color color_on,
 
 void BlendDisplay::draw_pixel_at(int x, int y, Color color) {
   if (this->is_point_clipped(x, y)) return;
-  Color dst = target_.get_pixel(x, y);
-  target_.draw_pixel_at(x, y, blend_color(dst, color, mode_, opacity_));
+  if (0 <= x && x < target_.get_width() && 0 <= y && y < target_.get_height()) {
+    Color dst = target_.get_pixel(x, y);
+    target_.draw_pixel_at(x, y, blend_color(dst, color, mode_, opacity_));
+    if (written_mask_ != nullptr) {
+      written_mask_[x + y * target_.get_width()] = 1;
+    }
+  }
 }
 
 }  // namespace esphome::elements

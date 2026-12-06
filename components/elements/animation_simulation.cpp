@@ -65,6 +65,7 @@ void FireAnimationElement::on_hide() {
   heat_buffer_.reset();
   next_heat_.reset();
   sim_accum_ = 0.0f;
+  step_count_ = 0;
   Element::on_hide();
 }
 
@@ -98,19 +99,23 @@ void FireAnimationElement::draw(display::Display& display,
 
   constexpr float kFireStep = 0.05f;
   constexpr int kMaxFireSteps = 4;
+  const float cool_round_bias = cooling_ > 0.0f ? 0.0f : 0.5f;
   sim_accum_ += ctx.dt * speed_;
   int steps = 0;
   while (sim_accum_ >= kFireStep && steps < kMaxFireSteps) {
     sim_accum_ -= kFireStep;
     ++steps;
+    ++step_count_;
     // Seed the bottom row with noise
     const size_t bottom_row = static_cast<size_t>(height - 1) * width;
     for (int x = 0; x < width; x++) {
       // Seed with full [0, 1] range, but keep it hot overall
-      float seeded = std::sqrt(animation_noise(x, (int)time, start_time_));
+      float seeded = std::sqrt(
+          animation_noise(x, static_cast<int>(step_count_), start_time_));
       next_heat_[bottom_row + x] = static_cast<uint8_t>(
           std::clamp(seeded * 255.0f + 0.5f, 0.0f, 255.0f));
     }
+    const uint32_t step_seed = start_time_ ^ (step_count_ * 0x9e3779b9u);
     // Propagate heat upwards with diffusion and cooling
     for (int y = 0; y < height - 1; y++) {
       const size_t src_row = static_cast<size_t>(y + 1) * width;
@@ -123,14 +128,16 @@ void FireAnimationElement::draw(display::Display& display,
                        heat_buffer_[src_row + std::min(width - 1, x + 1)];
         float h = (static_cast<float>(sum) / (3.0f * 255.0f)) * strength_;
         // Random jitter for the cooling factor makes it look "wispy"
-        float jitter = 0.8f + 0.4f * animation_noise(x, y, (int)(time * 2.0f));
+        float jitter = 0.8f + 0.4f * animation_noise(x, y, step_seed);
         float cooled =
             std::clamp(h - (cooling_ * jitter * height_factor), 0.0f, 1.0f);
-        next_heat_[dst_row + x] = static_cast<uint8_t>(cooled * 255.0f + 0.5f);
+        next_heat_[dst_row + x] = static_cast<uint8_t>(
+            std::clamp(cooled * 255.0f + cool_round_bias, 0.0f, 255.0f));
       }
     }
     heat_buffer_.swap(next_heat_);
   }
+  sim_accum_ = std::min(sim_accum_, kFireStep);
   for (int y = 0; y < height; y++) {
     const size_t row = static_cast<size_t>(y) * width;
     for (int x = 0; x < width; x++) {
@@ -223,6 +230,7 @@ void LorenzAnimationElement::draw(display::Display& display,
       points_.push_back({x_, y_, z_});
       ++steps;
     }
+    sim_accum_ = std::min(sim_accum_, kLorenzStep);
     while (points_.size() > (size_t)length_) {
       points_.pop_front();
     }
@@ -269,7 +277,8 @@ void FrizzleAnimationElement::draw(display::Display& display,
   if (width <= 0 || height <= 0) return;
   ScopedDisplayClip clip(display, bounds);
   const int count = std::clamp(count_, 1, 12);
-  const uint32_t step = (uint32_t)(time * 18.0f);
+  const uint32_t step =
+      static_cast<uint32_t>(std::fmod(std::max(0.0f, time), 100000.0f) * 18.0f);
   const float cx = (float)width * 0.5f;
   const float cy = (float)height * 0.5f;
   const float max_reach = (float)std::min(width, height);
@@ -344,12 +353,12 @@ void SplatterAnimationElement::on_hide() {
 
 void SplatterAnimationElement::render_splat_(display::Display* display,
                                              const display::Rect& bounds,
-                                             int splat_id, float tau,
+                                             uint32_t splat_id, float tau,
                                              bool to_canvas) {
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
-  uint32_t cycle = (uint32_t)splat_id;
-  int k = splat_id % 7;
+  uint32_t cycle = splat_id;
+  int k = static_cast<int>(splat_id % 7u);
   uint32_t seed = animation_hash(cycle * 0x9e3779b9u + activation_seed_);
   float cx = (float)width * (0.20f + 0.60f * animation_noise(k, 1, seed));
   float cy = (float)height * (0.20f + 0.60f * animation_noise(k, 2, seed));
@@ -418,8 +427,12 @@ void SplatterAnimationElement::draw(display::Display& display,
   if (width <= 0 || height <= 0) return;
   const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height);
   const float splat_interval = 2.5f / (float)std::clamp(count_, 1, 8);
-  int current_splat = (int)(time / splat_interval);
-  float tau = time - (float)current_splat * splat_interval;
+  const float safe_time = std::max(0.0f, time);
+  const float splats_f = safe_time / splat_interval;
+  const uint32_t current_splat =
+      splats_f >= 16777216.0f ? 16777216u : static_cast<uint32_t>(splats_f);
+  const float tau = std::max(
+      0.0f, safe_time - static_cast<float>(current_splat) * splat_interval);
 
   if (!ctx.read_only) {
     if (canvas_.size() != size) {
@@ -429,15 +442,20 @@ void SplatterAnimationElement::draw(display::Display& display,
       last_baked_splat_ = -1;
     }
 
-    // Bake any completed splats into canvas
-    for (int s = last_baked_splat_ + 1; s < current_splat; ++s) {
-      render_splat_(nullptr, bounds, s, 1.0f, true);
+    // Bake missed splats into canvas, capped to avoid watchdog stalls after
+    // long display-off periods or mid-run viewport changes.
+    constexpr int64_t kMaxBakeSplats = 16;
+    const int64_t target_splat = static_cast<int64_t>(current_splat);
+    const int64_t first_bake =
+        std::max<int64_t>(last_baked_splat_ + 1, target_splat - kMaxBakeSplats);
+    for (int64_t s = first_bake; s < target_splat; ++s) {
+      render_splat_(nullptr, bounds, static_cast<uint32_t>(s), 1.0f, true);
       last_baked_splat_ = s;
     }
 
-    if (tau >= 0.25f && current_splat > last_baked_splat_) {
+    if (tau >= 0.25f && target_splat > last_baked_splat_) {
       render_splat_(nullptr, bounds, current_splat, 1.0f, true);
-      last_baked_splat_ = current_splat;
+      last_baked_splat_ = target_splat;
     }
   }
 
@@ -454,7 +472,7 @@ void SplatterAnimationElement::draw(display::Display& display,
   }
 
   // Draw expanding active splat if not yet baked
-  if (current_splat > last_baked_splat_) {
+  if (static_cast<int64_t>(current_splat) > last_baked_splat_) {
     render_splat_(&display, bounds, current_splat, tau, false);
   }
 }

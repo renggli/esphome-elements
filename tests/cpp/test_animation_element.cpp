@@ -704,4 +704,93 @@ TEST(SolidAnimationElement, HiddenEdgeSortingSolidSilhouetteAndBackHemisphere) {
   EXPECT_NE(disp.get_pixel(16, 21), Color::BLACK);
 }
 
+TEST(AnimationElement, SplatterCapAccumulatorsAndUnsignedNoise) {
+  // 1. Unsigned animation_noise handles large y without signed overflow UB.
+  float n = animation_noise(0, 300000, 123u);
+  EXPECT_GE(n, 0.0f);
+  EXPECT_LT(n, 1.0f);
+
+  // 2. SplatterAnimationElement handles a massive time jump smoothly.
+  SplatterAnimationElement splatter(nullptr, nullptr);
+  splatter.set_color_scheme(&kScheme);
+  splatter.set_count(4);
+  splatter.update_visibility(true);
+  MockDisplay disp(16, 16);
+  display::Rect bounds(0, 0, 16, 16);
+  splatter.draw(disp, bounds, 50000.0f, make_ctx(50000));
+  EXPECT_GT(disp.pixel_count_in(bounds), 0);
+
+  // 3. FireAnimationElement caps sim_accum_ backlog and cools cleanly with
+  // small cooling rates.
+  FireAnimationElement fire_backlog(nullptr, nullptr);
+  fire_backlog.set_color_scheme(&kScheme);
+  fire_backlog.set_speed(10.0f);
+  esphome::test::g_mock_millis = 100;
+  fire_backlog.update_visibility(true);
+  fire_backlog.draw(disp, bounds, 0.1f, make_ctx(110, 0.25f, false));
+  // One residual step (capped at kFireStep) may drain, then zero backlog left.
+  fire_backlog.draw(disp, bounds, 0.1f, make_ctx(110, 0.0f, false));
+  MockDisplay fire_a(16, 16), fire_b(16, 16);
+  fire_backlog.draw(fire_a, bounds, 0.1f, make_ctx(110, 0.0f, false));
+  fire_backlog.draw(fire_b, bounds, 0.1f, make_ctx(110, 0.0f, false));
+  for (int y = 0; y < 16; ++y) {
+    for (int x = 0; x < 16; ++x) {
+      EXPECT_EQ(fire_a.get_pixel(x, y), fire_b.get_pixel(x, y));
+    }
+  }
+
+  // Tiny positive cooling reduces heat compared to zero cooling.
+  std::vector<Color> fine_palette(256);
+  for (int i = 0; i < 256; ++i) {
+    fine_palette[i] = Color(static_cast<uint8_t>(i), static_cast<uint8_t>(i),
+                            static_cast<uint8_t>(i));
+  }
+  const ColorScheme fine_scheme(fine_palette.data(), fine_palette.size());
+
+  FireAnimationElement fire_zero(nullptr, nullptr);
+  fire_zero.set_color_scheme(&fine_scheme);
+  fire_zero.set_strength(1.0f);
+  fire_zero.set_cooling(0.0f);
+  FireAnimationElement fire_tiny_cool(nullptr, nullptr);
+  fire_tiny_cool.set_color_scheme(&fine_scheme);
+  fire_tiny_cool.set_strength(1.0f);
+  fire_tiny_cool.set_cooling(0.001f);
+  esphome::test::g_mock_millis = 500;
+  fire_zero.update_visibility(true);
+  fire_tiny_cool.update_visibility(true);
+  MockDisplay dz(8, 8), dc(8, 8);
+  display::Rect small(0, 0, 8, 8);
+  for (int i = 0; i < 16; ++i) {
+    dz.clear_records();
+    dc.clear_records();
+    fire_zero.draw(dz, small, static_cast<float>(i) * 0.2f,
+                   make_ctx(500 + i * 50, 0.05f, false));
+    fire_tiny_cool.draw(dc, small, static_cast<float>(i) * 0.2f,
+                        make_ctx(500 + i * 50, 0.05f, false));
+  }
+  int sum_zero = 0, sum_cool = 0;
+  for (int x = 0; x < 8; ++x) {
+    sum_zero += dz.get_pixel(x, 0).r;
+    sum_cool += dc.get_pixel(x, 0).r;
+  }
+  EXPECT_LT(sum_cool, sum_zero);
+
+  // 4. LorenzAnimationElement caps sim_accum_ backlog.
+  LorenzAnimationElement lorenz(nullptr, nullptr);
+  lorenz.set_color_scheme(&kScheme);
+  lorenz.set_speed(20.0f);
+  esphome::test::g_mock_millis = 200;
+  lorenz.update_visibility(true);
+  lorenz.draw(disp, bounds, 0.1f, make_ctx(210, 0.25f, false));
+  lorenz.draw(disp, bounds, 0.1f, make_ctx(210, 0.0f, false));
+  MockDisplay lor_a(16, 16), lor_b(16, 16);
+  lorenz.draw(lor_a, bounds, 0.1f, make_ctx(210, 0.0f, false));
+  lorenz.draw(lor_b, bounds, 0.1f, make_ctx(210, 0.0f, false));
+  for (int y = 0; y < 16; ++y) {
+    for (int x = 0; x < 16; ++x) {
+      EXPECT_EQ(lor_a.get_pixel(x, y), lor_b.get_pixel(x, y));
+    }
+  }
+}
+
 }  // namespace esphome::elements::test

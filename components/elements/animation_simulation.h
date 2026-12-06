@@ -41,6 +41,7 @@ class FireAnimationElement : public AnimationElement {
   float strength_{0.98f};
   float cooling_{0.02f};
   float sim_accum_{0.0f};
+  uint32_t step_count_{0};
   RAMBuffer<uint8_t> heat_buffer_;
   RAMBuffer<uint8_t> next_heat_;
   float get_time_scale_() const override { return 5.0f; }
@@ -118,10 +119,10 @@ class SplatterAnimationElement : public AnimationElement {
   int count_{5};
   float get_time_scale_() const override { return 1.0f / 3.0f; }
   RAMBuffer<Color> canvas_;
-  int last_baked_splat_{-1};
+  int64_t last_baked_splat_{-1};
   uint32_t activation_seed_{0};
   void render_splat_(display::Display* display, const display::Rect& bounds,
-                     int splat_id, float tau, bool to_canvas);
+                     uint32_t splat_id, float tau, bool to_canvas);
 };
 
 }  // namespace esphome::elements

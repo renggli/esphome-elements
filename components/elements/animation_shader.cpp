@@ -149,8 +149,9 @@ void RipplesAnimationElement::draw(display::Display& display,
   const float max_radius = std::max(width, height) * 0.6f;
   const float inv_count = 1.0f / static_cast<float>(count_);
   constexpr float kInvSigma2 = 1.0f / (1.5f * 1.5f);
+  const float wrapped_time = std::fmod(time * 0.2f, 1.0f);
   for (int i = 0; i < count_; i++) {
-    float burst_t = animation_fract(time * 0.2f + i * inv_count);
+    float burst_t = animation_fract(wrapped_time + i * inv_count);
     ripples[i] = {
         .cx = (0.1f + 0.8f * animation_noise(i, 0, start_time_)) * width,
         .cy = (0.1f + 0.8f * animation_noise(i, 1, start_time_)) * height,
@@ -193,6 +194,7 @@ void SpiralAnimationElement::draw(display::Display& display,
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0) return;
+  const float wrapped_time = std::fmod(time, 1.0f);
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float cx = width / 2.0f;
@@ -204,7 +206,8 @@ void SpiralAnimationElement::draw(display::Display& display,
         angle += TWO_PI_F;
       }
       float dist = std::sqrt(dx * dx + dy * dy);
-      float val = std::fmod(angle / TWO_PI_F + dist / 8.0f - time, 1.0f);
+      float val =
+          std::fmod(angle / TWO_PI_F + dist / 8.0f - wrapped_time, 1.0f);
       if (val < 0) {
         val += 1.0f;
       }
@@ -388,6 +391,7 @@ void TunnelAnimationElement::draw(display::Display& display,
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0) return;
+  const float wrapped_time = std::fmod(time * 2.0f, 1.0f);
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float dx = x - width / 2.0f;
@@ -395,7 +399,7 @@ void TunnelAnimationElement::draw(display::Display& display,
       float dist = std::sqrt(dx * dx + dy * dy) + 0.1f;
       float angle = animation_fract(std::atan2(dy, dx) / TWO_PI_F);
       float depth = 10.0f / dist;
-      float stripe = animation_fract(depth - time * 2.0f);
+      float stripe = animation_fract(depth - wrapped_time);
       float twist = animation_fract(angle + depth * 0.25f);
       float val = animation_fract(stripe + twist);
       display.draw_pixel_at(ox + x, oy + y, get_color_(val));
@@ -423,8 +427,8 @@ void WaveAnimationElement::draw(display::Display& display,
     sin_x = heap_sin_x.data();
   }
 
-  const float phase_x = time * TWO_PI_F;
-  const float phase_y = -time * TWO_PI_F * 0.5f;
+  const float phase_x = std::fmod(time, 1.0f) * TWO_PI_F;
+  const float phase_y = -std::fmod(time, 2.0f) * PI_F;
   const float inv_w = 1.0f / static_cast<float>(width);
   const float inv_h = 1.0f / static_cast<float>(height);
   for (int x = 0; x < width; ++x) {

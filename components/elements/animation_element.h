@@ -27,7 +27,8 @@ inline uint32_t animation_hash(uint32_t v) {
 }
 
 inline float animation_noise(int x, int y, uint32_t seed) {
-  uint32_t val = animation_hash(seed + (y * 10000) + x);
+  uint32_t val = animation_hash(seed + static_cast<uint32_t>(y) * 10000u +
+                                static_cast<uint32_t>(x));
   return (val % 1000) / 1000.0f;
 }
 

@@ -162,7 +162,6 @@ class FlexElement : public ContainerElement {
 
  protected:
   std::vector<FlexItem> items_;
-  std::vector<bool> active_;
   FlexDirection direction_ = FlexDirection::ROW;
   JustifyContent justify_content_ = JustifyContent::START;
   int gap_ = 0;

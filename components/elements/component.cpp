@@ -37,12 +37,14 @@ void ElementComponent::setup() {
 }
 
 void ElementComponent::dump_config() {
+  auto guard = lock();
   ESP_LOGCONFIG(ELEMENT_COMPONENT_TAG, "Elements Component");
   if (root_ == nullptr) return;
   root_->dump_config(0);
 }
 
 void ElementComponent::loop() {
+  auto guard = lock();
   if (root_ == nullptr) return;
   const uint32_t now = millis();
   float dt = has_loop_time_
@@ -59,13 +61,14 @@ void ElementComponent::loop() {
 }
 
 void ElementComponent::draw(display::Display& display, bool read_only) {
+  auto guard = lock();
   if (read_only) {
     FrameContext ctx{
         .frame_time = has_draw_time_ ? last_draw_time_ : millis(),
         .dt = 0.0f,
         .read_only = true,
     };
-    draw(display, ctx);
+    draw_locked_(display, ctx);
     return;
   }
   const uint32_t now = millis();
@@ -77,11 +80,17 @@ void ElementComponent::draw(display::Display& display, bool read_only) {
   has_draw_time_ = true;
 
   FrameContext ctx{.frame_time = now, .dt = dt, .read_only = false};
-  draw(display, ctx);
+  draw_locked_(display, ctx);
 }
 
 void ElementComponent::draw(display::Display& display,
                             const FrameContext& ctx) {
+  auto guard = lock();
+  draw_locked_(display, ctx);
+}
+
+void ElementComponent::draw_locked_(display::Display& display,
+                                    const FrameContext& ctx) {
   if (root_ == nullptr) return;
   if (!ctx.read_only && !root_->is_visible()) {
     root_->update_visibility(true);

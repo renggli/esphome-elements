@@ -19,10 +19,13 @@ const ColorScheme DEFAULT_SCHEME = ColorScheme(DEFAULT_COLORS, 2);
 // AnimationElement
 // ---------------------------------------------------------------------------
 
+const ColorScheme& AnimationElement::default_color_scheme_() {
+  return DEFAULT_SCHEME;
+}
+
 void AnimationElement::draw(display::Display& display,
                             const display::Rect& bounds,
                             const FrameContext& ctx) {
-  if (color_scheme_ == nullptr) set_color_scheme(&DEFAULT_SCHEME);
   const float elapsed_s =
       static_cast<float>(elapsed_ms(ctx.frame_time, start_time_)) / 1000.0f;
   float time = elapsed_s * speed_ * get_time_scale_();

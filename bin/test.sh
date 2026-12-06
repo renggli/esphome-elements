@@ -34,7 +34,7 @@ run_python() {
 run_cpp() {
   echo "==> Compiling and running C++ unit tests (${CXX:-c++})"
   mkdir -p build
-  "${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
+  "${CXX:-c++}" -std=c++20 -O2 -pthread -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
     -fsanitize=address,undefined -DUSE_WEBSERVER \
     -Itests/cpp/mocks -Icomponents/elements \
     components/elements/*.cpp tests/cpp/*.cpp -o build/test_cpp

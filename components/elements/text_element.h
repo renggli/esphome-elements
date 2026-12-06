@@ -25,24 +25,45 @@ class TextElement : public Element {
   virtual std::string get_text() = 0;
 
   void set_font(display::BaseFont* font) {
+    auto guard = lock_component_();
     font_ = font;
     has_measured_extent_ = false;
     request_measurement_ = true;
   }
-  void set_color(Color color) { color_ = color; }
-  void set_background_color(Color color) { background_color_ = color; }
-  void set_anchor(Anchor anchor) { anchor_ = anchor; }
-  void set_align(display::TextAlign align) { align_ = align; }
+  void set_color(Color color) {
+    auto guard = lock_component_();
+    color_ = color;
+  }
+  void set_background_color(Color color) {
+    auto guard = lock_component_();
+    background_color_ = color;
+  }
+  void set_anchor(Anchor anchor) {
+    auto guard = lock_component_();
+    anchor_ = anchor;
+  }
+  void set_align(display::TextAlign align) {
+    auto guard = lock_component_();
+    align_ = align;
+  }
 
-  void set_scroll_mode(ScrollMode scroll_mode) { scroll_mode_ = scroll_mode; }
-  void set_scroll_speed(float scroll_speed) { scroll_speed_ = scroll_speed; }
+  void set_scroll_mode(ScrollMode scroll_mode) {
+    auto guard = lock_component_();
+    scroll_mode_ = scroll_mode;
+  }
+  void set_scroll_speed(float scroll_speed) {
+    auto guard = lock_component_();
+    scroll_speed_ = scroll_speed;
+  }
   /// Scroll only when the rendered text exceeds the element's bounds.
   void set_scroll_overflow_only(bool scroll_overflow_only) {
+    auto guard = lock_component_();
     scroll_overflow_only_ = scroll_overflow_only;
   }
   /// Pause duration in milliseconds before static overflowing-disabled text
   /// completes (0 disables completion when text fits).
   void set_scroll_overflow_pause(uint32_t pause_ms) {
+    auto guard = lock_component_();
     scroll_overflow_pause_ms_ = pause_ms;
   }
 
@@ -99,6 +120,7 @@ class StaticTextElement : public TextElement {
   const char* get_type_name() const override { return "static_text"; }
 
   void set_text(std::string text) {
+    auto guard = lock_component_();
     text_ = std::move(text);
     invalidate_text_cache_();
   }
@@ -118,6 +140,7 @@ class DynamicTextElement : public TextElement {
   std::string get_text() override;
 
   void set_lambda(std::function<std::string(DynamicTextElement&)> lambda) {
+    auto guard = lock_component_();
     lambda_ = std::move(lambda);
     invalidate_text_cache_();
   }
@@ -136,10 +159,12 @@ class TimeTextElement : public TextElement {
   std::string get_text() override;
 
   void set_time(time::RealTimeClock* time) {
+    auto guard = lock_component_();
     time_ = time;
     invalidate_text_cache_();
   }
   void set_format(std::string format) {
+    auto guard = lock_component_();
     format_ = std::move(format);
     invalidate_text_cache_();
   }

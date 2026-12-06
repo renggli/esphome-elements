@@ -189,6 +189,11 @@ class Element {
   virtual void on_child_complete(Element* child) {}
 
  protected:
+  ElementLockGuard lock_component_() const {
+    return component_ != nullptr ? component_->lock()
+                                 : ElementLockGuard(nullptr);
+  }
+
   ElementComponent* component_;
   Element* parent_;
 

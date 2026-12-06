@@ -19,7 +19,7 @@ void SolidAnimationElement::on_hide() {
 
 void SolidAnimationElement::draw(display::Display& display,
                                  const display::Rect& bounds, float time,
-                                 const FrameContext& /*ctx*/) {
+                                 const FrameContext& ctx) {
   const int bx = bounds.x, by = bounds.y;
   const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0 || points_ == nullptr || num_points_ == 0) {
@@ -33,13 +33,19 @@ void SolidAnimationElement::draw(display::Display& display,
   const float scale = std::min(width, height) * 0.42f;
   const float ox = (width - 1) * 0.5f, oy = (height - 1) * 0.5f;
 
-  if (!scratch_) {
-    scratch_ = std::make_unique<SolidScratch>();
+  SolidScratch local_scratch;
+  SolidScratch* scratch_ptr = &local_scratch;
+  if (!ctx.read_only) {
+    if (!scratch_) {
+      scratch_ = std::make_unique<SolidScratch>();
+    }
+    scratch_ptr = scratch_.get();
   }
-  auto& rz = scratch_->rz;
-  auto& px = scratch_->px;
-  auto& py = scratch_->py;
-  auto& pz = scratch_->pz;
+  SolidScratch& scratch = *scratch_ptr;
+  auto& rz = scratch.rz;
+  auto& px = scratch.px;
+  auto& py = scratch.py;
+  auto& pz = scratch.pz;
   if (px.size() < num_points_) {
     px.resize(num_points_);
     py.resize(num_points_);
@@ -103,7 +109,7 @@ void SolidAnimationElement::draw(display::Display& display,
     return;
   }
 
-  auto& depth_buffer = scratch_->depth_buffer;
+  auto& depth_buffer = scratch.depth_buffer;
   const size_t buffer_size =
       static_cast<size_t>(width) * static_cast<size_t>(height);
   if (depth_buffer.size() != buffer_size) {
@@ -113,7 +119,7 @@ void SolidAnimationElement::draw(display::Display& display,
     depth_buffer.zero();
   }
 
-  auto& edge_front = scratch_->edge_front;
+  auto& edge_front = scratch.edge_front;
   if (edges_ != nullptr && edge_front.size() < num_edges_) {
     edge_front.resize(num_edges_);
   }
@@ -197,9 +203,9 @@ void SolidAnimationElement::draw(display::Display& display,
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
       const Color color = get_color_(std::clamp(depth, 0.0f, 1.0f));
-      draw_line_depth_(display, depth_buffer.data(), bounds, px[edge.a],
-                       py[edge.a], pz[edge.a], px[edge.b], py[edge.b],
-                       pz[edge.b], BIAS, color);
+      draw_line_depth_(scratch, display, depth_buffer.data(), bounds,
+                       px[edge.a], py[edge.a], pz[edge.a], px[edge.b],
+                       py[edge.b], pz[edge.b], BIAS, color);
     }
   } else if (edges_ != nullptr && mode_ == SolidMode::SOLID) {
     const Color edge_color = get_color_(1.0f);
@@ -211,9 +217,9 @@ void SolidAnimationElement::draw(display::Display& display,
       if (edge.a >= num_points_ || edge.b >= num_points_) {
         continue;
       }
-      draw_line_depth_(display, depth_buffer.data(), bounds, px[edge.a],
-                       py[edge.a], pz[edge.a], px[edge.b], py[edge.b],
-                       pz[edge.b], BIAS, edge_color);
+      draw_line_depth_(scratch, display, depth_buffer.data(), bounds,
+                       px[edge.a], py[edge.a], pz[edge.a], px[edge.b],
+                       py[edge.b], pz[edge.b], BIAS, edge_color);
     }
   }
 
@@ -346,12 +352,10 @@ void SolidAnimationElement::rasterize_triangle_(
   }
 }
 
-void SolidAnimationElement::draw_line_depth_(display::Display& display,
-                                             const uint16_t* depth_buffer,
-                                             const display::Rect& bounds,
-                                             int x0, int y0, uint16_t z0,
-                                             int x1, int y1, uint16_t z1,
-                                             uint16_t bias, Color color) {
+void SolidAnimationElement::draw_line_depth_(
+    SolidScratch& scratch, display::Display& display,
+    const uint16_t* depth_buffer, const display::Rect& bounds, int x0, int y0,
+    uint16_t z0, int x1, int y1, uint16_t z1, uint16_t bias, Color color) {
   const int width = bounds.w, height = bounds.h;
   const int bx_off = bounds.x, by_off = bounds.y;
   if (width <= 0 || height <= 0) {
@@ -372,9 +376,9 @@ void SolidAnimationElement::draw_line_depth_(display::Display& display,
   }
 
   // Re-usable scratch vectors avoiding static retention when hidden
-  auto& line_x = scratch_->line_x;
-  auto& line_y = scratch_->line_y;
-  auto& line_pass = scratch_->line_pass;
+  auto& line_x = scratch.line_x;
+  auto& line_y = scratch.line_y;
+  auto& line_pass = scratch.line_pass;
   const size_t total_points = static_cast<size_t>(steps + 1);
   if (line_x.size() < total_points) {
     line_x.resize(total_points);

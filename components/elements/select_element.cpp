@@ -208,25 +208,44 @@ class DefaultSelectTransition : public SelectTransition {
   void draw_buffered_(Element* from, Element* to, display::Display& display,
                       const display::Rect& bounds, const FrameContext& ctx,
                       TransitionType mode, float p) {
-    if (!from_buf_ || from_buf_->get_width() != bounds.w ||
-        from_buf_->get_height() != bounds.h) {
-      from_buf_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
-    }
-    if (!to_buf_ || to_buf_->get_width() != bounds.w ||
-        to_buf_->get_height() != bounds.h) {
-      to_buf_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
-    }
-    if (!from_buf_->is_valid() || !to_buf_->is_valid()) {
-      cancel();
-      to->draw(display, bounds, ctx);
-      return;
+    std::unique_ptr<ImageDisplay> local_from;
+    std::unique_ptr<ImageDisplay> local_to;
+    ImageDisplay* from_buf = nullptr;
+    ImageDisplay* to_buf = nullptr;
+    if (ctx.read_only) {
+      local_from = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+      local_to = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+      from_buf = local_from.get();
+      to_buf = local_to.get();
+      if (from_buf == nullptr || to_buf == nullptr || !from_buf->is_valid() ||
+          !to_buf->is_valid()) {
+        to->draw(display, bounds, ctx);
+        return;
+      }
+    } else {
+      if (!from_buf_ || from_buf_->get_width() != bounds.w ||
+          from_buf_->get_height() != bounds.h) {
+        from_buf_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+      }
+      if (!to_buf_ || to_buf_->get_width() != bounds.w ||
+          to_buf_->get_height() != bounds.h) {
+        to_buf_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+      }
+      from_buf = from_buf_.get();
+      to_buf = to_buf_.get();
+      if (from_buf == nullptr || to_buf == nullptr || !from_buf->is_valid() ||
+          !to_buf->is_valid()) {
+        cancel();
+        to->draw(display, bounds, ctx);
+        return;
+      }
     }
 
     const display::Rect local(0, 0, bounds.w, bounds.h);
-    from_buf_->clear();
-    from->draw(*from_buf_, local, ctx);
-    to_buf_->clear();
-    to->draw(*to_buf_, local, ctx);
+    from_buf->clear();
+    from->draw(*from_buf, local, ctx);
+    to_buf->clear();
+    to->draw(*to_buf, local, ctx);
 
     ScopedDisplayClip clip(display, bounds);
     if (mode == TransitionType::FADE) {
@@ -234,7 +253,7 @@ class DefaultSelectTransition : public SelectTransition {
       for (int y = 0; y < bounds.h; y++) {
         for (int x = 0; x < bounds.w; x++) {
           Color out =
-              blend_color(from_buf_->get_pixel(x, y), to_buf_->get_pixel(x, y),
+              blend_color(from_buf->get_pixel(x, y), to_buf->get_pixel(x, y),
                           BlendMode::NORMAL, alpha);
           display.draw_pixel_at(bounds.x + x, bounds.y + y, out);
         }
@@ -254,7 +273,7 @@ class DefaultSelectTransition : public SelectTransition {
         bool use_to = static_cast<float>(kBayer4x4[y & 3][x & 3]) < threshold;
         display.draw_pixel_at(
             bounds.x + x, bounds.y + y,
-            use_to ? to_buf_->get_pixel(x, y) : from_buf_->get_pixel(x, y));
+            use_to ? to_buf->get_pixel(x, y) : from_buf->get_pixel(x, y));
       }
     }
   }
@@ -275,6 +294,7 @@ class DefaultSelectTransition : public SelectTransition {
 void SelectElement::set_transition(TransitionType type, uint32_t duration_ms,
                                    TransitionEasing easing,
                                    bool reverse_on_prev) {
+  auto guard = lock_component_();
   if (type == TransitionType::NONE) {
     transition_.reset();
     return;
@@ -383,6 +403,7 @@ void SelectElement::update_new_active_child_(int prev_index,
 }
 
 void SelectElement::go_to(int index) {
+  auto guard = lock_component_();
   bool reversed = next_transition_reversed_;
   next_transition_reversed_ = false;
   if (index < -1 || index >= static_cast<int>(elements_.size())) {
@@ -488,6 +509,7 @@ void RandomElement::update_history_() {
 }
 
 void RandomElement::prev() {
+  auto guard = lock_component_();
   while (!history_.empty()) {
     int index = history_.back();
     history_.pop_back();
@@ -499,6 +521,7 @@ void RandomElement::prev() {
 }
 
 void RandomElement::push(int index) {
+  auto guard = lock_component_();
   if (index >= 0 && index < (int)elements_.size()) {
     queue_.push_back(index);
   }
@@ -511,9 +534,13 @@ void RandomElement::push(Element* element) {
   }
 }
 
-void RandomElement::clear_queue() { queue_.clear(); }
+void RandomElement::clear_queue() {
+  auto guard = lock_component_();
+  queue_.clear();
+}
 
 void RandomElement::next() {
+  auto guard = lock_component_();
   while (!queue_.empty()) {
     int index = queue_.front();
     queue_.pop_front();
@@ -566,6 +593,7 @@ void SequenceElement::update_state(const FrameContext& ctx) {
 }
 
 void SequenceElement::prev() {
+  auto guard = lock_component_();
   int count = elements_.size();
   if (count == 0) return;
   int start = index_ == -1 ? count - 1 : index_ - 1;
@@ -582,6 +610,7 @@ void SequenceElement::prev() {
 }
 
 void SequenceElement::next() {
+  auto guard = lock_component_();
   int count = elements_.size();
   if (count == 0) return;
   int start = index_ == -1 ? 0 : index_ + 1;

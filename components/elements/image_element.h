@@ -15,17 +15,26 @@ class ImageElement : public Element {
   const char* get_type_name() const override { return "image"; }
 
   void set_image(image::Image* image) {
+    auto guard = lock_component_();
     image_ = image;
     invalidate_cache_();
   }
   void clear_image() {
+    auto guard = lock_component_();
     image_ = nullptr;
     invalidate_cache_();
   }
 
-  void set_anchor(Anchor anchor) { anchor_ = anchor; }
-  void set_align(display::ImageAlign align) { align_ = align; }
+  void set_anchor(Anchor anchor) {
+    auto guard = lock_component_();
+    anchor_ = anchor;
+  }
+  void set_align(display::ImageAlign align) {
+    auto guard = lock_component_();
+    align_ = align;
+  }
   void set_scale(float scale) {
+    auto guard = lock_component_();
     scale_ = scale;
     invalidate_cache_();
   }
@@ -38,7 +47,7 @@ class ImageElement : public Element {
  protected:
   Point<int> calculate_alignment_(int x, int y, int dst_w, int dst_h) const;
   void draw_scaled_(display::Display& display, int x, int y, int src_w,
-                    int src_h, int dst_w, int dst_h);
+                    int src_h, int dst_w, int dst_h, bool read_only);
   Color sample_box_(int x_start, int x_end, int y_start, int y_end) const;
   void invalidate_cache_() {
     cached_image_ = nullptr;

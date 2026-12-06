@@ -78,7 +78,8 @@ class SolidAnimationElement : public AnimationElement {
                            const display::Rect& bounds, int x0, int y0,
                            uint16_t z0, int x1, int y1, uint16_t z1, int x2,
                            int y2, uint16_t z2, bool write_color, Color color);
-  void draw_line_depth_(display::Display& display, const uint16_t* depth_buffer,
+  void draw_line_depth_(SolidScratch& scratch, display::Display& display,
+                        const uint16_t* depth_buffer,
                         const display::Rect& bounds, int x0, int y0,
                         uint16_t z0, int x1, int y1, uint16_t z1, uint16_t bias,
                         Color color);

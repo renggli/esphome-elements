@@ -130,40 +130,48 @@ class DefaultOverlayBlender : public OverlayBlender {
       }
     }
     if (!needs_blend) {
-      canvas_.reset();
+      if (!ctx.read_only) canvas_.reset();
       for (Element* element : elements) {
         element->draw(display, bounds, ctx);
       }
       return;
     }
 
-    if (!canvas_ || canvas_->get_width() != bounds.w ||
-        canvas_->get_height() != bounds.h) {
-      canvas_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+    std::unique_ptr<ImageDisplay> local_canvas;
+    ImageDisplay* target_canvas = nullptr;
+    if (ctx.read_only) {
+      local_canvas = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+      target_canvas = local_canvas.get();
+    } else {
+      if (!canvas_ || canvas_->get_width() != bounds.w ||
+          canvas_->get_height() != bounds.h) {
+        canvas_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+      }
+      target_canvas = canvas_.get();
     }
-    if (!canvas_->is_valid()) {
+    if (target_canvas == nullptr || !target_canvas->is_valid()) {
       for (Element* element : elements) {
         element->draw(display, bounds, ctx);
       }
       return;
     }
 
-    canvas_->clear();
+    target_canvas->clear();
     const display::Rect local(0, 0, bounds.w, bounds.h);
     for (size_t i = 0; i < elements.size(); i++) {
       OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
       if (item.opacity == 0) continue;
       if (item.blend_mode == BlendMode::NORMAL && item.opacity == 255) {
-        elements[i]->draw(*canvas_, local, ctx);
+        elements[i]->draw(*target_canvas, local, ctx);
       } else {
-        BlendDisplay proxy(*canvas_, item.blend_mode, item.opacity);
+        BlendDisplay proxy(*target_canvas, item.blend_mode, item.opacity);
         elements[i]->draw(proxy, local, ctx);
       }
     }
 
     ScopedDisplayClip clip(display, bounds);
-    canvas_->draw(bounds.x, bounds.y, &display, display::COLOR_ON,
-                  display::COLOR_OFF);
+    target_canvas->draw(bounds.x, bounds.y, &display, display::COLOR_ON,
+                        display::COLOR_OFF);
   }
 
  protected:
@@ -179,6 +187,7 @@ void OverlayElement::add_element(Element* element, OverlayItem item) {
 }
 
 void OverlayElement::set_item(size_t index, OverlayItem item) {
+  auto guard = lock_component_();
   if (index >= elements_.size()) return;
   if (blender_ == nullptr && item.blend_mode == BlendMode::NORMAL &&
       item.opacity == 255) {
@@ -191,6 +200,7 @@ void OverlayElement::set_item(size_t index, OverlayItem item) {
 }
 
 void OverlayElement::set_blend_mode(size_t index, BlendMode mode) {
+  auto guard = lock_component_();
   if (index >= elements_.size()) return;
   OverlayItem item =
       blender_ != nullptr ? blender_->get_item(index) : OverlayItem{};
@@ -199,6 +209,7 @@ void OverlayElement::set_blend_mode(size_t index, BlendMode mode) {
 }
 
 void OverlayElement::set_opacity(size_t index, float opacity) {
+  auto guard = lock_component_();
   if (index >= elements_.size()) return;
   OverlayItem item =
       blender_ != nullptr ? blender_->get_item(index) : OverlayItem{};
@@ -208,6 +219,7 @@ void OverlayElement::set_opacity(size_t index, float opacity) {
 }
 
 float OverlayElement::get_opacity(size_t index) const {
+  auto guard = lock_component_();
   if (blender_ == nullptr || index >= elements_.size()) return 1.0f;
   return static_cast<float>(blender_->get_item(index).opacity) / 255.0f;
 }
@@ -238,7 +250,6 @@ void OverlayElement::draw(display::Display& display,
 void FlexElement::add_element(Element* element, FlexItem item) {
   ContainerElement::add_element(element);
   items_.push_back(item);
-  active_.push_back(false);
 }
 
 void FlexElement::update_visibility(bool now_visible) {
@@ -257,13 +268,22 @@ void FlexElement::draw(display::Display& display, const display::Rect& bounds,
   int cross_size = direction_ == FlexDirection::ROW ? bounds.h : bounds.w;
   if (main_size <= 0 || cross_size <= 0) return;
 
+  constexpr size_t kStackCap = 16;
+  uint8_t stack_active[kStackCap];
+  RAMBuffer<uint8_t> heap_active;
+  uint8_t* active = stack_active;
+  if (elements_.size() > kStackCap) {
+    if (!heap_active.resize(elements_.size())) return;
+    active = heap_active.data();
+  }
+
   int participating = 0;
   int total_basis = 0;
   float total_grow = 0.0f;
   float total_shrink_weight = 0.0f;
   for (size_t i = 0; i < elements_.size(); i++) {
     bool is_act = elements_[i]->is_active();
-    active_[i] = is_act;
+    active[i] = is_act ? 1 : 0;
     if (!collapse_inactive_ || is_act) {
       participating++;
       total_basis += items_[i].basis;
@@ -295,7 +315,7 @@ void FlexElement::draw(display::Display& display, const display::Rect& bounds,
   int prev_justify = 0;
 
   for (size_t i = 0; i < elements_.size(); i++) {
-    if (collapse_inactive_ && !active_[i]) continue;
+    if (collapse_inactive_ && active[i] == 0) continue;
 
     int item_size = items_[i].basis;
     if (remaining > 0 && total_grow > 0.0f && items_[i].grow > 0.0f) {
@@ -341,7 +361,7 @@ void FlexElement::draw(display::Display& display, const display::Rect& bounds,
     }
 
     int item_pos = cursor + justify_offset;
-    if (active_[i] && item_size > 0 && item_pos < main_size) {
+    if (active[i] != 0 && item_size > 0 && item_pos < main_size) {
       int clamped_size = std::min(item_size, main_size - item_pos);
       display::Rect child_bounds =
           direction_ == FlexDirection::ROW

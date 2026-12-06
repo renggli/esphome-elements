@@ -15,7 +15,7 @@ void ImageElement::on_hide() {
 }
 
 void ImageElement::draw(display::Display& display, const display::Rect& bounds,
-                        const FrameContext& /*ctx*/) {
+                        const FrameContext& ctx) {
   if (image_ == nullptr) {
     return;
   }
@@ -33,7 +33,8 @@ void ImageElement::draw(display::Display& display, const display::Rect& bounds,
   const int dst_h = std::lround(src_h * scale_);
   if (dst_w <= 0 || dst_h <= 0) return;
   Point<int> aligned = calculate_alignment_(point.x, point.y, dst_w, dst_h);
-  draw_scaled_(display, aligned.x, aligned.y, src_w, src_h, dst_w, dst_h);
+  draw_scaled_(display, aligned.x, aligned.y, src_w, src_h, dst_w, dst_h,
+               ctx.read_only);
 }
 
 Point<int> ImageElement::calculate_alignment_(int x, int y, int dst_w,
@@ -66,14 +67,15 @@ Point<int> ImageElement::calculate_alignment_(int x, int y, int dst_w,
 }
 
 void ImageElement::draw_scaled_(display::Display& display, int x, int y,
-                                int src_w, int src_h, int dst_w, int dst_h) {
+                                int src_w, int src_h, int dst_w, int dst_h,
+                                bool read_only) {
   const size_t expected_size =
       static_cast<size_t>(dst_w) * static_cast<size_t>(dst_h);
   const bool cache_valid = cached_image_ == image_ && cached_dst_w_ == dst_w &&
                            cached_dst_h_ == dst_h &&
                            scaled_cache_.size() == expected_size;
   if (!cache_valid) {
-    const bool use_cache = scaled_cache_.resize(expected_size);
+    const bool use_cache = !read_only && scaled_cache_.resize(expected_size);
     for (int dst_y = 0; dst_y < dst_h; dst_y++) {
       int src_y_start = dst_y * src_h / dst_h;
       int src_y_end = std::min(src_h, (dst_y + 1) * src_h / dst_h);
@@ -95,7 +97,7 @@ void ImageElement::draw_scaled_(display::Display& display, int x, int y,
       }
     }
     if (!use_cache) {
-      invalidate_cache_();
+      if (!read_only) invalidate_cache_();
       return;
     }
     cached_image_ = image_;

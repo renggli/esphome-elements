@@ -54,8 +54,14 @@ class AnimationElement : public Element {
   uint32_t start_time_{0};
   float speed_{1.0f};
 
-  Color get_color_(float p) { return color_scheme_->get_color(p); }
+  Color get_color_(float p) const {
+    return (color_scheme_ != nullptr ? color_scheme_ : &default_color_scheme_())
+        ->get_color(p);
+  }
   virtual float get_time_scale_() const { return 1.0f; }
+
+ private:
+  static const ColorScheme& default_color_scheme_();
 };
 
 class CustomAnimationElement : public AnimationElement {

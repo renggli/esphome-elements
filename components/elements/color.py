@@ -189,13 +189,16 @@ def _sampler_static(h_deg, s, v):
 
 
 def _sampler_gradient(from_h, from_s, from_v, to_h, to_s, to_v):
-    # When one endpoint is black (v == 0), its hue and saturation are mathematically
-    # undefined. To prevent desaturating into white/gray or hue shifting while fading
-    # to/from black, adopt the hue and saturation of the non-black endpoint.
-    if from_v <= 1e-6:
+    # When an endpoint is black (v == 0) or near-black achromatic, its hue and
+    # saturation are undefined. To prevent desaturating into white/gray or hue
+    # shifting while fading to/from near-black, adopt the hue and saturation of
+    # the other endpoint.
+    from_is_black = from_v <= 1e-6 or (from_s <= 1e-6 and from_v <= 0.02)
+    to_is_black = to_v <= 1e-6 or (to_s <= 1e-6 and to_v <= 0.02)
+    if from_is_black and not to_is_black:
         from_h = to_h
         from_s = to_s
-    elif to_v <= 1e-6:
+    elif to_is_black and not from_is_black:
         to_h = from_h
         to_s = from_s
     elif from_s <= 1e-6:
@@ -291,7 +294,7 @@ def _scheme_config_to_sampler(config):
     h, s, v = _parse_color_to_hsv(config[CONF_COLOR])
 
     if scheme_type == "monochromatic":
-        min_v = config[CONF_CS_MIN_BRIGHTNESS]
+        min_v = min(config[CONF_CS_MIN_BRIGHTNESS], v)
         return _hue_segment_sampler(h, s, min_v, h, v)
 
     if scheme_type == "analogous":

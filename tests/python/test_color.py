@@ -187,3 +187,34 @@ class ColorTests(unittest.TestCase):
         self.assertNotEqual(str(var1), str(var3))
         self.assertEqual(cpp3.count("PROGMEM"), 2)
         self.assertEqual(cpp1, cpp2)
+
+    def test_dark_monochromatic_and_near_black_gradient(self):
+        # Monochromatic with a base darker than min_brightness does not invert.
+        dark_mono = color.COLOR_SCHEME_SCHEMA(
+            {"type": "monochromatic", "color": "#100000", "steps": 4}
+        )
+        mono_sampler = color._scheme_config_to_sampler(dark_mono)
+        mono_r = [color._hsv_to_rgb8(*mono_sampler(p))[0] for p in (0.0, 0.5, 1.0)]
+        self.assertEqual(mono_r[0], mono_r[-1])
+        self.assertLessEqual(mono_r[0], mono_r[1])
+
+        # Near-black achromatic endpoints adopt the chroma of the other endpoint
+        # while true mid-grays still interpolate saturation normally.
+        near_black = color._scheme_config_to_sampler(
+            color.COLOR_SCHEME_SCHEMA(
+                {"type": "gradient", "from": "#010101", "to": "#00ff00"}
+            )
+        )
+        mid_near_black = color._hsv_to_rgb8(*near_black(0.25))
+        self.assertEqual(mid_near_black[0], 0)
+        self.assertEqual(mid_near_black[2], 0)
+        self.assertGreater(mid_near_black[1], 0)
+
+        mid_gray = color._scheme_config_to_sampler(
+            color.COLOR_SCHEME_SCHEMA(
+                {"type": "gradient", "from": "#808080", "to": "#00ff00"}
+            )
+        )
+        mid_gray_rgb = color._hsv_to_rgb8(*mid_gray(0.5))
+        self.assertGreater(mid_gray_rgb[0], 0)
+        self.assertEqual(mid_gray_rgb[0], mid_gray_rgb[2])

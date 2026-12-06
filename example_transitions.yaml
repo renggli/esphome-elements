@@ -1,0 +1,288 @@
+external_components:
+  - source: github://renggli/esphome-clock
+  - source:
+      type: local
+      path: components
+
+packages:
+  matrix_fonts: !include assets/fonts/matrix.yaml
+  material_colors: !include assets/colors/material.yaml
+  hardware_config: !include common/hardware.yaml
+  display_config: !include common/display.yaml
+
+elements:
+  id: elements_display
+  display: led_display
+  element:
+    type: sequence
+    id: primary_elements
+    transition: fade
+    transition_duration: 600ms
+    elements:
+      # 1. Crossfade + semi-transparent normal label overlay
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: fade
+          transition_duration: 750ms
+          transition_easing: ease_in_out
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: overlay
+                elements:
+                  - type: plasma_animation
+                    color_scheme:
+                      type: rainbow
+                  - type: static_text
+                    font: font_matrix_light_6
+                    color: "#ffffff"
+                    text: "FADE"
+                    blend_mode: normal
+                    opacity: 0.75
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: fire_animation
+                color_scheme:
+                  type: gradient
+                  from: "#000000"
+                  to: "#ff6d00"
+      # 2. Bayer Dissolve + additive label overlay
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: dissolve
+          transition_duration: 750ms
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: overlay
+                elements:
+                  - type: spiral_animation
+                    color_scheme:
+                      type: triadic
+                      color: "#ffeb3b"
+                  - type: static_text
+                    font: font_matrix_light_6
+                    color: "#80d8ff"
+                    text: "DISS"
+                    blend_mode: add
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: matrix_animation
+                color_scheme:
+                  type: monochromatic
+                  color: "#00e676"
+                  min_brightness: 0.0
+      # 3. Slide Left + screen blend overlay
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: slide_left
+          transition_duration: 750ms
+          transition_easing: ease_out
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: overlay
+                elements:
+                  - type: ripples_animation
+                    color_scheme:
+                      type: gradient
+                      from: "#000000"
+                      to: "#00e5ff"
+                  - type: static_text
+                    font: font_matrix_light_6
+                    color: "#ff80ab"
+                    text: "SL-L"
+                    blend_mode: screen
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: voronoi_animation
+                color_scheme:
+                  type: complementary
+                  color: "#e91e63"
+      # 4. Slide Right
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: slide_right
+          transition_duration: 750ms
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: solid_animation
+                shape: icosahedron
+                mode: solid
+                color_scheme:
+                  type: analogous
+                  color: "#448aff"
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: caustics_animation
+                color_scheme:
+                  type: gradient
+                  from: "#001f3f"
+                  to: "#00e5ff"
+      # 5. Slide Up + multiply darkening overlay
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: slide_up
+          transition_duration: 750ms
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: overlay
+                elements:
+                  - type: wave_animation
+                    color_scheme:
+                      type: rainbow
+                  - type: custom
+                    blend_mode: multiply
+                    opacity: 0.5
+                    draw: |-
+                      display.filled_rectangle(bounds.x, bounds.y, bounds.w, 10, Color(0x60, 0x60, 0x60));
+                  - type: static_text
+                    font: font_matrix_light_6
+                    anchor:
+                      fraction: { x: 0.5, y: 0.0 }
+                      offset: { x: 0, y: 2 }
+                    align: TOP_CENTER
+                    color: "#ffffff"
+                    text: "SL-U"
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: blackhole_animation
+                color_scheme:
+                  type: gradient
+                  from: "#ff3d00"
+                  to: "#ffd600"
+      # 6. Slide Down
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: slide_down
+          transition_duration: 750ms
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: tunnel_animation
+                color_scheme:
+                  type: triadic
+                  color: "#aa00ff"
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: stars_animation
+                color_scheme:
+                  type: monochromatic
+                  color: "#ffffff"
+      # 7. Wipe Left
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: wipe_left
+          transition_duration: 750ms
+          transition_easing: linear
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: julia_animation
+                color_scheme:
+                  type: complementary
+                  color: "#ff1744"
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: meatballs_animation
+                color_scheme:
+                  type: triadic
+                  color: "#ff5722"
+      # 8. Wipe Right
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: wipe_right
+          transition_duration: 750ms
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: spectral_animation
+                color_scheme:
+                  type: rainbow
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: interference_animation
+                color_scheme:
+                  type: complementary
+                  color: "#e040fb"
+      # 9. Wipe Up
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: wipe_up
+          transition_duration: 750ms
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: solid_animation
+                shape: torus
+                mode: hidden
+                color_scheme:
+                  type: gradient
+                  from: "#ff9100"
+                  to: "#ffea00"
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: clockwork_animation
+                color_scheme:
+                  type: analogous
+                  color: "#00bcd4"
+      # 10. Wipe Down
+      - type: timeout
+        duration: 6s
+        element:
+          type: sequence
+          transition: wipe_down
+          transition_duration: 750ms
+          elements:
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: splatter_animation
+                color_scheme:
+                  type: rainbow
+            - type: timeout
+              duration: 2500ms
+              element:
+                type: frizzle_animation
+                color_scheme:
+                  type: gradient
+                  from: "#00e5ff"
+                  to: "#ffffff"

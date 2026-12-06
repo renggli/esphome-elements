@@ -47,7 +47,7 @@ elements:
 
 [![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
 
-For a complete configuration example demonstrating various features, refer to [example.yaml](example.yaml).
+For a complete configuration example demonstrating various features, refer to [example.yaml](example.yaml), [example_animations.yaml](example_animations.yaml), and [example_transitions.yaml](example_transitions.yaml).
 
 ## Elements
 
@@ -253,7 +253,7 @@ Arranges multiple elements within the display area to create a cohesive visual l
 1. `flex` arranges its children along a `row` (default) or `column` axis with configurable spacing, alignment, collapsing, and per-child flex sizing.
 2. `horizontal` is a shorthand for `flex` with `direction: row`.
 3. `vertical` is a shorthand for `flex` with `direction: column`.
-4. `overlay` displays its children on top of each other.
+4. `overlay` displays its children stacked on top of each other, with optional per-layer `blend_mode` (`normal`, `add`, `screen`, `multiply`, `lighten`, `darken`) and `opacity` (`0.0..1.0`, default `1.0`). When all layers use `normal` and `1.0` opacity, children draw directly onto the display with zero off-screen buffering.
 
 The following configuration variables are supported on all composition elements:
 
@@ -320,6 +320,10 @@ The following configuration variables are supported:
 
 - **elements** (Required, Array&lt;Element&gt;): A list of child elements.
 - **auto_advance** (Optional, boolean, only on `sequence` and `random`): Whether to automatically advance to the next active child when the current child completes. Defaults to `true`.
+- **transition** (Optional, enum): Animated transition when switching between screens: `none` (default), `fade`, `dissolve`, `slide_left`, `slide_right`, `slide_up`, `slide_down`, `wipe_left`, `wipe_right`, `wipe_up`, or `wipe_down`. Both outgoing and incoming screens keep animating during the transition.
+- **transition_duration** (Optional, time): Duration of the transition animation (default `300ms`).
+- **transition_easing** (Optional, enum): Easing curve (`linear`, `ease_in`, `ease_out`, or `ease_in_out` default).
+- **reverse_on_prev** (Optional, boolean): Automatically reverse `slide_*` and `wipe_*` directions on `prev()` calls (default `true`).
 - **on_change** (Optional, Action): An automation to perform when the active child changes. The variables `from_index` and `to_index` provide the indices of the transition.
 
 ### Delegate Elements

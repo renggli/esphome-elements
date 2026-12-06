@@ -6,7 +6,6 @@ This document lists concrete ways to make ESPHome Elements more capable, predict
 
 ## 1. Layout and Visual Capabilities
 
-- **Screen transitions and layer blending**: `SelectElement` switches screens instantly. An optional transition mode using off-screen `ImageDisplay` snapshots could support crossfades, wipes, and slides. `OverlayElement` also overwrites pixels directly; supporting blend modes such as alpha or additive blending would improve text-over-animation overlays.
 - **Scroll only when text overflows**: Scrolling `TextElement`s scroll every string, even short ones like `"OK"` or `"42"`. An option such as `scroll_overflow_only` could render text statically when it fits inside the viewport, optionally pausing for a short time before completing.
 - **Named colors in color schemes**: `components/elements/color.py` evaluates hex, RGB, and HSV literals at build time, while named ESPHome `color:` IDs inside a `color_scheme` fall back to white. Resolving ESPHome `ColorStruct` definitions in Python would let users share theme colors across text and animation palettes.
 

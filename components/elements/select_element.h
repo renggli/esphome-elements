@@ -95,6 +95,7 @@ class SelectElement : public Element {
 
  protected:
   void go_to_reversed_(int index);
+  void update_new_active_child_(int prev_index, const FrameContext& ctx);
 
   std::vector<Element*> elements_;
   int index_ = -1;

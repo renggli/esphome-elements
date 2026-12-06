@@ -473,4 +473,50 @@ TEST(SelectTransition, MillisRolloverAndZeroDurationReadOnly) {
   EXPECT_EQ(ro_disp.get_pixel(0, 0), Color(0, 200, 0));
 }
 
+TEST(SelectElement, ImmediateReconciliationPreventsOneFrameBlankAndStaleShow) {
+  // Calling go_to() while visible invokes on_show() immediately before draw().
+  MockElement a, b;
+  SequenceElement seq(nullptr, nullptr);
+  seq.add_element(&a);
+  seq.add_element(&b);
+  seq.update_visibility(true);
+  seq.update_state(make_ctx(0));
+  EXPECT_TRUE(a.is_visible());
+  EXPECT_EQ(a.show_count, 1);
+
+  seq.go_to(1);
+  EXPECT_FALSE(a.is_visible());
+  EXPECT_TRUE(b.is_visible());
+  EXPECT_EQ(b.show_count, 1);
+
+  // Nested PriorityElement renders non-blank on the exact frame it becomes
+  // selected (both via update_state and via go_to).
+  MockElement screen0;
+  screen0.draw_callback = [](display::Display& d, const display::Rect& rect) {
+    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(10, 20, 30));
+  };
+  MockElement nested_leaf(nullptr, nullptr, true, true);
+  nested_leaf.draw_callback = [](display::Display& d,
+                                 const display::Rect& rect) {
+    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(200, 100, 50));
+  };
+  PriorityElement nested_prio(nullptr, nullptr);
+  nested_prio.add_element(&nested_leaf);
+
+  // PriorityElement::can_complete() works before initial update_state().
+  EXPECT_TRUE(nested_prio.can_complete());
+
+  SequenceElement parent_seq(nullptr, nullptr);
+  parent_seq.add_element(&screen0);
+  parent_seq.add_element(&nested_prio);
+  parent_seq.update_visibility(true);
+  parent_seq.update_state(make_ctx(100));
+
+  parent_seq.next();
+  MockDisplay disp(8, 4);
+  parent_seq.draw(disp, display::Rect(0, 0, 8, 4), make_ctx(150));
+  EXPECT_TRUE(nested_leaf.is_visible());
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 100, 50));
+}
+
 }  // namespace esphome::elements::test

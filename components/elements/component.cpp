@@ -18,8 +18,8 @@ void ElementComponent::setup() {
   // argument.
   if (display_ != nullptr) {
     display::display_writer_t writer = [this](display::Display& it) {
-      display_->clear();
-      draw(*display_);
+      it.clear();
+      draw(it);
     };
     display_->show_page(new display::DisplayPage(writer));
   } else {
@@ -83,6 +83,11 @@ void ElementComponent::draw(display::Display& display, bool read_only) {
 void ElementComponent::draw(display::Display& display,
                             const FrameContext& ctx) {
   if (root_ == nullptr) return;
+  if (!ctx.read_only && !root_->is_visible()) {
+    root_->update_visibility(true);
+    root_->update_state(ctx);
+    root_->update_visibility(true);
+  }
   display::Rect bounds(0, 0, static_cast<int16_t>(display.get_width()),
                        static_cast<int16_t>(display.get_height()));
   root_->draw(display, bounds, ctx);

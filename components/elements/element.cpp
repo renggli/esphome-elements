@@ -16,26 +16,25 @@ void Element::dump_config(int level, const char* format, ...) {
   char buffer[256];
   int ret = vsnprintf(buffer, sizeof(buffer), format, arg);
   if (ret > 0) {
-    ESP_LOGCONFIG(ELEMENT_TAG, "%s%s", std::string(2 * level, ' ').c_str(),
-                  buffer);
+    ESP_LOGCONFIG(ELEMENT_TAG, "%*s%s", 2 * level, "", buffer);
   }
   va_end(arg);
 }
 
 void Element::on_show() {
-  ESP_LOGI(ELEMENT_TAG, "Triggering `on_show` for %s (%p)", get_type_name(),
+  ESP_LOGD(ELEMENT_TAG, "Triggering `on_show` for %s (%p)", get_type_name(),
            this);
   on_show_callbacks_.call(this);
 }
 
 void Element::on_hide() {
-  ESP_LOGI(ELEMENT_TAG, "Triggering `on_hide` for %s (%p)", get_type_name(),
+  ESP_LOGD(ELEMENT_TAG, "Triggering `on_hide` for %s (%p)", get_type_name(),
            this);
   on_hide_callbacks_.call(this);
 }
 
 void Element::on_complete() {
-  ESP_LOGI(ELEMENT_TAG, "Triggering `on_complete` for %s (%p)", get_type_name(),
+  ESP_LOGD(ELEMENT_TAG, "Triggering `on_complete` for %s (%p)", get_type_name(),
            this);
   on_complete_callbacks_.call(this);
   if (parent_ != nullptr) {

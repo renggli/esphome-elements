@@ -330,7 +330,11 @@ void SelectElement::update_visibility(bool now_visible) {
 
 void SelectElement::draw(display::Display& display, const display::Rect& bounds,
                          const FrameContext& ctx) {
-  if (index_ == -1) return;
+  if (index_ == -1 && !ctx.read_only) {
+    update_state(ctx);
+    update_visibility(this->visible_);
+  }
+  if (index_ < 0 || index_ >= static_cast<int>(elements_.size())) return;
   if (transition_ != nullptr) {
     if (!ctx.read_only) {
       transition_->update(ctx.frame_time);
@@ -370,6 +374,14 @@ void SelectElement::go_to_reversed_(int index) {
   go_to(index);
 }
 
+void SelectElement::update_new_active_child_(int prev_index,
+                                             const FrameContext& ctx) {
+  if (index_ != prev_index && index_ >= 0 &&
+      index_ < static_cast<int>(elements_.size())) {
+    elements_[index_]->update_state(ctx);
+  }
+}
+
 void SelectElement::go_to(int index) {
   bool reversed = next_transition_reversed_;
   next_transition_reversed_ = false;
@@ -386,6 +398,9 @@ void SelectElement::go_to(int index) {
       }
     }
     index_ = index;
+    if (this->visible_) {
+      update_visibility(true);
+    }
     on_change(from, index);
   } else if (index_ >= 0 && index_ < static_cast<int>(elements_.size())) {
     if (transition_ != nullptr) {
@@ -405,7 +420,7 @@ void SelectElement::go_to(const Element* element) {
 }
 
 void SelectElement::on_change(int from_index, int to_index) {
-  ESP_LOGI(SELECT_ELEMENT_TAG, "Triggering `on_change` for %s (%p): %i → %i",
+  ESP_LOGD(SELECT_ELEMENT_TAG, "Triggering `on_change` for %s (%p): %i -> %i",
            get_type_name(), this, from_index, to_index);
   on_change_callbacks_.call(this, from_index, to_index);
 }
@@ -424,15 +439,21 @@ int PriorityElement::find_active_index_() const {
 }
 
 bool PriorityElement::can_complete() const {
-  return index_ >= 0 && index_ < static_cast<int>(elements_.size()) &&
-         elements_[index_]->can_complete();
+  int target = index_;
+  if (target < 0 || target >= static_cast<int>(elements_.size())) {
+    target = find_active_index_();
+  }
+  return target >= 0 && target < static_cast<int>(elements_.size()) &&
+         elements_[target]->can_complete();
 }
 
 void PriorityElement::update_state(const FrameContext& ctx) {
   SelectElement::update_state(ctx);
   int next = find_active_index_();
   if (next != index_) {
+    int prev_index = index_;
     go_to(next);
+    update_new_active_child_(prev_index, ctx);
   }
 }
 
@@ -451,7 +472,9 @@ void PriorityElement::on_child_complete(Element* child) {
 void RandomElement::update_state(const FrameContext& ctx) {
   SelectElement::update_state(ctx);
   if (index_ == -1 || !elements_[index_]->is_active()) {
+    int prev_index = index_;
     next();
+    update_new_active_child_(prev_index, ctx);
   }
 }
 
@@ -536,7 +559,9 @@ void RandomElement::next() {
 void SequenceElement::update_state(const FrameContext& ctx) {
   SelectElement::update_state(ctx);
   if (index_ == -1 || !elements_[index_]->is_active()) {
+    int prev_index = index_;
     next();
+    update_new_active_child_(prev_index, ctx);
   }
 }
 

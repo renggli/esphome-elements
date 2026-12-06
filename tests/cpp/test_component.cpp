@@ -1,6 +1,7 @@
 #include <cstring>
 
 #include "component.h"
+#include "display.h"
 #include "mocks/test_helpers.h"
 #include "test_framework.h"
 
@@ -34,6 +35,31 @@ TEST(ElementComponent, SetupLoopDrawWithoutWebServer) {
   EXPECT_EQ(root.draw_bounds[0], display::Rect(0, 0, 12, 8));
 
   comp.dump_config();
+}
+
+TEST(ElementComponent, DrawBeforeFirstLoopInitializesAndDrawsRoot) {
+  ElementComponent comp;
+  MockDisplay disp(8, 8);
+  MockElement root(&comp, nullptr);
+  root.draw_callback = [](display::Display& d, const display::Rect& b) {
+    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(50, 150, 200));
+  };
+  comp.set_display(&disp);
+  comp.set_root(&root);
+  comp.setup();
+
+  // Read-only snapshot before loop() does not mutate visibility.
+  ImageDisplay preview(8, 8);
+  comp.draw(preview, true);
+  EXPECT_FALSE(root.is_visible());
+
+  // First live display page draw before loop() initializes visibility + state.
+  ASSERT_TRUE(disp.get_page() != nullptr);
+  disp.get_page()->show(disp);
+  EXPECT_TRUE(root.is_visible());
+  EXPECT_EQ(root.show_count, 1);
+  EXPECT_EQ(root.update_state_count, 1);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(50, 150, 200));
 }
 
 TEST(ElementComponent, WebServerHandlerStreamsValidBmp) {

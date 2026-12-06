@@ -75,26 +75,58 @@ class OverlayElement : public ContainerElement {
   void draw(display::Display& display) override;
 };
 
-/// Draws multiple elements evenly horizontally spaced next to each other.
-class HorizontalElement : public ContainerElement {
- public:
-  HorizontalElement(ElementComponent* component, Element* parent)
-      : ContainerElement(component, parent, ActiveMode::ALL) {}
-
-  const char* get_type_name() const override { return "horizontal"; }
-
-  void draw(display::Display& display) override;
+/// Main axis direction for flex containers.
+enum class FlexDirection : std::uint8_t {
+  ROW,
+  COLUMN,
 };
 
-/// Draws multiple elements evenly vertically spaced from top to bottom.
-class VerticalElement : public ContainerElement {
+/// Main-axis alignment for leftover space in flex containers.
+enum class JustifyContent : std::uint8_t {
+  START,
+  CENTER,
+  END,
+  SPACE_BETWEEN,
+  SPACE_AROUND,
+  SPACE_EVENLY,
+};
+
+/// Per-child layout parameters for flex containers.
+struct FlexItem {
+  float grow = 1.0f;
+  float shrink = 1.0f;
+  int basis = 0;
+};
+
+/// Draws multiple elements along a row or column using CSS-like flex layout.
+class FlexElement : public ContainerElement {
  public:
-  VerticalElement(ElementComponent* component, Element* parent)
+  FlexElement(ElementComponent* component, Element* parent)
       : ContainerElement(component, parent, ActiveMode::ALL) {}
 
-  const char* get_type_name() const override { return "vertical"; }
+  const char* get_type_name() const override { return "flex"; }
 
+  void set_direction(FlexDirection direction) { direction_ = direction; }
+  void set_justify_content(JustifyContent justify_content) {
+    justify_content_ = justify_content;
+  }
+  void set_gap(int gap) { gap_ = gap; }
+  void set_collapse_inactive(bool collapse_inactive) {
+    collapse_inactive_ = collapse_inactive;
+  }
+
+  void add_element(Element* element, FlexItem item = {});
+
+  void update_visibility(bool now_visible) override;
   void draw(display::Display& display) override;
+
+ protected:
+  std::vector<FlexItem> items_;
+  std::vector<bool> active_;
+  FlexDirection direction_ = FlexDirection::ROW;
+  JustifyContent justify_content_ = JustifyContent::START;
+  int gap_ = 0;
+  bool collapse_inactive_ = true;
 };
 
 }  // namespace esphome::elements

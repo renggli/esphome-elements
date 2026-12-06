@@ -60,3 +60,18 @@ async def anchor_to_code(config):
         (CONF_OFFSET, await point_to_code(config.get(CONF_OFFSET), cg.int_)),
         (CONF_FRACTION, await point_to_code(config.get(CONF_FRACTION), cg.float_)),
     )
+
+
+# Insets
+
+Insets = shared.elements_ns.class_("Insets")
+
+
+def insets_to_code(top, right, bottom, left):
+    return cg.StructInitializer(
+        Insets,
+        ("top", top),
+        ("right", right),
+        ("bottom", bottom),
+        ("left", left),
+    )

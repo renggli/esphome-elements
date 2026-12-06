@@ -42,8 +42,8 @@ class SubDisplay : public display::Display {
       : display_(display),
         x_(clamp(x, 0, display.get_width())),
         y_(clamp(y, 0, display.get_height())),
-        w_(clamp(w, 0, display.get_width() - x)),
-        h_(clamp(h, 0, display.get_height() - y)) {}
+        w_(clamp(w, 0, display.get_width() - x_)),
+        h_(clamp(h, 0, display.get_height() - y_)) {}
 
   display::DisplayType get_display_type() override {
     return display_.get_display_type();

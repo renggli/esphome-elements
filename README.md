@@ -250,16 +250,17 @@ draw: |-
 
 Arranges multiple elements within the display area to create a cohesive visual layout.
 
-1. `horizontal` displays its children evenly spaced horizontally from left to right.
-2. `vertical` displays its children evenly spaced vertically from top to bottom.
-3. `overlay` displays its children on top of each other.
+1. `flex` arranges its children along a `row` (default) or `column` axis with configurable spacing, alignment, collapsing, and per-child flex sizing.
+2. `horizontal` is a shorthand for `flex` with `direction: row`.
+3. `vertical` is a shorthand for `flex` with `direction: column`.
+4. `overlay` displays its children on top of each other.
 
-The following configuration variables are supported:
+The following configuration variables are supported on all composition elements:
 
 - **active_mode** (Optional, enum): Specifies how the activity state of the children should propagate to the container. Possible values are:
   - `ALWAYS`: the container is always active;
   - `ANY`: the container is active, if any of its children are (default for `overlay`);
-  - `ALL`: the container is active, if all of its children are (default for `horizontal` and `vertical`); and
+  - `ALL`: the container is active, if all of its children are (default for `flex`, `horizontal`, and `vertical`); and
   - `NEVER`: the container is never active.
 - **complete_mode** (Optional, enum): Specifies how child `on_complete` events propagate to the container. Possible values are:
   - `ALL` (default): completes once every active child capable of completing has completed at least once;
@@ -267,15 +268,33 @@ The following configuration variables are supported:
   - `NEVER`: ignores child completions.
 - **elements** (Required, Array&lt;Element&gt;): A list of child elements in the desired drawing order.
 
-The following example displays the string "Time" above the current time:
+Additionally, `flex`, `horizontal`, and `vertical` support:
+
+- **direction** (Optional, enum, only on `flex`): Main layout axis, either `row` (default) or `column`.
+- **gap** (Optional, int): Spacing in pixels between adjacent participating children (default `0`).
+- **justify_content** (Optional, enum): Distributes leftover main-axis space when children do not grow to fill the container. Possible values are `START` (default), `CENTER`, `END`, `SPACE_BETWEEN`, `SPACE_AROUND`, and `SPACE_EVENLY`.
+- **collapse_inactive** (Optional, boolean): When `true` (default), inactive children take zero space and omit gaps so active siblings expand into the available space. When `false`, inactive children keep their allocated slot.
+
+Direct children of `flex`, `horizontal`, and `vertical` also support CSS-style sizing fields:
+
+- **flex_basis** (Optional, int): Base main-axis size in pixels (default `0`).
+- **flex_grow** (Optional, float): Share of remaining positive space. Defaults to `1.0` when `flex_basis` is omitted and `0.0` when `flex_basis` is set.
+- **flex_shrink** (Optional, float): Shrink factor when total `flex_basis` exceeds the container size (default `1.0`).
+- **flex** (Optional, float): Shorthand for `flex_grow` with `flex_basis: 0` (cannot be combined with `flex_grow`).
+
+The following example displays a fixed 8px header above two weighted rows with a 1px gap:
 
 ```yaml
-type: vertical
+type: flex
+direction: column
+gap: 1
 elements:
   - type: static_text
+    flex_basis: 8
     font: font_matrix_chunky_8
     text: "Time"
   - type: time_text
+    flex: 2
     time: current_time
     font: font_matrix_chunky_8
     format: "%H:%M:%S"
@@ -313,6 +332,11 @@ Changes the default behavior of elements by wrapping them.
   - **max_duration** (Optional, time): Maximum visible time after which `on_complete` fires even if the child has not completed.
 - `repeat`: Wraps a single child element and fires `on_complete` after the child completes a configured number of times.
   - **count** (Optional, int): Number of child completions required before `on_complete` fires (default `1`).
+- `padding`: Insets the drawing area of a single child element (at least one inset option must be set).
+  - **all** (Optional, int): Default pixel inset for all four sides.
+  - **horizontal** (Optional, int): Pixel inset for `left` and `right` (overrides `all`).
+  - **vertical** (Optional, int): Pixel inset for `top` and `bottom` (overrides `all`).
+  - **top** / **right** / **bottom** / **left** (Optional, int): Per-side pixel insets (override `horizontal`/`vertical`/`all`).
 
 The following configuration variable is supported:
 

@@ -25,10 +25,11 @@ void TextElement::draw(display::Display& display) {
   Point<int> point = anchor_.get(Point<int>::from_extent(display));
 
   // Measure the text, if necessary, using the un-scrolled base point.
-  if (request_measurement_) {
+  if (request_measurement_ || point != measured_point_) {
     display.get_text_bounds(point.x, point.y, text_.c_str(), font_, align_,
                             &measured_position_.x, &measured_position_.y,
                             &measured_extent_.x, &measured_extent_.y);
+    measured_point_ = point;
     request_measurement_ = false;
   }
 

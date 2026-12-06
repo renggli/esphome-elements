@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "display.h"
+
 namespace esphome::elements {
 
 void DelegateElement::dump_config(int level) {
@@ -92,6 +94,18 @@ void RepeatElement::on_child_complete(Element* /*child*/) {
     completed_count_ = 0;
     on_complete();
   }
+}
+
+// ---------------------------------------------------------------------------
+// PaddingElement
+// ---------------------------------------------------------------------------
+
+void PaddingElement::draw(display::Display& display) {
+  int w = display.get_width() - insets_.left - insets_.right;
+  int h = display.get_height() - insets_.top - insets_.bottom;
+  if (element_ == nullptr || w <= 0 || h <= 0) return;
+  auto sub_display = SubDisplay(display, insets_.left, insets_.top, w, h);
+  element_->draw(sub_display);
 }
 
 }  // namespace esphome::elements

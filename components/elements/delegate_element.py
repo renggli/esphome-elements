@@ -5,12 +5,20 @@ from esphome.const import CONF_ID
 from . import shared
 from . import element
 from . import element_registry
+from . import geometry
 
+CONF_ALL = "all"
+CONF_BOTTOM = "bottom"
 CONF_COUNT = "count"
 CONF_DURATION = "duration"
-CONF_MIN_DURATION = "min_duration"
-CONF_MAX_DURATION = "max_duration"
 CONF_ELEMENT = "element"
+CONF_HORIZONTAL = "horizontal"
+CONF_LEFT = "left"
+CONF_MAX_DURATION = "max_duration"
+CONF_MIN_DURATION = "min_duration"
+CONF_RIGHT = "right"
+CONF_TOP = "top"
+CONF_VERTICAL = "vertical"
 
 # Abstract Delegate Element
 
@@ -107,4 +115,51 @@ async def repeat_element_to_code(config, component, parent):
 
 element_registry.register_element(
     "repeat", REPEAT_ELEMENT_SCHEMA, repeat_element_to_code
+)
+
+
+# Padding Element
+
+PaddingElement = shared.elements_ns.class_("PaddingElement", DelegateElement)
+
+PADDING_ELEMENT_SCHEMA = cv.All(
+    DELEGATE_ELEMENT_SCHEMA.extend(
+        {
+            cv.GenerateID(CONF_ID): cv.declare_id(PaddingElement),
+            cv.Optional(CONF_ALL): cv.int_range(min=0),
+            cv.Optional(CONF_HORIZONTAL): cv.int_range(min=0),
+            cv.Optional(CONF_VERTICAL): cv.int_range(min=0),
+            cv.Optional(CONF_TOP): cv.int_range(min=0),
+            cv.Optional(CONF_RIGHT): cv.int_range(min=0),
+            cv.Optional(CONF_BOTTOM): cv.int_range(min=0),
+            cv.Optional(CONF_LEFT): cv.int_range(min=0),
+        }
+    ),
+    cv.has_at_least_one_key(
+        CONF_ALL,
+        CONF_HORIZONTAL,
+        CONF_VERTICAL,
+        CONF_TOP,
+        CONF_RIGHT,
+        CONF_BOTTOM,
+        CONF_LEFT,
+    ),
+)
+
+
+async def padding_element_to_code(config, component, parent):
+    var = await delegate_element_to_code(config, component, parent)
+    base = config.get(CONF_ALL, 0)
+    vert = config.get(CONF_VERTICAL, base)
+    horiz = config.get(CONF_HORIZONTAL, base)
+    top = config.get(CONF_TOP, vert)
+    right = config.get(CONF_RIGHT, horiz)
+    bottom = config.get(CONF_BOTTOM, vert)
+    left = config.get(CONF_LEFT, horiz)
+    cg.add(var.set_insets(geometry.insets_to_code(top, right, bottom, left)))
+    return var
+
+
+element_registry.register_element(
+    "padding", PADDING_ELEMENT_SCHEMA, padding_element_to_code
 )

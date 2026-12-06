@@ -35,17 +35,17 @@ The elements fall into four roles:
 | Role | Types | What They Do |
 | :--- | :--- | :--- |
 | Content | Text, images, analog clock, 20 animations, custom lambdas | Draw the actual pixels on screen |
-| Composition | Horizontal, vertical, overlay | Show multiple elements together and combine their activeness and completion |
+| Composition | Flex (horizontal, vertical), overlay | Show multiple elements together and combine their activeness and completion |
 | Selection | Priority, sequence, random | Show one active element at a time and skip inactive ones |
-| Delegates | Timeout, repeat | Wrap one element to constrain or multiply when it completes |
+| Delegates | Timeout, repeat, padding | Wrap one element to constrain its timing, completions, or drawing bounds |
 
 Content elements cover static strings, sensor-driven dynamic strings, clock-formatted strings, scaled images, an analog clock face, and 20 procedural animations ranging from 2D pixel shaders and particle simulations to a Z-buffered 3D shape renderer and a ray-marched black hole. A custom element lets YAML configurations supply their own drawing and activeness logic when a built-in element is not enough. Text elements automatically report themselves inactive when empty, and scrolling text reports completion at the end of each pass across the screen.
 
-Composition containers arrange several elements on screen at once, either stacked as an overlay or split evenly into rows or columns. Each container decides when it counts as active based on its children (for instance, whether it needs every child active or just one) and how child completions roll up. By default, a container waits until every active, completable child finishes at least once before reporting completion itself, ignoring static or empty siblings.
+Composition containers arrange several elements on screen at once, either stacked as an overlay or laid out along a row or column (`flex`, with `horizontal` and `vertical` shorthands). Flex containers can collapse inactive children so active ones expand, add gaps between siblings, align leftover space, and size children by fixed pixels or flex weights. Each container also decides when it counts as active based on its children and how child completions roll up. By default, a container waits until every active, completable child finishes at least once before reporting completion itself, ignoring static or empty siblings.
 
 Selection containers hold multiple screens and show one at a time. A priority selector always picks the first active child in its list. Sequence and random selectors step through active screens, keep a short history to avoid repeating recent random picks, and support a queue for interrupting the normal rotation with urgent screens. By default, both advance automatically when the active screen finishes or becomes inactive.
 
-Delegates wrap a single child to shape its timing without changing how it draws. A timeout wrapper sets a fixed duration, a minimum display time before a child's completion is accepted, or a hard maximum time limit. A repeat wrapper waits until its child completes a set number of times before reporting completion upward.
+Delegates wrap a single child to shape its timing or bounds without changing the child itself. A timeout wrapper sets a fixed duration, a minimum display time before a child's completion is accepted, or a hard maximum time limit. A repeat wrapper waits until its child completes a set number of times before reporting completion upward. A padding wrapper insets the child's drawing area by configurable margins on any side.
 
 The Dishwasher screen in `example.yaml` shows how these roles compose without extra automation scripts:
 
@@ -85,7 +85,7 @@ When an element transitions into view, its show hook resets timers, scroll posit
 
 ## Rendering and Viewports
 
-Layout containers isolate children using virtual viewports. When a horizontal or vertical container draws, it divides its available width or height evenly across its children and gives each child a clipped virtual canvas whose origin starts at `(0, 0)`. Because every element draws against whatever canvas it receives, leaf elements stay simple and unaware of surrounding layouts.
+Layout containers and padding delegates isolate children using virtual viewports. When a flex container draws, it allocates space along its main axis according to each child's flex basis, grow/shrink weights, gaps, and justification, then gives each active child a clipped virtual canvas whose origin starts at `(0, 0)`. Padding delegates similarly shrink the virtual canvas by the configured edge insets. Because every element draws against whatever canvas it receives, leaf elements stay simple and unaware of surrounding layouts.
 
 Text and images position themselves using an anchor (a relative fraction of the canvas plus a pixel offset) combined with alignment. Text elements cache their measured bounds until their string changes and scroll smoothly across the canvas based on elapsed time. Images either draw at native resolution or downsample on the fly using box filtering. Animations advance relative to the moment they became visible, scaled by their speed setting.
 

@@ -59,6 +59,7 @@ class TextElement : public Element {
 
   std::string text_;
   bool request_measurement_ = true;
+  Point<int> measured_point_;
   Point<int> measured_position_;
   Point<int> measured_extent_;
 };

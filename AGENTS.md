@@ -30,7 +30,7 @@
 ## Architecture
 
 - `elements` component manages a tree of `Element` objects
-- Elements: text (static/dynamic/time), image, custom, clock, animations, composition (horizontal/vertical/overlay), selection (priority/sequence/random), delegate (timeout)
+- Elements: text (static/dynamic/time), image, custom, clock, animations, composition (flex/horizontal/vertical/overlay), selection (priority/sequence/random), delegate (timeout/repeat/padding)
 - Animations include blackhole, caustics, clockwork, fire, frizzle, interference, julia, lorenz, matrix, meatballs, plasma, ripples, solid (3D shapes), spectral, spiral, splatter, stars, tunnel, voronoi, wave
 - `solid_animation` renders 3D polyhedra via depth buffer with modes: `wire`, `hidden`, `solid`
 - Element components auto-load: `display`, `image`, `time`

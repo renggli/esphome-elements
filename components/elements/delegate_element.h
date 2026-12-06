@@ -1,6 +1,7 @@
 #pragma once
 
 #include "element.h"
+#include "geometry.h"
 
 namespace esphome::elements {
 
@@ -70,6 +71,21 @@ class RepeatElement : public DelegateElement {
  protected:
   uint32_t count_ = 1;
   uint32_t completed_count_ = 0;
+};
+
+/// Element that insets the drawing area of its child element.
+class PaddingElement : public DelegateElement {
+ public:
+  using DelegateElement::DelegateElement;
+
+  const char* get_type_name() const override { return "padding"; }
+
+  void set_insets(Insets insets) { insets_ = insets; }
+
+  void draw(display::Display& display) override;
+
+ protected:
+  Insets insets_;
 };
 
 }  // namespace esphome::elements

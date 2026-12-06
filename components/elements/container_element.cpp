@@ -1,6 +1,7 @@
 #include "container_element.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "display.h"
 
@@ -106,32 +107,127 @@ void OverlayElement::draw(display::Display& display) {
 }
 
 // ---------------------------------------------------------------------------
-// HorizontalElement
+// FlexElement
 // ---------------------------------------------------------------------------
 
-void HorizontalElement::draw(display::Display& display) {
-  if (!elements_.empty()) {
-    int width = display.get_width() / elements_.size();
-    for (int i = 0; i < (int)elements_.size(); i++) {
-      auto sub_display =
-          SubDisplay(display, i * width, 0, width, display.get_height());
-      elements_[i]->draw(sub_display);
-    }
+void FlexElement::add_element(Element* element, FlexItem item) {
+  ContainerElement::add_element(element);
+  items_.push_back(item);
+  active_.push_back(false);
+}
+
+void FlexElement::update_visibility(bool now_visible) {
+  Element::update_visibility(now_visible);
+  for (Element* element : elements_) {
+    element->update_visibility(this->visible_ &&
+                               (!collapse_inactive_ || element->is_active()));
   }
 }
 
-// ---------------------------------------------------------------------------
-// VerticalElement
-// ---------------------------------------------------------------------------
+void FlexElement::draw(display::Display& display) {
+  if (elements_.empty()) return;
 
-void VerticalElement::draw(display::Display& display) {
-  if (!elements_.empty()) {
-    int height = display.get_height() / elements_.size();
-    for (int i = 0; i < (int)elements_.size(); i++) {
+  int main_size = direction_ == FlexDirection::ROW ? display.get_width()
+                                                   : display.get_height();
+  int cross_size = direction_ == FlexDirection::ROW ? display.get_height()
+                                                    : display.get_width();
+  if (main_size <= 0 || cross_size <= 0) return;
+
+  int participating = 0;
+  int total_basis = 0;
+  float total_grow = 0.0f;
+  float total_shrink_weight = 0.0f;
+  for (size_t i = 0; i < elements_.size(); i++) {
+    bool is_act = elements_[i]->is_active();
+    active_[i] = is_act;
+    if (!collapse_inactive_ || is_act) {
+      participating++;
+      total_basis += items_[i].basis;
+      total_grow += items_[i].grow;
+      total_shrink_weight += items_[i].basis * items_[i].shrink;
+    }
+  }
+  if (participating == 0) return;
+
+  int total_gap = gap_ * (participating - 1);
+  int available = std::max(0, main_size - total_gap);
+  int remaining = available - total_basis;
+  int slack = (remaining > 0 && total_grow == 0.0f) ? remaining : 0;
+
+  int lead_space = 0;
+  if (justify_content_ == JustifyContent::END) {
+    lead_space = slack;
+  } else if (justify_content_ == JustifyContent::CENTER) {
+    lead_space = slack / 2;
+  }
+
+  int cursor = lead_space;
+  int slot_index = 0;
+  float acc_grow = 0.0f;
+  int used_grow = 0;
+  float acc_shrink = 0.0f;
+  int used_shrink = 0;
+  int used_main = 0;
+  int prev_justify = 0;
+
+  for (size_t i = 0; i < elements_.size(); i++) {
+    if (collapse_inactive_ && !active_[i]) continue;
+
+    int item_size = items_[i].basis;
+    if (remaining > 0 && total_grow > 0.0f && items_[i].grow > 0.0f) {
+      acc_grow += items_[i].grow;
+      int target_grow =
+          static_cast<int>(std::lround(remaining * (acc_grow / total_grow)));
+      item_size += target_grow - used_grow;
+      used_grow = target_grow;
+    } else if (remaining < 0) {
+      if (total_shrink_weight > 0.0f) {
+        float weight = items_[i].basis * items_[i].shrink;
+        if (weight > 0.0f) {
+          acc_shrink += weight;
+          int target_shrink = static_cast<int>(
+              std::lround((-remaining) * (acc_shrink / total_shrink_weight)));
+          item_size = std::max(0, item_size - (target_shrink - used_shrink));
+          used_shrink = target_shrink;
+        }
+      } else {
+        item_size = std::min(item_size, std::max(0, available - used_main));
+      }
+    }
+    used_main += item_size;
+
+    int justify_offset = 0;
+    if (slack > 0) {
+      int target_justify = 0;
+      if (justify_content_ == JustifyContent::SPACE_BETWEEN &&
+          participating > 1) {
+        target_justify = static_cast<int>(std::lround(
+            slack * (static_cast<float>(slot_index) / (participating - 1))));
+      } else if (justify_content_ == JustifyContent::SPACE_AROUND) {
+        target_justify = static_cast<int>(
+            std::lround(slack * (static_cast<float>(2 * slot_index + 1) /
+                                 (2 * participating))));
+      } else if (justify_content_ == JustifyContent::SPACE_EVENLY) {
+        target_justify = static_cast<int>(
+            std::lround(slack * (static_cast<float>(slot_index + 1) /
+                                 (participating + 1))));
+      }
+      justify_offset = target_justify - prev_justify;
+      prev_justify = target_justify;
+    }
+
+    int item_pos = cursor + justify_offset;
+    if (active_[i] && item_size > 0 && item_pos < main_size) {
+      int clamped_size = std::min(item_size, main_size - item_pos);
       auto sub_display =
-          SubDisplay(display, 0, i * height, display.get_width(), height);
+          direction_ == FlexDirection::ROW
+              ? SubDisplay(display, item_pos, 0, clamped_size, cross_size)
+              : SubDisplay(display, 0, item_pos, cross_size, clamped_size);
       elements_[i]->draw(sub_display);
     }
+
+    cursor = item_pos + item_size + gap_;
+    slot_index++;
   }
 }
 

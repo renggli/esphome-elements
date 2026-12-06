@@ -1,5 +1,6 @@
 from . import component
 from . import (
+    animation_3d,
     animation_element,
     clock_element,
     container_element,

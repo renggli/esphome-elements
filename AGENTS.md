@@ -18,7 +18,7 @@
 
 ## Key Files
 
-- `components/elements/` - Custom ESPHome component (Python config, C++ implementation)
+- `components/elements/` - Custom ESPHome component (Python config, C++ implementation; animations split across `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, and `animation_3d.*`)
 - `components/elements/animation_data.py` - Pre-computed vertex, edge, face, and normal data for 3D meshes
 - `bin/export_blender.py` - Blender Python export tool for mesh inspection (`shapes.blend`)
 - `tests/` - Parallel Python (`tests/python/`) and C++ (`tests/cpp/`) unit test suites and host mocks (`tests/cpp/mocks/`)

@@ -1,6 +1,9 @@
 #include <vector>
 
+#include "animation_3d.h"
 #include "animation_element.h"
+#include "animation_shader.h"
+#include "animation_simulation.h"
 #include "mocks/test_helpers.h"
 #include "test_framework.h"
 

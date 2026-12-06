@@ -1,0 +1,584 @@
+#include "animation_shader.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "display.h"
+
+namespace esphome::elements {
+
+// ---------------------------------------------------------------------------
+// MetaballsAnimationElement
+// ---------------------------------------------------------------------------
+
+void MetaballsAnimationElement::draw(display::Display& display,
+                                     const display::Rect& bounds, float time,
+                                     const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0 || count_ <= 0) return;
+
+  constexpr int kStackCap = 16;
+  struct Blob {
+    float cx, cy;
+  };
+  Blob stack_blobs[kStackCap];
+  std::vector<Blob> heap_blobs;
+  Blob* blobs = stack_blobs;
+  if (count_ > kStackCap) {
+    heap_blobs.resize(static_cast<size_t>(count_));
+    blobs = heap_blobs.data();
+  }
+  const float base_phase = time * TWO_PI_F;
+  for (int i = 0; i < count_; i++) {
+    float bx = 0.25f + 0.5f * animation_noise(i, 5, start_time_);
+    float by = 0.25f + 0.5f * animation_noise(i, 6, start_time_);
+    blobs[i] = {
+        .cx = width * bx + std::sin(base_phase + i * 2.1f) * (width / 3.5f),
+        .cy = height * by + std::cos(base_phase + i * 3.3f) * (height / 3.5f),
+    };
+  }
+
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float val = 0;
+      for (int i = 0; i < count_; i++) {
+        float dx = x - blobs[i].cx;
+        float dy = y - blobs[i].cy;
+        float dist2 = dx * dx + dy * dy;
+        val += 80.0f / (dist2 + 1.0f);
+      }
+      val = std::min(val / 5.5f, 0.85f);
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// PlasmaAnimationElement
+// ---------------------------------------------------------------------------
+
+void PlasmaAnimationElement::draw(display::Display& display,
+                                  const display::Rect& bounds, float time,
+                                  const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
+
+  constexpr int kStackCap = 64;
+  struct XPrecomp {
+    float sin_x;
+    float ax;
+    float cx_sq;
+  };
+  XPrecomp stack_x[kStackCap];
+  std::vector<XPrecomp> heap_x;
+  XPrecomp* px = stack_x;
+  if (width > kStackCap) {
+    heap_x.resize(static_cast<size_t>(width));
+    px = heap_x.data();
+  }
+
+  const float phase = time * TWO_PI_F;
+  const float sin_t = std::sin(time * PI_F);
+  const float cos_t = std::cos(time * TWO_PI_F * 0.5f);
+  const float cx_off = 0.5f * std::sin(time * TWO_PI_F * 0.33f);
+  const float cy_off = 0.5f * cos_t;
+  const float inv_w = 1.0f / static_cast<float>(width);
+  const float inv_h = 1.0f / static_cast<float>(height);
+
+  for (int x = 0; x < width; ++x) {
+    float nx = static_cast<float>(x) * inv_w;
+    float cx = nx + cx_off;
+    px[x] = {
+        .sin_x = std::sin(nx * 10.0f + phase),
+        .ax = 10.0f * nx * sin_t + phase,
+        .cx_sq = cx * cx,
+    };
+  }
+
+  for (int y = 0; y < height; ++y) {
+    float ny = static_cast<float>(y) * inv_h;
+    float ay_term = 10.0f * ny * cos_t;
+    float cy = ny + cy_off;
+    float cy_sq = cy * cy;
+    for (int x = 0; x < width; ++x) {
+      float val = px[x].sin_x;
+      val += std::sin(px[x].ax + ay_term);
+      val += std::sin(std::sqrt(128.0f * (px[x].cx_sq + cy_sq) + 1.0f) + phase);
+      val = (val / 3.0f + 1.0f) / 2.0f;
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// RipplesAnimationElement
+// ---------------------------------------------------------------------------
+
+void RipplesAnimationElement::draw(display::Display& display,
+                                   const display::Rect& bounds, float time,
+                                   const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0 || count_ <= 0) return;
+
+  constexpr int kStackCap = 16;
+  struct Ripple {
+    float cx, cy, radius, fade;
+  };
+  Ripple stack_ripples[kStackCap];
+  std::vector<Ripple> heap_ripples;
+  Ripple* ripples = stack_ripples;
+  if (count_ > kStackCap) {
+    heap_ripples.resize(static_cast<size_t>(count_));
+    ripples = heap_ripples.data();
+  }
+
+  const float max_radius = std::max(width, height) * 0.6f;
+  const float inv_count = 1.0f / static_cast<float>(count_);
+  constexpr float kInvSigma2 = 1.0f / (1.5f * 1.5f);
+  for (int i = 0; i < count_; i++) {
+    float burst_t = animation_fract(time * 0.2f + i * inv_count);
+    ripples[i] = {
+        .cx = (0.1f + 0.8f * animation_noise(i, 0, start_time_)) * width,
+        .cy = (0.1f + 0.8f * animation_noise(i, 1, start_time_)) * height,
+        .radius = burst_t * max_radius,
+        .fade = 1.0f - burst_t,
+    };
+  }
+
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float val = 0.0f;
+      for (int i = 0; i < count_; i++) {
+        float dx = x - ripples[i].cx;
+        float dy = y - ripples[i].cy;
+        float diff = std::sqrt(dx * dx + dy * dy) - ripples[i].radius;
+        val += std::exp(-(diff * diff) * kInvSigma2) * ripples[i].fade;
+      }
+      if (val < 0.05f) {
+        val = 0.0f;
+      } else {
+        val = (val - 0.05f) / 0.95f;
+      }
+      display.draw_pixel_at(ox + x, oy + y, get_color_(std::min(val, 1.0f)));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SpiralAnimationElement
+// ---------------------------------------------------------------------------
+
+void SpiralAnimationElement::draw(display::Display& display,
+                                  const display::Rect& bounds, float time,
+                                  const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float cx = width / 2.0f;
+      float cy = height / 2.0f;
+      float dx = x - cx;
+      float dy = y - cy;
+      float angle = std::atan2(dy, dx);
+      if (angle < 0) {
+        angle += TWO_PI_F;
+      }
+      float dist = std::sqrt(dx * dx + dy * dy);
+      float val = std::fmod(angle / TWO_PI_F + dist / 8.0f - time, 1.0f);
+      if (val < 0) {
+        val += 1.0f;
+      }
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// VoronoiAnimationElement
+// ---------------------------------------------------------------------------
+
+void VoronoiAnimationElement::draw(display::Display& display,
+                                   const display::Rect& bounds, float time,
+                                   const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0 || count_ <= 0) return;
+
+  constexpr int kStackCap = 16;
+  struct Site {
+    float x, y;
+  };
+  Site stack_sites[kStackCap];
+  std::vector<Site> heap_sites;
+  Site* sites = stack_sites;
+  if (count_ > kStackCap) {
+    heap_sites.resize(static_cast<size_t>(count_));
+    sites = heap_sites.data();
+  }
+
+  const float phase_base = time * TWO_PI_F;
+  for (int i = 0; i < count_; i++) {
+    float base_x = animation_noise(i, 0, start_time_);
+    float base_y = animation_noise(i, 1, start_time_);
+    float orbit_r_x =
+        width / 4.0f * (0.5f + animation_noise(i, 2, start_time_));
+    float orbit_r_y =
+        height / 4.0f * (0.5f + animation_noise(i, 3, start_time_));
+    float phase = i * 1.0472f;
+    sites[i] = {
+        .x = width * base_x + std::sin(phase_base + phase) * orbit_r_x,
+        .y =
+            height * base_y + std::cos(phase_base + phase * 1.618f) * orbit_r_y,
+    };
+  }
+
+  const float inv_scale = 1.0f / (static_cast<float>(width) / 2.5f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float min_dist_sq = 1e9f;
+      for (int i = 0; i < count_; i++) {
+        float dx = x - sites[i].x;
+        float dy = y - sites[i].y;
+        float dist_sq = dx * dx + dy * dy;
+        min_dist_sq = std::min(dist_sq, min_dist_sq);
+      }
+      float min_dist = std::sqrt(min_dist_sq);
+      float val = 1.0f - std::min(std::pow(min_dist * inv_scale, 1.5f), 1.0f);
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// InterferenceAnimationElement
+// ---------------------------------------------------------------------------
+
+void InterferenceAnimationElement::draw(display::Display& display,
+                                        const display::Rect& bounds, float time,
+                                        const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  const int n = std::clamp(count_, 1, 12);
+  const float k = 0.55f;
+  const float omega = time * TWO_PI_F * 1.5f;
+  float cos_a[12];
+  float sin_a[12];
+  float phase_a[12];
+  for (int i = 0; i < n; ++i) {
+    float angle = (float)i * (TWO_PI_F / (float)n);
+    cos_a[i] = std::cos(angle);
+    sin_a[i] = std::sin(angle);
+    phase_a[i] = (i % 2 == 0) ? -omega : omega * 0.7f;
+  }
+
+  for (int y = 0; y < height; ++y) {
+    float fy = (float)y - (float)height * 0.5f;
+    for (int x = 0; x < width; ++x) {
+      float fx = (float)x - (float)width * 0.5f;
+      float sum = 0.0f;
+      for (int i = 0; i < n; ++i) {
+        sum += std::cos((fx * cos_a[i] + fy * sin_a[i]) * k + phase_a[i]);
+      }
+      sum /= (float)n;
+      float intensity = sum * sum;
+      if (intensity < 0.20f) {
+        intensity = 0.0f;
+      }
+      display.draw_pixel_at(ox + x, oy + y, get_color_(intensity));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// JuliaAnimationElement
+// ---------------------------------------------------------------------------
+
+void JuliaAnimationElement::draw(display::Display& display,
+                                 const display::Rect& bounds, float time,
+                                 const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  float off_x = 0.2f * std::sin(time * TWO_PI_F * 0.11f);
+  float off_y = 0.2f * std::cos(time * TWO_PI_F * 0.13f);
+  float zoom = 2.0f + 1.5f * std::sin(time * TWO_PI_F * 0.17f);
+  float cx = -0.4f + 0.6f * std::sin(time * TWO_PI_F * 0.33f);
+  float cy = 0.618f * std::cos(time * TWO_PI_F * 0.41f);
+
+  float zoom_width_factor = 0.5f * zoom * width;
+  float zoom_height_factor = 0.5f * zoom * height;
+
+  for (int y = 0; y < height; ++y) {
+    float zy_init = 1.0f * (y - height / 2.0f) / zoom_height_factor + off_y;
+    for (int x = 0; x < width; ++x) {
+      float zx = 1.5f * (x - width / 2.0f) / zoom_width_factor + off_x;
+      float zy = zy_init;
+      int i = 0;
+      while (zx * zx + zy * zy < 4 && i < 16) {
+        float tmp = zx * zx - zy * zy + cx;
+        zy = 2.0f * zx * zy + cy;
+        zx = tmp;
+        i++;
+      }
+      float val = i / 16.0f;
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// TunnelAnimationElement
+// ---------------------------------------------------------------------------
+
+void TunnelAnimationElement::draw(display::Display& display,
+                                  const display::Rect& bounds, float time,
+                                  const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float dx = x - width / 2.0f;
+      float dy = y - height / 2.0f;
+      float dist = std::sqrt(dx * dx + dy * dy) + 0.1f;
+      float angle = animation_fract(std::atan2(dy, dx) / TWO_PI_F);
+      float depth = 10.0f / dist;
+      float stripe = animation_fract(depth - time * 2.0f);
+      float twist = animation_fract(angle + depth * 0.25f);
+      float val = animation_fract(stripe + twist);
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// WaveAnimationElement
+// ---------------------------------------------------------------------------
+
+void WaveAnimationElement::draw(display::Display& display,
+                                const display::Rect& bounds, float time,
+                                const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
+
+  constexpr int kStackCap = 64;
+  float stack_sin_x[kStackCap];
+  std::vector<float> heap_sin_x;
+  float* sin_x = stack_sin_x;
+  if (width > kStackCap) {
+    heap_sin_x.resize(static_cast<size_t>(width));
+    sin_x = heap_sin_x.data();
+  }
+
+  const float phase_x = time * TWO_PI_F;
+  const float phase_y = -time * TWO_PI_F * 0.5f;
+  const float inv_w = 1.0f / static_cast<float>(width);
+  const float inv_h = 1.0f / static_cast<float>(height);
+  for (int x = 0; x < width; ++x) {
+    sin_x[x] = std::sin(static_cast<float>(x) * inv_w * 15.0f + phase_x);
+  }
+  for (int y = 0; y < height; ++y) {
+    float sin_y = std::sin(static_cast<float>(y) * inv_h * 10.0f + phase_y);
+    for (int x = 0; x < width; ++x) {
+      float val = ((sin_x[x] + sin_y) * 0.5f + 1.0f) * 0.5f;
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// CausticsAnimationElement
+// ---------------------------------------------------------------------------
+
+void CausticsAnimationElement::draw(display::Display& display,
+                                    const display::Rect& bounds, float time,
+                                    const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  const float inv_w = 1.0f / (float)width;
+  const float inv_h = 1.0f / (float)height;
+  for (int y = 0; y < height; ++y) {
+    float ny = ((float)y - (float)height * 0.5f) * inv_h * 8.0f;
+    for (int x = 0; x < width; ++x) {
+      float nx = ((float)x - (float)width * 0.5f) * inv_w * 8.0f;
+      float u = nx;
+      float v = ny;
+      float sum = 0.0f;
+      for (int i = 1; i <= 4; ++i) {
+        float fi = (float)i;
+        float u_next =
+            u + (0.6f / fi) * std::sin(fi * v + time * 2.5f + fi * 0.4f);
+        float v_next =
+            v + (0.6f / fi) * std::cos(fi * u - time * 2.2f + fi * 0.6f);
+        u = u_next;
+        v = v_next;
+        sum += std::abs(std::sin(u) * std::cos(v));
+      }
+      float intensity = std::pow(sum * 0.25f, 3.0f);
+      float val = std::clamp(intensity, 0.0f, 1.0f);
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ClockworkAnimationElement
+// ---------------------------------------------------------------------------
+
+void ClockworkAnimationElement::draw(display::Display& display,
+                                     const display::Rect& bounds, float time,
+                                     const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  const int gear_count = std::clamp(count_, 1, 3);
+  const float cx0 =
+      (float)width * (0.5f + 0.14f * std::sin(time * TWO_PI_F * 0.25f));
+  const float cy0 =
+      (float)height * (0.5f + 0.14f * std::cos(time * TWO_PI_F * 0.20f));
+  const float base_r = (float)std::min(width, height) * 0.28f;
+  const float omega0 = time * TWO_PI_F * 1.1f;
+
+  struct Gear {
+    float cx, cy;
+    float r;
+    int teeth;
+    float omega;
+    int spokes;
+    float color_base;
+  };
+  Gear gears[3];
+  gears[0] = {cx0, cy0, base_r, 12, omega0, 6, 0.35f};
+
+  const float r1 = base_r * (8.0f / 12.0f);
+  const float ang1 = 0.45f + time * 0.4f;
+  const float d1 = base_r + r1;
+  const float omega1 = -omega0 * (12.0f / 8.0f);
+  gears[1] = {cx0 + d1 * std::cos(ang1),
+              cy0 + d1 * std::sin(ang1),
+              r1,
+              8,
+              omega1,
+              4,
+              0.65f};
+
+  const float r2 = base_r * (10.0f / 12.0f);
+  const float ang2 = 0.45f + PI_F * 0.95f + time * 0.35f;
+  const float d2 = base_r + r2;
+  const float omega2 = -omega0 * (12.0f / 10.0f);
+  gears[2] = {cx0 + d2 * std::cos(ang2),
+              cy0 + d2 * std::sin(ang2),
+              r2,
+              10,
+              omega2,
+              5,
+              0.95f};
+
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float pixel_val = 0.0f;
+      for (int g = 0; g < gear_count; ++g) {
+        float dx = (float)x - gears[g].cx;
+        float dy = (float)y - gears[g].cy;
+        float dist = std::sqrt(dx * dx + dy * dy);
+        float r = gears[g].r;
+        float tooth_amp = 1.3f;
+        if (dist > r + tooth_amp + 0.5f) continue;
+
+        float angle = std::atan2(dy, dx);
+        float teeth_wave =
+            std::cos((float)gears[g].teeth * (angle - gears[g].omega));
+        float outer_r = r + tooth_amp * teeth_wave;
+
+        if (dist > outer_r) continue;
+
+        float base = gears[g].color_base;
+        if (dist <= 1.2f) {
+          pixel_val = base + 0.04f;
+        } else if (dist <= 2.2f) {
+          pixel_val = base - 0.04f;
+        } else if (dist >= r - tooth_amp - 1.2f) {
+          pixel_val = base + 0.05f * teeth_wave;
+        } else {
+          float spoke_wave = std::abs(std::sin((float)gears[g].spokes * 0.5f *
+                                               (angle - gears[g].omega)));
+          if (spoke_wave < 0.22f) {
+            pixel_val = base - 0.06f;
+          }
+        }
+        if (pixel_val > 0.0f) break;
+      }
+      if (pixel_val > 0.0f) {
+        display.draw_pixel_at(ox + x, oy + y,
+                              get_color_(std::clamp(pixel_val, 0.05f, 1.0f)));
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SpectralAnimationElement
+// ---------------------------------------------------------------------------
+
+void SpectralAnimationElement::draw(display::Display& display,
+                                    const display::Rect& bounds, float time,
+                                    const FrameContext& /*ctx*/) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
+  if (width <= 0 || height <= 0) return;
+
+  constexpr int kWisps = 3;
+  const float falloff_len = std::max(1.0f, length_);
+  const float inv_h = 1.0f / static_cast<float>(height);
+  const float f_width = static_cast<float>(width);
+
+  for (int y = 0; y < height; ++y) {
+    float norm_y = static_cast<float>(y) * inv_h;
+    float falloff = std::exp(-static_cast<float>(height - 1 - y) / falloff_len);
+    float row_gain = (0.3f + 0.7f * norm_y) * falloff;
+    float sigma = 1.3f + 0.8f * (1.0f - norm_y);
+    float inv_2sigma2 = 1.0f / (2.0f * sigma * sigma);
+    float wisp_x[kWisps];
+    for (int w = 0; w < kWisps; ++w) {
+      float fw = static_cast<float>(w);
+      float base_x = f_width * (0.22f + 0.28f * fw);
+      float sway = 4.5f * std::sin(norm_y * 4.0f - time * 3.0f + fw * 2.1f) +
+                   2.5f * std::cos(norm_y * 7.0f + time * 2.2f + fw * 1.5f);
+      wisp_x[w] = base_x + sway;
+    }
+
+    for (int x = 0; x < width; ++x) {
+      float fx = static_cast<float>(x);
+      float total_val = 0.0f;
+      for (int w = 0; w < kWisps; ++w) {
+        float dx = fx - wisp_x[w];
+        total_val += std::exp(-(dx * dx) * inv_2sigma2) * row_gain;
+      }
+      if (total_val > 0.12f) {
+        display.draw_pixel_at(
+            ox + x, oy + y,
+            get_color_(std::clamp(total_val * 0.85f, 0.0f, 1.0f)));
+      }
+    }
+  }
+
+  const int num_embers = 16;
+  for (int i = 0; i < num_embers; ++i) {
+    float fi = (float)i;
+    float ember_t =
+        animation_fract(time * 0.8f + fi * (1.0f / (float)num_embers));
+    float ey = (1.0f - ember_t) * (float)height;
+    float ex = (float)width * (0.15f + 0.7f * animation_noise(i, 1, 100)) +
+               3.5f * std::sin(ember_t * 8.0f + fi * 1.7f);
+    int px = (int)ex;
+    int py = (int)ey;
+    if (px >= 0 && px < width && py >= 0 && py < height) {
+      float sparkle = 0.6f + 0.4f * std::sin(time * 12.0f + fi * 2.0f);
+      display.draw_pixel_at(ox + px, oy + py, get_color_(sparkle));
+    }
+  }
+}
+
+}  // namespace esphome::elements

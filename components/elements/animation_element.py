@@ -40,7 +40,7 @@ async def animation_element_to_code(config, component, parent):
     if conf := config.get(CONF_COLOR_SCHEME):
         value = await color.color_scheme_to_code(conf)
         cg.add(var.set_color_scheme(value))
-    if conf := config.get(CONF_SPEED):
+    if (conf := config.get(CONF_SPEED)) is not None:
         cg.add(var.set_speed(conf))
     return var
 

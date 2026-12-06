@@ -52,6 +52,23 @@ class TextElementTests(unittest.TestCase):
                 }
             )
 
+        cfg0 = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "static_text",
+                "id": "st0",
+                "font": str(f_id),
+                "text": "Still",
+                "scroll_mode": "left_to_right",
+                "scroll_speed": 0.0,
+            }
+        )
+        test_helpers.reset_core()
+        test_helpers.register_var("f_small", font.Font)
+        _, cpp0, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg0, comp, cg.RawExpression("nullptr"))
+        )
+        self.assertIn("set_scroll_speed(0.0f)", cpp0)
+
     def test_scroll_overflow_options_to_code(self):
         f_id = test_helpers.register_var("f_small", font.Font)
         comp = cg.MockObj("comp", "->")

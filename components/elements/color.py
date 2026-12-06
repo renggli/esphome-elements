@@ -28,7 +28,7 @@ CONF_CS_FRACTION = "fraction"
 
 
 def _color_validation(value):
-    if not isinstance(value, str) or value[0] != "#":
+    if not isinstance(value, str) or not value.startswith("#"):
         raise cv.Invalid("Invalid value for hex color")
     value = value[1:]
     try:
@@ -62,6 +62,7 @@ def _color_validation(value):
             )
     except ValueError as exc:
         raise cv.Invalid("Color must be hexadecimal") from exc
+    raise cv.Invalid("Hex color must have 3, 4, 6, or 8 hex digits")
 
 
 _RGB_SCHEMA = cv.Schema(

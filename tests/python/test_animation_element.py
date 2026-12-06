@@ -55,6 +55,16 @@ class AnimationElementTests(unittest.TestCase):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)
 
+    def test_zero_speed_codegen(self):
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {"type": "plasma_animation", "id": "p0", "speed": 0.0}
+        )
+        comp = cg.MockObj("comp", "->")
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
+        )
+        self.assertIn("set_speed(0.0f)", cpp)
+
     def test_solid_and_custom_animation_to_code(self):
         comp = cg.MockObj("comp", "->")
         parent = cg.RawExpression("nullptr")

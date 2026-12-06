@@ -22,7 +22,17 @@ class ColorTests(unittest.TestCase):
         self.assertEqual(color.COLOR_SCHEMA({"r": 1, "g": 2, "b": 3, "w": 4}), (1, 2, 3, 4))
         self.assertEqual(color.COLOR_SCHEMA({"h": 120.0, "s": 1.0, "v": 1.0}), (0, 255, 0, 0))
 
-        for bad in ("not hex", "#zzzzzz", {"r": 256, "g": 0, "b": 0}, {"h": 400, "s": 1, "v": 1}):
+        for bad in (
+            "",
+            "#",
+            "#12",
+            "#12345",
+            "#123456789",
+            "not hex",
+            "#zzzzzz",
+            {"r": 256, "g": 0, "b": 0},
+            {"h": 400, "s": 1, "v": 1},
+        ):
             with self.subTest(bad=bad):
                 with self.assertRaises(cv.Invalid):
                     color.COLOR_SCHEMA(bad)

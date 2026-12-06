@@ -92,4 +92,42 @@ TEST(ImageElement, UpscaleDrawsExpandedRegion) {
   EXPECT_EQ(disp.get_pixel(3, 3), Color::BLACK);
 }
 
+TEST(ImageElement, ScaledCacheReuseInvalidationAndHideRelease) {
+  image::Image img(4, 4);
+  img.set_pixel(0, 0, Color(100, 0, 0));
+  img.set_pixel(2, 2, Color(0, 200, 0));
+
+  ImageElement elem(nullptr, nullptr);
+  elem.set_image(&img);
+  elem.set_scale(0.5f);
+  elem.set_anchor({.fraction = {.x = 0.0f, .y = 0.0f}});
+  elem.set_align(display::ImageAlign::TOP_LEFT);
+
+  MockDisplay disp(8, 8);
+  elem.update_visibility(true);
+  elem.draw(disp, display::Rect(0, 0, 8, 8), make_ctx());
+  EXPECT_GT(img.pixel_reads, 0);
+
+  // Repeat draw reuses cached scaled image without touching source pixels.
+  img.pixel_reads = 0;
+  disp.clear_records();
+  elem.draw(disp, display::Rect(0, 0, 8, 8), make_ctx());
+  EXPECT_EQ(img.pixel_reads, 0);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(100, 0, 0));
+  EXPECT_EQ(disp.get_pixel(1, 1), Color(0, 200, 0));
+
+  // Changing scale invalidates the cache.
+  elem.set_scale(0.75f);
+  img.pixel_reads = 0;
+  elem.draw(disp, display::Rect(0, 0, 8, 8), make_ctx());
+  EXPECT_GT(img.pixel_reads, 0);
+
+  // Hiding releases cache so next show recomputes it cleanly.
+  elem.update_visibility(false);
+  elem.update_visibility(true);
+  img.pixel_reads = 0;
+  elem.draw(disp, display::Rect(0, 0, 8, 8), make_ctx());
+  EXPECT_GT(img.pixel_reads, 0);
+}
+
 }  // namespace esphome::elements::test

@@ -19,6 +19,7 @@ class Image : public display::BaseImage {
   }
 
   Color get_pixel(int x, int y) const {
+    pixel_reads++;
     if (0 <= x && x < width_ && 0 <= y && y < height_) {
       return pixels_[x + y * width_];
     }
@@ -36,6 +37,8 @@ class Image : public display::BaseImage {
       }
     }
   }
+
+  mutable int pixel_reads = 0;
 
  protected:
   int get_width_internal() override { return width_; }

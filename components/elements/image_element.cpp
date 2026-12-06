@@ -8,6 +8,12 @@ namespace esphome::elements {
 
 bool ImageElement::is_active() { return image_ != nullptr; }
 
+void ImageElement::on_hide() {
+  std::vector<Color>().swap(scaled_cache_);
+  invalidate_cache_();
+  Element::on_hide();
+}
+
 void ImageElement::draw(display::Display& display, const display::Rect& bounds,
                         const FrameContext& /*ctx*/) {
   if (image_ == nullptr) {
@@ -58,21 +64,36 @@ Point<int> ImageElement::calculate_alignment_(int x, int y, int dst_w,
 }
 
 void ImageElement::draw_scaled_(display::Display& display, int x, int y,
-                                int src_w, int src_h, int dst_w,
-                                int dst_h) const {
-  for (int dst_y = 0; dst_y < dst_h; dst_y++) {
-    int src_y_start = dst_y * src_h / dst_h;
-    int src_y_end = (dst_y + 1) * src_h / dst_h;
-    if (src_y_end == src_y_start) {
-      src_y_end++;
-    }
-    for (int dst_x = 0; dst_x < dst_w; dst_x++) {
-      int src_x_start = dst_x * src_w / dst_w;
-      int src_x_end = (dst_x + 1) * src_w / dst_w;
-      if (src_x_end == src_x_start) {
-        src_x_end++;
+                                int src_w, int src_h, int dst_w, int dst_h) {
+  const size_t expected_size = static_cast<size_t>(dst_w) * dst_h;
+  if (cached_image_ != image_ || cached_dst_w_ != dst_w ||
+      cached_dst_h_ != dst_h || scaled_cache_.size() != expected_size) {
+    scaled_cache_.resize(expected_size);
+    for (int dst_y = 0; dst_y < dst_h; dst_y++) {
+      int src_y_start = dst_y * src_h / dst_h;
+      int src_y_end = (dst_y + 1) * src_h / dst_h;
+      if (src_y_end == src_y_start) {
+        src_y_end++;
       }
-      Color color = sample_box_(src_x_start, src_x_end, src_y_start, src_y_end);
+      for (int dst_x = 0; dst_x < dst_w; dst_x++) {
+        int src_x_start = dst_x * src_w / dst_w;
+        int src_x_end = (dst_x + 1) * src_w / dst_w;
+        if (src_x_end == src_x_start) {
+          src_x_end++;
+        }
+        scaled_cache_[static_cast<size_t>(dst_y) * dst_w + dst_x] =
+            sample_box_(src_x_start, src_x_end, src_y_start, src_y_end);
+      }
+    }
+    cached_image_ = image_;
+    cached_dst_w_ = dst_w;
+    cached_dst_h_ = dst_h;
+  }
+
+  for (int dst_y = 0; dst_y < dst_h; dst_y++) {
+    for (int dst_x = 0; dst_x < dst_w; dst_x++) {
+      const Color color =
+          scaled_cache_[static_cast<size_t>(dst_y) * dst_w + dst_x];
       if (color.w != 0 || color.r != 0 || color.g != 0 || color.b != 0) {
         display.draw_pixel_at(x + dst_x, y + dst_y, color);
       }

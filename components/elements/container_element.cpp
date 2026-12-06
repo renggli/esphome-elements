@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <new>
 
 #include "display.h"
 
@@ -178,7 +179,8 @@ class DefaultOverlayBlender : public OverlayBlender {
     ImageDisplay* target_canvas = nullptr;
     uint8_t* mask_data = nullptr;
     if (ctx.read_only) {
-      local_canvas = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+      local_canvas = std::unique_ptr<ImageDisplay>(
+          new (std::nothrow) ImageDisplay(bounds.w, bounds.h));
       target_canvas = local_canvas.get();
       if (local_mask.assign(pixel_count, 0)) {
         mask_data = local_mask.data();
@@ -186,7 +188,8 @@ class DefaultOverlayBlender : public OverlayBlender {
     } else {
       if (!canvas_ || canvas_->get_width() != bounds.w ||
           canvas_->get_height() != bounds.h) {
-        canvas_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+        canvas_ = std::unique_ptr<ImageDisplay>(
+            new (std::nothrow) ImageDisplay(bounds.w, bounds.h));
       }
       target_canvas = canvas_.get();
       if (written_mask_.assign(pixel_count, 0)) {
@@ -249,7 +252,9 @@ void OverlayElement::set_item(size_t index, OverlayItem item) {
     return;
   }
   if (blender_ == nullptr) {
-    blender_ = std::make_unique<DefaultOverlayBlender>();
+    blender_ = std::unique_ptr<OverlayBlender>(new (std::nothrow)
+                                                   DefaultOverlayBlender());
+    if (blender_ == nullptr) return;
   }
   blender_->set_item(index, item);
 }

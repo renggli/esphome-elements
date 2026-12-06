@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <vector>
 
 #include "display.h"
 
@@ -24,15 +23,17 @@ void MetaballsAnimationElement::draw(display::Display& display,
     float cx, cy;
   };
   Blob stack_blobs[kStackCap];
-  std::vector<Blob> heap_blobs;
+  RAMBuffer<Blob> heap_blobs;
   Blob* blobs = stack_blobs;
   float stack_dy2[kStackCap];
-  std::vector<float> heap_dy2;
+  RAMBuffer<float> heap_dy2;
   float* dy2 = stack_dy2;
   if (count_ > kStackCap) {
-    heap_blobs.resize(static_cast<size_t>(count_));
+    if (!heap_blobs.resize(static_cast<size_t>(count_)) ||
+        !heap_dy2.resize(static_cast<size_t>(count_))) {
+      return;
+    }
     blobs = heap_blobs.data();
-    heap_dy2.resize(static_cast<size_t>(count_));
     dy2 = heap_dy2.data();
   }
   const float base_phase = time * TWO_PI_F;
@@ -83,10 +84,10 @@ void PlasmaAnimationElement::draw(display::Display& display,
     float cx_sq;
   };
   XPrecomp stack_x[kStackCap];
-  std::vector<XPrecomp> heap_x;
+  RAMBuffer<XPrecomp> heap_x;
   XPrecomp* px = stack_x;
   if (width > kStackCap) {
-    heap_x.resize(static_cast<size_t>(width));
+    if (!heap_x.resize(static_cast<size_t>(width))) return;
     px = heap_x.data();
   }
 
@@ -139,10 +140,10 @@ void RipplesAnimationElement::draw(display::Display& display,
     float cx, cy, radius, fade;
   };
   Ripple stack_ripples[kStackCap];
-  std::vector<Ripple> heap_ripples;
+  RAMBuffer<Ripple> heap_ripples;
   Ripple* ripples = stack_ripples;
   if (count_ > kStackCap) {
-    heap_ripples.resize(static_cast<size_t>(count_));
+    if (!heap_ripples.resize(static_cast<size_t>(count_))) return;
     ripples = heap_ripples.data();
   }
 
@@ -232,10 +233,10 @@ void VoronoiAnimationElement::draw(display::Display& display,
     float x, y;
   };
   Site stack_sites[kStackCap];
-  std::vector<Site> heap_sites;
+  RAMBuffer<Site> heap_sites;
   Site* sites = stack_sites;
   if (count_ > kStackCap) {
-    heap_sites.resize(static_cast<size_t>(count_));
+    if (!heap_sites.resize(static_cast<size_t>(count_))) return;
     sites = heap_sites.data();
   }
 
@@ -301,11 +302,11 @@ void InterferenceAnimationElement::draw(display::Display& display,
   };
   constexpr size_t kStackPairs = 128;
   TrigPair stack_x[kStackPairs];
-  std::vector<TrigPair> heap_x;
+  RAMBuffer<TrigPair> heap_x;
   TrigPair* px = stack_x;
   const size_t total_x = static_cast<size_t>(width) * static_cast<size_t>(n);
   if (total_x > kStackPairs) {
-    heap_x.resize(total_x);
+    if (!heap_x.resize(total_x)) return;
     px = heap_x.data();
   }
   const float half_w = static_cast<float>(width) * 0.5f;
@@ -420,10 +421,10 @@ void WaveAnimationElement::draw(display::Display& display,
 
   constexpr int kStackCap = 64;
   float stack_sin_x[kStackCap];
-  std::vector<float> heap_sin_x;
+  RAMBuffer<float> heap_sin_x;
   float* sin_x = stack_sin_x;
   if (width > kStackCap) {
-    heap_sin_x.resize(static_cast<size_t>(width));
+    if (!heap_sin_x.resize(static_cast<size_t>(width))) return;
     sin_x = heap_sin_x.data();
   }
 

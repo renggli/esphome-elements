@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <new>
 
 #include "color.h"
 #include "display.h"
@@ -213,8 +214,10 @@ class DefaultSelectTransition : public SelectTransition {
     ImageDisplay* from_buf = nullptr;
     ImageDisplay* to_buf = nullptr;
     if (ctx.read_only) {
-      local_from = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
-      local_to = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+      local_from = std::unique_ptr<ImageDisplay>(
+          new (std::nothrow) ImageDisplay(bounds.w, bounds.h));
+      local_to = std::unique_ptr<ImageDisplay>(
+          new (std::nothrow) ImageDisplay(bounds.w, bounds.h));
       from_buf = local_from.get();
       to_buf = local_to.get();
       if (from_buf == nullptr || to_buf == nullptr || !from_buf->is_valid() ||
@@ -225,11 +228,13 @@ class DefaultSelectTransition : public SelectTransition {
     } else {
       if (!from_buf_ || from_buf_->get_width() != bounds.w ||
           from_buf_->get_height() != bounds.h) {
-        from_buf_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+        from_buf_ = std::unique_ptr<ImageDisplay>(
+            new (std::nothrow) ImageDisplay(bounds.w, bounds.h));
       }
       if (!to_buf_ || to_buf_->get_width() != bounds.w ||
           to_buf_->get_height() != bounds.h) {
-        to_buf_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+        to_buf_ = std::unique_ptr<ImageDisplay>(
+            new (std::nothrow) ImageDisplay(bounds.w, bounds.h));
       }
       from_buf = from_buf_.get();
       to_buf = to_buf_.get();
@@ -299,8 +304,9 @@ void SelectElement::set_transition(TransitionType type, uint32_t duration_ms,
     transition_.reset();
     return;
   }
-  transition_ = std::make_unique<DefaultSelectTransition>(
-      type, duration_ms, easing, reverse_on_prev);
+  transition_ = std::unique_ptr<SelectTransition>(
+      new (std::nothrow)
+          DefaultSelectTransition(type, duration_ms, easing, reverse_on_prev));
 }
 
 void SelectElement::add_element(Element* element) {

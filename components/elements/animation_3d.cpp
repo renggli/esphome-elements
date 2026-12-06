@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <new>
 
 #include "display.h"
 
@@ -37,7 +38,9 @@ void SolidAnimationElement::draw(display::Display& display,
   SolidScratch* scratch_ptr = &local_scratch;
   if (!ctx.read_only) {
     if (!scratch_) {
-      scratch_ = std::make_unique<SolidScratch>();
+      scratch_ =
+          std::unique_ptr<SolidScratch>(new (std::nothrow) SolidScratch());
+      if (!scratch_) return;
     }
     scratch_ptr = scratch_.get();
   }
@@ -47,10 +50,10 @@ void SolidAnimationElement::draw(display::Display& display,
   auto& py = scratch.py;
   auto& pz = scratch.pz;
   if (px.size() < num_points_) {
-    px.resize(num_points_);
-    py.resize(num_points_);
-    pz.resize(num_points_);
-    rz.resize(num_points_);
+    if (!px.resize(num_points_) || !py.resize(num_points_) ||
+        !pz.resize(num_points_) || !rz.resize(num_points_)) {
+      return;
+    }
   }
 
   int min_py = height - 1;
@@ -120,19 +123,20 @@ void SolidAnimationElement::draw(display::Display& display,
   }
 
   auto& edge_front = scratch.edge_front;
-  if (edges_ != nullptr && edge_front.size() < num_edges_) {
-    edge_front.resize(num_edges_);
-  }
   if (edges_ != nullptr && num_edges_ > 0) {
-    std::fill_n(edge_front.begin(), num_edges_, 0);
+    if (edge_front.size() < num_edges_ && !edge_front.resize(num_edges_)) {
+      return;
+    }
+    std::fill_n(edge_front.data(), num_edges_, 0);
   }
 
   auto& edge_intensity = scratch.edge_intensity;
   if (mode_ == SolidMode::SOLID && edges_ != nullptr && num_edges_ > 0) {
-    if (edge_intensity.size() < num_edges_) {
-      edge_intensity.resize(num_edges_);
+    if (edge_intensity.size() < num_edges_ &&
+        !edge_intensity.resize(num_edges_)) {
+      return;
     }
-    std::fill_n(edge_intensity.begin(), num_edges_, 0.0f);
+    std::fill_n(edge_intensity.data(), num_edges_, 0.0f);
   }
 
   constexpr float LX = -0.577350269f;
@@ -211,7 +215,11 @@ void SolidAnimationElement::draw(display::Display& display,
   if (edges_ != nullptr &&
       (mode_ == SolidMode::HIDDEN || mode_ == SolidMode::SOLID)) {
     auto& visible_edges = scratch.visible_edges;
-    visible_edges.clear();
+    if (visible_edges.size() < num_edges_ &&
+        !visible_edges.resize(num_edges_)) {
+      return;
+    }
+    size_t visible_edge_count = 0;
     for (size_t i = 0; i < num_edges_; i++) {
       if (!edge_front[i]) {
         continue;
@@ -221,14 +229,17 @@ void SolidAnimationElement::draw(display::Display& display,
         continue;
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
-      visible_edges.push_back(
-          {.depth = depth, .index = static_cast<uint16_t>(i)});
+      visible_edges[visible_edge_count++] = {
+          .depth = depth,
+          .index = static_cast<uint16_t>(i),
+      };
     }
     std::sort(
-        visible_edges.begin(), visible_edges.end(),
+        visible_edges.data(), visible_edges.data() + visible_edge_count,
         [](const SolidScratch::EdgeDrawItem& a,
            const SolidScratch::EdgeDrawItem& b) { return a.depth < b.depth; });
-    for (const auto& item : visible_edges) {
+    for (size_t i = 0; i < visible_edge_count; i++) {
+      const auto& item = visible_edges[i];
       const Edge& edge = edges_[item.index];
       const Color color =
           mode_ == SolidMode::HIDDEN
@@ -400,9 +411,10 @@ void SolidAnimationElement::draw_line_depth_(
   auto& line_pass = scratch.line_pass;
   const size_t total_points = static_cast<size_t>(steps + 1);
   if (line_x.size() < total_points) {
-    line_x.resize(total_points);
-    line_y.resize(total_points);
-    line_pass.resize(total_points);
+    if (!line_x.resize(total_points) || !line_y.resize(total_points) ||
+        !line_pass.resize(total_points)) {
+      return;
+    }
   }
 
   // Fast path: if both endpoints pass depth test, line connects visible

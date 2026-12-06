@@ -793,4 +793,51 @@ TEST(AnimationElement, SplatterCapAccumulatorsAndUnsignedNoise) {
   }
 }
 
+TEST(AnimationElement, ShadersHandleWideBoundsAndHighCountViaRAMBuffer) {
+  MockDisplay wide_disp(96, 12);
+  display::Rect wide(0, 0, 96, 12);
+
+  MetaballsAnimationElement metaballs(nullptr, nullptr);
+  metaballs.set_color_scheme(&kScheme);
+  metaballs.set_count(20);
+  metaballs.update_visibility(true);
+  metaballs.draw(wide_disp, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+
+  wide_disp.clear_records();
+  PlasmaAnimationElement plasma(nullptr, nullptr);
+  plasma.set_color_scheme(&kScheme);
+  plasma.draw(wide_disp, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+
+  wide_disp.clear_records();
+  RipplesAnimationElement ripples(nullptr, nullptr);
+  ripples.set_color_scheme(&kScheme);
+  ripples.set_count(20);
+  ripples.update_visibility(true);
+  ripples.draw(wide_disp, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+
+  wide_disp.clear_records();
+  VoronoiAnimationElement voronoi(nullptr, nullptr);
+  voronoi.set_color_scheme(&kScheme);
+  voronoi.set_count(20);
+  voronoi.update_visibility(true);
+  voronoi.draw(wide_disp, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+
+  wide_disp.clear_records();
+  InterferenceAnimationElement interference(nullptr, nullptr);
+  interference.set_color_scheme(&kScheme);
+  interference.set_count(5);
+  interference.draw(wide_disp, wide, 0.4f, make_ctx(100));
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+
+  wide_disp.clear_records();
+  WaveAnimationElement wave(nullptr, nullptr);
+  wave.set_color_scheme(&kScheme);
+  wave.draw(wide_disp, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+}
+
 }  // namespace esphome::elements::test

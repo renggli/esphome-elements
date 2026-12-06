@@ -41,7 +41,7 @@ class ClockElement : public Element {
   }
   void set_hour_hand(const ClockOptions hour_hand) { hour_hand_ = hour_hand; }
 
-  void draw(display::Display& display) override;
+  void draw(display::Display& display, const display::Rect& bounds) override;
 
  protected:
   time::RealTimeClock* time_;

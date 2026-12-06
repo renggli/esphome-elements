@@ -35,34 +35,28 @@ class ImageDisplay : public display::BaseImage, public display::Display {
   int get_height_internal() override { return height_; }
 };
 
-/// A sub-display of an existing display.
-class SubDisplay : public display::Display {
+/// Clips drawing on `display` to `bounds` for the lifetime of this object,
+/// skipping clipping when `bounds` already covers the full display.
+class ScopedDisplayClip {
  public:
-  SubDisplay(display::Display& display, int x, int y, int w, int h)
+  ScopedDisplayClip(display::Display& display, const display::Rect& bounds)
       : display_(display),
-        x_(clamp(x, 0, display.get_width())),
-        y_(clamp(y, 0, display.get_height())),
-        w_(clamp(w, 0, display.get_width() - x_)),
-        h_(clamp(h, 0, display.get_height() - y_)) {}
-
-  display::DisplayType get_display_type() override {
-    return display_.get_display_type();
+        active_(bounds.x > 0 || bounds.y > 0 ||
+                bounds.w < display.get_width() ||
+                bounds.h < display.get_height()) {
+    if (active_) {
+      display_.start_clipping(bounds);
+    }
   }
-
-  void HOT draw_pixel_at(int x, int y, Color color) override {
-    if (0 <= x && x < w_ && 0 <= y && y < h_) {
-      display_.draw_pixel_at(x_ + x, y_ + y, color);
+  ~ScopedDisplayClip() {
+    if (active_) {
+      display_.end_clipping();
     }
   }
 
  protected:
   display::Display& display_;
-  int x_, y_, w_, h_;
-
-  void update() override {}
-
-  int get_width_internal() override { return w_; }
-  int get_height_internal() override { return h_; }
+  bool active_;
 };
 
 }  // namespace esphome::elements

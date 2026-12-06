@@ -47,7 +47,9 @@ void ElementComponent::loop() {
 
 void ElementComponent::draw(display::Display& display) {
   if (root_ == nullptr) return;
-  root_->draw(display);
+  display::Rect bounds(0, 0, static_cast<int16_t>(display.get_width()),
+                       static_cast<int16_t>(display.get_height()));
+  root_->draw(display, bounds);
 }
 
 #ifdef USE_WEBSERVER

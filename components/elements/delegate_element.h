@@ -18,7 +18,7 @@ class DelegateElement : public Element {
   bool can_complete() const override;
   void update_visibility(bool now_visible) override;
   void update_state() override;
-  void draw(display::Display& display) override;
+  void draw(display::Display& display, const display::Rect& bounds) override;
   void on_child_complete(Element* child) override;
 
  protected:
@@ -82,7 +82,7 @@ class PaddingElement : public DelegateElement {
 
   void set_insets(Insets insets) { insets_ = insets; }
 
-  void draw(display::Display& display) override;
+  void draw(display::Display& display, const display::Rect& bounds) override;
 
  protected:
   Insets insets_;

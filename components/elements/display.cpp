@@ -32,6 +32,7 @@ Color ImageDisplay::get_pixel(int x, int y) const {
 }
 
 void ImageDisplay::draw_pixel_at(int x, int y, Color color) {
+  if (this->is_point_clipped(x, y)) return;
   if (0 <= x && x < width_ && 0 <= y && y < height_) {
     buffer_[x + (y * width_)] = color;
   }

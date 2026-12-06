@@ -1,5 +1,7 @@
 #include "text_element.h"
 
+#include "display.h"
+
 namespace esphome::elements {
 
 using display::TextAlign;
@@ -10,7 +12,7 @@ const int TEXT_ALIGN_X = (int)TextAlign::LEFT |
 const int TEXT_ALIGN_Y = (int)TextAlign::TOP | (int)TextAlign::CENTER_VERTICAL |
                          (int)TextAlign::BASELINE | (int)TextAlign::BOTTOM;
 
-void TextElement::draw(display::Display& display) {
+void TextElement::draw(display::Display& display, const display::Rect& bounds) {
   // Update the text, if necessary.
   std::string new_text = get_text();
   if (text_ != new_text) {
@@ -22,7 +24,7 @@ void TextElement::draw(display::Display& display) {
   if (text_.empty()) return;
 
   // Compute the placement of the text.
-  Point<int> point = anchor_.get(Point<int>::from_extent(display));
+  Point<int> point = anchor_.get(bounds);
 
   // Measure the text, if necessary, using the un-scrolled base point.
   if (request_measurement_ || point != measured_point_) {
@@ -53,9 +55,8 @@ void TextElement::draw(display::Display& display) {
         .x = measured_position_.x + delta.x * dist,
         .y = measured_position_.y + delta.y * dist,
     };
-    if (current.x + measured_extent_.x < 0 || current.x > display.get_width() ||
-        current.y + measured_extent_.y < 0 ||
-        current.y > display.get_height()) {
+    if (current.x + measured_extent_.x < bounds.x || current.x > bounds.x2() ||
+        current.y + measured_extent_.y < bounds.y || current.y > bounds.y2()) {
       scroll_offset_ = 0.0f;
       on_complete();
       return;
@@ -63,6 +64,7 @@ void TextElement::draw(display::Display& display) {
   }
 
   // Draw the text.
+  ScopedDisplayClip clip(display, bounds);
   display.print(point.x, point.y, font_, color_, align_, text_.c_str(),
                 background_color_);
 }

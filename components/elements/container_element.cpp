@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "display.h"
-
 namespace esphome::elements {
 
 // ---------------------------------------------------------------------------
@@ -100,9 +98,10 @@ void ContainerElement::on_child_complete(Element* child) {
 // OverlayElement
 // ---------------------------------------------------------------------------
 
-void OverlayElement::draw(display::Display& display) {
+void OverlayElement::draw(display::Display& display,
+                          const display::Rect& bounds) {
   for (Element* element : elements_) {
-    element->draw(display);
+    element->draw(display, bounds);
   }
 }
 
@@ -124,13 +123,11 @@ void FlexElement::update_visibility(bool now_visible) {
   }
 }
 
-void FlexElement::draw(display::Display& display) {
+void FlexElement::draw(display::Display& display, const display::Rect& bounds) {
   if (elements_.empty()) return;
 
-  int main_size = direction_ == FlexDirection::ROW ? display.get_width()
-                                                   : display.get_height();
-  int cross_size = direction_ == FlexDirection::ROW ? display.get_height()
-                                                    : display.get_width();
+  int main_size = direction_ == FlexDirection::ROW ? bounds.w : bounds.h;
+  int cross_size = direction_ == FlexDirection::ROW ? bounds.h : bounds.w;
   if (main_size <= 0 || cross_size <= 0) return;
 
   int participating = 0;
@@ -219,11 +216,16 @@ void FlexElement::draw(display::Display& display) {
     int item_pos = cursor + justify_offset;
     if (active_[i] && item_size > 0 && item_pos < main_size) {
       int clamped_size = std::min(item_size, main_size - item_pos);
-      auto sub_display =
+      display::Rect child_bounds =
           direction_ == FlexDirection::ROW
-              ? SubDisplay(display, item_pos, 0, clamped_size, cross_size)
-              : SubDisplay(display, 0, item_pos, cross_size, clamped_size);
-      elements_[i]->draw(sub_display);
+              ? display::Rect(static_cast<int16_t>(bounds.x + item_pos),
+                              bounds.y, static_cast<int16_t>(clamped_size),
+                              static_cast<int16_t>(cross_size))
+              : display::Rect(bounds.x,
+                              static_cast<int16_t>(bounds.y + item_pos),
+                              static_cast<int16_t>(cross_size),
+                              static_cast<int16_t>(clamped_size));
+      elements_[i]->draw(display, child_bounds);
     }
 
     cursor = item_pos + item_size + gap_;

@@ -40,7 +40,7 @@ class TextElement : public Element {
     return scroll_mode_ != ScrollMode::NONE;
   }
 
-  void draw(display::Display& display) override;
+  void draw(display::Display& display, const display::Rect& bounds) override;
 
   /// Called when the element becomes visible; resets scroll position.
   void on_show() override;

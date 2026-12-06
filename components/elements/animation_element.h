@@ -22,8 +22,8 @@ class AnimationElement : public Element {
   }
   void set_speed(float speed) { speed_ = speed; }
 
-  void draw(display::Display& display) override;
-  virtual void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds) override;
+  virtual void draw(display::Display& display, const display::Rect& bounds,
                     float time) = 0;
 
   void on_show() override;
@@ -43,7 +43,7 @@ class MetaballsAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "meatballs_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -56,7 +56,7 @@ class PlasmaAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "plasma_animation"; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -69,7 +69,7 @@ class RipplesAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "ripples_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -81,7 +81,7 @@ class SpiralAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "spiral_animation"; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -94,7 +94,7 @@ class VoronoiAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "voronoi_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -110,7 +110,7 @@ class InterferenceAnimationElement : public AnimationElement {
   }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -123,7 +123,7 @@ class JuliaAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "julia_animation"; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -138,7 +138,7 @@ class MatrixAnimationElement : public AnimationElement {
   void set_density(float density) { density_ = density; }
   void set_length(float length) { length_ = length; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -156,7 +156,7 @@ class FireAnimationElement : public AnimationElement {
   void set_cooling(float cooling) { cooling_ = cooling; }
 
   void on_hide() override;
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -172,7 +172,7 @@ class TunnelAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "tunnel_animation"; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -184,7 +184,7 @@ class WaveAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "wave_animation"; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -198,7 +198,7 @@ class StarsAnimationElement : public AnimationElement {
 
   void set_density(float density) { density_ = density; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -251,17 +251,17 @@ class SolidAnimationElement : public AnimationElement {
   }
   void set_mode(SolidMode mode) { mode_ = mode; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
   void rasterize_triangle_(display::Display& display, uint16_t* depth_buffer,
-                           int width, int height, int x0, int y0, uint16_t z0,
-                           int x1, int y1, uint16_t z1, int x2, int y2,
-                           uint16_t z2, bool write_color, Color color);
+                           const display::Rect& bounds, int x0, int y0,
+                           uint16_t z0, int x1, int y1, uint16_t z1, int x2,
+                           int y2, uint16_t z2, bool write_color, Color color);
   void draw_line_depth_(display::Display& display, const uint16_t* depth_buffer,
-                        int width, int height, int x0, int y0, uint16_t z0,
-                        int x1, int y1, uint16_t z1, uint16_t bias,
+                        const display::Rect& bounds, int x0, int y0,
+                        uint16_t z0, int x1, int y1, uint16_t z1, uint16_t bias,
                         Color color);
 
   const Vec3* points_{nullptr};
@@ -286,7 +286,7 @@ class LorenzAnimationElement : public AnimationElement {
   void set_beta(float beta) { beta_ = beta; }
 
   void on_show() override;
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -306,8 +306,8 @@ class CustomAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "custom_animation"; }
 
-  using DrawFunction = std::function<void(CustomAnimationElement&,
-                                          display::Display&, int, int, float)>;
+  using DrawFunction = std::function<void(
+      CustomAnimationElement&, display::Display&, const display::Rect&, float)>;
   using PredicateFunction = std::function<bool(const CustomAnimationElement&)>;
 
   void set_draw(DrawFunction draw) { draw_ = std::move(draw); }
@@ -315,7 +315,7 @@ class CustomAnimationElement : public AnimationElement {
     is_active_ = std::move(is_active);
   }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
   bool is_active() override;
@@ -325,7 +325,7 @@ class CustomAnimationElement : public AnimationElement {
   PredicateFunction is_active_;
 
   static void test_draw_(CustomAnimationElement& element,
-                         display::Display& display, int width, int height,
+                         display::Display& display, const display::Rect& bounds,
                          float time);
 };
 
@@ -334,7 +334,7 @@ class CausticsAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "caustics_animation"; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -347,7 +347,7 @@ class ClockworkAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "clockwork_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -361,7 +361,7 @@ class FrizzleAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "frizzle_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -375,7 +375,7 @@ class SpectralAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "spectral_animation"; }
 
   void set_length(float length) { length_ = length; }
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -391,7 +391,7 @@ class SplatterAnimationElement : public AnimationElement {
   void set_count(int count) { count_ = count; }
   void on_show() override;
   void on_hide() override;
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:
@@ -400,7 +400,7 @@ class SplatterAnimationElement : public AnimationElement {
   std::vector<Color> canvas_;
   int last_baked_splat_{-1};
   uint32_t activation_seed_{0};
-  void render_splat_(display::Display* display, int width, int height,
+  void render_splat_(display::Display* display, const display::Rect& bounds,
                      int splat_id, float tau, bool to_canvas);
 };
 
@@ -409,7 +409,7 @@ class BlackholeAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "blackhole_animation"; }
 
-  void draw(display::Display& display, int width, int height,
+  void draw(display::Display& display, const display::Rect& bounds,
             float time) override;
 
  protected:

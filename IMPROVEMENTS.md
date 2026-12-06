@@ -36,7 +36,7 @@ This document lists concrete ways to make ESPHome Elements more capable, predict
   - `FireAnimationElement::on_hide()`, `LorenzAnimationElement::on_show()`, and `SplatterAnimationElement::on_hide()` call `.clear()`, which keeps vector heap capacity allocated. Calling `shrink_to_fit()` or swapping with an empty vector frees that memory when hidden.
   - `FireAnimationElement` copies `next_heat_` into `heat_buffer_` on every frame; swapping the two vectors is `O(1)`.
   - Precomputing face-to-edge adjacency in `animation_data.py` avoids scanning every edge inside the face loop on every 3D solid frame.
-- **Cache scaled images and lighten `SubDisplay`**: `ImageElement::draw_scaled_()` recomputes box-filtered scaling on every frame; caching the scaled output until `image_` or viewport size changes saves CPU. `SubDisplay` also constructs a full `display::Display` object on the stack for each child per frame; a lightweight offset/clipping wrapper would reduce per-frame overhead.
+- **Cache scaled images**: `ImageElement::draw_scaled_()` recomputes box-filtered scaling on every frame; caching the scaled output until `image_` or viewport size changes saves CPU.
 - **Faster and safer `/icon.bmp` streaming**: `ElementComponentHandler::handleRequest()` writes BMP pixels one byte at a time and accepts unbounded `?width=&height=` parameters. Writing buffered rows and enforcing a maximum preview size would speed up requests and prevent out-of-memory crashes.
 
 ---

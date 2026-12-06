@@ -22,7 +22,7 @@ flowchart LR
 Four core ideas guide the design:
 
 1. **One uniform abstraction**: Text blocks, images, animations, layout containers, screen selectors, and timers all share the same element interface. Any container or wrapper can hold any other element.
-2. **Layout-free children**: Leaf elements do not need to know where they appear on screen. Layout containers give each child a clipped virtual canvas, so a clock, text line, or shader behaves the same full-screen or inside a split pane.
+2. **Layout-free children**: Leaf elements do not need to know where they appear on screen. Layout containers and padding wrappers pass down a bounding rectangle, so a clock, text line, or shader behaves the same full-screen or inside a split pane.
 3. **Two-way control flow**: State updates, visibility changes, and drawing flow down from the root to the leaves. Completion events bubble back up from leaves to their parents so multi-part screens can coordinate transitions on their own.
 4. **Flash over heap**: Color gradients and 3D geometry are precomputed at compile time rather than calculated on the device.
 
@@ -83,11 +83,11 @@ Inside each control loop tick, visibility is updated both before and after eleme
 
 When an element transitions into view, its show hook resets timers, scroll positions, repeat counters, and animation clocks. When it leaves view, its hide hook lets stateful effects release temporary memory.
 
-## Rendering and Viewports
+## Rendering and Bounds
 
-Layout containers and padding delegates isolate children using virtual viewports. When a flex container draws, it allocates space along its main axis according to each child's flex basis, grow/shrink weights, gaps, and justification, then gives each active child a clipped virtual canvas whose origin starts at `(0, 0)`. Padding delegates similarly shrink the virtual canvas by the configured edge insets. Because every element draws against whatever canvas it receives, leaf elements stay simple and unaware of surrounding layouts.
+Layout containers and padding delegates pass a bounding rectangle directly to their children along with the target display, avoiding intermediate wrapper objects. When a flex container draws, it allocates space along its main axis according to each child's flex basis, grow/shrink weights, gaps, and justification, then passes each active child's sub-rectangle downward. Padding delegates shrink that rectangle by their configured edge insets. Leaf elements draw directly onto the display within their given bounds and activate native display clipping only when needed.
 
-Text and images position themselves using an anchor (a relative fraction of the canvas plus a pixel offset) combined with alignment. Text elements cache their measured bounds until their string changes and scroll smoothly across the canvas based on elapsed time. Images either draw at native resolution or downsample on the fly using box filtering. Animations advance relative to the moment they became visible, scaled by their speed setting.
+Text and images position themselves using an anchor (a relative fraction of the bounding rectangle plus a pixel offset) combined with alignment. Text elements cache their measured bounds until their string or origin changes and scroll smoothly across their bounds based on elapsed time. Images either draw at native resolution or downsample on the fly using box filtering. Animations advance relative to the moment they became visible, scaled by their speed setting.
 
 If ESPHome's web server is enabled, the component also exposes a live `/icon.bmp` endpoint. On each request, it renders the current visible tree into an off-screen pixel buffer and streams it as a 24-bit bitmap image.
 

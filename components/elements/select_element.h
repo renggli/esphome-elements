@@ -20,7 +20,7 @@ class SelectElement : public Element {
   bool is_active() override;
   void update_state() override;
   void update_visibility(bool now_visible) override;
-  void draw(display::Display& display) override;
+  void draw(display::Display& display, const display::Rect& bounds) override;
   void on_child_complete(Element* child) override;
 
   void set_auto_advance(bool auto_advance) { auto_advance_ = auto_advance; }

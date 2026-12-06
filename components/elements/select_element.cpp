@@ -42,9 +42,10 @@ void SelectElement::update_visibility(bool now_visible) {
   }
 }
 
-void SelectElement::draw(display::Display& display) {
+void SelectElement::draw(display::Display& display,
+                         const display::Rect& bounds) {
   if (index_ != -1) {
-    elements_[index_]->draw(display);
+    elements_[index_]->draw(display, bounds);
   }
 }
 

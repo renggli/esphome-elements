@@ -2,13 +2,18 @@
 
 #include <sys/time.h>
 
+#include "display.h"
+
 namespace esphome::elements {
 
-void ClockElement::draw(display::Display& display) {
-  // Center the clock in the middle of the display.
-  const int center_x = display.get_width() / 2;
-  const int center_y = display.get_height() / 2;
-  const int radius = std::min(center_x, center_y);
+void ClockElement::draw(display::Display& display,
+                        const display::Rect& bounds) {
+  ScopedDisplayClip clip(display, bounds);
+
+  // Center the clock in the middle of the bounds.
+  const int center_x = bounds.x + bounds.w / 2;
+  const int center_y = bounds.y + bounds.h / 2;
+  const int radius = std::min(bounds.w, bounds.h) / 2;
 
   // Draw the markers.
   for (int i = 0; i < 60; i++) {

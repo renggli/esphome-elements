@@ -2,8 +2,6 @@
 
 #include <cstdint>
 
-#include "display.h"
-
 namespace esphome::elements {
 
 void DelegateElement::dump_config(int level) {
@@ -32,9 +30,10 @@ void DelegateElement::update_visibility(bool now_visible) {
   element_->update_visibility(this->visible_);
 }
 
-void DelegateElement::draw(display::Display& display) {
+void DelegateElement::draw(display::Display& display,
+                           const display::Rect& bounds) {
   if (element_ == nullptr) return;
-  element_->draw(display);
+  element_->draw(display, bounds);
 }
 
 void DelegateElement::on_child_complete(Element* /*child*/) {
@@ -100,12 +99,15 @@ void RepeatElement::on_child_complete(Element* /*child*/) {
 // PaddingElement
 // ---------------------------------------------------------------------------
 
-void PaddingElement::draw(display::Display& display) {
-  int w = display.get_width() - insets_.left - insets_.right;
-  int h = display.get_height() - insets_.top - insets_.bottom;
+void PaddingElement::draw(display::Display& display,
+                          const display::Rect& bounds) {
+  int w = bounds.w - insets_.left - insets_.right;
+  int h = bounds.h - insets_.top - insets_.bottom;
   if (element_ == nullptr || w <= 0 || h <= 0) return;
-  auto sub_display = SubDisplay(display, insets_.left, insets_.top, w, h);
-  element_->draw(sub_display);
+  display::Rect inner(static_cast<int16_t>(bounds.x + insets_.left),
+                      static_cast<int16_t>(bounds.y + insets_.top),
+                      static_cast<int16_t>(w), static_cast<int16_t>(h));
+  element_->draw(display, inner);
 }
 
 }  // namespace esphome::elements

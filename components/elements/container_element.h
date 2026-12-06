@@ -72,7 +72,7 @@ class OverlayElement : public ContainerElement {
 
   const char* get_type_name() const override { return "overlay"; }
 
-  void draw(display::Display& display) override;
+  void draw(display::Display& display, const display::Rect& bounds) override;
 };
 
 /// Main axis direction for flex containers.
@@ -118,7 +118,7 @@ class FlexElement : public ContainerElement {
   void add_element(Element* element, FlexItem item = {});
 
   void update_visibility(bool now_visible) override;
-  void draw(display::Display& display) override;
+  void draw(display::Display& display, const display::Rect& bounds) override;
 
  protected:
   std::vector<FlexItem> items_;

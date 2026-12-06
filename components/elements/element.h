@@ -29,8 +29,8 @@ class Element {
   static void dump_config(int level, const char* format, ...)
       __attribute__((format(printf, 2, 3)));
 
-  /// Abstract method that draws this element on the given display.
-  virtual void draw(display::Display& display) = 0;
+  /// Abstract method that draws this element into `bounds` on `display`.
+  virtual void draw(display::Display& display, const display::Rect& bounds) = 0;
 
   /// Property of an element indicating if it wants to be shown. Parents
   /// might decide to skip the display of the element if it returns false.

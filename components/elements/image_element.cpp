@@ -2,17 +2,19 @@
 
 #include <cmath>
 
-namespace esphome::elements {
+#include "display.h"
 
-static const char* const TAG = "elements.image";
+namespace esphome::elements {
 
 bool ImageElement::is_active() { return image_ != nullptr; }
 
-void ImageElement::draw(display::Display& display) {
+void ImageElement::draw(display::Display& display,
+                        const display::Rect& bounds) {
   if (image_ == nullptr) {
     return;
   }
-  Point<int> point = anchor_.get(Point<int>::from_extent(display));
+  ScopedDisplayClip clip(display, bounds);
+  Point<int> point = anchor_.get(bounds);
   if (scale_ == 1.0f) {
     display.image(point.x, point.y, image_, align_);
     return;

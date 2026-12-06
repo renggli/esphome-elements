@@ -226,10 +226,10 @@ Allows for user-defined, highly specific visual elements or behaviors beyond the
 
 The following configuration variables are supported:
 
-- **draw** (Optional, lambda): A lambda function that defines how the element is rendered on the display. This is the core of a custom element, allowing you to draw anything you want using the [Display](https://esphome.io/components/display/index.html#display-rendering-engine) drawing primitives. The variable `element` refers to the custom element, `display` to the render display, `width` and `height` to the display dimensions (integers), and `time` to the pre-scaled drift-free relative elapsed time in seconds (float). If the lambda is not set, the default lissajous animation is displayed.
+- **draw** (Optional, lambda): A lambda function that defines how the element is rendered on the display. This is the core of a custom element, allowing you to draw anything you want using the [Display](https://esphome.io/components/display/index.html#display-rendering-engine) drawing primitives. The variable `element` refers to the custom element, `display` to the render display, `bounds` to the element's drawing rectangle (`bounds.x`, `bounds.y`, `bounds.w`, `bounds.h`), and `time` to the pre-scaled drift-free relative elapsed time in seconds (float). If the lambda is not set, the default lissajous animation is displayed.
 - **is_active** (Optional, lambda): A lambda that returns a boolean which determines whether the element is currently active and should be displayed. The variable `element` refers to the custom element.
 
-The following example displays a yellow circle in the center of the display when the weather is sunny, and otherwise a blue rectangle, automatically adapting to the display dimensions:
+The following example displays a yellow circle in the center of the element's bounds when the weather is sunny, and otherwise a blue rectangle, automatically adapting to the available region:
 
 ```yaml
 type: custom
@@ -237,8 +237,8 @@ is_active: |-
   return id(outside_weather).has_state();
 draw: |-
   auto state = id(outside_weather).state;
-  int cx = width / 2;
-  int cy = height / 2;
+  int cx = bounds.x + bounds.w / 2;
+  int cy = bounds.y + bounds.h / 2;
   if (state == "sunny") {
     display.filled_circle(cx, cy, 8, Color(0xffff00));
   } else {

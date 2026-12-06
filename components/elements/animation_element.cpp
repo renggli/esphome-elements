@@ -6,6 +6,7 @@
 #include <numbers>
 
 #include "color.h"
+#include "display.h"
 #include "esphome/core/color.h"
 #include "esphome/core/helpers.h"
 
@@ -40,11 +41,12 @@ float fract(float v) { return v - std::floor(v); }
 // AnimationElement
 // ---------------------------------------------------------------------------
 
-void AnimationElement::draw(display::Display& display) {
+void AnimationElement::draw(display::Display& display,
+                            const display::Rect& bounds) {
   if (color_scheme_ == nullptr) set_color_scheme(&DEFAULT_SCHEME);
   float time =
       ((millis() - start_time_) / 1000.0f) * speed_ * get_time_scale_();
-  draw(display, display.get_width(), display.get_height(), time);
+  draw(display, bounds, time);
 }
 
 void AnimationElement::on_show() {
@@ -56,8 +58,10 @@ void AnimationElement::on_show() {
 // MetaballsAnimationElement
 // ---------------------------------------------------------------------------
 
-void MetaballsAnimationElement::draw(display::Display& display, int width,
-                                     int height, float time) {
+void MetaballsAnimationElement::draw(display::Display& display,
+                                     const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float val = 0;
@@ -74,7 +78,7 @@ void MetaballsAnimationElement::draw(display::Display& display, int width,
         val += 80.0f / (dist2 + 1.0f);
       }
       val = std::min(val / 5.5f, 0.85f);
-      display.draw_pixel_at(x, y, get_color_(val));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
 }
@@ -83,8 +87,10 @@ void MetaballsAnimationElement::draw(display::Display& display, int width,
 // PlasmaAnimationElement
 // ---------------------------------------------------------------------------
 
-void PlasmaAnimationElement::draw(display::Display& display, int width,
-                                  int height, float time) {
+void PlasmaAnimationElement::draw(display::Display& display,
+                                  const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float nx = x / (float)width;
@@ -98,7 +104,7 @@ void PlasmaAnimationElement::draw(display::Display& display, int width,
       val += std::sin(std::sqrt(128.0f * (cx * cx + cy * cy) + 1.0f) +
                       time * TWO_PI_F);
       val = (val / 3.0f + 1.0f) / 2.0f;
-      display.draw_pixel_at(x, y, get_color_(val));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
 }
@@ -107,8 +113,10 @@ void PlasmaAnimationElement::draw(display::Display& display, int width,
 // RipplesAnimationElement
 // ---------------------------------------------------------------------------
 
-void RipplesAnimationElement::draw(display::Display& display, int width,
-                                   int height, float time) {
+void RipplesAnimationElement::draw(display::Display& display,
+                                   const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   float max_radius = std::max(width, height) * 0.6f;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
@@ -129,7 +137,7 @@ void RipplesAnimationElement::draw(display::Display& display, int width,
       } else {
         val = (val - 0.05f) / 0.95f;
       }
-      display.draw_pixel_at(x, y, get_color_(std::min(val, 1.0f)));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(std::min(val, 1.0f)));
     }
   }
 }
@@ -138,8 +146,10 @@ void RipplesAnimationElement::draw(display::Display& display, int width,
 // SpiralAnimationElement
 // ---------------------------------------------------------------------------
 
-void SpiralAnimationElement::draw(display::Display& display, int width,
-                                  int height, float time) {
+void SpiralAnimationElement::draw(display::Display& display,
+                                  const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float cx = width / 2.0f;
@@ -155,7 +165,7 @@ void SpiralAnimationElement::draw(display::Display& display, int width,
       if (val < 0) {
         val += 1.0f;
       }
-      display.draw_pixel_at(x, y, get_color_(val));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
 }
@@ -164,8 +174,10 @@ void SpiralAnimationElement::draw(display::Display& display, int width,
 // VoronoiAnimationElement
 // ---------------------------------------------------------------------------
 
-void VoronoiAnimationElement::draw(display::Display& display, int width,
-                                   int height, float time) {
+void VoronoiAnimationElement::draw(display::Display& display,
+                                   const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float min_dist = 1000.0f;
@@ -186,7 +198,7 @@ void VoronoiAnimationElement::draw(display::Display& display, int width,
       }
       float val =
           1.0f - std::min(std::pow(min_dist / (width / 2.5f), 1.5f), 1.0f);
-      display.draw_pixel_at(x, y, get_color_(val));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
 }
@@ -195,8 +207,11 @@ void VoronoiAnimationElement::draw(display::Display& display, int width,
 // InterferenceAnimationElement
 // ---------------------------------------------------------------------------
 
-void InterferenceAnimationElement::draw(display::Display& display, int width,
-                                        int height, float time) {
+void InterferenceAnimationElement::draw(display::Display& display,
+                                        const display::Rect& bounds,
+                                        float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   const float k = 0.55f;
   const float omega = time * TWO_PI_F * 1.5f;
   const float cos0 = 1.0f, sin0 = 0.0f;
@@ -215,7 +230,7 @@ void InterferenceAnimationElement::draw(display::Display& display, int width,
       if (intensity < 0.20f) {
         intensity = 0.0f;
       }
-      display.draw_pixel_at(x, y, get_color_(intensity));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(intensity));
     }
   }
 }
@@ -224,8 +239,10 @@ void InterferenceAnimationElement::draw(display::Display& display, int width,
 // JuliaAnimationElement
 // ---------------------------------------------------------------------------
 
-void JuliaAnimationElement::draw(display::Display& display, int width,
-                                 int height, float time) {
+void JuliaAnimationElement::draw(display::Display& display,
+                                 const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   float off_x = 0.2f * std::sin(time * TWO_PI_F * 0.11f);
   float off_y = 0.2f * std::cos(time * TWO_PI_F * 0.13f);
   float zoom = 2.0f + 1.5f * std::sin(time * TWO_PI_F * 0.17f);
@@ -248,7 +265,7 @@ void JuliaAnimationElement::draw(display::Display& display, int width,
         i++;
       }
       float val = i / 16.0f;
-      display.draw_pixel_at(x, y, get_color_(val));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
 }
@@ -257,8 +274,10 @@ void JuliaAnimationElement::draw(display::Display& display, int width,
 // MatrixAnimationElement
 // ---------------------------------------------------------------------------
 
-void MatrixAnimationElement::draw(display::Display& display, int width,
-                                  int height, float time) {
+void MatrixAnimationElement::draw(display::Display& display,
+                                  const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   for (int x = 0; x < width; ++x) {
     if (noise(x, 0, 123) > (1.0f - density_)) {
       uint32_t column_seed = hash(x + start_time_);
@@ -274,7 +293,7 @@ void MatrixAnimationElement::draw(display::Display& display, int width,
         if (dist < 0 && dist > -length_) {
           float fade = 1.0f - (std::abs(dist) / length_);
           float val = std::fmod(fade * 0.8f + gradient_offset, 1.0f);
-          display.draw_pixel_at(x, y, get_color_(val));
+          display.draw_pixel_at(ox + x, oy + y, get_color_(val));
         }
       }
     }
@@ -291,8 +310,10 @@ void FireAnimationElement::on_hide() {
   Element::on_hide();
 }
 
-void FireAnimationElement::draw(display::Display& display, int width,
-                                int height, float time) {
+void FireAnimationElement::draw(display::Display& display,
+                                const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   int size = width * height;
   if (heat_buffer_.size() != size) {
     heat_buffer_.assign(size, 0.0f);
@@ -331,7 +352,7 @@ void FireAnimationElement::draw(display::Display& display, int width,
       // Apply a gamma-like curve to "stretch" the lower heat values
       // (reds/oranges)
       float heat = std::pow(heat_buffer_[y * width + x], 0.8f);
-      display.draw_pixel_at(x, y, get_color_(heat));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(heat));
     }
   }
 }
@@ -340,8 +361,10 @@ void FireAnimationElement::draw(display::Display& display, int width,
 // TunnelAnimationElement
 // ---------------------------------------------------------------------------
 
-void TunnelAnimationElement::draw(display::Display& display, int width,
-                                  int height, float time) {
+void TunnelAnimationElement::draw(display::Display& display,
+                                  const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float dx = x - width / 2.0f;
@@ -352,7 +375,7 @@ void TunnelAnimationElement::draw(display::Display& display, int width,
       float stripe = fract(depth - time * 2.0f);
       float twist = fract(angle + depth * 0.25f);
       float val = fract(stripe + twist);
-      display.draw_pixel_at(x, y, get_color_(val));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
 }
@@ -361,8 +384,10 @@ void TunnelAnimationElement::draw(display::Display& display, int width,
 // WaveAnimationElement
 // ---------------------------------------------------------------------------
 
-void WaveAnimationElement::draw(display::Display& display, int width,
-                                int height, float time) {
+void WaveAnimationElement::draw(display::Display& display,
+                                const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       float nx = x / (float)width;
@@ -370,7 +395,7 @@ void WaveAnimationElement::draw(display::Display& display, int width,
       float v = std::sin(nx * 15.0f + time * TWO_PI_F);
       v += std::sin(ny * 10.0f - time * TWO_PI_F * 0.5f);
       float val = (v / 2.0f + 1.0f) / 2.0f;
-      display.draw_pixel_at(x, y, get_color_(val));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
 }
@@ -379,8 +404,10 @@ void WaveAnimationElement::draw(display::Display& display, int width,
 // StarsAnimationElement
 // ---------------------------------------------------------------------------
 
-void StarsAnimationElement::draw(display::Display& display, int width,
-                                 int height, float time) {
+void StarsAnimationElement::draw(display::Display& display,
+                                 const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   float threshold = 1.0f - density_;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
@@ -393,9 +420,9 @@ void StarsAnimationElement::draw(display::Display& display, int width,
         float twinkle =
             (std::sin(time * freq * TWO_PI_F + phase) + 1.0f) / 2.0f;
         float val = base_brightness * twinkle;
-        display.draw_pixel_at(x, y, get_color_(val));
+        display.draw_pixel_at(ox + x, oy + y, get_color_(val));
       } else {
-        display.draw_pixel_at(x, y, get_color_(0.0f));
+        display.draw_pixel_at(ox + x, oy + y, get_color_(0.0f));
       }
     }
   }
@@ -405,8 +432,10 @@ void StarsAnimationElement::draw(display::Display& display, int width,
 // SolidAnimationElement
 // ---------------------------------------------------------------------------
 
-void SolidAnimationElement::draw(display::Display& display, int width,
-                                 int height, float time) {
+void SolidAnimationElement::draw(display::Display& display,
+                                 const display::Rect& bounds, float time) {
+  const int bx = bounds.x, by = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0 || points_ == nullptr || num_points_ == 0) {
     return;
   }
@@ -451,6 +480,7 @@ void SolidAnimationElement::draw(display::Display& display, int width,
   }
 
   if (mode_ == SolidMode::WIRE || faces_ == nullptr || num_faces_ == 0) {
+    ScopedDisplayClip clip(display, bounds);
     // Draw background lines first
     for (size_t i = 0; i < num_edges_; i++) {
       const Edge& edge = edges_[i];
@@ -459,7 +489,8 @@ void SolidAnimationElement::draw(display::Display& display, int width,
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
       if (depth < 0.5f) {
-        display.line(px[edge.a], py[edge.a], px[edge.b], py[edge.b],
+        display.line(bx + px[edge.a], by + py[edge.a], bx + px[edge.b],
+                     by + py[edge.b],
                      get_color_(std::clamp(depth, 0.0f, 1.0f)));
       }
     }
@@ -471,7 +502,8 @@ void SolidAnimationElement::draw(display::Display& display, int width,
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
       if (depth >= 0.5f) {
-        display.line(px[edge.a], py[edge.a], px[edge.b], py[edge.b],
+        display.line(bx + px[edge.a], by + py[edge.a], bx + px[edge.b],
+                     by + py[edge.b],
                      get_color_(std::clamp(depth, 0.0f, 1.0f)));
       }
     }
@@ -511,10 +543,10 @@ void SolidAnimationElement::draw(display::Display& display, int width,
     }
 
     if (mode_ == SolidMode::HIDDEN) {
-      rasterize_triangle_(display, depth_buffer.data(), width, height,
-                          px[face.a], py[face.a], pz[face.a], px[face.b],
-                          py[face.b], pz[face.b], px[face.c], py[face.c],
-                          pz[face.c], false, Color{});
+      rasterize_triangle_(display, depth_buffer.data(), bounds, px[face.a],
+                          py[face.a], pz[face.a], px[face.b], py[face.b],
+                          pz[face.b], px[face.c], py[face.c], pz[face.c], false,
+                          Color{});
     } else if (mode_ == SolidMode::SOLID) {
       const float ny1 = normal.y * cx_r - normal.z * sx_r;
       const float nx2 = normal.x * cy_r + nz1 * sy_r;
@@ -525,10 +557,10 @@ void SolidAnimationElement::draw(display::Display& display, int width,
       const float intensity = 0.10f + 0.65f * diff_key + 0.15f * diff_fill;
       const Color color = get_color_(std::clamp(intensity, 0.0f, 0.85f));
 
-      rasterize_triangle_(display, depth_buffer.data(), width, height,
-                          px[face.a], py[face.a], pz[face.a], px[face.b],
-                          py[face.b], pz[face.b], px[face.c], py[face.c],
-                          pz[face.c], true, color);
+      rasterize_triangle_(display, depth_buffer.data(), bounds, px[face.a],
+                          py[face.a], pz[face.a], px[face.b], py[face.b],
+                          pz[face.b], px[face.c], py[face.c], pz[face.c], true,
+                          color);
     }
 
     // Mark edges belonging to this front-facing face
@@ -558,7 +590,7 @@ void SolidAnimationElement::draw(display::Display& display, int width,
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
       const Color color = get_color_(std::clamp(depth, 0.0f, 1.0f));
-      draw_line_depth_(display, depth_buffer.data(), width, height, px[edge.a],
+      draw_line_depth_(display, depth_buffer.data(), bounds, px[edge.a],
                        py[edge.a], pz[edge.a], px[edge.b], py[edge.b],
                        pz[edge.b], BIAS, color);
     }
@@ -572,7 +604,7 @@ void SolidAnimationElement::draw(display::Display& display, int width,
       if (edge.a >= num_points_ || edge.b >= num_points_) {
         continue;
       }
-      draw_line_depth_(display, depth_buffer.data(), width, height, px[edge.a],
+      draw_line_depth_(display, depth_buffer.data(), bounds, px[edge.a],
                        py[edge.a], pz[edge.a], px[edge.b], py[edge.b],
                        pz[edge.b], BIAS, edge_color);
     }
@@ -587,9 +619,11 @@ void SolidAnimationElement::draw(display::Display& display, int width,
 }
 
 void SolidAnimationElement::rasterize_triangle_(
-    display::Display& display, uint16_t* depth_buffer, int width, int height,
-    int x0, int y0, uint16_t z0, int x1, int y1, uint16_t z1, int x2, int y2,
-    uint16_t z2, bool write_color, Color color) {
+    display::Display& display, uint16_t* depth_buffer,
+    const display::Rect& bounds, int x0, int y0, uint16_t z0, int x1, int y1,
+    uint16_t z1, int x2, int y2, uint16_t z2, bool write_color, Color color) {
+  const int width = bounds.w, height = bounds.h;
+  const int bx_off = bounds.x, by_off = bounds.y;
   const float det =
       static_cast<float>((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0));
   if (std::abs(det) < 0.001f) {
@@ -689,7 +723,7 @@ void SolidAnimationElement::rasterize_triangle_(
             std::clamp(z_write, z_min_limit, z_max_limit));
         if (z_val > *dptr) {
           *dptr = z_val;
-          display.draw_pixel_at(x, y, color);
+          display.draw_pixel_at(bx_off + x, by_off + y, color);
         }
       }
     } else {
@@ -707,10 +741,12 @@ void SolidAnimationElement::rasterize_triangle_(
 
 void SolidAnimationElement::draw_line_depth_(display::Display& display,
                                              const uint16_t* depth_buffer,
-                                             int width, int height, int x0,
-                                             int y0, uint16_t z0, int x1,
-                                             int y1, uint16_t z1, uint16_t bias,
-                                             Color color) {
+                                             const display::Rect& bounds,
+                                             int x0, int y0, uint16_t z0,
+                                             int x1, int y1, uint16_t z1,
+                                             uint16_t bias, Color color) {
+  const int width = bounds.w, height = bounds.h;
+  const int bx_off = bounds.x, by_off = bounds.y;
   if (width <= 0 || height <= 0) {
     return;
   }
@@ -722,7 +758,7 @@ void SolidAnimationElement::draw_line_depth_(display::Display& display,
     if (x0 >= 0 && x0 < width && y0 >= 0 && y0 < height) {
       const size_t idx = static_cast<size_t>(y0) * width + x0;
       if (static_cast<uint32_t>(z0) + bias >= depth_buffer[idx]) {
-        display.draw_pixel_at(x0, y0, color);
+        display.draw_pixel_at(bx_off + x0, by_off + y0, color);
       }
     }
     return;
@@ -756,7 +792,7 @@ void SolidAnimationElement::draw_line_depth_(display::Display& display,
     const int sy = (y0 < y1) ? 1 : -1;
     int err = dx - dy;
     for (int i = 0; i <= steps; ++i) {
-      display.draw_pixel_at(cur_x, cur_y, color);
+      display.draw_pixel_at(bx_off + cur_x, by_off + cur_y, color);
       if (i < steps) {
         const int e2 = 2 * err;
         if (e2 > -dy) {
@@ -835,7 +871,7 @@ void SolidAnimationElement::draw_line_depth_(display::Display& display,
   // occluded edges)
   for (size_t i = 0; i < total_points; ++i) {
     if (line_pass[i]) {
-      display.draw_pixel_at(line_x[i], line_y[i], color);
+      display.draw_pixel_at(bx_off + line_x[i], by_off + line_y[i], color);
     }
   }
 }
@@ -865,8 +901,10 @@ void LorenzAnimationElement::on_show() {
   }
 }
 
-void LorenzAnimationElement::draw(display::Display& display, int width,
-                                  int height, float time) {
+void LorenzAnimationElement::draw(display::Display& display,
+                                  const display::Rect& bounds, float time) {
+  ScopedDisplayClip clip(display, bounds);
+  const int width = bounds.w, height = bounds.h;
   for (int i = 0; i < 2; i++) {
     this->step_();
     points_.push_back({x_, y_, z_});
@@ -880,7 +918,7 @@ void LorenzAnimationElement::draw(display::Display& display, int width,
   float cx_r = std::cos(ax), sx_r = std::sin(ax);
   float cy_r = std::cos(ay), sy_r = std::sin(ay);
   float scale = std::min(width, height) * 0.015f;
-  float ox = width * 0.5f, oy = height * 0.5f;
+  float ox = bounds.x + width * 0.5f, oy = bounds.y + height * 0.5f;
   for (size_t i = 1; i < points_.size(); i++) {
     Vec3 p1 = points_[i - 1];
     Vec3 p2 = points_[i];
@@ -905,10 +943,11 @@ void LorenzAnimationElement::draw(display::Display& display, int width,
 // CustomAnimationElement
 // ---------------------------------------------------------------------------
 
-void CustomAnimationElement::draw(display::Display& display, int width,
-                                  int height, float time) {
+void CustomAnimationElement::draw(display::Display& display,
+                                  const display::Rect& bounds, float time) {
   if (draw_) {
-    draw_(*this, display, width, height, time);
+    ScopedDisplayClip clip(display, bounds);
+    draw_(*this, display, bounds, time);
   }
 }
 
@@ -920,10 +959,11 @@ bool CustomAnimationElement::is_active() {
 }
 
 void CustomAnimationElement::test_draw_(CustomAnimationElement& element,
-                                        display::Display& display, int width,
-                                        int height, float time) {
-  int center_x = width / 2;
-  int center_y = height / 2;
+                                        display::Display& display,
+                                        const display::Rect& bounds,
+                                        float time) {
+  int center_x = bounds.w / 2;
+  int center_y = bounds.h / 2;
   float delta = std::fmod(time / 2.0f, TWO_PI_F);
   int x1 = center_x;
   int y1 = (center_y * std::sin(delta)) + center_y;
@@ -935,7 +975,8 @@ void CustomAnimationElement::test_draw_(CustomAnimationElement& element,
     hsv_to_rgb(360 * i / 0xff, 1.0f, 1.0f, r, g, b);
     int x2 = (center_x * std::sin(2.0f * t)) + center_x;
     int y2 = (center_y * std::sin((3.0f * t) + delta)) + center_y;
-    display.line(x1, y1, x2, y2, Color(0xff * r, 0xff * g, 0xff * b));
+    display.line(bounds.x + x1, bounds.y + y1, bounds.x + x2, bounds.y + y2,
+                 Color(0xff * r, 0xff * g, 0xff * b));
     x1 = x2;
     y1 = y2;
   }
@@ -945,8 +986,10 @@ void CustomAnimationElement::test_draw_(CustomAnimationElement& element,
 // CausticsAnimationElement
 // ---------------------------------------------------------------------------
 
-void CausticsAnimationElement::draw(display::Display& display, int width,
-                                    int height, float time) {
+void CausticsAnimationElement::draw(display::Display& display,
+                                    const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   const float inv_w = 1.0f / (float)width;
   const float inv_h = 1.0f / (float)height;
   for (int y = 0; y < height; ++y) {
@@ -968,7 +1011,7 @@ void CausticsAnimationElement::draw(display::Display& display, int width,
       }
       float intensity = std::pow(sum * 0.25f, 3.0f);
       float val = std::clamp(intensity, 0.0f, 1.0f);
-      display.draw_pixel_at(x, y, get_color_(val));
+      display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
 }
@@ -977,8 +1020,10 @@ void CausticsAnimationElement::draw(display::Display& display, int width,
 // ClockworkAnimationElement
 // ---------------------------------------------------------------------------
 
-void ClockworkAnimationElement::draw(display::Display& display, int width,
-                                     int height, float time) {
+void ClockworkAnimationElement::draw(display::Display& display,
+                                     const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   const int gear_count = std::clamp(count_, 1, 3);
   const float cx0 =
       (float)width * (0.5f + 0.14f * std::sin(time * TWO_PI_F * 0.25f));
@@ -1057,7 +1102,7 @@ void ClockworkAnimationElement::draw(display::Display& display, int width,
         if (pixel_val > 0.0f) break;
       }
       if (pixel_val > 0.0f) {
-        display.draw_pixel_at(x, y,
+        display.draw_pixel_at(ox + x, oy + y,
                               get_color_(std::clamp(pixel_val, 0.05f, 1.0f)));
       }
     }
@@ -1068,8 +1113,11 @@ void ClockworkAnimationElement::draw(display::Display& display, int width,
 // FrizzleAnimationElement
 // ---------------------------------------------------------------------------
 
-void FrizzleAnimationElement::draw(display::Display& display, int width,
-                                   int height, float time) {
+void FrizzleAnimationElement::draw(display::Display& display,
+                                   const display::Rect& bounds, float time) {
+  ScopedDisplayClip clip(display, bounds);
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   const int count = std::clamp(count_, 1, 12);
   const uint32_t step = (uint32_t)(time * 18.0f);
   const float cx = (float)width * 0.5f;
@@ -1104,17 +1152,17 @@ void FrizzleAnimationElement::draw(display::Display& display, int width,
         next_y += jitter_y;
       }
       float brightness = 1.0f - (t_seg * 0.4f);
-      display.line((int)x0, (int)y0, (int)next_x, (int)next_y,
-                   get_color_(brightness));
+      display.line(ox + (int)x0, oy + (int)y0, ox + (int)next_x,
+                   oy + (int)next_y, get_color_(brightness));
       if (s == 2 && (hash(seed + 77u) % 100u) < 60u) {
-        float bx =
+        float br_x =
             next_x +
             (((float)(hash(seed + 83u) % 1000u) / 1000.0f) - 0.5f) * 8.0f;
-        float by =
+        float br_y =
             next_y +
             (((float)(hash(seed + 89u) % 1000u) / 1000.0f) - 0.5f) * 8.0f;
-        display.line((int)next_x, (int)next_y, (int)bx, (int)by,
-                     get_color_(0.55f));
+        display.line(ox + (int)next_x, oy + (int)next_y, ox + (int)br_x,
+                     oy + (int)br_y, get_color_(0.55f));
       }
       x0 = next_x;
       y0 = next_y;
@@ -1126,8 +1174,10 @@ void FrizzleAnimationElement::draw(display::Display& display, int width,
 // SpectralAnimationElement
 // ---------------------------------------------------------------------------
 
-void SpectralAnimationElement::draw(display::Display& display, int width,
-                                    int height, float time) {
+void SpectralAnimationElement::draw(display::Display& display,
+                                    const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   const int n_wisps = 3;
   for (int y = 0; y < height; ++y) {
     float fy = (float)y;
@@ -1149,7 +1199,8 @@ void SpectralAnimationElement::draw(display::Display& display, int width,
       }
       if (total_val > 0.12f) {
         display.draw_pixel_at(
-            x, y, get_color_(std::clamp(total_val * 0.85f, 0.0f, 1.0f)));
+            ox + x, oy + y,
+            get_color_(std::clamp(total_val * 0.85f, 0.0f, 1.0f)));
       }
     }
   }
@@ -1165,7 +1216,7 @@ void SpectralAnimationElement::draw(display::Display& display, int width,
     int py = (int)ey;
     if (px >= 0 && px < width && py >= 0 && py < height) {
       float sparkle = 0.6f + 0.4f * std::sin(time * 12.0f + fi * 2.0f);
-      display.draw_pixel_at(px, py, get_color_(sparkle));
+      display.draw_pixel_at(ox + px, oy + py, get_color_(sparkle));
     }
   }
 }
@@ -1188,9 +1239,11 @@ void SplatterAnimationElement::on_hide() {
 }
 
 void SplatterAnimationElement::render_splat_(display::Display* display,
-                                             int width, int height,
+                                             const display::Rect& bounds,
                                              int splat_id, float tau,
                                              bool to_canvas) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   uint32_t cycle = (uint32_t)splat_id;
   int k = splat_id % 7;
   uint32_t seed = hash(cycle * 0x9e3779b9u + activation_seed_);
@@ -1228,7 +1281,7 @@ void SplatterAnimationElement::render_splat_(display::Display* display,
         if (to_canvas) {
           canvas_[y * width + x] = color;
         } else if (display != nullptr) {
-          display->draw_pixel_at(x, y, color);
+          display->draw_pixel_at(ox + x, oy + y, color);
         }
       }
     }
@@ -1247,14 +1300,16 @@ void SplatterAnimationElement::render_splat_(display::Display* display,
       if (to_canvas) {
         canvas_[dy_p * width + dx_p] = color;
       } else if (display != nullptr) {
-        display->draw_pixel_at(dx_p, dy_p, color);
+        display->draw_pixel_at(ox + dx_p, oy + dy_p, color);
       }
     }
   }
 }
 
-void SplatterAnimationElement::draw(display::Display& display, int width,
-                                    int height, float time) {
+void SplatterAnimationElement::draw(display::Display& display,
+                                    const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   int size = width * height;
   if ((int)canvas_.size() != size) {
     canvas_.assign(size, Color(0, 0, 0, 0));
@@ -1266,13 +1321,13 @@ void SplatterAnimationElement::draw(display::Display& display, int width,
 
   // Bake any completed splats into canvas
   for (int s = last_baked_splat_ + 1; s < current_splat; ++s) {
-    render_splat_(nullptr, width, height, s, 1.0f, true);
+    render_splat_(nullptr, bounds, s, 1.0f, true);
     last_baked_splat_ = s;
   }
 
   float tau = time - (float)current_splat * splat_interval;
   if (tau >= 0.25f && current_splat > last_baked_splat_) {
-    render_splat_(nullptr, width, height, current_splat, 1.0f, true);
+    render_splat_(nullptr, bounds, current_splat, 1.0f, true);
     last_baked_splat_ = current_splat;
   }
 
@@ -1281,14 +1336,14 @@ void SplatterAnimationElement::draw(display::Display& display, int width,
     for (int x = 0; x < width; ++x) {
       Color c = canvas_[y * width + x];
       if (c.raw_32 != 0) {
-        display.draw_pixel_at(x, y, c);
+        display.draw_pixel_at(ox + x, oy + y, c);
       }
     }
   }
 
   // Draw expanding active splat if not yet baked
   if (current_splat > last_baked_splat_) {
-    render_splat_(&display, width, height, current_splat, tau, false);
+    render_splat_(&display, bounds, current_splat, tau, false);
   }
 }
 
@@ -1296,8 +1351,10 @@ void SplatterAnimationElement::draw(display::Display& display, int width,
 // BlackholeAnimationElement
 // ---------------------------------------------------------------------------
 
-void BlackholeAnimationElement::draw(display::Display& display, int width,
-                                     int height, float time) {
+void BlackholeAnimationElement::draw(display::Display& display,
+                                     const display::Rect& bounds, float time) {
+  const int ox = bounds.x, oy = bounds.y;
+  const int width = bounds.w, height = bounds.h;
   const int min_dim = std::min(width, height);
   const int step = std::max(1, min_dim / 32);
 
@@ -1447,9 +1504,10 @@ void BlackholeAnimationElement::draw(display::Display& display, int width,
 
       Color c = get_color_(p);
       if (step == 1) {
-        display.draw_pixel_at(x, y, c);
+        display.draw_pixel_at(ox + x, oy + y, c);
       } else {
-        display.filled_rectangle(x, y, step, step, c);
+        display.filled_rectangle(ox + x, oy + y, std::min(step, width - x),
+                                 std::min(step, height - y), c);
       }
     }
   }

@@ -485,9 +485,9 @@ elements:
                  && id(wind_speed).has_state() && !std::isnan(id(wind_speed).state));
           draw: |-
             const float offset = 3;
-            int center_x = display.get_width() / 2;
-            int center_y = display.get_height() / 2;
-            int radius = std::min(center_x, center_y) - offset;
+            int center_x = bounds.x + bounds.w / 2;
+            int center_y = bounds.y + bounds.h / 2;
+            int radius = std::min(bounds.w, bounds.h) / 2 - offset;
             bool has_sun = id(sun_azimuth).has_state() && !std::isnan(id(sun_azimuth).state)
                         && id(sun_elevation).has_state() && !std::isnan(id(sun_elevation).state)
                         && id(sun_elevation).state > 0;

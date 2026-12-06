@@ -515,8 +515,7 @@ async def custom_animation_to_code(config, component, parent):
             [
                 (shared.ElementRef, CONF_ELEMENT),
                 (shared.DisplayRef, CONF_DISPLAY),
-                (cg.int_, "width"),
-                (cg.int_, "height"),
+                (shared.RectConstRef, "bounds"),
                 (cg.float_, "time"),
             ],
             return_type=cg.void,

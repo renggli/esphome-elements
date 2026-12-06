@@ -1,0 +1,90 @@
+import unittest
+
+import esphome.codegen as cg
+import esphome.config_validation as cv
+
+import test_helpers
+from elements import container_element, element_registry
+
+
+def _custom_child(cid):
+    return {"type": "custom", "id": cid}
+
+
+class ContainerElementTests(unittest.TestCase):
+    def setUp(self):
+        test_helpers.reset_core()
+
+    def test_overlay_schema_and_to_code(self):
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "overlay",
+                "id": "ov1",
+                "active_mode": "any",
+                "complete_mode": "never",
+                "elements": [_custom_child("c1"), _custom_child("c2")],
+            }
+        )
+        comp = cg.MockObj("comp", "->")
+        _, main_cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
+        )
+        self.assertIn("ov1->add_element(c1)", main_cpp)
+        self.assertIn("ov1->add_element(c2)", main_cpp)
+        self.assertIn("ActiveMode::ANY", main_cpp)
+        self.assertIn("CompleteMode::NEVER", main_cpp)
+
+    def test_flex_child_validation_and_defaults(self):
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "flex",
+                "id": "fl1",
+                "direction": "column",
+                "gap": 2,
+                "justify_content": "space_between",
+                "collapse_inactive": False,
+                "elements": [
+                    {"type": "custom", "id": "a"},
+                    {"type": "custom", "id": "b", "flex": 2.5},
+                    {"type": "custom", "id": "c", "flex_basis": 10, "flex_shrink": 0.0},
+                    {"type": "custom", "id": "d", "flex_basis": 8, "flex_grow": 1.5},
+                ],
+            }
+        )
+        children = cfg["elements"]
+        self.assertEqual((children[0]["flex_grow"], children[0]["flex_shrink"], children[0]["flex_basis"]), (1.0, 1.0, 0))
+        self.assertEqual(children[1]["flex_grow"], 2.5)
+        self.assertEqual((children[2]["flex_grow"], children[2]["flex_shrink"], children[2]["flex_basis"]), (0.0, 0.0, 10))
+        self.assertEqual((children[3]["flex_grow"], children[3]["flex_basis"]), (1.5, 8))
+
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "flex",
+                    "id": "bad",
+                    "elements": [{"type": "custom", "id": "x", "flex": 1, "flex_grow": 2}],
+                }
+            )
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {"type": "flex", "id": "bad2", "gap": -1, "elements": [_custom_child("x")]}
+            )
+
+    def test_horizontal_and_vertical_shorthands_to_code(self):
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        h_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {"type": "horizontal", "id": "h1", "elements": [_custom_child("hc1")]}
+        )
+        _, h_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(h_cfg, comp, parent))
+        self.assertIn("FlexDirection::ROW", h_cpp)
+        self.assertIn("FlexItem{", h_cpp)
+
+        test_helpers.reset_core()
+        v_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {"type": "vertical", "id": "v1", "collapse_inactive": False, "elements": [_custom_child("vc1")]}
+        )
+        _, v_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(v_cfg, comp, parent))
+        self.assertIn("FlexDirection::COLUMN", v_cpp)
+        self.assertIn("set_collapse_inactive(false)", v_cpp)

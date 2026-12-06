@@ -1,0 +1,59 @@
+#!/bin/bash
+set -euo pipefail
+
+MODE="${1:-all}"
+
+resolve_python() {
+  if [[ -n "${PYTHON:-}" ]]; then
+    echo "$PYTHON"
+    return
+  fi
+  if command -v python3 >/dev/null 2>&1 && python3 -c "import esphome" >/dev/null 2>&1; then
+    echo "python3"
+    return
+  fi
+  if command -v esphome >/dev/null 2>&1; then
+    local shebang
+    shebang=$(head -n 1 "$(command -v esphome)")
+    if [[ "$shebang" == "#!"* ]]; then
+      echo "${shebang#\#!}"
+      return
+    fi
+  fi
+  echo "Error: Could not find a Python interpreter with 'esphome' installed." >&2
+  return 1
+}
+
+run_python() {
+  local py
+  py=$(resolve_python)
+  echo "==> Running Python unit tests ($py)"
+  "$py" -m unittest discover -s tests/python -t tests/python -v
+}
+
+run_cpp() {
+  echo "==> Compiling and running C++ unit tests (${CXX:-c++})"
+  mkdir -p build
+  "${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
+    -fsanitize=address,undefined -DUSE_WEBSERVER \
+    -Itests/cpp/mocks -Icomponents/elements \
+    components/elements/*.cpp tests/cpp/*.cpp -o build/test_cpp
+  ./build/test_cpp
+}
+
+case "$MODE" in
+  all)
+    run_python
+    run_cpp
+    ;;
+  python)
+    run_python
+    ;;
+  cpp)
+    run_cpp
+    ;;
+  *)
+    echo "Usage: $0 [all|python|cpp]" >&2
+    exit 2
+    ;;
+esac

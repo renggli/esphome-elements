@@ -1,0 +1,273 @@
+#include <vector>
+
+#include "animation_element.h"
+#include "mocks/test_helpers.h"
+#include "test_framework.h"
+
+namespace esphome::elements::test {
+
+namespace {
+
+const Color kPalette[] = {
+    {0, 0, 0},
+    {255, 64, 0},
+    {255, 255, 255},
+};
+const ColorScheme kScheme(kPalette, 3);
+
+const Vec3 kCubeVerts[8] = {
+    {-0.577350f, -0.577350f, -0.577350f}, {0.577350f, -0.577350f, -0.577350f},
+    {0.577350f, 0.577350f, -0.577350f},   {-0.577350f, 0.577350f, -0.577350f},
+    {-0.577350f, -0.577350f, 0.577350f},  {0.577350f, -0.577350f, 0.577350f},
+    {0.577350f, 0.577350f, 0.577350f},    {-0.577350f, 0.577350f, 0.577350f},
+};
+const Edge kCubeEdges[12] = {
+    {0, 1}, {1, 2}, {2, 3}, {0, 3}, {4, 5}, {5, 6},
+    {6, 7}, {4, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7},
+};
+const Face kCubeFaces[12] = {
+    {0, 1, 5}, {0, 5, 4}, {1, 2, 6}, {1, 6, 5}, {0, 4, 7}, {0, 7, 3},
+    {2, 1, 0}, {2, 0, 3}, {3, 7, 6}, {3, 6, 2}, {6, 7, 4}, {6, 4, 5},
+};
+const Vec3 kCubeNormals[12] = {
+    {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, {1.0f, 0.0f, 0.0f},
+    {1.0f, 0.0f, 0.0f},  {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f},
+    {0.0f, 1.0f, 0.0f},  {0.0f, 0.0f, 1.0f},  {0.0f, 0.0f, 1.0f},
+};
+
+const Vec3 kOctVerts[6] = {
+    {1.0f, 0.0f, 0.0f},  {-1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
+    {0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f},  {0.0f, 0.0f, -1.0f},
+};
+const Edge kOctEdges[12] = {
+    {0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 2}, {1, 3},
+    {1, 4}, {1, 5}, {2, 4}, {2, 5}, {3, 4}, {3, 5},
+};
+const Face kOctFaces[8] = {
+    {2, 4, 0}, {1, 2, 5}, {0, 4, 3}, {3, 4, 1},
+    {1, 5, 3}, {2, 1, 4}, {0, 5, 2}, {3, 5, 0},
+};
+const Vec3 kOctNormals[8] = {
+    {0.577350f, 0.577350f, 0.577350f},    {-0.577350f, 0.577350f, -0.577350f},
+    {0.577350f, -0.577350f, 0.577350f},   {-0.577350f, -0.577350f, 0.577350f},
+    {-0.577350f, -0.577350f, -0.577350f}, {-0.577350f, 0.577350f, 0.577350f},
+    {0.577350f, 0.577350f, -0.577350f},   {0.577350f, -0.577350f, -0.577350f},
+};
+
+template <typename T>
+void verify_animation_bounds(elements_test::TestContext& _ctx, T& anim,
+                             bool check_pixels) {
+  anim.set_color_scheme(&kScheme);
+  anim.set_speed(1.5f);
+
+  MockDisplay disp(32, 32);
+  esphome::test::g_mock_millis = 100;
+  anim.update_visibility(true);
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32));
+  esphome::test::g_mock_millis = 500;
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32));
+  esphome::test::g_mock_millis = 2500;
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32));
+  if (check_pixels) {
+    int count = disp.pixel_count_in(display::Rect(0, 0, 32, 32));
+    if (count == 0) {
+      elements_test::record_failure(
+          _ctx, __FILE__, __LINE__,
+          std::string("No pixels drawn for ") + anim.get_type_name());
+    }
+  }
+
+  disp.clear_records();
+  display::Rect inset(6, 5, 18, 16);
+  esphome::test::g_mock_millis = 900;
+  anim.AnimationElement::draw(disp, inset);
+  EXPECT_FALSE(disp.has_pixels_outside(inset));
+
+  anim.update_visibility(false);
+}
+
+}  // namespace
+
+TEST(AnimationElement, TimingAndDefaultColorScheme) {
+  float captured_time = -1.0f;
+  CustomAnimationElement anim(nullptr, nullptr);
+  anim.set_speed(2.0f);
+  anim.set_draw([&](CustomAnimationElement&, display::Display& d,
+                    const display::Rect& b, float t) {
+    captured_time = t;
+    d.draw_pixel_at(b.x, b.y, Color::WHITE);
+  });
+
+  esphome::test::g_mock_millis = 1000;
+  anim.update_visibility(true);
+  esphome::test::g_mock_millis = 2500;
+  MockDisplay disp(16, 16);
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 16, 16));
+  EXPECT_NEAR(captured_time, 3.0f, 0.01f);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::WHITE);
+
+  // Default custom draw (Lissajous) and is_active predicate
+  CustomAnimationElement lissajous(nullptr, nullptr);
+  EXPECT_TRUE(lissajous.is_active());
+  lissajous.set_is_active([](const CustomAnimationElement&) { return false; });
+  EXPECT_FALSE(lissajous.is_active());
+  verify_animation_bounds(_ctx, lissajous, true);
+}
+
+TEST(AnimationElement, AllProceduralAnimationsRenderInsideBounds) {
+  {
+    MetaballsAnimationElement a(nullptr, nullptr);
+    a.set_count(3);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    PlasmaAnimationElement a(nullptr, nullptr);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    RipplesAnimationElement a(nullptr, nullptr);
+    a.set_count(4);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    SpiralAnimationElement a(nullptr, nullptr);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    VoronoiAnimationElement a(nullptr, nullptr);
+    a.set_count(4);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    InterferenceAnimationElement a(nullptr, nullptr);
+    a.set_count(3);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    JuliaAnimationElement a(nullptr, nullptr);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    MatrixAnimationElement a(nullptr, nullptr);
+    a.set_density(0.8f);
+    a.set_length(6.0f);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    FireAnimationElement a(nullptr, nullptr);
+    a.set_strength(0.95f);
+    a.set_cooling(0.02f);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    TunnelAnimationElement a(nullptr, nullptr);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    WaveAnimationElement a(nullptr, nullptr);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    StarsAnimationElement a(nullptr, nullptr);
+    a.set_density(0.3f);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    LorenzAnimationElement a(nullptr, nullptr);
+    a.set_length(80);
+    a.set_sigma(10.0f);
+    a.set_rho(28.0f);
+    a.set_beta(8.0f / 3.0f);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    CausticsAnimationElement a(nullptr, nullptr);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    ClockworkAnimationElement a(nullptr, nullptr);
+    a.set_count(3);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    FrizzleAnimationElement a(nullptr, nullptr);
+    a.set_count(4);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    SpectralAnimationElement a(nullptr, nullptr);
+    a.set_length(8.0f);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    SplatterAnimationElement a(nullptr, nullptr);
+    a.set_count(3);
+    verify_animation_bounds(_ctx, a, true);
+  }
+  {
+    BlackholeAnimationElement a(nullptr, nullptr);
+    verify_animation_bounds(_ctx, a, true);
+  }
+}
+
+TEST(SolidAnimationElement, WireHiddenSolidAndDegenerateBounds) {
+  const SolidMode modes[] = {SolidMode::WIRE, SolidMode::HIDDEN,
+                             SolidMode::SOLID};
+  for (SolidMode mode : modes) {
+    SolidAnimationElement solid(nullptr, nullptr);
+    solid.set_color_scheme(&kScheme);
+    solid.set_points(kCubeVerts, 8);
+    solid.set_edges(kCubeEdges, 12);
+    solid.set_faces(kCubeFaces, kCubeNormals, 12);
+    solid.set_mode(mode);
+
+    MockDisplay disp(32, 32);
+    display::Rect inset(4, 3, 20, 22);
+    solid.draw(disp, inset, 1.0f);
+    EXPECT_GT(disp.pixel_count_in(inset), 0);
+    EXPECT_FALSE(disp.has_pixels_outside(inset));
+
+    // Empty and 0-size bounds safely no-op
+    disp.clear_records();
+    solid.draw(disp, display::Rect(0, 0, 0, 10), 1.0f);
+    EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 32, 32)), 0);
+  }
+}
+
+TEST(SolidAnimationElement, InterleavedDepthBufferIsolation) {
+  SolidAnimationElement cube(nullptr, nullptr);
+  cube.set_color_scheme(&kScheme);
+  cube.set_points(kCubeVerts, 8);
+  cube.set_edges(kCubeEdges, 12);
+  cube.set_faces(kCubeFaces, kCubeNormals, 12);
+  cube.set_mode(SolidMode::SOLID);
+
+  SolidAnimationElement oct(nullptr, nullptr);
+  oct.set_color_scheme(&kScheme);
+  oct.set_points(kOctVerts, 6);
+  oct.set_edges(kOctEdges, 12);
+  oct.set_faces(kOctFaces, kOctNormals, 8);
+  oct.set_mode(SolidMode::SOLID);
+
+  MockDisplay alone(32, 32);
+  MockDisplay interleaved(32, 32);
+  display::Rect full(0, 0, 32, 32);
+
+  cube.draw(alone, full, 0.7f);
+  oct.draw(interleaved, full, 1.9f);
+  interleaved.clear_records();
+  cube.draw(interleaved, full, 0.7f);
+
+  int mismatches = 0;
+  for (int y = 0; y < 32; y++) {
+    for (int x = 0; x < 32; x++) {
+      if (alone.get_pixel(x, y) != interleaved.get_pixel(x, y)) {
+        mismatches++;
+      }
+    }
+  }
+  EXPECT_EQ(mismatches, 0);
+}
+
+}  // namespace esphome::elements::test

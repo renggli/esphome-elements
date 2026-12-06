@@ -1,0 +1,83 @@
+import unittest
+
+import esphome.codegen as cg
+import esphome.config_validation as cv
+from esphome.core import Lambda
+
+import test_helpers
+from elements import element_registry
+
+
+class AnimationElementTests(unittest.TestCase):
+    def setUp(self):
+        test_helpers.reset_core()
+
+    def test_all_simple_animations_schema_and_to_code(self):
+        simple_configs = [
+            {"type": "meatballs_animation", "id": "a1", "count": 4},
+            {"type": "plasma_animation", "id": "a2"},
+            {"type": "ripples_animation", "id": "a3", "count": 5},
+            {"type": "spiral_animation", "id": "a4"},
+            {"type": "voronoi_animation", "id": "a5", "count": 6},
+            {"type": "interference_animation", "id": "a6", "count": 3},
+            {"type": "julia_animation", "id": "a7"},
+            {"type": "matrix_animation", "id": "a8", "length": 8.0, "density": 0.4},
+            {"type": "fire_animation", "id": "a9", "strength": 1.2, "cooling": 0.05},
+            {"type": "tunnel_animation", "id": "a10"},
+            {"type": "wave_animation", "id": "a11"},
+            {"type": "stars_animation", "id": "a12", "density": 0.1},
+            {"type": "lorenz_animation", "id": "a13", "length": 100, "sigma": 10.0, "rho": 28.0, "beta": 2.6},
+            {"type": "caustics_animation", "id": "a14"},
+            {"type": "clockwork_animation", "id": "a15", "count": 3},
+            {"type": "frizzle_animation", "id": "a16", "count": 4},
+            {"type": "spectral_animation", "id": "a17", "length": 10.0},
+            {"type": "splatter_animation", "id": "a18", "count": 5},
+            {"type": "blackhole_animation", "id": "a19", "speed": 2.0, "color_scheme": {"type": "rainbow"}},
+        ]
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        for raw in simple_configs:
+            test_helpers.reset_core()
+            cfg = element_registry.TYPED_ELEMENT_SCHEMA(raw)
+            var, cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(cfg, comp, parent))
+            self.assertEqual(str(var), raw["id"])
+            self.assertIn("set_speed(", cpp)
+
+    def test_animation_validation_bounds(self):
+        for bad in (
+            {"type": "stars_animation", "id": "b1", "density": 1.5},
+            {"type": "meatballs_animation", "id": "b2", "count": 0},
+            {"type": "solid_animation", "id": "b3", "shape": "not_a_shape"},
+            {"type": "solid_animation", "id": "b4", "mode": "xray"},
+            {"type": "plasma_animation", "id": "b5", "speed": -0.5},
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(bad)
+
+    def test_solid_and_custom_animation_to_code(self):
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        solid_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {"type": "solid_animation", "id": "sol1", "shape": "cube", "mode": "solid"}
+        )
+        _, solid_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(solid_cfg, comp, parent))
+        self.assertIn("sol1_verts", solid_cpp)
+        self.assertIn("sol1_edges", solid_cpp)
+        self.assertIn("sol1_faces", solid_cpp)
+        self.assertIn("sol1_normals", solid_cpp)
+        self.assertIn("SolidMode::SOLID", solid_cpp)
+
+        test_helpers.reset_core()
+        custom_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "custom_animation",
+                "id": "cust1",
+                "draw": Lambda("display.clear();"),
+                "is_active": Lambda("return false;"),
+            }
+        )
+        _, custom_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(custom_cfg, comp, parent))
+        self.assertIn("cust1->set_draw(", custom_cpp)
+        self.assertIn("cust1->set_is_active(", custom_cpp)

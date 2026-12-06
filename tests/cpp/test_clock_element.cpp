@@ -1,0 +1,67 @@
+#include "clock_element.h"
+#include "mocks/test_helpers.h"
+#include "test_framework.h"
+
+namespace esphome::elements::test {
+
+TEST(ClockElement, MarkersHandsAndInsetBounds) {
+  time::RealTimeClock rtc;
+  ESPTime now;
+  now.hour = 3;
+  now.minute = 30;
+  now.second = 0;
+  rtc.set_time(now);
+
+  ClockElement clock(nullptr, nullptr);
+  clock.set_time(&rtc);
+  clock.set_minute_markers({.start = 0.9f, .end = 1.0f, .visible = true});
+  clock.set_hour_markers({.start = 0.85f, .end = 1.0f, .visible = true});
+  clock.set_quarter_markers({.start = 0.75f, .end = 1.0f, .visible = true});
+  clock.set_hour_hand({.start = 0.0f,
+                       .end = 0.6f,
+                       .color = Color(255, 0, 0),
+                       .visible = true,
+                       .smooth = false});
+  clock.set_minute_hand({.start = 0.0f,
+                         .end = 0.9f,
+                         .color = Color(0, 255, 0),
+                         .visible = true,
+                         .smooth = false});
+  clock.set_second_hand({.start = 0.0f,
+                         .end = 0.8f,
+                         .color = Color(0, 0, 255),
+                         .visible = true,
+                         .smooth = false});
+
+  MockDisplay disp(32, 32);
+  display::Rect bounds(4, 2, 20, 24);  // center=(14, 14), radius=10
+  clock.draw(disp, bounds);
+
+  // 60 markers + 3 hands = 63 line_at_angle calls
+  ASSERT_TRUE(disp.angle_calls.size() == 63);
+  for (const auto& call : disp.angle_calls) {
+    EXPECT_EQ(call.x, 14);
+    EXPECT_EQ(call.y, 14);
+  }
+  EXPECT_NEAR(disp.angle_calls[60].angle, 0.0f, 0.01f);  // 3:00 hour -> 0 deg
+  EXPECT_NEAR(disp.angle_calls[61].angle, 90.0f,
+              0.01f);  // 30m minute -> 90 deg
+  EXPECT_NEAR(disp.angle_calls[62].angle, -90.0f,
+              0.01f);  // 0s second -> -90 deg
+  EXPECT_FALSE(disp.has_pixels_outside(bounds));
+
+  // Smooth minute & hour hand interpolation
+  disp.clear_records();
+  clock.set_minute_markers({.visible = false});
+  clock.set_hour_markers({.visible = false});
+  clock.set_quarter_markers({.visible = false});
+  clock.set_second_hand({.visible = false});
+  clock.set_minute_hand({.visible = true, .smooth = false});
+  clock.set_hour_hand({.visible = true, .smooth = true});
+  clock.draw(disp, bounds);
+
+  ASSERT_TRUE(disp.angle_calls.size() == 2);
+  EXPECT_NEAR(disp.angle_calls[0].angle, 15.0f, 0.01f);  // 3.5h -> 15 deg
+}
+
+}  // namespace esphome::elements::test

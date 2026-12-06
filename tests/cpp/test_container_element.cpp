@@ -1,0 +1,195 @@
+#include "container_element.h"
+#include "mocks/test_helpers.h"
+#include "test_framework.h"
+
+namespace esphome::elements::test {
+
+TEST(ContainerElement, ActiveAndCompleteModes) {
+  MockElement a(nullptr, nullptr, true, true);
+  MockElement b(nullptr, nullptr, false, true);
+
+  OverlayElement overlay(nullptr, nullptr);
+  overlay.add_element(&a);
+  overlay.add_element(&b);
+
+  overlay.set_active_mode(ActiveMode::ALWAYS);
+  EXPECT_TRUE(overlay.is_active());
+  overlay.set_active_mode(ActiveMode::ANY);
+  EXPECT_TRUE(overlay.is_active());
+  overlay.set_active_mode(ActiveMode::ALL);
+  EXPECT_FALSE(overlay.is_active());
+  b.active_ = true;
+  EXPECT_TRUE(overlay.is_active());
+  overlay.set_active_mode(ActiveMode::NEVER);
+  EXPECT_FALSE(overlay.is_active());
+
+  int completed = 0;
+  overlay.add_on_complete_callback([&](Element*) { completed++; });
+  overlay.update_visibility(true);
+
+  overlay.set_complete_mode(CompleteMode::NEVER);
+  EXPECT_FALSE(overlay.can_complete());
+  overlay.on_child_complete(&a);
+  EXPECT_EQ(completed, 0);
+
+  overlay.set_complete_mode(CompleteMode::ANY);
+  EXPECT_TRUE(overlay.can_complete());
+  overlay.on_child_complete(&a);
+  EXPECT_EQ(completed, 1);
+
+  overlay.set_complete_mode(CompleteMode::ALL);
+  overlay.on_show();
+  overlay.on_child_complete(&a);
+  EXPECT_EQ(completed, 1);
+  overlay.on_child_complete(&b);
+  EXPECT_EQ(completed, 2);
+}
+
+TEST(OverlayElement, DrawsAllChildrenWithParentBounds) {
+  MockElement a, b;
+  OverlayElement overlay(nullptr, nullptr);
+  overlay.add_element(&a);
+  overlay.add_element(&b);
+
+  MockDisplay disp(32, 32);
+  display::Rect bounds(4, 5, 20, 10);
+  overlay.draw(disp, bounds);
+
+  ASSERT_TRUE(a.draw_bounds.size() == 1);
+  ASSERT_TRUE(b.draw_bounds.size() == 1);
+  EXPECT_EQ(a.draw_bounds[0], bounds);
+  EXPECT_EQ(b.draw_bounds[0], bounds);
+}
+
+TEST(FlexElement, RowWeightedGrowAndColumnDirection) {
+  MockElement a, b, c;
+  FlexElement flex(nullptr, nullptr);
+  flex.add_element(&a, {.grow = 1.0f});
+  flex.add_element(&b, {.grow = 2.0f});
+  flex.add_element(&c, {.grow = 1.0f});
+
+  MockDisplay disp(40, 20);
+  flex.draw(disp, display::Rect(0, 0, 40, 20));
+  EXPECT_EQ(a.draw_bounds[0], display::Rect(0, 0, 10, 20));
+  EXPECT_EQ(b.draw_bounds[0], display::Rect(10, 0, 20, 20));
+  EXPECT_EQ(c.draw_bounds[0], display::Rect(30, 0, 10, 20));
+
+  a.draw_bounds.clear();
+  b.draw_bounds.clear();
+  c.draw_bounds.clear();
+  flex.set_direction(FlexDirection::COLUMN);
+  flex.draw(disp, display::Rect(2, 4, 16, 40));
+  EXPECT_EQ(a.draw_bounds[0], display::Rect(2, 4, 16, 10));
+  EXPECT_EQ(b.draw_bounds[0], display::Rect(2, 14, 16, 20));
+  EXPECT_EQ(c.draw_bounds[0], display::Rect(2, 34, 16, 10));
+}
+
+TEST(FlexElement, NonDivisibleRoundingAndGap) {
+  MockElement a, b, c;
+  FlexElement flex(nullptr, nullptr);
+  flex.set_gap(1);
+  flex.add_element(&a);
+  flex.add_element(&b);
+  flex.add_element(&c);
+
+  MockDisplay disp(32, 10);
+  // main_size=12, total_gap=2 -> available=10 across 3 equal children -> 3, 4,
+  // 3
+  flex.draw(disp, display::Rect(0, 0, 12, 8));
+  EXPECT_EQ(a.draw_bounds[0], display::Rect(0, 0, 3, 8));
+  EXPECT_EQ(b.draw_bounds[0], display::Rect(4, 0, 4, 8));
+  EXPECT_EQ(c.draw_bounds[0], display::Rect(9, 0, 3, 8));
+}
+
+TEST(FlexElement, BasisShrinkAndZeroShrinkClamping) {
+  MockElement a, b;
+  FlexElement flex(nullptr, nullptr);
+  flex.add_element(&a, {.grow = 0.0f, .shrink = 1.0f, .basis = 20});
+  flex.add_element(&b, {.grow = 0.0f, .shrink = 3.0f, .basis = 20});
+
+  MockDisplay disp(40, 10);
+  // Overflow by 16: shrink weights 20 and 60 (1:3) -> shrink 4 and 12 -> 16 and
+  // 8
+  flex.draw(disp, display::Rect(0, 0, 24, 10));
+  EXPECT_EQ(a.draw_bounds[0], display::Rect(0, 0, 16, 10));
+  EXPECT_EQ(b.draw_bounds[0], display::Rect(16, 0, 8, 10));
+
+  // Zero shrink clamps second item to remaining space
+  MockElement x, y;
+  FlexElement fixed_flex(nullptr, nullptr);
+  fixed_flex.add_element(&x, {.grow = 0.0f, .shrink = 0.0f, .basis = 15});
+  fixed_flex.add_element(&y, {.grow = 0.0f, .shrink = 0.0f, .basis = 15});
+  fixed_flex.draw(disp, display::Rect(0, 0, 20, 10));
+  EXPECT_EQ(x.draw_bounds[0], display::Rect(0, 0, 15, 10));
+  EXPECT_EQ(y.draw_bounds[0], display::Rect(15, 0, 5, 10));
+}
+
+TEST(FlexElement, CollapseInactiveVsKeepEmptySlots) {
+  MockElement a(nullptr, nullptr, false), b(nullptr, nullptr, true);
+  FlexElement flex(nullptr, nullptr);
+  flex.set_gap(2);
+  flex.add_element(&a);
+  flex.add_element(&b);
+
+  flex.update_visibility(true);
+  EXPECT_FALSE(a.is_visible());
+  EXPECT_TRUE(b.is_visible());
+
+  MockDisplay disp(20, 10);
+  flex.draw(disp, display::Rect(0, 0, 20, 10));
+  EXPECT_EQ(a.draw_bounds.size(), size_t(0));
+  ASSERT_TRUE(b.draw_bounds.size() == 1);
+  EXPECT_EQ(b.draw_bounds[0], display::Rect(0, 0, 20, 10));
+
+  b.draw_bounds.clear();
+  flex.set_collapse_inactive(false);
+  flex.update_visibility(true);
+  EXPECT_TRUE(a.is_visible());
+  flex.draw(disp, display::Rect(0, 0, 20, 10));
+  EXPECT_EQ(a.draw_bounds.size(), size_t(0));
+  ASSERT_TRUE(b.draw_bounds.size() == 1);
+  // main=20, gap=2 -> 18 split in half (9 each); b starts at 9+2=11
+  EXPECT_EQ(b.draw_bounds[0], display::Rect(11, 0, 9, 10));
+}
+
+TEST(FlexElement, JustifyContentModesAndDegenerateBounds) {
+  MockDisplay disp(30, 10);
+  auto run_justify = [&](JustifyContent jc) {
+    MockElement a, b;
+    FlexElement flex(nullptr, nullptr);
+    flex.set_justify_content(jc);
+    flex.add_element(&a, {.grow = 0.0f, .basis = 4});
+    flex.add_element(&b, {.grow = 0.0f, .basis = 4});
+    flex.draw(disp, display::Rect(0, 0, 20, 10));
+    return std::pair{a.draw_bounds[0].x, b.draw_bounds[0].x};
+  };
+
+  EXPECT_EQ(run_justify(JustifyContent::START).first, 0);
+  EXPECT_EQ(run_justify(JustifyContent::START).second, 4);
+
+  EXPECT_EQ(run_justify(JustifyContent::CENTER).first, 6);
+  EXPECT_EQ(run_justify(JustifyContent::CENTER).second, 10);
+
+  EXPECT_EQ(run_justify(JustifyContent::END).first, 12);
+  EXPECT_EQ(run_justify(JustifyContent::END).second, 16);
+
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_BETWEEN).first, 0);
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_BETWEEN).second, 16);
+
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_AROUND).first, 3);
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_AROUND).second, 13);
+
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_EVENLY).first, 4);
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_EVENLY).second, 12);
+
+  // Zero-size and empty bounds should not crash
+  FlexElement empty_flex(nullptr, nullptr);
+  empty_flex.draw(disp, display::Rect(0, 0, 20, 10));
+  MockElement x;
+  empty_flex.add_element(&x);
+  empty_flex.draw(disp, display::Rect(0, 0, 0, 10));
+  empty_flex.draw(disp, display::Rect(0, 0, 10, 0));
+  EXPECT_EQ(x.draw_bounds.size(), size_t(0));
+}
+
+}  // namespace esphome::elements::test

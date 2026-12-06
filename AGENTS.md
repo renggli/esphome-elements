@@ -3,8 +3,10 @@
 ## Build & Test
 
 - Build command: `esphome compile <config.yaml>` (`example.yaml`, `example_animations.yaml`, `screen.yaml`)
-- Python mesh tests: `python3 tests/test_mesh.py` (or `python3 -m unittest discover tests`)
-- Offline C++ rasterizer test: `clang++ -std=c++20 -O2 tests/test_rasterizer.cpp -o build/test_rasterizer && ./build/test_rasterizer`
+- Run all unit tests: `./bin/test.sh` (or `./bin/test.sh python` / `./bin/test.sh cpp`)
+- Python tests (`tests/python/`): parallel `unittest` modules (`test_<module>.py`) covering schemas, code generation, color schemes, and 3D mesh topology; executed against the Python environment providing `esphome`
+- C++ tests (`tests/cpp/`): parallel host C++20 test suites (`test_<module>.cpp`) compiled with `-std=c++20 -fsanitize=address,undefined` against lightweight ESPHome header mocks in `tests/cpp/mocks/` (`MockDisplay`, `MockFont`, `MockElement`)
+- GitHub Actions CI: `.github/workflows/ci.yml` runs `./bin/test.sh python` (`test-python` job) and `./bin/test.sh cpp` (`test-cpp` job) in parallel alongside the firmware matrix build (`ci` job)
 - Blender export & preview: `./bin/export_blender.py` (generates `build/shapes.blend`)
 
 ## Code Style
@@ -19,7 +21,7 @@
 - `components/elements/` - Custom ESPHome component (Python config, C++ implementation)
 - `components/elements/animation_data.py` - Pre-computed vertex, edge, face, and normal data for 3D meshes
 - `bin/export_blender.py` - Blender Python export tool for mesh inspection (`shapes.blend`)
-- `tests/` - Offline geometry and rasterizer stress test suites
+- `tests/` - Parallel Python (`tests/python/`) and C++ (`tests/cpp/`) unit test suites and host mocks (`tests/cpp/mocks/`)
 - `common/` - Shared YAML configs (animations, display, hardware)
 - `assets/` - Shared assets (fonts, colors, weather images)
 - `example.yaml` - Primary config for 32x32 LED matrix

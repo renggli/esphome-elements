@@ -1,0 +1,72 @@
+#include "element.h"
+#include "mocks/test_helpers.h"
+#include "test_framework.h"
+
+namespace esphome::elements::test {
+
+TEST(Element, VisibilityAndLifecycleCallbacks) {
+  MockElement elem;
+  int show_cb = 0;
+  int hide_cb = 0;
+  elem.add_on_show_callback([&](Element* e) {
+    EXPECT_EQ(e, &elem);
+    show_cb++;
+  });
+  elem.add_on_hide_callback([&](Element* e) {
+    EXPECT_EQ(e, &elem);
+    hide_cb++;
+  });
+
+  EXPECT_TRUE(elem.is_active());
+  EXPECT_FALSE(elem.can_complete());
+  EXPECT_FALSE(elem.is_visible());
+
+  // Already hidden -> no transition
+  elem.update_visibility(false);
+  EXPECT_EQ(show_cb, 0);
+  EXPECT_EQ(hide_cb, 0);
+
+  // Hidden -> visible
+  elem.update_visibility(true);
+  EXPECT_TRUE(elem.is_visible());
+  EXPECT_EQ(show_cb, 1);
+
+  // Already visible -> idempotent
+  elem.update_visibility(true);
+  EXPECT_EQ(show_cb, 1);
+
+  // Visible -> hidden
+  elem.update_visibility(false);
+  EXPECT_FALSE(elem.is_visible());
+  EXPECT_EQ(hide_cb, 1);
+}
+
+TEST(Element, CompleteBubblingAndTriggers) {
+  class ParentSpy : public MockElement {
+   public:
+    using MockElement::MockElement;
+    void on_child_complete(Element* child) override { completed_child = child; }
+    Element* completed_child = nullptr;
+  };
+
+  ParentSpy parent;
+  MockElement child(nullptr, &parent);
+  EXPECT_EQ(child.get_parent(), &parent);
+
+  ElementShowTrigger show_trig(&child);
+  ElementHideTrigger hide_trig(&child);
+  ElementCompleteTrigger complete_trig(&child);
+
+  child.update_visibility(true);
+  child.on_complete();
+  child.update_visibility(false);
+
+  EXPECT_EQ(show_trig.trigger_count, 1);
+  EXPECT_EQ(hide_trig.trigger_count, 1);
+  EXPECT_EQ(complete_trig.trigger_count, 1);
+  EXPECT_EQ(parent.completed_child, &child);
+
+  child.dump_config(0);
+}
+
+}  // namespace esphome::elements::test

@@ -61,6 +61,42 @@ TEST(OverlayElement, DrawsAllChildrenWithParentBounds) {
   EXPECT_EQ(b.draw_bounds[0], bounds);
 }
 
+TEST(OverlayElement, BlendedModesOpacityZeroAndHideCleanup) {
+  MockElement bg, fg, hidden;
+  bg.draw_callback = [](display::Display& d, const display::Rect& b) {
+    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(100, 100, 100));
+  };
+  fg.draw_callback = [](display::Display& d, const display::Rect& b) {
+    // Draw only top-left corner pixel to test sparse-pixel preservation
+    d.draw_pixel_at(b.x + 1, b.y + 1, Color(100, 50, 200));
+  };
+  hidden.draw_callback = [](display::Display& d, const display::Rect& b) {
+    d.filled_rectangle(b.x, b.y, b.w, b.h, Color::WHITE);
+  };
+
+  OverlayElement overlay(nullptr, nullptr);
+  overlay.add_element(&bg, {.blend_mode = BlendMode::NORMAL, .opacity = 255});
+  overlay.add_element(&fg, {.blend_mode = BlendMode::ADD, .opacity = 255});
+  overlay.add_element(&hidden, {.blend_mode = BlendMode::NORMAL, .opacity = 0});
+
+  MockDisplay disp(10, 10);
+  display::Rect bounds(2, 3, 4, 4);
+  overlay.update_visibility(true);
+  overlay.draw(disp, bounds);
+
+  // Layer 2 opacity=0 was skipped; bg(100,100,100) + sparse fg(100,50,200)
+  EXPECT_EQ(disp.get_pixel(3, 4), Color(200, 150, 255));
+  EXPECT_EQ(disp.get_pixel(2, 3), Color(100, 100, 100));
+  EXPECT_FALSE(disp.has_pixels_outside(bounds));
+
+  // Hide releases canvas and redraws cleanly on next show
+  overlay.update_visibility(false);
+  overlay.update_visibility(true);
+  disp.clear_records();
+  overlay.draw(disp, bounds);
+  EXPECT_EQ(disp.get_pixel(3, 4), Color(200, 150, 255));
+}
+
 TEST(FlexElement, RowWeightedGrowAndColumnDirection) {
   MockElement a, b, c;
   FlexElement flex(nullptr, nullptr);

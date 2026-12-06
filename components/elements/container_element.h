@@ -1,7 +1,9 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 
+#include "color.h"
 #include "element.h"
 
 namespace esphome::elements {
@@ -64,6 +66,23 @@ class ContainerElement : public Element {
   CompleteMode complete_mode_ = CompleteMode::ALL;
 };
 
+/// Per-child compositing options for overlay containers.
+struct OverlayItem {
+  BlendMode blend_mode = BlendMode::NORMAL;
+  uint8_t opacity = 255;
+};
+
+/// Abstract helper allocated lazily by OverlayElement only when layer blending
+/// or partial opacity is configured.
+class OverlayBlender {
+ public:
+  virtual ~OverlayBlender() = default;
+  virtual void set_item(size_t index, OverlayItem item) = 0;
+  virtual void draw(const std::vector<Element*>& elements,
+                    display::Display& display, const display::Rect& bounds) = 0;
+  virtual void on_hide() = 0;
+};
+
 /// Draws multiple elements on top of each other (all visible simultaneously).
 class OverlayElement : public ContainerElement {
  public:
@@ -72,7 +91,14 @@ class OverlayElement : public ContainerElement {
 
   const char* get_type_name() const override { return "overlay"; }
 
+  using ContainerElement::add_element;
+  void add_element(Element* element, OverlayItem item);
+
+  void on_hide() override;
   void draw(display::Display& display, const display::Rect& bounds) override;
+
+ protected:
+  std::unique_ptr<OverlayBlender> blender_;
 };
 
 /// Main axis direction for flex containers.

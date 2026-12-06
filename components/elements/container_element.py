@@ -14,6 +14,8 @@ CONF_DIRECTION = "direction"
 CONF_GAP = "gap"
 CONF_JUSTIFY_CONTENT = "justify_content"
 CONF_COLLAPSE_INACTIVE = "collapse_inactive"
+CONF_BLEND_MODE = "blend_mode"
+CONF_OPACITY = "opacity"
 CONF_FLEX = "flex"
 CONF_FLEX_GROW = "flex_grow"
 CONF_FLEX_SHRINK = "flex_shrink"
@@ -95,16 +97,80 @@ async def container_element_to_code(config, component, parent):
 
 # Overlay Element
 
+BlendMode = shared.elements_ns.enum("BlendMode", is_class=True)
+
+BLEND_MODE = {
+    "NORMAL": BlendMode.NORMAL,
+    "ADD": BlendMode.ADD,
+    "SCREEN": BlendMode.SCREEN,
+    "MULTIPLY": BlendMode.MULTIPLY,
+    "LIGHTEN": BlendMode.LIGHTEN,
+    "DARKEN": BlendMode.DARKEN,
+}
+
+OverlayItem = shared.elements_ns.class_("OverlayItem")
+
+
+def _validate_overlay_child(value):
+    if not isinstance(value, dict):
+        return element_registry.TYPED_ELEMENT_SCHEMA(value)
+
+    child = dict(value)
+    blend_mode = child.pop(CONF_BLEND_MODE, "NORMAL")
+    opacity = child.pop(CONF_OPACITY, 1.0)
+
+    blend_mode = cv.enum(BLEND_MODE, upper=True, space="_")(blend_mode)
+    opacity = cv.float_range(min=0.0, max=1.0)(opacity)
+    validated_child = element_registry.TYPED_ELEMENT_SCHEMA(child)
+
+    return {
+        CONF_ELEMENT: validated_child,
+        CONF_BLEND_MODE: blend_mode,
+        CONF_OPACITY: opacity,
+    }
+
+
 OverlayElement = shared.elements_ns.class_("OverlayElement", ContainerElement)
 
-OVERLAY_ELEMENT_SCHEMA = CONTAINER_ELEMENT_SCHEMA.extend(
+OVERLAY_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(OverlayElement),
+        cv.Required(CONF_ELEMENTS): cv.All(
+            cv.ensure_list(_validate_overlay_child),
+            cv.Length(min=1),
+        ),
+        cv.Optional(CONF_ACTIVE_MODE): cv.enum(ACTIVE_MODE, upper=True, space="_"),
+        cv.Optional(CONF_COMPLETE_MODE): cv.enum(COMPLETE_MODE, upper=True, space="_"),
     }
 )
 
+
+async def overlay_element_to_code(config, component, parent):
+    var = await element.element_to_code(config, component, parent)
+    for conf in config.get(CONF_ELEMENTS, []):
+        element_var = await element_registry.typed_element_to_code(
+            conf[CONF_ELEMENT], component, var
+        )
+        blend_mode = conf[CONF_BLEND_MODE]
+        opacity = int(round(conf[CONF_OPACITY] * 255))
+        if blend_mode == "NORMAL" and opacity == 255:
+            cg.add(var.add_element(element_var))
+        else:
+            item = cg.StructInitializer(
+                OverlayItem,
+                ("blend_mode", blend_mode),
+                ("opacity", opacity),
+            )
+            cg.add(var.add_element(element_var, item))
+    if conf := config.get(CONF_ACTIVE_MODE):
+        cg.add(var.set_active_mode(conf))
+    if CONF_COMPLETE_MODE in config:
+        cg.add(var.set_complete_mode(config[CONF_COMPLETE_MODE]))
+    return var
+
+
 element_registry.register_element(
-    "overlay", OVERLAY_ELEMENT_SCHEMA, container_element_to_code
+    "overlay", OVERLAY_ELEMENT_SCHEMA, overlay_element_to_code
 )
 
 # Flex Element (and horizontal / vertical shorthands)

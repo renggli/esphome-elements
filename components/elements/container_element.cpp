@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "display.h"
+
 namespace esphome::elements {
 
 // ---------------------------------------------------------------------------
@@ -98,8 +100,83 @@ void ContainerElement::on_child_complete(Element* child) {
 // OverlayElement
 // ---------------------------------------------------------------------------
 
+namespace {
+
+class DefaultOverlayBlender : public OverlayBlender {
+ public:
+  void set_item(size_t index, OverlayItem item) override {
+    if (index >= items_.size()) {
+      items_.resize(index + 1);
+    }
+    items_[index] = item;
+  }
+
+  void on_hide() override { canvas_.reset(); }
+
+  void draw(const std::vector<Element*>& elements, display::Display& display,
+            const display::Rect& bounds) override {
+    if (elements.empty() || bounds.w <= 0 || bounds.h <= 0) return;
+
+    if (!canvas_ || canvas_->get_width() != bounds.w ||
+        canvas_->get_height() != bounds.h) {
+      canvas_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);
+    }
+    if (!canvas_->is_valid()) {
+      for (Element* element : elements) {
+        element->draw(display, bounds);
+      }
+      return;
+    }
+
+    canvas_->clear();
+    const display::Rect local(0, 0, bounds.w, bounds.h);
+    for (size_t i = 0; i < elements.size(); i++) {
+      OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
+      if (item.opacity == 0) continue;
+      if (item.blend_mode == BlendMode::NORMAL && item.opacity == 255) {
+        elements[i]->draw(*canvas_, local);
+      } else {
+        BlendDisplay proxy(*canvas_, item.blend_mode, item.opacity);
+        elements[i]->draw(proxy, local);
+      }
+    }
+
+    ScopedDisplayClip clip(display, bounds);
+    canvas_->draw(bounds.x, bounds.y, &display, display::COLOR_ON,
+                  display::COLOR_OFF);
+  }
+
+ protected:
+  std::vector<OverlayItem> items_;
+  std::unique_ptr<ImageDisplay> canvas_;
+};
+
+}  // namespace
+
+void OverlayElement::add_element(Element* element, OverlayItem item) {
+  ContainerElement::add_element(element);
+  if (blender_ != nullptr || item.blend_mode != BlendMode::NORMAL ||
+      item.opacity != 255) {
+    if (blender_ == nullptr) {
+      blender_ = std::make_unique<DefaultOverlayBlender>();
+    }
+    blender_->set_item(elements_.size() - 1, item);
+  }
+}
+
+void OverlayElement::on_hide() {
+  if (blender_ != nullptr) {
+    blender_->on_hide();
+  }
+  ContainerElement::on_hide();
+}
+
 void OverlayElement::draw(display::Display& display,
                           const display::Rect& bounds) {
+  if (blender_ != nullptr) {
+    blender_->draw(elements_, display, bounds);
+    return;
+  }
   for (Element* element : elements_) {
     element->draw(display, bounds);
   }

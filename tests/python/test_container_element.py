@@ -31,8 +31,42 @@ class ContainerElementTests(unittest.TestCase):
         )
         self.assertIn("ov1->add_element(c1)", main_cpp)
         self.assertIn("ov1->add_element(c2)", main_cpp)
+        self.assertNotIn("OverlayItem", main_cpp)
         self.assertIn("ActiveMode::ANY", main_cpp)
         self.assertIn("CompleteMode::NEVER", main_cpp)
+
+    def test_overlay_blending_validation_and_to_code(self):
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "overlay",
+                "id": "ov_blend",
+                "elements": [
+                    _custom_child("bg"),
+                    {
+                        "type": "custom",
+                        "id": "fg",
+                        "blend_mode": "add",
+                        "opacity": 0.5,
+                    },
+                ],
+            }
+        )
+        comp = cg.MockObj("comp", "->")
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
+        )
+        self.assertIn("ov_blend->add_element(bg);", cpp)
+        self.assertIn("OverlayItem{", cpp)
+        self.assertIn("BlendMode::ADD", cpp)
+        self.assertIn(".opacity = 128", cpp)
+
+        for bad in (
+            {"type": "overlay", "id": "b1", "elements": [{"type": "custom", "id": "x", "blend_mode": "xor"}]},
+            {"type": "overlay", "id": "b2", "elements": [{"type": "custom", "id": "x", "opacity": 1.5}]},
+            {"type": "overlay", "id": "b3", "elements": [{"type": "custom", "id": "x", "opacity": -0.1}]},
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(bad)
 
     def test_flex_child_validation_and_defaults(self):
         cfg = element_registry.TYPED_ELEMENT_SCHEMA(

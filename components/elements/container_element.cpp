@@ -121,6 +121,22 @@ class DefaultOverlayBlender : public OverlayBlender {
             const display::Rect& bounds, const FrameContext& ctx) override {
     if (elements.empty() || bounds.w <= 0 || bounds.h <= 0) return;
 
+    bool needs_blend = false;
+    for (size_t i = 0; i < elements.size(); i++) {
+      OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
+      if (item.blend_mode != BlendMode::NORMAL || item.opacity != 255) {
+        needs_blend = true;
+        break;
+      }
+    }
+    if (!needs_blend) {
+      canvas_.reset();
+      for (Element* element : elements) {
+        element->draw(display, bounds, ctx);
+      }
+      return;
+    }
+
     if (!canvas_ || canvas_->get_width() != bounds.w ||
         canvas_->get_height() != bounds.h) {
       canvas_ = std::make_unique<ImageDisplay>(bounds.w, bounds.h);

@@ -152,6 +152,13 @@ TEST(OverlayElement, RuntimeBlendSettersAndOpacityClamping) {
   Color mult_full = disp.get_pixel(0, 0);
   EXPECT_LT(mult_full.r, 42);
   EXPECT_LT(mult_full.g, 22);
+
+  // Resetting all layers back to opaque NORMAL bypasses and releases the
+  // offscreen canvas while still rendering layers directly.
+  overlay.set_blend_mode(1, BlendMode::NORMAL);
+  disp.clear_records();
+  overlay.draw(disp, display::Rect(0, 0, 4, 4), make_ctx());
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(100, 50, 100));
 }
 
 TEST(FlexElement, RowWeightedGrowAndColumnDirection) {

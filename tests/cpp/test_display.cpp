@@ -28,6 +28,26 @@ TEST(Display, ImageDisplayAllocationAndPixels) {
 
   ImageDisplay empty(0, 0);
   EXPECT_FALSE(empty.is_valid());
+
+  ImageDisplay both_negative(-4, -4);
+  EXPECT_FALSE(both_negative.is_valid());
+  EXPECT_EQ(both_negative.get_width(), 0);
+  EXPECT_EQ(both_negative.get_height(), 0);
+
+  // Fast fill and clear update every pixel.
+  Color green(0, 200, 0);
+  img.fill(green);
+  for (int y = 0; y < 3; y++) {
+    for (int x = 0; x < 4; x++) {
+      EXPECT_EQ(img.get_pixel(x, y), green);
+    }
+  }
+  img.clear();
+  for (int y = 0; y < 3; y++) {
+    for (int x = 0; x < 4; x++) {
+      EXPECT_EQ(img.get_pixel(x, y), display::COLOR_OFF);
+    }
+  }
 }
 
 TEST(Display, ImageDisplayRespectsClipping) {
@@ -92,6 +112,31 @@ TEST(Display, ScopedDisplayClipSkipsFullDisplayAndClipsSubRect) {
   EXPECT_EQ(disp.clip_end_count, 1);
   EXPECT_EQ(disp.get_pixel(5, 0), display::COLOR_OFF);
   EXPECT_EQ(disp.get_pixel(4, 0), Color::WHITE);
+
+  // Disjoint, edge-touching, and empty nested clips must drop all pixels
+  // rather than resetting ESPHome's clip rectangle to unset.
+  disp.clear_records();
+  {
+    ScopedDisplayClip outer(disp, display::Rect(2, 2, 4, 4));
+    EXPECT_FALSE(outer.is_empty());
+    {
+      ScopedDisplayClip disjoint(disp, display::Rect(8, 2, 2, 4));
+      EXPECT_TRUE(disjoint.is_empty());
+      disp.filled_rectangle(0, 0, 10, 8, Color::WHITE);
+    }
+    {
+      ScopedDisplayClip touching(disp, display::Rect(6, 2, 2, 4));
+      EXPECT_TRUE(touching.is_empty());
+      disp.filled_rectangle(0, 0, 10, 8, Color::WHITE);
+    }
+    {
+      ScopedDisplayClip empty_nested(disp, display::Rect(2, 2, 0, 4));
+      EXPECT_TRUE(empty_nested.is_empty());
+      disp.filled_rectangle(0, 0, 10, 8, Color::WHITE);
+    }
+  }
+  EXPECT_TRUE(disp.get_clipping_stack().empty());
+  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 10, 8)), 0);
 }
 
 TEST(Display, BlendDisplayPreservesUntouchedPixelsAndRespectsClipping) {

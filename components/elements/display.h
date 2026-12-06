@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 
 #include "color.h"
@@ -23,6 +24,7 @@ class ImageDisplay : public display::BaseImage, public display::Display {
 
   Color HOT get_pixel(int x, int y) const;
   void HOT draw_pixel_at(int x, int y, Color color) override;
+  void fill(Color color) override;
 
   void draw(int x, int y, Display* display, Color color_on,
             Color color_off) override;
@@ -60,15 +62,39 @@ class BlendDisplay : public display::Display {
 };
 
 /// Clips drawing on `display` to `bounds` for the lifetime of this object,
-/// skipping clipping when `bounds` already covers the full display.
+/// intersecting with any active parent clip rectangle safely and skipping
+/// redundant clip calls when `bounds` already covers the active viewport.
 class ScopedDisplayClip {
  public:
   ScopedDisplayClip(display::Display& display, const display::Rect& bounds)
-      : display_(display),
-        active_(bounds.x != 0 || bounds.y != 0 ||
-                bounds.w < display.get_width() ||
-                bounds.h < display.get_height()) {
-    if (active_) {
+      : display_(display), active_(false), empty_(false) {
+    if (display.is_clipping()) {
+      const display::Rect parent = display.get_clipping();
+      const int nx = std::max<int>(parent.x, bounds.x);
+      const int ny = std::max<int>(parent.y, bounds.y);
+      const int nx2 = std::min<int>(parent.x2(), bounds.x2());
+      const int ny2 = std::min<int>(parent.y2(), bounds.y2());
+      if (nx2 <= nx || ny2 <= ny) {
+        empty_ = true;
+        active_ = true;
+        // Anchor the zero-sized clip inside `parent` so ESPHome's
+        // `Rect::shrink` keeps `is_set() == true` and drops every pixel.
+        display_.start_clipping(display::Rect(parent.x, parent.y, 0, 0));
+      } else if (nx != parent.x || ny != parent.y || nx2 != parent.x2() ||
+                 ny2 != parent.y2()) {
+        active_ = true;
+        display_.start_clipping(display::Rect(
+            static_cast<int16_t>(nx), static_cast<int16_t>(ny),
+            static_cast<int16_t>(nx2 - nx), static_cast<int16_t>(ny2 - ny)));
+      }
+    } else if (bounds.w <= 0 || bounds.h <= 0) {
+      empty_ = true;
+      active_ = true;
+      display_.start_clipping(display::Rect(0, 0, 0, 0));
+    } else if (bounds.x != 0 || bounds.y != 0 ||
+               bounds.w < display.get_width() ||
+               bounds.h < display.get_height()) {
+      active_ = true;
       display_.start_clipping(bounds);
     }
   }
@@ -78,9 +104,12 @@ class ScopedDisplayClip {
     }
   }
 
+  bool is_empty() const { return empty_; }
+
  protected:
   display::Display& display_;
   bool active_;
+  bool empty_;
 };
 
 }  // namespace esphome::elements

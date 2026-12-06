@@ -121,17 +121,23 @@ class Display {
   virtual void clear() { fill(COLOR_OFF); }
 
   virtual void start_clipping(const Rect& rect) {
-    if (clipping_.empty()) {
-      clipping_.push_back(rect);
-    } else {
+    Rect clipped = rect;
+    if (!clipping_.empty()) {
       const Rect& prev = clipping_.back();
-      int16_t nx = std::max(prev.x, rect.x);
-      int16_t ny = std::max(prev.y, rect.y);
-      int16_t nx2 = std::min(prev.x2(), rect.x2());
-      int16_t ny2 = std::min(prev.y2(), rect.y2());
-      clipping_.push_back(Rect(nx, ny, std::max<int16_t>(0, nx2 - nx),
-                               std::max<int16_t>(0, ny2 - ny)));
+      if (!clipped.inside(prev)) {
+        // Mirror ESPHome's Rect::shrink(): non-overlapping shrink resets to an
+        // unset Rect, which disables clipping!
+        clipped = Rect();
+      } else {
+        int16_t nx = std::max(prev.x, clipped.x);
+        int16_t ny = std::max(prev.y, clipped.y);
+        int16_t nx2 = std::min(prev.x2(), clipped.x2());
+        int16_t ny2 = std::min(prev.y2(), clipped.y2());
+        clipped = Rect(nx, ny, static_cast<int16_t>(nx2 - nx),
+                       static_cast<int16_t>(ny2 - ny));
+      }
     }
+    clipping_.push_back(clipped);
   }
 
   virtual void end_clipping() {
@@ -140,12 +146,30 @@ class Display {
     }
   }
 
+  bool is_clipping() const { return !clipping_.empty(); }
+  Rect get_clipping() const {
+    return clipping_.empty() ? Rect() : clipping_.back();
+  }
+
   bool is_point_clipped(int x, int y) const {
     if (clipping_.empty()) return false;
     return !clipping_.back().inside(x, y);
   }
 
   const std::vector<Rect>& get_clipping_stack() const { return clipping_; }
+
+  virtual void horizontal_line(int x, int y, int width,
+                               Color color = COLOR_ON) {
+    for (int i = 0; i < width; i++) {
+      draw_pixel_at(x + i, y, color);
+    }
+  }
+
+  virtual void vertical_line(int x, int y, int height, Color color = COLOR_ON) {
+    for (int i = 0; i < height; i++) {
+      draw_pixel_at(x, y + i, color);
+    }
+  }
 
   virtual void line(int x1, int y1, int x2, int y2, Color color = COLOR_ON) {
     int dx = std::abs(x2 - x1);

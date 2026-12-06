@@ -1,5 +1,8 @@
 #include "display.h"
 
+#include <algorithm>
+#include <cstring>
+
 #include "esphome/core/log.h"
 
 namespace esphome::elements {
@@ -8,20 +11,36 @@ static const char* const IMAGE_DISPLAY_TAG = "elements.display";
 
 ImageDisplay::ImageDisplay(int width, int height)
     : width_(width), height_(height) {
-  if (width_ * height_ > 0) {
-    buffer_ = allocator_.allocate(width_ * height_);
-    if (buffer_ == nullptr) {
-      ESP_LOGE(IMAGE_DISPLAY_TAG, "Could not allocate buffer of ImageDisplay.");
-      width_ = height_ = 0;
-      return;
-    }
-    clear();
+  if (width_ <= 0 || height_ <= 0) {
+    width_ = height_ = 0;
+    return;
   }
+  const size_t count =
+      static_cast<size_t>(width_) * static_cast<size_t>(height_);
+  buffer_ = allocator_.allocate(count);
+  if (buffer_ == nullptr) {
+    ESP_LOGE(IMAGE_DISPLAY_TAG, "Could not allocate buffer of ImageDisplay.");
+    width_ = height_ = 0;
+    return;
+  }
+  fill(display::COLOR_OFF);
 }
 
 ImageDisplay::~ImageDisplay() {
   if (buffer_ != nullptr) {
-    allocator_.deallocate(buffer_, width_ * height_);
+    allocator_.deallocate(
+        buffer_, static_cast<size_t>(width_) * static_cast<size_t>(height_));
+  }
+}
+
+void ImageDisplay::fill(Color color) {
+  if (buffer_ == nullptr) return;
+  const size_t count =
+      static_cast<size_t>(width_) * static_cast<size_t>(height_);
+  if (color.raw_32 == 0) {
+    std::memset(buffer_, 0, count * sizeof(Color));
+  } else {
+    std::fill_n(buffer_, count, color);
   }
 }
 

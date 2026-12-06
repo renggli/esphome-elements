@@ -55,6 +55,14 @@ async def solid_animation_to_code(config, component, parent):
     cache = core.CORE.data.setdefault("elements_solid_shapes", {})
     if shape_name not in cache:
         shape = SHAPE_DATA[shape_name]
+        if len(shape["verts"]) > 256:
+            raise cv.Invalid(
+                f"Solid shape '{shape_name}' exceeds uint8 vertex index limit (256)"
+            )
+        if len(shape["edges"]) > 0xFFFE:
+            raise cv.Invalid(
+                f"Solid shape '{shape_name}' exceeds uint16 edge index limit (65534)"
+            )
 
         verts = [[float(value) for value in vert] for vert in shape["verts"]]
         verts_id = core.ID(

@@ -63,12 +63,18 @@ class SolidAnimationElement : public AnimationElement {
 
  protected:
   struct SolidScratch {
+    struct EdgeDrawItem {
+      float depth;
+      uint16_t index;
+    };
     std::vector<float> rz;
     std::vector<int> px;
     std::vector<int> py;
     std::vector<uint16_t> pz;
     RAMBuffer<uint16_t> depth_buffer;
     std::vector<uint8_t> edge_front;
+    std::vector<float> edge_intensity;
+    std::vector<EdgeDrawItem> visible_edges;
     std::vector<int> line_x;
     std::vector<int> line_y;
     std::vector<uint8_t> line_pass;

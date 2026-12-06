@@ -610,4 +610,98 @@ TEST(AnimationElement, EmptyBoundsNullMeshAndOptimizedShaders) {
   EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
 }
 
+TEST(SolidAnimationElement, HiddenEdgeSortingSolidSilhouetteAndBackHemisphere) {
+  static constexpr Color kRamp[] = {
+      {0, 0, 0}, {64, 0, 0}, {128, 0, 0}, {200, 0, 0}, {255, 0, 0},
+  };
+  const ColorScheme red_ramp(kRamp, 5);
+
+  // 1. HIDDEN mode: farther front edge with higher index must not overwrite
+  // nearer front edge where they cross at screen center (16, 16).
+  static constexpr Vec3 kCrossVerts[6] = {
+      {-0.6f, 0.0f, 0.9f},   // 0: near horizontal edge end A
+      {0.6f, 0.0f, 0.9f},    // 1: near horizontal edge end B
+      {-0.5f, -0.5f, 0.9f},  // 2: near face third vert
+      {0.0f, -0.6f, 0.72f},  // 3: farther vertical edge end A
+      {0.0f, 0.6f, 0.72f},   // 4: farther vertical edge end B
+      {0.5f, 0.5f, 0.72f},   // 5: farther face third vert
+  };
+  static constexpr Edge kCrossEdges[2] = {
+      {0, 1},  // index 0: z=0.90 -> depth=0.95 -> kRamp[4] = (255, 0, 0)
+      {3, 4},  // index 1: z=0.72 -> depth=0.86 -> kRamp[3] = (200, 0, 0)
+  };
+  static constexpr Face kCrossFaces[2] = {
+      {0, 1, 2},
+      {3, 4, 5},
+  };
+  static constexpr Vec3 kCrossNormals[2] = {
+      {0.0f, 0.0f, 1.0f},
+      {0.0f, 0.0f, 1.0f},
+  };
+  SolidAnimationElement hidden_cross(nullptr, nullptr);
+  hidden_cross.set_color_scheme(&red_ramp);
+  hidden_cross.set_points(kCrossVerts, 6);
+  hidden_cross.set_edges(kCrossEdges, 2);
+  hidden_cross.set_faces(kCrossFaces, kCrossNormals, 2);
+  hidden_cross.set_mode(SolidMode::HIDDEN);
+
+  MockDisplay disp(32, 32);
+  hidden_cross.draw(disp, display::Rect(0, 0, 32, 32), 0.0f, make_ctx());
+  EXPECT_EQ(disp.get_pixel(16, 16), Color(255, 0, 0));
+
+  // 2. SOLID mode: silhouette grazing face edge uses darkened intensity rather
+  // than constant get_color_(1.0f).
+  static constexpr Vec3 kGrazingVerts[3] = {
+      {-0.7f, -0.3f, 0.2f},
+      {0.7f, -0.3f, 0.2f},
+      {0.0f, 0.6f, 0.2f},
+  };
+  static constexpr Edge kGrazingEdges[3] = {{0, 1}, {1, 2}, {2, 0}};
+  static constexpr Face kGrazingFaces[1] = {{0, 1, 2}};
+  static constexpr Vec3 kGrazingNormals[1] = {{0.707f, 0.707f, 0.01f}};
+
+  SolidAnimationElement grazing_solid(nullptr, nullptr);
+  grazing_solid.set_color_scheme(&red_ramp);
+  grazing_solid.set_points(kGrazingVerts, 3);
+  grazing_solid.set_edges(kGrazingEdges, 3);
+  grazing_solid.set_faces(kGrazingFaces, kGrazingNormals, 1);
+  grazing_solid.set_mode(SolidMode::SOLID);
+
+  disp.clear_records();
+  grazing_solid.draw(disp, display::Rect(0, 0, 32, 32), 0.0f, make_ctx());
+  EXPECT_GT(disp.pixel_count_in(display::Rect(0, 0, 32, 32)), 0);
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      Color px = disp.get_pixel(x, y);
+      if (px != Color::BLACK) {
+        EXPECT_LT(px.r, 255);
+      }
+    }
+  }
+
+  // 3. Steep back-hemisphere triangle (rz = -1.0 with large dz_dy -> max
+  // poly_offset) must not clamp to 0 and get dropped against the cleared depth
+  // buffer.
+  static constexpr Vec3 kBackVerts[3] = {
+      {-0.6f, -0.6f, -1.0f},
+      {0.6f, -0.6f, -1.0f},
+      {0.0f, 0.6f, 0.9f},
+  };
+  static constexpr Face kBackFaces[1] = {{0, 1, 2}};
+  static constexpr Vec3 kBackNormals[1] = {{0.0f, 0.0f, 1.0f}};
+
+  SolidAnimationElement back_tri(nullptr, nullptr);
+  back_tri.set_color_scheme(&red_ramp);
+  back_tri.set_points(kBackVerts, 3);
+  back_tri.set_edges(nullptr, 0);
+  back_tri.set_faces(kBackFaces, kBackNormals, 1);
+  back_tri.set_mode(SolidMode::SOLID);
+
+  disp.clear_records();
+  back_tri.draw(disp, display::Rect(0, 0, 32, 32), 0.0f, make_ctx());
+  // Row y = 20 is near the z = -1.0 bottom edge where z_write - poly_offset <
+  // 0.
+  EXPECT_NE(disp.get_pixel(16, 21), Color::BLACK);
+}
+
 }  // namespace esphome::elements::test

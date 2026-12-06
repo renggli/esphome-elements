@@ -127,6 +127,14 @@ void SolidAnimationElement::draw(display::Display& display,
     std::fill_n(edge_front.begin(), num_edges_, 0);
   }
 
+  auto& edge_intensity = scratch.edge_intensity;
+  if (mode_ == SolidMode::SOLID && edges_ != nullptr && num_edges_ > 0) {
+    if (edge_intensity.size() < num_edges_) {
+      edge_intensity.resize(num_edges_);
+    }
+    std::fill_n(edge_intensity.begin(), num_edges_, 0.0f);
+  }
+
   constexpr float LX = -0.577350269f;
   constexpr float LY = 0.577350269f;
   constexpr float LZ = 0.577350269f;
@@ -146,6 +154,7 @@ void SolidAnimationElement::draw(display::Display& display,
       continue;
     }
 
+    float face_intensity = 0.0f;
     if (mode_ == SolidMode::HIDDEN) {
       rasterize_triangle_(display, depth_buffer.data(), bounds, px[face.a],
                           py[face.a], pz[face.a], px[face.b], py[face.b],
@@ -159,7 +168,8 @@ void SolidAnimationElement::draw(display::Display& display,
       const float diff_key = std::max(0.0f, dot_key);
       const float diff_fill = std::max(0.0f, dot_fill);
       const float intensity = 0.10f + 0.65f * diff_key + 0.15f * diff_fill;
-      const Color color = get_color_(std::clamp(intensity, 0.0f, 0.85f));
+      face_intensity = std::clamp(intensity, 0.0f, 0.85f);
+      const Color color = get_color_(face_intensity);
 
       rasterize_triangle_(display, depth_buffer.data(), bounds, px[face.a],
                           py[face.a], pz[face.a], px[face.b], py[face.b],
@@ -169,11 +179,17 @@ void SolidAnimationElement::draw(display::Display& display,
 
     // Mark edges belonging to this front-facing face
     if (edges_ != nullptr && num_edges_ > 0) {
+      auto mark_edge = [&](size_t e) {
+        edge_front[e] = 1;
+        if (mode_ == SolidMode::SOLID) {
+          edge_intensity[e] = std::max(edge_intensity[e], face_intensity);
+        }
+      };
       if (face_edges_ != nullptr) {
         const FaceEdges& fe = face_edges_[i];
-        if (fe.a < num_edges_) edge_front[fe.a] = 1;
-        if (fe.b < num_edges_) edge_front[fe.b] = 1;
-        if (fe.c < num_edges_) edge_front[fe.c] = 1;
+        if (fe.a < num_edges_) mark_edge(fe.a);
+        if (fe.b < num_edges_) mark_edge(fe.b);
+        if (fe.c < num_edges_) mark_edge(fe.c);
       } else {
         for (size_t e = 0; e < num_edges_; ++e) {
           const Edge& edge = edges_[e];
@@ -183,7 +199,7 @@ void SolidAnimationElement::draw(display::Display& display,
               (face.b == edge.b && face.c == edge.a) ||
               (face.c == edge.a && face.a == edge.b) ||
               (face.c == edge.b && face.a == edge.a)) {
-            edge_front[e] = 1;
+            mark_edge(e);
           }
         }
       }
@@ -192,7 +208,10 @@ void SolidAnimationElement::draw(display::Display& display,
 
   constexpr uint16_t BIAS = 2048;
 
-  if (edges_ != nullptr && mode_ == SolidMode::HIDDEN) {
+  if (edges_ != nullptr &&
+      (mode_ == SolidMode::HIDDEN || mode_ == SolidMode::SOLID)) {
+    auto& visible_edges = scratch.visible_edges;
+    visible_edges.clear();
     for (size_t i = 0; i < num_edges_; i++) {
       if (!edge_front[i]) {
         continue;
@@ -202,24 +221,23 @@ void SolidAnimationElement::draw(display::Display& display,
         continue;
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
-      const Color color = get_color_(std::clamp(depth, 0.0f, 1.0f));
+      visible_edges.push_back(
+          {.depth = depth, .index = static_cast<uint16_t>(i)});
+    }
+    std::sort(
+        visible_edges.begin(), visible_edges.end(),
+        [](const SolidScratch::EdgeDrawItem& a,
+           const SolidScratch::EdgeDrawItem& b) { return a.depth < b.depth; });
+    for (const auto& item : visible_edges) {
+      const Edge& edge = edges_[item.index];
+      const Color color =
+          mode_ == SolidMode::HIDDEN
+              ? get_color_(std::clamp(item.depth, 0.0f, 1.0f))
+              : get_color_(std::clamp(edge_intensity[item.index] + 0.15f, 0.15f,
+                                      1.0f));
       draw_line_depth_(scratch, display, depth_buffer.data(), bounds,
                        px[edge.a], py[edge.a], pz[edge.a], px[edge.b],
                        py[edge.b], pz[edge.b], BIAS, color);
-    }
-  } else if (edges_ != nullptr && mode_ == SolidMode::SOLID) {
-    const Color edge_color = get_color_(1.0f);
-    for (size_t i = 0; i < num_edges_; i++) {
-      if (!edge_front[i]) {
-        continue;
-      }
-      const Edge& edge = edges_[i];
-      if (edge.a >= num_points_ || edge.b >= num_points_) {
-        continue;
-      }
-      draw_line_depth_(scratch, display, depth_buffer.data(), bounds,
-                       px[edge.a], py[edge.a], pz[edge.a], px[edge.b],
-                       py[edge.b], pz[edge.b], BIAS, edge_color);
     }
   }
 
@@ -284,11 +302,12 @@ void SolidAnimationElement::rasterize_triangle_(
                        static_cast<float>(x2 - x0) * (z1_f - z0_f)) *
                       inv_det;
 
-  // Slope-dependent polygon depth offset prevents depth fighting with edges
+  // Slope-dependent polygon depth offset prevents depth fighting with edges;
+  // clamp >= 1 so back-hemisphere triangles still pass > 0 in the depth buffer.
   const float poly_offset =
       std::min(12000.0f, 2.0f * (std::abs(dz_dx) + std::abs(dz_dy)) + 1024.0f);
-  const float z_min_limit = std::max(0.0f, min_z - poly_offset);
-  const float z_max_limit = std::max(0.0f, max_z - poly_offset);
+  const float z_min_limit = std::max(1.0f, min_z - poly_offset);
+  const float z_max_limit = std::max(1.0f, max_z - poly_offset);
 
   const int y_start = std::max(ay, 0);
   const int y_end = std::min(cy, height - 1);

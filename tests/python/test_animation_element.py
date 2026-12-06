@@ -1,11 +1,13 @@
 import unittest
+from unittest import mock
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
+import esphome.core as core
 from esphome.core import Lambda
 
 import test_helpers
-from elements import element_registry
+from elements import animation_3d, element_registry
 
 
 class AnimationElementTests(unittest.TestCase):
@@ -104,3 +106,27 @@ class AnimationElementTests(unittest.TestCase):
         _, custom_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(custom_cfg, comp, parent))
         self.assertIn("cust1->set_draw(", custom_cpp)
         self.assertIn("cust1->set_is_active(", custom_cpp)
+
+    def test_solid_animation_rejects_excessive_vertex_count(self):
+        fake_shape = {
+            "verts": [(0.0, 0.0, 1.0)] * 257,
+            "edges": [(0, 1)],
+            "faces": [(0, 1, 2)],
+            "normals": [(0.0, 0.0, 1.0)],
+        }
+        with mock.patch.dict(animation_3d.SHAPE_DATA, {"huge_mesh": fake_shape}):
+            cfg = {
+                "id": core.ID(
+                    "huge",
+                    is_declaration=True,
+                    type=animation_3d.SolidAnimationElement,
+                ),
+                "shape": "huge_mesh",
+                "mode": animation_3d.SOLID_MODE["WIRE"],
+            }
+            with self.assertRaises(cv.Invalid):
+                test_helpers.run_to_code(
+                    animation_3d.solid_animation_to_code(
+                        cfg, cg.MockObj("comp", "->"), cg.RawExpression("nullptr")
+                    )
+                )

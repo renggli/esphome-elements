@@ -42,8 +42,7 @@ class DefaultSelectTransition : public SelectTransition {
 
   void update(uint32_t now) override {
     if (from_index_ != -1 &&
-        (duration_ms_ == 0 ||
-         (now >= start_time_ && now - start_time_ >= duration_ms_))) {
+        (duration_ms_ == 0 || elapsed_ms(now, start_time_) >= duration_ms_)) {
       cancel();
     }
   }
@@ -59,11 +58,12 @@ class DefaultSelectTransition : public SelectTransition {
     }
 
     float raw_t =
-        ctx.frame_time >= start_time_
-            ? std::clamp(static_cast<float>(ctx.frame_time - start_time_) /
-                             static_cast<float>(duration_ms_),
-                         0.0f, 1.0f)
-            : 0.0f;
+        duration_ms_ == 0
+            ? 1.0f
+            : std::clamp(
+                  static_cast<float>(elapsed_ms(ctx.frame_time, start_time_)) /
+                      static_cast<float>(duration_ms_),
+                  0.0f, 1.0f);
     float p = apply_easing_(raw_t);
     TransitionType mode = effective_type_();
 

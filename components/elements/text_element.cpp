@@ -96,6 +96,7 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
       is_overflowing_ = current_overflow;
       scroll_offset_ = 0.0f;
       last_scroll_time_ = now;
+      has_last_scroll_time_ = true;
       static_start_time_ = now;
       has_static_start_ = true;
     }
@@ -127,10 +128,12 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
   // Update the placement, if we scroll.
   if (should_scroll) {
     if (!ctx.read_only) {
-      if (last_scroll_time_ > 0 && now >= last_scroll_time_) {
-        scroll_offset_ += (now - last_scroll_time_) * scroll_speed_ / 1000.0f;
+      if (has_last_scroll_time_) {
+        scroll_offset_ +=
+            elapsed_ms(now, last_scroll_time_) * scroll_speed_ / 1000.0f;
       }
       last_scroll_time_ = now;
+      has_last_scroll_time_ = true;
     }
     int dist = static_cast<int>(scroll_offset_);
     Point<int> delta = {
@@ -167,8 +170,8 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
     if (!has_static_start_) {
       static_start_time_ = now;
       has_static_start_ = true;
-    } else if (now >= static_start_time_ &&
-               now - static_start_time_ >= scroll_overflow_pause_ms_) {
+    } else if (elapsed_ms(now, static_start_time_) >=
+               scroll_overflow_pause_ms_) {
       static_start_time_ = now;
       on_complete();
     }
@@ -178,12 +181,15 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
 void TextElement::on_show() {
   scroll_offset_ = 0.0f;
   last_scroll_time_ = millis();
+  has_last_scroll_time_ = true;
   static_start_time_ = last_scroll_time_;
   has_static_start_ = true;
   Element::on_show();
 }
 
 void TextElement::on_hide() {
+  has_last_scroll_time_ = false;
+  has_static_start_ = false;
   invalidate_text_cache_();
   Element::on_hide();
 }

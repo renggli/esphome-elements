@@ -1,11 +1,19 @@
 #pragma once
 
+#include <cstdint>
+
 #include "component.h"
 #include "esphome/components/display/display.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/helpers.h"
 
 namespace esphome::elements {
+
+/// Returns wrap-safe elapsed milliseconds from `start` to `now` (0 if behind).
+inline uint32_t elapsed_ms(uint32_t now, uint32_t start) {
+  const int32_t delta = static_cast<int32_t>(now - start);
+  return delta > 0 ? static_cast<uint32_t>(delta) : 0u;
+}
 
 /// Per-frame execution context passed through update_state() and draw().
 struct FrameContext {

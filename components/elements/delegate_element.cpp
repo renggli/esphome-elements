@@ -59,7 +59,7 @@ void TimeoutElement::update_state(const FrameContext& ctx) {
                        : (element_ != nullptr && element_->can_complete()
                               ? 0
                               : min_duration_ms_);
-  if (limit > 0 && now >= start_time_ && now - start_time_ >= limit) {
+  if (limit > 0 && elapsed_ms(now, start_time_) >= limit) {
     start_time_ = now;
     on_complete();
   }
@@ -73,7 +73,7 @@ void TimeoutElement::on_show() {
 void TimeoutElement::on_child_complete(Element* /*child*/) {
   if (!this->visible_) return;
   uint32_t now = millis();
-  if (now - start_time_ >= min_duration_ms_) {
+  if (elapsed_ms(now, start_time_) >= min_duration_ms_) {
     start_time_ = now;
     on_complete();
   }

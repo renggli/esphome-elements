@@ -421,4 +421,56 @@ TEST(SelectElement, UpdateStateScopedToActiveAndOutgoingChildren) {
   EXPECT_EQ(c.update_state_count, 0);
 }
 
+TEST(SelectTransition, MillisRolloverAndZeroDurationReadOnly) {
+  MockElement a, b;
+  a.draw_callback = [](display::Display& d, const display::Rect& rect) {
+    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(200, 0, 0));
+  };
+  b.draw_callback = [](display::Display& d, const display::Rect& rect) {
+    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(0, 200, 0));
+  };
+
+  SequenceElement seq(nullptr, nullptr);
+  seq.add_element(&a);
+  seq.add_element(&b);
+  seq.set_transition(TransitionType::SLIDE_LEFT, 200, TransitionEasing::LINEAR,
+                     true);
+
+  esphome::test::g_mock_millis = 0xFFFFFF9Cu;  // UINT32_MAX - 99
+  seq.update_visibility(true);
+  seq.update_state(make_ctx(0xFFFFFF9Cu));
+  seq.update_visibility(true);
+
+  seq.next();  // starts transition at UINT32_MAX - 99
+  seq.update_visibility(true);
+
+  // 100ms elapsed across wraparound (now = 0) -> midpoint 50% (dx = 4 on width
+  // 8)
+  MockDisplay disp(8, 4);
+  seq.draw(disp, display::Rect(0, 0, 8, 4), make_ctx(0u));
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 0, 0));
+  EXPECT_EQ(disp.get_pixel(7, 0), Color(0, 200, 0));
+
+  // 200ms elapsed across wraparound -> completes transition
+  seq.update_state(make_ctx(100u));
+  seq.update_visibility(true);
+  EXPECT_FALSE(a.is_visible());
+  EXPECT_TRUE(b.is_visible());
+
+  // duration == 0 under read_only == true must not divide by zero / NaN
+  SequenceElement zero_seq(nullptr, nullptr);
+  zero_seq.add_element(&a);
+  zero_seq.add_element(&b);
+  zero_seq.set_transition(TransitionType::FADE, 0, TransitionEasing::LINEAR,
+                          true);
+  esphome::test::g_mock_millis = 1000;
+  zero_seq.update_visibility(true);
+  zero_seq.update_state(make_ctx(1000));
+  zero_seq.update_visibility(true);
+  zero_seq.next();
+  MockDisplay ro_disp(8, 4);
+  zero_seq.draw(ro_disp, display::Rect(0, 0, 8, 4), make_ctx(1000, 0.0f, true));
+  EXPECT_EQ(ro_disp.get_pixel(0, 0), Color(0, 200, 0));
+}
+
 }  // namespace esphome::elements::test

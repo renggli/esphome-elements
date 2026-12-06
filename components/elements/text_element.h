@@ -69,6 +69,7 @@ class TextElement : public Element {
   float scroll_speed_ = 10.0f;  // pixels per second
   float scroll_offset_ = 0.0f;
   uint32_t last_scroll_time_ = 0;
+  bool has_last_scroll_time_ = false;
   bool scroll_overflow_only_ = false;
   uint32_t scroll_overflow_pause_ms_ = 0;
   bool is_overflowing_ = false;

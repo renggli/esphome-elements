@@ -324,4 +324,31 @@ TEST(TextElement, PerFrameTextCacheDeduplicatesEvaluations) {
   EXPECT_EQ(eval_count, 3);
 }
 
+TEST(TextElement, ScrollWorksAtZeroMillisAndAcrossRollover) {
+  MockDisplay disp(24, 16);
+  MockFont font(6, 8);
+  StaticTextElement st(nullptr, nullptr);
+  st.set_font(&font);
+  st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  st.set_scroll_speed(20.0f);
+  st.set_text("HELLO WORLD");
+
+  // Starting at millis() == 0 advances normally on next frame.
+  esphome::test::g_mock_millis = 0;
+  st.update_visibility(true);
+  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(0));
+  int x_zero = disp.print_calls.back().x;
+  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(250));
+  EXPECT_EQ(disp.print_calls.back().x, x_zero - 5);
+
+  // Wraparound across UINT32_MAX advances smoothly without freezing.
+  st.update_visibility(false);
+  esphome::test::g_mock_millis = 0xFFFFFFCEu;  // UINT32_MAX - 49
+  st.update_visibility(true);
+  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(0xFFFFFFCEu));
+  int x_wrap0 = disp.print_calls.back().x;
+  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(50u));  // +100ms -> -2px
+  EXPECT_EQ(disp.print_calls.back().x, x_wrap0 - 2);
+}
+
 }  // namespace esphome::elements::test

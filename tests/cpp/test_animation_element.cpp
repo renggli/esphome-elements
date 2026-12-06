@@ -515,4 +515,24 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
                                   make_ctx(250, 0.05f, false));
 }
 
+TEST(AnimationElement, MillisRolloverAndBehindStartTime) {
+  float seen_time = -1.0f;
+  CustomAnimationElement anim(nullptr, nullptr);
+  anim.set_draw([&](CustomAnimationElement&, display::Display&,
+                    const display::Rect&, float t) { seen_time = t; });
+
+  esphome::test::g_mock_millis = 0xFFFFFFCEu;  // UINT32_MAX - 49
+  anim.update_visibility(true);
+
+  MockDisplay disp(8, 8);
+  // Stale timestamp slightly behind start_time_ clamps to 0.
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 8, 8),
+                              make_ctx(0xFFFFFFC0u));
+  EXPECT_NEAR(seen_time, 0.0f, 0.001f);
+
+  // Across wraparound: (50 - (UINT32_MAX - 49)) == 100ms -> 0.1s
+  anim.AnimationElement::draw(disp, display::Rect(0, 0, 8, 8), make_ctx(50u));
+  EXPECT_NEAR(seen_time, 0.1f, 0.002f);
+}
+
 }  // namespace esphome::elements::test

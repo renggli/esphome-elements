@@ -24,9 +24,7 @@ void AnimationElement::draw(display::Display& display,
                             const FrameContext& ctx) {
   if (color_scheme_ == nullptr) set_color_scheme(&DEFAULT_SCHEME);
   const float elapsed_s =
-      ctx.frame_time >= start_time_
-          ? static_cast<float>(ctx.frame_time - start_time_) / 1000.0f
-          : 0.0f;
+      static_cast<float>(elapsed_ms(ctx.frame_time, start_time_)) / 1000.0f;
   float time = elapsed_s * speed_ * get_time_scale_();
   draw(display, bounds, time, ctx);
 }

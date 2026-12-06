@@ -147,4 +147,39 @@ TEST(PaddingElement, InsetsCollapseAndNestedPadding) {
   EXPECT_EQ(child.draw_bounds.size(), size_t(0));
 }
 
+TEST(TimeoutElement, MillisRollover) {
+  MockElement non_completable(nullptr, nullptr, true, false);
+  TimeoutElement timeout(nullptr, nullptr);
+  timeout.set_element(&non_completable);
+  timeout.set_duration(100);
+  int completed = 0;
+  timeout.add_on_complete_callback([&](Element*) { completed++; });
+
+  esphome::test::g_mock_millis = 0xFFFFFFCEu;  // UINT32_MAX - 49
+  timeout.update_visibility(true);
+
+  timeout.update_state(make_ctx(0xFFFFFFC0u));  // behind start -> 0ms
+  timeout.update_state(make_ctx(49u));          // 99ms elapsed
+  EXPECT_EQ(completed, 0);
+
+  esphome::test::g_mock_millis = 50u;
+  timeout.update_state(make_ctx(50u));  // 100ms elapsed across wraparound
+  EXPECT_EQ(completed, 1);
+
+  MockElement completable(nullptr, nullptr, true, true);
+  TimeoutElement min_t(nullptr, nullptr);
+  min_t.set_element(&completable);
+  min_t.set_min_duration(100);
+  int min_done = 0;
+  min_t.add_on_complete_callback([&](Element*) { min_done++; });
+  esphome::test::g_mock_millis = 0xFFFFFFCEu;
+  min_t.update_visibility(true);
+  esphome::test::g_mock_millis = 49u;
+  min_t.on_child_complete(&completable);
+  EXPECT_EQ(min_done, 0);
+  esphome::test::g_mock_millis = 50u;
+  min_t.on_child_complete(&completable);
+  EXPECT_EQ(min_done, 1);
+}
+
 }  // namespace esphome::elements::test

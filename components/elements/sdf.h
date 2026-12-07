@@ -86,10 +86,10 @@ inline float sd_rounded_box(float px, float py, float cx, float cy, float hx,
   return sd_box(px, py, cx, cy, hx - r, hy - r) - r;
 }
 
-/// Unsigned Euclidean distance from `(px, py)` to the line segment from
+/// Squared Euclidean distance from `(px, py)` to the line segment from
 /// `(ax, ay)` to `(bx, by)`.
-inline float sd_segment(float px, float py, float ax, float ay, float bx,
-                        float by) {
+inline float sd_segment_sq(float px, float py, float ax, float ay, float bx,
+                           float by) {
   float pax = px - ax;
   float pay = py - ay;
   float bax = bx - ax;
@@ -100,7 +100,14 @@ inline float sd_segment(float px, float py, float ax, float ay, float bx,
                 : 0.0f;
   float dx = pax - bax * h;
   float dy = pay - bay * h;
-  return std::sqrt(dx * dx + dy * dy);
+  return dx * dx + dy * dy;
+}
+
+/// Unsigned Euclidean distance from `(px, py)` to the line segment from
+/// `(ax, ay)` to `(bx, by)`.
+inline float sd_segment(float px, float py, float ax, float ay, float bx,
+                        float by) {
+  return std::sqrt(sd_segment_sq(px, py, ax, ay, bx, by));
 }
 
 /// Signed distance to a tapered capsule connecting disks `(ax, ay, ra)` and
@@ -221,17 +228,24 @@ inline float sd_diamond(float px, float py, float cx, float cy, float r) {
 inline float sd_sine_wave(float px, float py, float x0, float x1, float y_mid,
                           float amp, float phase, float half_width,
                           bool taper_end = true) {
-  constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
-  float span = std::max(0.001f, x1 - x0);
-  float best = 1e9f;
   constexpr int kSamples = 14;
+  constexpr float kCosStep = 0.90096887f;  // cos(2*pi/14)
+  constexpr float kSinStep = 0.43388374f;  // sin(2*pi/14)
+  float span = std::max(0.001f, x1 - x0);
+  float dx_step = span / static_cast<float>(kSamples);
+  float best_sq = 1e18f;
+  float s = std::sin(phase);
+  float c = std::cos(phase);
   float prev_x = x0;
-  float prev_y = y_mid + amp * std::sin(phase);
+  float prev_y = y_mid + amp * s;
   for (int i = 1; i <= kSamples; ++i) {
-    float u = static_cast<float>(i) / static_cast<float>(kSamples);
-    float nx = x0 + span * u;
-    float ny = y_mid + amp * std::sin(u * kTwoPi + phase);
-    best = std::min(best, sd_segment(px, py, prev_x, prev_y, nx, ny));
+    float s_next = s * kCosStep + c * kSinStep;
+    float c_next = c * kCosStep - s * kSinStep;
+    s = s_next;
+    c = c_next;
+    float nx = x0 + dx_step * static_cast<float>(i);
+    float ny = y_mid + amp * s;
+    best_sq = std::min(best_sq, sd_segment_sq(px, py, prev_x, prev_y, nx, ny));
     prev_x = nx;
     prev_y = ny;
   }
@@ -239,7 +253,7 @@ inline float sd_sine_wave(float px, float py, float x0, float x1, float y_mid,
   float end_taper = taper_end ? sdf_smoothstep(1.0f, 0.82f, u_px) : 1.0f;
   float taper = sdf_smoothstep(0.0f, 0.18f, u_px) * end_taper;
   float w = half_width * (0.35f + 0.65f * taper);
-  return best - w;
+  return std::sqrt(best_sq) - w;
 }
 
 /// Signed distance to a stroked circular arc of radius `r` and `half_width`
@@ -247,23 +261,25 @@ inline float sd_sine_wave(float px, float py, float x0, float x1, float y_mid,
 /// end caps.
 inline float sd_arc(float px, float py, float cx, float cy, float r, float a0,
                     float a1, float half_width) {
-  constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
   float dx = px - cx;
   float dy = py - cy;
-  float ang = std::atan2(dy, dx);
-  float mid = 0.5f * (a0 + a1);
   float half = 0.5f * (a1 - a0);
-  float diff = std::fmod(ang - mid + kTwoPi * 1.5f, kTwoPi) - kTwoPi * 0.5f;
-  if (std::abs(diff) <= half) {
+  if (half >= std::numbers::pi_v<float>) {
     return std::abs(std::sqrt(dx * dx + dy * dy) - r) - half_width;
   }
-  float ax = cx + r * std::cos(a0);
-  float ay = cy + r * std::sin(a0);
-  float bx = cx + r * std::cos(a1);
-  float by = cy + r * std::sin(a1);
-  float da = std::sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay));
-  float db = std::sqrt((px - bx) * (px - bx) + (py - by) * (py - by));
-  return std::min(da, db) - half_width;
+  float mid = 0.5f * (a0 + a1);
+  float cm = std::cos(mid);
+  float sm = std::sin(mid);
+  float rx = dx * cm + dy * sm;
+  float ry = std::abs(-dx * sm + dy * cm);
+  float ch = std::cos(half);
+  float sh = std::sin(half);
+  if (half > 0.0f && ry * ch <= rx * sh) {
+    return std::abs(std::sqrt(rx * rx + ry * ry) - r) - half_width;
+  }
+  float ex = rx - r * ch;
+  float ey = ry - r * sh;
+  return std::sqrt(ex * ex + ey * ey) - half_width;
 }
 
 /// Signed distance in bar-local coordinates (`along` axis, `perp >= 0`
@@ -283,10 +299,14 @@ inline float sd_tapered_bar(float along, float perp, float start, float end,
   if (std::abs(half_w0 - half_w1) < 1e-5f) {
     return sd_box(along, perp, 0.5f * (start + end), 0.0f, 0.5f * len, half_w0);
   }
-  const float d0 = sd_segment(along, perp, start, 0.0f, start, half_w0);
-  const float d1 = sd_segment(along, perp, start, half_w0, end, half_w1);
-  const float d2 = sd_segment(along, perp, end, half_w1, end, 0.0f);
-  const float d = std::min({d0, d1, d2});
+  const float dx0 = along - start;
+  const float dy0 = perp - std::clamp(perp, 0.0f, std::max(0.0f, half_w0));
+  const float d0_sq = dx0 * dx0 + dy0 * dy0;
+  const float d1_sq = sd_segment_sq(along, perp, start, half_w0, end, half_w1);
+  const float dx2 = along - end;
+  const float dy2 = perp - std::clamp(perp, 0.0f, std::max(0.0f, half_w1));
+  const float d2_sq = dx2 * dx2 + dy2 * dy2;
+  const float d = std::sqrt(std::min({d0_sq, d1_sq, d2_sq}));
   const float u = (along - start) / len;
   const float hw_at = half_w0 + (half_w1 - half_w0) * u;
   const bool inside = (along >= start && along <= end && perp <= hw_at);
@@ -295,9 +315,11 @@ inline float sd_tapered_bar(float along, float perp, float start, float end,
 
 /// Polynomial smooth minimum of two signed distances (blend radius `k`).
 inline float sdf_smin(float a, float b, float k) {
-  if (k <= 0.0f) return std::min(a, b);
-  const float h = std::max(k - std::abs(a - b), 0.0f) / k;
-  return std::min(a, b) - h * h * k * 0.25f;
+  const float m = std::min(a, b);
+  if (k <= 0.0f) return m;
+  const float h = k - std::abs(a - b);
+  if (h <= 0.0f) return m;
+  return m - h * h * (0.25f / k);
 }
 
 /// Polynomial smooth maximum of two signed distances (blend radius `k`).
@@ -310,16 +332,49 @@ inline float sdf_smax(float a, float b, float k) {
 /// oriented with a flat horizontal edge at `y = r`.
 inline float sd_regular_polygon(float px, float py, float r, int sides) {
   if (sides < 3) return sd_circle(px, py, 0.0f, 0.0f, r);
-  const float an = 3.14159265f / static_cast<float>(sides);
+  if (sides == 4) return sd_box(px, py, 0.0f, 0.0f, r, r);
+  if (sides == 3) {
+    constexpr float kSqrt3 = 1.73205081f;
+    float x = std::abs(px);
+    float y = -py;
+    if (x + kSqrt3 * y > 0.0f) {
+      const float nx = 0.5f * x - 0.5f * kSqrt3 * y;
+      const float ny = -0.5f * kSqrt3 * x - 0.5f * y;
+      x = nx;
+      y = ny;
+    }
+    const float half_base = r * kSqrt3;
+    const float dx = x - std::clamp(x, -half_base, half_base);
+    const float dy = -r - y;
+    return (dy > 0.0f) ? std::sqrt(dx * dx + dy * dy) : dy;
+  }
+  if (sides == 6) {
+    constexpr float kHalfSqrt3 = 0.86602540f;
+    constexpr float kInvSqrt3 = 0.57735027f;
+    float x = std::abs(px);
+    float y = std::abs(py);
+    const float dot = -kHalfSqrt3 * x + 0.5f * y;
+    if (dot < 0.0f) {
+      x += kHalfSqrt3 * 2.0f * dot;
+      y -= dot;
+    }
+    x = std::abs(x);
+    const float dx = x - std::min(x, r * kInvSqrt3);
+    const float dy = y - r;
+    if (dx <= 0.0f) return dy;
+    const float cy = std::max(dy, 0.0f);
+    return std::sqrt(dx * dx + cy * cy);
+  }
+  const float an = std::numbers::pi_v<float> / static_cast<float>(sides);
   const float en = 2.0f * an;
   float angle = std::atan2(px, py);
   angle -= en * std::floor((angle + an) / en);
-  const float len = std::hypot(px, py);
+  const float len = std::sqrt(px * px + py * py);
   const float lx = len * std::cos(angle);
   const float ly = std::abs(len * std::sin(angle));
   const float dx = lx - r;
   const float dy = std::max(ly - r * std::tan(an), 0.0f);
-  return (dx > 0.0f) ? std::hypot(dx, dy) : dx;
+  return (dx > 0.0f) ? std::sqrt(dx * dx + dy * dy) : dx;
 }
 
 /// Signed distance to a symmetric star with `points` outer tips at radius `r`
@@ -328,12 +383,34 @@ inline float sd_star_polygon(float px, float py, float r, int points,
                              float inner_ratio) {
   if (points < 3) return sd_circle(px, py, 0.0f, 0.0f, r);
   const float ratio = std::clamp(inner_ratio, 0.05f, 1.0f);
-  const float an = 3.14159265f / static_cast<float>(points);
+  if (points == 5) {
+    constexpr float kCos36 = 0.80901699f;
+    constexpr float kSin36 = 0.58778525f;
+    float x = std::abs(px);
+    float y = -py;
+    const float dot1 = x * kCos36 - y * kSin36;
+    if (dot1 > 0.0f) {
+      x -= 2.0f * dot1 * kCos36;
+      y += 2.0f * dot1 * kSin36;
+    }
+    const float dot2 = -x * kCos36 - y * kSin36;
+    if (dot2 > 0.0f) {
+      x += 2.0f * dot2 * kCos36;
+      y += 2.0f * dot2 * kSin36;
+    }
+    x = std::abs(x);
+    const float bx = r * ratio * kSin36;
+    const float by = r * ratio * kCos36;
+    const float d = sd_segment(x, y, 0.0f, r, bx, by);
+    const float cross = (by - r) * x - bx * (y - r);
+    return (cross > 0.0f) ? -d : d;
+  }
+  const float an = std::numbers::pi_v<float> / static_cast<float>(points);
   const float en = 2.0f * an;
   float angle = std::atan2(px, -py);
   angle -= en * std::floor((angle + an) / en);
   angle = std::abs(angle);
-  const float len = std::hypot(px, py);
+  const float len = std::sqrt(px * px + py * py);
   const float lx = len * std::cos(angle);
   const float ly = len * std::sin(angle);
   const float bx = r * ratio * std::cos(an);

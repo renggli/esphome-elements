@@ -10,11 +10,15 @@ namespace esphome::elements {
 
 namespace {
 
+inline float aa_cov_inv(float dist, float inv_aa) {
+  return sdf_clamp01(0.5f - dist * inv_aa);
+}
+
 struct NormGrid {
   float half_w;
   float half_h;
   float scale;
-  float px_size;
+  float inv_px_size;
 
   static NormGrid from_bounds(int width, int height) {
     const float inv_min = 1.0f / static_cast<float>(std::min(width, height));
@@ -23,7 +27,7 @@ struct NormGrid {
         .half_w = 0.5f * static_cast<float>(width),
         .half_h = 0.5f * static_cast<float>(height),
         .scale = s,
-        .px_size = s,
+        .inv_px_size = 1.0f / s,
     };
   }
 
@@ -39,33 +43,39 @@ struct NormGrid {
 struct ShadowObstacle {
   float cx, cy;
   float radius;
+  float bound_r;
   float cos_a, sin_a;
   int kind;
 };
-
-float evaluate_obstacle(float px, float py, const ShadowObstacle& ob) {
-  const float dx = px - ob.cx;
-  const float dy = py - ob.cy;
-  const float rx = dx * ob.cos_a + dy * ob.sin_a;
-  const float ry = -dx * ob.sin_a + dy * ob.cos_a;
-  switch (ob.kind) {
-    case 0:
-      return sd_circle(dx, dy, 0.0f, 0.0f, ob.radius);
-    case 1:
-      return sd_rounded_box(rx, ry, 0.0f, 0.0f, ob.radius * 0.9f,
-                            ob.radius * 0.65f, ob.radius * 0.2f);
-    case 2:
-      return sd_regular_polygon(rx, ry, ob.radius * 0.65f, 3);
-    default:
-      return sd_star_polygon(rx, ry, ob.radius * 1.1f, 5, 0.48f);
-  }
-}
 
 float evaluate_shadows_scene(float px, float py, const ShadowObstacle* obs,
                              int count) {
   float d = 1e6f;
   for (int i = 0; i < count; ++i) {
-    d = std::min(d, evaluate_obstacle(px, py, obs[i]));
+    const ShadowObstacle& ob = obs[i];
+    const float dx = px - ob.cx;
+    const float dy = py - ob.cy;
+    const float dist2 = dx * dx + dy * dy;
+    if (d < 1e5f) {
+      const float limit = d + ob.bound_r;
+      if (limit > 0.0f && dist2 >= limit * limit) continue;
+    }
+    float di;
+    if (ob.kind == 0) {
+      di = std::sqrt(dist2) - ob.radius;
+    } else {
+      const float rx = dx * ob.cos_a + dy * ob.sin_a;
+      const float ry = -dx * ob.sin_a + dy * ob.cos_a;
+      if (ob.kind == 1) {
+        di = sd_rounded_box(rx, ry, 0.0f, 0.0f, ob.radius * 0.9f,
+                            ob.radius * 0.65f, ob.radius * 0.2f);
+      } else if (ob.kind == 2) {
+        di = sd_regular_polygon(rx, ry, ob.radius * 0.65f, 3);
+      } else {
+        di = sd_star_polygon(rx, ry, ob.radius * 1.1f, 5, 0.48f);
+      }
+    }
+    d = std::min(d, di);
   }
   return d;
 }
@@ -98,85 +108,101 @@ void ShadowsAnimationElement::draw(display::Display& display,
   const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0 || count_ <= 0) return;
 
-  const float lx = 0.62f * std::cos(time * 0.9f);
-  const float ly = 0.56f * std::sin(time * 0.67f);
+  const float lx = 0.74f * std::cos(time * 0.85f);
+  const float ly = 0.70f * std::sin(time * 0.85f);
 
   constexpr int kMaxObstacles = 8;
   const int count = std::min(count_, kMaxObstacles);
   ShadowObstacle obs[kMaxObstacles];
   for (int i = 0; i < count; ++i) {
     const float angle_seed =
-        TWO_PI_F * animation_noise(i, 1, start_time_) +
-        static_cast<float>(i) * (TWO_PI_F / static_cast<float>(count));
-    const float orbit_r = 0.38f + 0.34f * animation_noise(i, 2, start_time_);
-    const float phase =
-        time * (0.45f + 0.25f * ((i & 1) ? 1.0f : -1.0f)) + angle_seed;
-    const float rot = time * (0.6f + 0.2f * static_cast<float>(i)) + angle_seed;
-    float cx = orbit_r * std::cos(phase);
-    float cy = orbit_r * std::sin(phase * 0.87f + 0.4f);
-    const float radius = 0.14f + 0.05f * animation_noise(i, 3, start_time_);
-    const float min_sep = radius + 0.16f;
+        static_cast<float>(i) * (TWO_PI_F / static_cast<float>(count)) +
+        0.25f * (animation_noise(i, 1, start_time_) - 0.5f);
+    const float orbit_r = 0.34f + 0.08f * animation_noise(i, 2, start_time_);
+    const float rot =
+        time * (0.35f + 0.12f * static_cast<float>(i)) + angle_seed;
+    float cx = orbit_r * std::cos(angle_seed);
+    float cy = orbit_r * std::sin(angle_seed);
+    const float radius = 0.10f + 0.03f * animation_noise(i, 3, start_time_);
+    const float min_sep = radius + 0.18f;
     const float dlx = cx - lx;
     const float dly = cy - ly;
-    const float dl = std::hypot(dlx, dly);
-    if (dl < min_sep) {
-      if (dl > 1e-4f) {
-        cx = lx + (dlx / dl) * min_sep;
-        cy = ly + (dly / dl) * min_sep;
+    const float dl_sq = dlx * dlx + dly * dly;
+    if (dl_sq < min_sep * min_sep) {
+      if (dl_sq > 1e-8f) {
+        const float scale_sep = min_sep / std::sqrt(dl_sq);
+        cx = lx + dlx * scale_sep;
+        cy = ly + dly * scale_sep;
       } else {
         cx = lx + min_sep;
       }
+    }
+    const int kind = i % 4;
+    float bound_r = radius;
+    if (kind == 1) {
+      bound_r = 1.12f * radius;
+    } else if (kind == 2) {
+      bound_r = 1.31f * radius;
+    } else if (kind == 3) {
+      bound_r = 1.11f * radius;
     }
     obs[i] = {
         .cx = cx,
         .cy = cy,
         .radius = radius,
+        .bound_r = bound_r,
         .cos_a = std::cos(rot),
         .sin_a = std::sin(rot),
-        .kind = i % 4,
+        .kind = kind,
     };
   }
 
   const NormGrid grid = NormGrid::from_bounds(width, height);
+  const float inv_rim_aa = grid.inv_px_size / 0.9f;
+  const float nx0 = grid.norm_x(0);
 
   for (int y = 0; y < height; ++y) {
     const float ny = grid.norm_y(y);
-    for (int x = 0; x < width; ++x) {
-      const float nx = grid.norm_x(x);
+    const float to_ly = ly - ny;
+    const float to_ly_sq = to_ly * to_ly;
+    float nx = nx0;
+    for (int x = 0; x < width; ++x, nx += grid.scale) {
       const float scene_d = evaluate_shadows_scene(nx, ny, obs, count);
       const float to_lx = lx - nx;
-      const float to_ly = ly - ny;
-      const float light_dist = std::hypot(to_lx, to_ly);
+      const float light_dist_sq = to_lx * to_lx + to_ly_sq;
+      const float light_dist = std::sqrt(light_dist_sq);
 
       float shadow = 1.0f;
       if (scene_d <= 0.0f) {
         shadow = 0.0f;
       } else if (light_dist > 0.02f) {
-        const float dir_x = to_lx / light_dist;
-        const float dir_y = to_ly / light_dist;
+        const float inv_ld = 1.0f / light_dist;
+        const float dir_x = to_lx * inv_ld;
+        const float dir_y = to_ly * inv_ld;
         float t = 0.025f;
-        for (int step = 0; step < 14 && t < light_dist; ++step) {
+        for (int step = 0; step < 16 && t < light_dist; ++step) {
           const float h = evaluate_shadows_scene(nx + dir_x * t, ny + dir_y * t,
                                                  obs, count);
           if (h < 0.002f) {
             shadow = 0.0f;
             break;
           }
-          shadow = std::min(shadow, 10.0f * h / t);
-          t += std::max(h, 0.03f);
+          shadow = std::min(shadow, 14.0f * h / t);
+          t += std::max(h, 0.02f);
         }
         shadow = sdf_clamp01(shadow);
       }
 
-      const float falloff = 1.0f / (1.0f + 1.6f * light_dist * light_dist);
-      const float orb = sdf_aa_coverage(light_dist - 0.075f, grid.px_size);
-      const float floor_lit = (0.04f + 0.86f * shadow) * falloff;
+      const float falloff = 1.0f / (1.0f + 0.45f * light_dist_sq);
+      const float orb = aa_cov_inv(light_dist - 0.075f, grid.inv_px_size);
+      const float orb_halo = 0.35f * std::exp(-light_dist_sq * 18.0f);
+      const float floor_lit = (0.04f + 0.88f * shadow) * falloff;
       const float rim =
-          sdf_aa_coverage(std::abs(scene_d), grid.px_size * 0.9f) *
-          (0.35f + 0.65f * falloff);
-      const float body = sdf_aa_coverage(scene_d, grid.px_size);
-      float val = floor_lit * (1.0f - body) + 0.08f * body;
+          aa_cov_inv(std::abs(scene_d), inv_rim_aa) * (0.25f + 0.75f * falloff);
+      const float body = aa_cov_inv(scene_d, grid.inv_px_size);
+      float val = floor_lit * (1.0f - body) + 0.03f * body;
       val = std::max(val, 0.72f * rim);
+      val = std::max(val, orb_halo);
       val = std::max(val, orb);
       display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
     }
@@ -218,23 +244,50 @@ void LavaLampAnimationElement::draw(display::Display& display,
   }
 
   const NormGrid grid = NormGrid::from_bounds(width, height);
+  constexpr int kStackW = 64;
+  float stack_wave[kStackW];
+  RAMBuffer<float> heap_wave;
+  float* wave_x = stack_wave;
+  if (width > kStackW) {
+    if (!heap_wave.resize(static_cast<size_t>(width))) return;
+    wave_x = heap_wave.data();
+  }
+  const float time_wave = time * 1.4f;
+  const float nx0 = grid.norm_x(0);
+  {
+    float nx = nx0;
+    for (int x = 0; x < width; ++x, nx += grid.scale) {
+      wave_x[x] = 0.03f * std::sin(nx * 3.2f + time_wave);
+    }
+  }
+
+  const float inv_aa = grid.inv_px_size / 1.2f;
+  constexpr float kInvCore = 1.0f / 0.24f;
+  float dy_sq[kMaxBlobs];
+
   for (int y = 0; y < height; ++y) {
     const float ny = grid.norm_y(y);
-    for (int x = 0; x < width; ++x) {
-      const float nx = grid.norm_x(x);
-      const float wave = 0.03f * std::sin(nx * 3.2f + time * 1.4f);
+    for (int i = 0; i < count; ++i) {
+      const float dy = ny - blobs[i].cy;
+      dy_sq[i] = dy * dy;
+    }
+    float nx = nx0;
+    for (int x = 0; x < width; ++x, nx += grid.scale) {
+      const float wave = wave_x[x];
       float d = std::min(0.86f - ny + wave, ny + 0.86f - wave);
       for (int i = 0; i < count; ++i) {
-        const float bd =
-            sd_circle(nx, ny, blobs[i].cx, blobs[i].cy, blobs[i].r);
+        const float dx = nx - blobs[i].cx;
+        const float bd = std::sqrt(dx * dx + dy_sq[i]) - blobs[i].r;
         d = sdf_smin(d, bd, 0.28f);
       }
 
-      const float inside = sdf_aa_coverage(d, grid.px_size * 1.2f);
-      const float core = sdf_clamp01(-d / 0.22f);
-      const float halo = 0.18f * std::exp(-std::max(d, 0.0f) * 5.0f);
-      const float val =
-          inside * (0.52f + 0.48f * core) + (1.0f - inside) * halo;
+      const float inside = aa_cov_inv(d, inv_aa);
+      const float core = sdf_clamp01(-d * kInvCore);
+      float val = inside * (0.22f + 0.78f * core);
+      if (inside < 1.0f && d < 1.2f) {
+        const float halo = 0.12f * std::exp(-std::max(d, 0.0f) * 6.0f);
+        val += (1.0f - inside) * halo;
+      }
       display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
     }
   }
@@ -253,22 +306,28 @@ void KaleidoscopeAnimationElement::draw(display::Display& display,
 
   const float sector = PI_F / static_cast<float>(count_);
   const float two_sector = 2.0f * sector;
+  const float inv_two_sector = 1.0f / two_sector;
   const float rot = time * 0.35f;
+  const float time_phase = time * 2.4f;
   const float c1x = 0.42f + 0.16f * std::sin(time * 0.9f);
   const float c1y = 0.14f * std::cos(time * 1.25f);
   const float c2x = 0.68f + 0.14f * std::cos(time * 0.7f);
   const float c2y = 0.12f * std::sin(time * 1.1f);
   const NormGrid grid = NormGrid::from_bounds(width, height);
+  const float inv_rim_aa = grid.inv_px_size / 1.1f;
+  const float nx0 = grid.norm_x(0);
 
   for (int y = 0; y < height; ++y) {
     const float ny = grid.norm_y(y);
-    for (int x = 0; x < width; ++x) {
-      const float nx = grid.norm_x(x);
+    const float ny_sq = ny * ny;
+    float nx = nx0;
+    for (int x = 0; x < width; ++x, nx += grid.scale) {
       float angle = std::atan2(ny, nx) + rot;
-      angle -= two_sector * std::floor(angle / two_sector);
+      angle -= two_sector * std::floor(angle * inv_two_sector);
       if (angle > sector) angle = two_sector - angle;
 
-      const float rad = std::hypot(nx, ny);
+      const float rad_sq = nx * nx + ny_sq;
+      const float rad = std::sqrt(rad_sq);
       const float kx = rad * std::cos(angle);
       const float ky = rad * std::sin(angle);
 
@@ -278,12 +337,11 @@ void KaleidoscopeAnimationElement::draw(display::Display& display,
       float d = sdf_smin(d_box, d_circ, 0.09f);
       d = sdf_smin(d, d_center, 0.06f);
 
-      const float wave = 0.5f + 0.5f * std::cos(d * 13.0f - time * 2.4f);
-      const float isoline = std::pow(wave, 1.8f);
-      const float rim =
-          sdf_aa_coverage(std::abs(d) - 0.025f, grid.px_size * 1.1f);
-      const float falloff = 1.0f / (1.0f + 0.6f * rad * rad);
-      const float val = std::max(isoline * 0.82f, rim) * falloff;
+      const float wave = 0.5f + 0.5f * std::cos(d * 13.0f - time_phase);
+      const float isoline = wave * (0.15f + 0.85f * wave);
+      const float rim = aa_cov_inv(std::abs(d) - 0.025f, inv_rim_aa);
+      const float falloff = 1.0f / (1.0f + 0.30f * rad_sq);
+      const float val = std::max(isoline * 0.94f, rim) * falloff;
       display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
     }
   }
@@ -312,26 +370,37 @@ void MorphAnimationElement::draw(display::Display& display,
   const float ca = std::cos(rot);
   const float sa = std::sin(rot);
   const NormGrid grid = NormGrid::from_bounds(width, height);
+  const float inv_rim_aa = grid.inv_px_size / 1.1f;
+  const float time_phase = time * 3.2f;
+  constexpr float kInvCore = 1.0f / 0.35f;
+  const float nx0 = grid.norm_x(0);
+  const float step_rx = grid.scale * ca;
+  const float step_ry = -grid.scale * sa;
 
   for (int y = 0; y < height; ++y) {
     const float ny = grid.norm_y(y);
-    for (int x = 0; x < width; ++x) {
-      const float nx = grid.norm_x(x);
-      const float rx = nx * ca + ny * sa;
-      const float ry = -nx * sa + ny * ca;
+    float rx = nx0 * ca + ny * sa;
+    float ry = -nx0 * sa + ny * ca;
+    for (int x = 0; x < width; ++x, rx += step_rx, ry += step_ry) {
+      float d;
+      if (blend <= 0.0f) {
+        d = evaluate_morph_shape(rx, ry, idx0);
+      } else if (blend >= 1.0f) {
+        d = evaluate_morph_shape(rx, ry, idx1);
+      } else {
+        const float d0 = evaluate_morph_shape(rx, ry, idx0);
+        const float d1 = evaluate_morph_shape(rx, ry, idx1);
+        d = d0 + (d1 - d0) * blend;
+      }
 
-      const float d0 = evaluate_morph_shape(rx, ry, idx0);
-      const float d1 = evaluate_morph_shape(rx, ry, idx1);
-      const float d = d0 + (d1 - d0) * blend;
-
-      const float fill = sdf_aa_coverage(d, grid.px_size);
-      const float rim =
-          sdf_aa_coverage(std::abs(d) - 0.018f, grid.px_size * 1.1f);
+      const float fill = aa_cov_inv(d, grid.inv_px_size);
+      const float rim = aa_cov_inv(std::abs(d) - 0.018f, inv_rim_aa);
       const float echo =
-          (d > 0.0f) ? (0.5f + 0.5f * std::cos(d * 14.0f - time * 3.2f)) *
-                           std::exp(-d * 2.3f) * 0.78f
-                     : 0.0f;
-      const float core = sdf_clamp01(-d / 0.35f);
+          (d > 0.0f && d < 2.0f)
+              ? (0.5f + 0.5f * std::cos(d * 14.0f - time_phase)) *
+                    std::exp(-d * 2.3f) * 0.78f
+              : 0.0f;
+      const float core = sdf_clamp01(-d * kInvCore);
       float val = fill * (0.45f + 0.40f * core) + (1.0f - fill) * echo;
       val = std::max(val, rim * 0.98f);
       display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
@@ -352,50 +421,80 @@ void TruchetAnimationElement::draw(display::Display& display,
 
   const NormGrid grid = NormGrid::from_bounds(width, height);
   const float tile_scale = 0.5f * static_cast<float>(count_);
-  const float px_tile = grid.px_size * tile_scale;
+  const float inv_aa_tile = grid.inv_px_size / (tile_scale * 1.15f);
   const float pan_x = time * 0.45f;
   const float pan_y = time * 0.28f;
+  const float phase_t = time * 0.42f;
+  const float pulse_t = time * 2.8f;
+  const float step_ux = grid.scale * tile_scale;
+  const float ux0 = grid.norm_x(0) * tile_scale + pan_x;
+  const float step_px = step_ux * 1.6f;
+  const float cos_ps = std::cos(step_px);
+  const float sin_ps = std::sin(step_px);
+  constexpr float kInvGlow = 1.0f / 0.11f;
 
   for (int y = 0; y < height; ++y) {
     const float uy = grid.norm_y(y) * tile_scale + pan_y;
     const float fty = std::floor(uy);
     const int ty = static_cast<int>(fty);
     const float ly = uy - fty - 0.5f;
+    const float row_pulse = uy * 1.2f - pulse_t;
+    const float angle0 = ux0 * 1.6f + row_pulse;
+    float ps = std::sin(angle0);
+    float pc = std::cos(angle0);
 
-    for (int x = 0; x < width; ++x) {
-      const float ux = grid.norm_x(x) * tile_scale + pan_x;
+    bool have_tile = false;
+    int prev_tx = 0;
+    float ca = 1.0f;
+    float sa = 0.0f;
+
+    float ux = ux0;
+    for (int x = 0; x < width; ++x, ux += step_ux) {
       const float ftx = std::floor(ux);
       const int tx = static_cast<int>(ftx);
       const float lx = ux - ftx - 0.5f;
 
-      const uint32_t h =
-          animation_hash(static_cast<uint32_t>(tx) * 73856093u ^
-                         static_cast<uint32_t>(ty) * 19349663u ^ start_time_);
-      const int base_parity = static_cast<int>(h & 1u);
-      const float stagger = static_cast<float>(tx) * 0.18f +
-                            static_cast<float>(ty) * 0.13f +
-                            static_cast<float>((h >> 1) & 0xFFu) / 255.0f;
-      const float phase = time * 0.42f + stagger;
-      const float step_f = std::floor(phase);
-      const float rot = (static_cast<float>(base_parity) + step_f +
-                         sdf_smoothstep(0.86f, 1.0f, phase - step_f)) *
-                        (PI_F * 0.5f);
-      const float ca = std::cos(rot);
-      const float sa = std::sin(rot);
+      if (!have_tile || tx != prev_tx) {
+        have_tile = true;
+        prev_tx = tx;
+        const uint32_t h =
+            animation_hash(static_cast<uint32_t>(tx) * 73856093u ^
+                           static_cast<uint32_t>(ty) * 19349663u ^ start_time_);
+        const int base_parity = static_cast<int>(h & 1u);
+        const float stagger = static_cast<float>(tx) * 0.18f +
+                              static_cast<float>(ty) * 0.13f +
+                              static_cast<float>((h >> 1) & 0xFFu) / 255.0f;
+        const float phase = phase_t + stagger;
+        const float step_f = std::floor(phase);
+        const float frac = phase - step_f;
+        if (frac <= 0.86f) {
+          const int q = (base_parity + static_cast<int>(step_f)) & 1;
+          ca = q ? 0.0f : 1.0f;
+          sa = q ? 1.0f : 0.0f;
+        } else {
+          const float rot = (static_cast<float>(base_parity) + step_f +
+                             sdf_smoothstep(0.86f, 1.0f, frac)) *
+                            (PI_F * 0.5f);
+          ca = std::cos(rot);
+          sa = std::sin(rot);
+        }
+      }
+
       const float rx = lx * ca + ly * sa;
       const float ry = -lx * sa + ly * ca;
+      const float cx_arc = (rx + ry > 0.0f) ? 0.5f : -0.5f;
+      const float d_arc =
+          std::abs(sd_circle(rx, ry, cx_arc, cx_arc, 0.5f)) - 0.11f;
 
-      const float d1 = std::abs(sd_circle(rx, ry, -0.5f, -0.5f, 0.5f));
-      const float d2 = std::abs(sd_circle(rx, ry, 0.5f, 0.5f, 0.5f));
-      const float d = std::min(d1, d2) - 0.11f;
-
-      const float track = sdf_aa_coverage(d, px_tile * 1.15f);
-      const float center_glow = sdf_clamp01(1.0f - (d + 0.11f) / 0.11f);
-      const float pulse =
-          0.72f + 0.28f * std::sin(ux * 1.6f + uy * 1.2f - time * 2.8f);
-      const float bg = 0.04f;
-      const float val = bg + track * (0.55f + 0.45f * center_glow) * pulse;
+      const float track = aa_cov_inv(d_arc, inv_aa_tile);
+      const float center_glow = sdf_clamp01(1.0f - (d_arc + 0.11f) * kInvGlow);
+      const float pulse = 0.72f + 0.28f * ps;
+      const float val = 0.04f + track * (0.55f + 0.45f * center_glow) * pulse;
       display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
+
+      const float ps_next = ps * cos_ps + pc * sin_ps;
+      pc = pc * cos_ps - ps * sin_ps;
+      ps = ps_next;
     }
   }
 }
@@ -420,27 +519,53 @@ void TopoAnimationElement::draw(display::Display& display,
   const float p3x = -0.35f * std::cos(time * 0.43f + 0.8f);
   const float p3y = 0.35f * std::sin(time * 0.52f + 2.7f);
 
+  constexpr int kStackW = 64;
+  float stack_cols[kStackW * 4];
+  RAMBuffer<float> heap_cols;
+  float* cols = stack_cols;
+  if (width > kStackW) {
+    if (!heap_cols.resize(static_cast<size_t>(width) * 4u)) return;
+    cols = heap_cols.data();
+  }
+  float* ex1 = cols;
+  float* ex2 = cols + width;
+  float* ex3 = cols + width * 2;
+  float* sx = cols + width * 3;
+  {
+    const float t_wave = time * 0.4f;
+    float nx = grid.norm_x(0);
+    for (int x = 0; x < width; ++x, nx += grid.scale) {
+      const float dx1 = nx - p1x;
+      const float dx2 = nx - p2x;
+      const float dx3 = nx - p3x;
+      ex1[x] = 0.36f * std::exp(-dx1 * dx1 * 2.3f);
+      ex2[x] = 0.28f * std::exp(-dx2 * dx2 * 2.8f);
+      ex3[x] = 0.24f * std::exp(-dx3 * dx3 * 2.5f);
+      sx[x] = std::sin(nx * 2.4f + t_wave);
+    }
+  }
+
+  const float t_cos = time * 0.35f;
   for (int y = 0; y < height; ++y) {
     const float ny = grid.norm_y(y);
-    for (int x = 0; x < width; ++x) {
-      const float nx = grid.norm_x(x);
+    const float dy1 = ny - p1y;
+    const float dy2 = ny - p2y;
+    const float dy3 = ny - p3y;
+    const float ey1 = std::exp(-dy1 * dy1 * 2.3f);
+    const float ey2 = std::exp(-dy2 * dy2 * 2.8f);
+    const float ey3 = std::exp(-dy3 * dy3 * 2.5f);
+    const float cy = std::cos(ny * 2.1f - t_cos);
 
-      const float d1 = sd_circle(nx, ny, p1x, p1y, 0.0f);
-      const float d2 = sd_circle(nx, ny, p2x, p2y, 0.0f);
-      const float d3 = sd_circle(nx, ny, p3x, p3y, 0.0f);
-      float elev = 0.36f * std::exp(-d1 * d1 * 2.3f) +
-                   0.28f * std::exp(-d2 * d2 * 2.8f) +
-                   0.24f * std::exp(-d3 * d3 * 2.5f) +
-                   0.06f * (std::sin(nx * 2.4f + time * 0.4f) *
-                                std::cos(ny * 2.1f - time * 0.35f) +
-                            1.0f);
+    for (int x = 0; x < width; ++x) {
+      float elev = ex1[x] * ey1 + ex2[x] * ey2 + ex3[x] * ey3 +
+                   0.06f * (sx[x] * cy + 1.0f);
       elev = sdf_clamp01(elev);
 
       const float scaled = elev * bands;
       const float band_dist = std::abs(scaled - std::round(scaled));
       const float line = 1.0f - sdf_smoothstep(0.06f, 0.22f, band_dist);
-      const float base_val = 0.05f + 0.16f * elev;
-      const float line_val = 0.28f + 0.72f * elev;
+      const float base_val = 0.04f + 0.08f * elev;
+      const float line_val = 0.22f + 0.78f * elev;
       const float val = base_val + (line_val - base_val) * line;
       display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
     }

@@ -891,6 +891,22 @@ TEST(AnimationElement, SdfAnimationsBoundsAndAnimateOverTime) {
     a.set_count(5);
     check_sdf(a);
   }
+
+  // Exercise RAMBuffer fallback (> 64 columns) under ASan/UBSan.
+  MockDisplay wide_disp(96, 12);
+  display::Rect wide(0, 0, 96, 12);
+  LavaLampAnimationElement lava_wide(nullptr, nullptr);
+  lava_wide.set_color_scheme(&kScheme);
+  lava_wide.update_visibility(true);
+  lava_wide.draw(wide_disp, wide, 0.8f, make_ctx(800));
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+
+  wide_disp.clear_records();
+  TopoAnimationElement topo_wide(nullptr, nullptr);
+  topo_wide.set_color_scheme(&kScheme);
+  topo_wide.update_visibility(true);
+  topo_wide.draw(wide_disp, wide, 0.8f, make_ctx(800));
+  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
 }
 
 }  // namespace esphome::elements::test

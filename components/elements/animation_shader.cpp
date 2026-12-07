@@ -137,40 +137,57 @@ void RipplesAnimationElement::draw(display::Display& display,
 
   constexpr int kStackCap = 16;
   struct Ripple {
-    float cx, cy, radius, fade;
+    float cx, cy, radius, fade, reach, max_r_sq;
   };
   Ripple stack_ripples[kStackCap];
   RAMBuffer<Ripple> heap_ripples;
   Ripple* ripples = stack_ripples;
+  float stack_dy2[kStackCap];
+  RAMBuffer<float> heap_dy2;
+  float* dy2 = stack_dy2;
   if (count_ > kStackCap) {
-    if (!heap_ripples.resize(static_cast<size_t>(count_))) return;
+    if (!heap_ripples.resize(static_cast<size_t>(count_)) ||
+        !heap_dy2.resize(static_cast<size_t>(count_))) {
+      return;
+    }
     ripples = heap_ripples.data();
+    dy2 = heap_dy2.data();
   }
 
   const float max_radius = std::max(width, height) * 0.6f;
   const float inv_count = 1.0f / static_cast<float>(count_);
   constexpr float kInvSigma2 = 1.0f / (1.5f * 1.5f);
-  const float wrapped_time = std::fmod(time * 0.2f, 1.0f);
+  const float wrapped_time = animation_fract(time * 0.2f);
   for (int i = 0; i < count_; i++) {
     float burst_t = animation_fract(wrapped_time + i * inv_count);
+    const float radius = burst_t * max_radius;
+    const float reach = radius + 5.0f;
     ripples[i] = {
         .cx = (0.1f + 0.8f * animation_noise(i, 0, start_time_)) * width,
         .cy = (0.1f + 0.8f * animation_noise(i, 1, start_time_)) * height,
-        .radius = burst_t * max_radius,
+        .radius = radius,
         .fade = 1.0f - burst_t,
+        .reach = reach,
+        .max_r_sq = reach * reach,
     };
   }
 
   for (int y = 0; y < height; ++y) {
+    const float fy = static_cast<float>(y);
+    for (int i = 0; i < count_; i++) {
+      const float dy = fy - ripples[i].cy;
+      dy2[i] = (std::abs(dy) > ripples[i].reach) ? -1.0f : (dy * dy);
+    }
     for (int x = 0; x < width; ++x) {
+      const float fx = static_cast<float>(x);
       float val = 0.0f;
       for (int i = 0; i < count_; i++) {
-        float dx = x - ripples[i].cx;
-        float dy = y - ripples[i].cy;
-        float reach = ripples[i].radius + 5.0f;
-        if (std::abs(dx) > reach || std::abs(dy) > reach) continue;
-        float diff = std::sqrt(dx * dx + dy * dy) - ripples[i].radius;
-        float diff2 = diff * diff;
+        if (dy2[i] < 0.0f) continue;
+        const float dx = fx - ripples[i].cx;
+        const float d2 = dx * dx + dy2[i];
+        if (d2 > ripples[i].max_r_sq) continue;
+        const float diff = std::sqrt(d2) - ripples[i].radius;
+        const float diff2 = diff * diff;
         if (diff2 <= 20.0f) {
           val += std::exp(-diff2 * kInvSigma2) * ripples[i].fade;
         }
@@ -195,23 +212,18 @@ void SpiralAnimationElement::draw(display::Display& display,
   const int ox = bounds.x, oy = bounds.y;
   const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0) return;
-  const float wrapped_time = std::fmod(time, 1.0f);
+  const float cx = static_cast<float>(width) * 0.5f;
+  const float cy = static_cast<float>(height) * 0.5f;
+  constexpr float kInvTwoPi = 1.0f / TWO_PI_F;
+  const float wrapped_time = animation_fract(time);
   for (int y = 0; y < height; ++y) {
+    const float dy = static_cast<float>(y) - cy;
+    const float dy_sq = dy * dy;
     for (int x = 0; x < width; ++x) {
-      float cx = width / 2.0f;
-      float cy = height / 2.0f;
-      float dx = x - cx;
-      float dy = y - cy;
-      float angle = std::atan2(dy, dx);
-      if (angle < 0) {
-        angle += TWO_PI_F;
-      }
-      float dist = std::sqrt(dx * dx + dy * dy);
-      float val =
-          std::fmod(angle / TWO_PI_F + dist / 8.0f - wrapped_time, 1.0f);
-      if (val < 0) {
-        val += 1.0f;
-      }
+      const float dx = static_cast<float>(x) - cx;
+      const float dist = std::sqrt(dx * dx + dy_sq);
+      const float val = animation_fract(std::atan2(dy, dx) * kInvTwoPi +
+                                        dist * 0.125f - wrapped_time);
       display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
@@ -501,21 +513,26 @@ void ClockworkAnimationElement::draw(display::Display& display,
   struct Gear {
     float cx, cy;
     float r;
+    float max_r_sq;
     int teeth;
     float omega;
     int spokes;
     float color_base;
   };
+  constexpr float kToothAmp = 1.3f;
   Gear gears[3];
-  gears[0] = {cx0, cy0, base_r, 12, omega0, 6, 0.35f};
+  const float max_r0 = base_r + kToothAmp + 0.5f;
+  gears[0] = {cx0, cy0, base_r, max_r0 * max_r0, 12, omega0, 6, 0.35f};
 
   const float r1 = base_r * (8.0f / 12.0f);
   const float ang1 = 0.45f + time * 0.4f;
   const float d1 = base_r + r1;
   const float omega1 = -omega0 * (12.0f / 8.0f);
+  const float max_r1 = r1 + kToothAmp + 0.5f;
   gears[1] = {cx0 + d1 * std::cos(ang1),
               cy0 + d1 * std::sin(ang1),
               r1,
+              max_r1 * max_r1,
               8,
               omega1,
               4,
@@ -525,42 +542,52 @@ void ClockworkAnimationElement::draw(display::Display& display,
   const float ang2 = 0.45f + PI_F * 0.95f + time * 0.35f;
   const float d2 = base_r + r2;
   const float omega2 = -omega0 * (12.0f / 10.0f);
+  const float max_r2 = r2 + kToothAmp + 0.5f;
   gears[2] = {cx0 + d2 * std::cos(ang2),
               cy0 + d2 * std::sin(ang2),
               r2,
+              max_r2 * max_r2,
               10,
               omega2,
               5,
               0.95f};
 
+  float dy_g[3];
+  float dy_sq_g[3];
   for (int y = 0; y < height; ++y) {
+    const float fy = static_cast<float>(y);
+    for (int g = 0; g < gear_count; ++g) {
+      dy_g[g] = fy - gears[g].cy;
+      dy_sq_g[g] = dy_g[g] * dy_g[g];
+    }
     for (int x = 0; x < width; ++x) {
+      const float fx = static_cast<float>(x);
       float pixel_val = 0.0f;
       for (int g = 0; g < gear_count; ++g) {
-        float dx = (float)x - gears[g].cx;
-        float dy = (float)y - gears[g].cy;
-        float dist = std::sqrt(dx * dx + dy * dy);
-        float r = gears[g].r;
-        float tooth_amp = 1.3f;
-        if (dist > r + tooth_amp + 0.5f) continue;
+        const float dx = fx - gears[g].cx;
+        const float dist_sq = dx * dx + dy_sq_g[g];
+        if (dist_sq > gears[g].max_r_sq) continue;
+        const float dist = std::sqrt(dist_sq);
+        const float r = gears[g].r;
 
-        float angle = std::atan2(dy, dx);
-        float teeth_wave =
-            std::cos((float)gears[g].teeth * (angle - gears[g].omega));
-        float outer_r = r + tooth_amp * teeth_wave;
+        const float angle = std::atan2(dy_g[g], dx);
+        const float teeth_wave = std::cos(static_cast<float>(gears[g].teeth) *
+                                          (angle - gears[g].omega));
+        const float outer_r = r + kToothAmp * teeth_wave;
 
         if (dist > outer_r) continue;
 
-        float base = gears[g].color_base;
+        const float base = gears[g].color_base;
         if (dist <= 1.2f) {
           pixel_val = base + 0.04f;
         } else if (dist <= 2.2f) {
           pixel_val = base - 0.04f;
-        } else if (dist >= r - tooth_amp - 1.2f) {
+        } else if (dist >= r - kToothAmp - 1.2f) {
           pixel_val = base + 0.05f * teeth_wave;
         } else {
-          float spoke_wave = std::abs(std::sin((float)gears[g].spokes * 0.5f *
-                                               (angle - gears[g].omega)));
+          const float spoke_wave =
+              std::abs(std::sin(static_cast<float>(gears[g].spokes) * 0.5f *
+                                (angle - gears[g].omega)));
           if (spoke_wave < 0.22f) {
             pixel_val = base - 0.06f;
           }

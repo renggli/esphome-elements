@@ -109,4 +109,56 @@ TEST(Sdf, SmoothOperatorsAndPolygons) {
   EXPECT_GT(sd_star_polygon(0.0f, 4.0f, 4.0f, 5, 0.45f), 0.0f);
 }
 
+TEST(Sdf, FastPathConsistencyAndArcEdgeCases) {
+  // sd_segment_sq matches squared sd_segment.
+  const float d_seg = sd_segment(1.5f, 2.0f, -1.0f, 0.0f, 3.0f, 4.0f);
+  EXPECT_NEAR(sd_segment_sq(1.5f, 2.0f, -1.0f, 0.0f, 3.0f, 4.0f), d_seg * d_seg,
+              1e-5f);
+
+  // Triangle (sides=3): verify vertices, edge midpoints, and exterior corners.
+  constexpr float kSqrt3 = 1.73205081f;
+  EXPECT_NEAR(sd_regular_polygon(0.0f, -6.0f, 2.0f, 3), 2.0f, 1e-4f);
+  EXPECT_NEAR(sd_regular_polygon(2.0f * kSqrt3, 2.0f, 2.0f, 3), 0.0f, 1e-4f);
+  EXPECT_NEAR(sd_regular_polygon(-2.0f * kSqrt3, 2.0f, 2.0f, 3), 0.0f, 1e-4f);
+  EXPECT_NEAR(sd_regular_polygon(1.0f * kSqrt3, -1.0f, 2.0f, 3), 0.0f, 1e-4f);
+  EXPECT_NEAR(sd_regular_polygon(0.0f, 0.0f, 2.0f, 3), -2.0f, 1e-5f);
+
+  // General pentagon (sides=5) & fast hexagon (sides=6).
+  EXPECT_NEAR(sd_regular_polygon(0.0f, 2.0f, 2.0f, 5), 0.0f, 1e-5f);
+  EXPECT_NEAR(sd_regular_polygon(0.0f, 0.0f, 2.0f, 5), -2.0f, 1e-5f);
+  constexpr float kInvSqrt3 = 0.57735027f;
+  EXPECT_NEAR(sd_regular_polygon(4.0f * kInvSqrt3, 0.0f, 2.0f, 6), 0.0f, 1e-4f);
+  EXPECT_NEAR(sd_regular_polygon(2.0f * kInvSqrt3, 2.0f, 2.0f, 6), 0.0f, 1e-4f);
+  EXPECT_NEAR(sd_regular_polygon(8.0f * kInvSqrt3, 0.0f, 2.0f, 6),
+              4.0f * kInvSqrt3, 1e-4f);
+
+  // 5-point star: verify all 5 outer tips at radius 4 and inner valley.
+  constexpr float kTwoPi = 2.0f * 3.14159265f;
+  for (int i = 0; i < 5; ++i) {
+    const float a = static_cast<float>(i) * (kTwoPi / 5.0f);
+    EXPECT_NEAR(sd_star_polygon(4.0f * std::sin(a), -4.0f * std::cos(a), 4.0f,
+                                5, 0.45f),
+                0.0f, 1e-4f);
+    const float av = a + kTwoPi / 10.0f;
+    EXPECT_NEAR(sd_star_polygon(1.8f * std::sin(av), -1.8f * std::cos(av), 4.0f,
+                                5, 0.45f),
+                0.0f, 1e-4f);
+  }
+  // 6-point star (general trig path): tip and valley on boundary.
+  EXPECT_NEAR(sd_star_polygon(0.0f, -4.0f, 4.0f, 6, 0.5f), 0.0f, 1e-5f);
+  EXPECT_LT(sd_star_polygon(0.0f, 0.0f, 4.0f, 6, 0.5f), 0.0f);
+
+  // sd_arc edge cases: degenerate a0 == a1, obtuse arc, and full circle.
+  EXPECT_NEAR(sd_arc(3.0f, 0.0f, 0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 0.5f), -0.5f,
+              1e-5f);
+  EXPECT_NEAR(sd_arc(-3.0f, 0.0f, 0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 0.5f), 5.5f,
+              1e-5f);
+  const float arc_obtuse_exp =
+      2.0f * 3.0f * std::sin(0.5f * (1.5f * 3.14159265f - 4.5f)) - 0.4f;
+  EXPECT_NEAR(sd_arc(0.0f, -3.0f, 0.0f, 0.0f, 3.0f, 0.0f, 4.5f, 0.4f),
+              arc_obtuse_exp, 1e-4f);
+  EXPECT_NEAR(sd_arc(-2.5f, 0.0f, 0.0f, 0.0f, 3.0f, 0.0f, kTwoPi, 0.5f), 0.0f,
+              1e-5f);
+}
+
 }  // namespace esphome::elements::test

@@ -1,0 +1,170 @@
+external_components:
+  - source: github://renggli/esphome-clock
+  - source:
+      type: local
+      path: components
+
+packages:
+  hardware_config: !include common/hardware.yaml
+  display_config: !include common/display.yaml
+
+elements:
+  id: elements_display
+  display: led_display
+  element:
+    type: sequence
+    id: primary_elements
+    elements:
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: sunny
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: clear-night
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: partlycloudy
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: partlycloudy
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: cloudy
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: cloudy
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: fog
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: fog
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: rainy
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: rainy
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: pouring
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: pouring
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: hail
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: hail
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: snowy
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: snowy
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: snowy-rainy
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: snowy-rainy
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: lightning
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: lightning
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: lightning-rainy
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: lightning-rainy
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: windy
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: windy
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: windy-variant
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: windy-variant
+          night: true
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: exceptional
+      - type: timeout
+        duration: 4s
+        element:
+          type: weather
+          condition: exceptional
+          night: true

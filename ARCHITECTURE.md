@@ -34,12 +34,12 @@ The elements fall into four roles:
 
 | Role | Types | What They Do |
 | :--- | :--- | :--- |
-| Content | Text, images, rectangles, analog clock, 20 animations, custom lambdas | Draw the actual pixels on screen |
+| Content | Text, images, rectangles, analog clock, weather, 20 animations, custom lambdas | Draw the actual pixels on screen |
 | Composition | Flex (horizontal, vertical), overlay | Show multiple elements together and combine their activeness and completion |
 | Selection | Priority, sequence, random | Show one active element at a time and skip inactive ones |
 | Delegates | Timeout, repeat, padding | Wrap one element to constrain its timing, completions, or drawing bounds |
 
-Content elements cover static strings, sensor-driven dynamic strings, clock-formatted strings, scaled images, solid or gradient rectangles, an analog clock face, and 20 procedural animations organized across base/custom (`animation_element`), 2D pixel shaders (`animation_shader`), stateful/particle simulations (`animation_simulation`), and 3D renderers (`animation_3d`). A custom element lets YAML configurations supply their own drawing and activeness logic when a built-in element is not enough. Text elements automatically report themselves inactive when empty, and scrolling text reports completion at the end of each pass across the screen.
+Content elements cover static strings, sensor-driven dynamic strings, clock-formatted strings, scaled images, solid or gradient rectangles, an analog clock face, procedural animated weather icons, and 20 procedural animations organized across base/custom (`animation_element`), 2D pixel shaders (`animation_shader`), stateful/particle simulations (`animation_simulation`), and 3D renderers (`animation_3d`). A custom element lets YAML configurations supply their own drawing and activeness logic when a built-in element is not enough. Text elements automatically report themselves inactive when empty, and scrolling text reports completion at the end of each pass across the screen.
 
 Composition containers arrange several elements on screen at once, either stacked as an overlay or laid out along a row or column (`flex`, with `horizontal` and `vertical` shorthands). Flex containers can collapse inactive children so active ones expand, add gaps between siblings, align leftover space, and size children by fixed pixels or flex weights. Overlay containers draw layers directly when unblended or lazily allocate a single off-screen `ImageDisplay` canvas paired with `BlendDisplay` (a lightweight proxy that blends only drawn pixels using integer channel math for `normal`, `add`, `screen`, `multiply`, `lighten`, and `darken` modes with per-layer opacity). Each container also decides when it counts as active based on its children and how child completions roll up. By default, a container waits until every active, completable child finishes at least once before reporting completion itself, ignoring static or empty siblings.
 
@@ -47,7 +47,7 @@ Selection containers hold multiple screens and show one at a time. A priority se
 
 Delegates wrap a single child to shape its timing or bounds without changing the child itself. A timeout wrapper sets a fixed duration, a minimum display time before a child's completion is accepted, or a hard maximum time limit. A repeat wrapper waits until its child completes a set number of times before reporting completion upward. A padding wrapper insets the child's drawing area by configurable margins on any side.
 
-The Dishwasher screen in `example.yaml` shows how these roles compose without extra automation scripts:
+The Dishwasher screen in `elements.yaml` shows how these roles compose without extra automation scripts:
 
 ```mermaid
 flowchart TD

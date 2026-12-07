@@ -9,6 +9,7 @@ from . import (
     rectangle_element,
     select_element,
     text_element,
+    weather_element,
 )
 
 AUTO_LOAD = ["display", "image", "time"]

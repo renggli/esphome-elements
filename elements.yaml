@@ -1,3 +1,5 @@
+# Primary home configuration for the 32x32 RGB LED matrix display.
+
 external_components:
   - source: github://renggli/esphome-clock
   - source:
@@ -8,7 +10,6 @@ packages:
   matrix_fonts: !include assets/fonts/matrix.yaml
   spleen_fonts: !include assets/fonts/spleen.yaml
   material_colors: !include assets/colors/material.yaml
-  weather_images: !include assets/weather/weather.yaml
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
 
@@ -21,7 +22,7 @@ esphome:
           id(message)->publish_state(text);
           id(message_text_element).set_text(text);
   includes:
-    - assets/weather/weather.h
+    - common/weather_day_night.h
 
 # Home Assistant
 time:
@@ -55,6 +56,40 @@ switch:
             - temperature_element
             - weather_element
             - weather_warning_element
+
+# Scripts
+script:
+  - id: update_weather_day_night
+    then:
+      - lambda: |-
+          const auto now = id(current_time).now();
+          const int64_t now_epoch =
+              now.is_valid() ? static_cast<int64_t>(now.timestamp) : 0;
+          const int64_t rising =
+              id(sun_next_rising).has_state()
+                  ? esphome::elements::parse_iso8601_utc(
+                        id(sun_next_rising).state)
+                  : 0;
+          const int64_t setting =
+              id(sun_next_setting).has_state()
+                  ? esphome::elements::parse_iso8601_utc(
+                        id(sun_next_setting).state)
+                  : 0;
+          const bool fallback_night =
+              id(sun_elevation).has_state() && id(sun_elevation).state < 0.0f;
+          esphome::elements::WeatherElement* const hourly[] = {
+              id(weather_condition_0h_element),
+              id(weather_condition_1h_element),
+              id(weather_condition_2h_element),
+              id(weather_condition_3h_element),
+              id(weather_condition_4h_element),
+              id(weather_condition_5h_element),
+              id(weather_condition_6h_element),
+          };
+          for (int h = 0; h <= 6; ++h) {
+            hourly[h]->set_night(esphome::elements::is_weather_night_at(
+                now_epoch, rising, setting, h, fallback_night));
+          }
 
 # Timer
 timer:
@@ -132,6 +167,8 @@ sensor:
   - id: sun_elevation
     platform: homeassistant
     entity_id: sensor.sun_solar_elevation
+    on_value:
+      - script.execute: update_weather_day_night
   # Wind
   - id: wind_direction
     platform: homeassistant
@@ -152,62 +189,82 @@ sensor:
 
 # Text Sensors
 text_sensor:
+  # Sun rise/set for hourly weather day/night
+  - id: sun_next_rising
+    platform: homeassistant
+    entity_id: sun.sun
+    attribute: next_rising
+    on_value:
+      - script.execute: update_weather_day_night
+  - id: sun_next_setting
+    platform: homeassistant
+    entity_id: sun.sun
+    attribute: next_setting
+    on_value:
+      - script.execute: update_weather_day_night
   # Weather
   - id: weather_condition_0h
     platform: homeassistant
     entity_id: sensor.weather_condition_0h
     on_value:
-      - lambda: set_weather_image(id(weather_condition_0h_image), x);
+      - lambda: id(weather_condition_0h_element).set_condition(x);
+      - script.execute: update_weather_day_night
   - id: weather_condition_1h
     platform: homeassistant
     entity_id: sensor.weather_condition_1h
     on_value:
-      - lambda: set_weather_image(id(weather_condition_1h_image), x);
+      - lambda: id(weather_condition_1h_element).set_condition(x);
+      - script.execute: update_weather_day_night
   - id: weather_condition_2h
     platform: homeassistant
     entity_id: sensor.weather_condition_2h
     on_value:
-      - lambda: set_weather_image(id(weather_condition_2h_image), x);
+      - lambda: id(weather_condition_2h_element).set_condition(x);
+      - script.execute: update_weather_day_night
   - id: weather_condition_3h
     platform: homeassistant
     entity_id: sensor.weather_condition_3h
     on_value:
-      - lambda: set_weather_image(id(weather_condition_3h_image), x);
+      - lambda: id(weather_condition_3h_element).set_condition(x);
+      - script.execute: update_weather_day_night
   - id: weather_condition_4h
     platform: homeassistant
     entity_id: sensor.weather_condition_4h
     on_value:
-      - lambda: set_weather_image(id(weather_condition_4h_image), x);
+      - lambda: id(weather_condition_4h_element).set_condition(x);
+      - script.execute: update_weather_day_night
   - id: weather_condition_5h
     platform: homeassistant
     entity_id: sensor.weather_condition_5h
     on_value:
-      - lambda: set_weather_image(id(weather_condition_5h_image), x);
+      - lambda: id(weather_condition_5h_element).set_condition(x);
+      - script.execute: update_weather_day_night
   - id: weather_condition_6h
     platform: homeassistant
     entity_id: sensor.weather_condition_6h
     on_value:
-      - lambda: set_weather_image(id(weather_condition_6h_image), x);
+      - lambda: id(weather_condition_6h_element).set_condition(x);
+      - script.execute: update_weather_day_night
   - id: weather_condition_1d
     platform: homeassistant
     entity_id: sensor.weather_condition_1d
     on_value:
-      - lambda: set_weather_image(id(weather_condition_1d_image), x);
+      - lambda: id(weather_condition_1d_element).set_condition(x);
   - id: weather_condition_2d
     platform: homeassistant
     entity_id: sensor.weather_condition_2d
     on_value:
-      - lambda: set_weather_image(id(weather_condition_2d_image), x);
+      - lambda: id(weather_condition_2d_element).set_condition(x);
   - id: weather_condition_3d
     platform: homeassistant
     entity_id: sensor.weather_condition_3d
     on_value:
-      - lambda: set_weather_image(id(weather_condition_3d_image), x);
+      - lambda: id(weather_condition_3d_element).set_condition(x);
   - id: weather_condition_4d
     platform: homeassistant
     entity_id: sensor.weather_condition_4d
     on_value:
-      - lambda: set_weather_image(id(weather_condition_4d_image), x);
+      - lambda: id(weather_condition_4d_element).set_condition(x);
   # Calendar
   - id: calendar_current_event
     platform: homeassistant
@@ -402,56 +459,48 @@ elements:
           - type: timeout
             id: weather_element
             duration: 10s
+            on_show:
+              - script.execute: update_weather_day_night
             on_hide:
               - elements.next: weather_sequence
             element:
               type: sequence
               id: weather_sequence
               elements:
-                - type: image
-                  id: weather_condition_0h_image
+                - type: weather
+                  id: weather_condition_0h_element
                 - type: vertical
                   elements:
                     - type: horizontal
                       elements:
-                        - type: image
-                          id: weather_condition_1h_image
-                          scale: 0.3
-                        - type: image
-                          id: weather_condition_2h_image
-                          scale: 0.3
-                        - type: image
-                          id: weather_condition_3h_image
-                          scale: 0.3
+                        - type: weather
+                          id: weather_condition_1h_element
+                        - type: weather
+                          id: weather_condition_2h_element
+                        - type: weather
+                          id: weather_condition_3h_element
                     - type: horizontal
                       elements:
-                        - type: image
-                          id: weather_condition_4h_image
-                          scale: 0.3
-                        - type: image
-                          id: weather_condition_5h_image
-                          scale: 0.3
-                        - type: image
-                          id: weather_condition_6h_image
-                          scale: 0.3
+                        - type: weather
+                          id: weather_condition_4h_element
+                        - type: weather
+                          id: weather_condition_5h_element
+                        - type: weather
+                          id: weather_condition_6h_element
                 - type: vertical
                   elements:
                     - type: horizontal
                       elements:
-                        - type: image
-                          id: weather_condition_1d_image
-                          scale: 0.5
-                        - type: image
-                          id: weather_condition_2d_image
-                          scale: 0.5
+                        - type: weather
+                          id: weather_condition_1d_element
+                        - type: weather
+                          id: weather_condition_2d_element
                     - type: horizontal
                       elements:
-                        - type: image
-                          id: weather_condition_3d_image
-                          scale: 0.5
-                        - type: image
-                          id: weather_condition_4d_image
-                          scale: 0.5
+                        - type: weather
+                          id: weather_condition_3d_element
+                        - type: weather
+                          id: weather_condition_4d_element
           # Calendar
           - type: timeout
             min_duration: 10s

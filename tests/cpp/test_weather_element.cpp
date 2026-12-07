@@ -1,0 +1,257 @@
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "../../common/weather_day_night.h"
+#include "mocks/test_helpers.h"
+#include "test_framework.h"
+#include "weather_element.h"
+
+namespace esphome::elements::test {
+
+namespace {
+
+constexpr std::array<const char*, 15> kAllHaConditions = {
+    "clear-night", "cloudy",    "exceptional",     "fog",
+    "hail",        "lightning", "lightning-rainy", "partlycloudy",
+    "pouring",     "rainy",     "snowy",           "snowy-rainy",
+    "sunny",       "windy",     "windy-variant",
+};
+
+std::vector<Color> render_snapshot(WeatherCondition cond, bool night,
+                                   float speed, uint32_t time_ms, int w = 32,
+                                   int h = 32) {
+  esphome::test::g_mock_millis = 0;
+  WeatherElement elem(nullptr, nullptr);
+  elem.set_condition(cond);
+  elem.set_night(night);
+  elem.set_speed(speed);
+  elem.update_visibility(true);
+
+  MockDisplay disp(w, h);
+  elem.draw(disp, display::Rect(0, 0, w, h), make_ctx(time_ms));
+  std::vector<Color> out;
+  out.reserve(static_cast<size_t>(w * h));
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      out.push_back(disp.get_pixel(x, y));
+    }
+  }
+  return out;
+}
+
+int count_non_black(const std::vector<Color>& pixels) {
+  int n = 0;
+  for (const auto& c : pixels) {
+    if (c.r != 0 || c.g != 0 || c.b != 0) ++n;
+  }
+  return n;
+}
+
+bool frames_differ(const std::vector<Color>& a, const std::vector<Color>& b) {
+  if (a.size() != b.size()) return true;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (a[i] != b[i]) return true;
+  }
+  return false;
+}
+
+bool has_close_color(const std::vector<Color>& pixels, uint8_t tr, uint8_t tg,
+                     uint8_t tb, int tol = 6) {
+  for (const auto& c : pixels) {
+    if (std::abs(static_cast<int>(c.r) - tr) <= tol &&
+        std::abs(static_cast<int>(c.g) - tg) <= tol &&
+        std::abs(static_cast<int>(c.b) - tb) <= tol) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+TEST(WeatherElement, ParsingAndActiveness) {
+  WeatherElement elem(nullptr, nullptr);
+  EXPECT_FALSE(elem.is_active());
+  EXPECT_EQ(elem.get_condition(), WeatherCondition::NONE);
+
+  for (const char* name : kAllHaConditions) {
+    elem.set_condition(std::string(name));
+    EXPECT_TRUE(elem.is_active());
+  }
+
+  // Case-insensitive, underscore, whitespace, and alias normalization
+  EXPECT_EQ(parse_weather_condition("  CLEAR_NIGHT "),
+            WeatherCondition::CLEAR_NIGHT);
+  EXPECT_EQ(parse_weather_condition("Partly-Cloudy"),
+            WeatherCondition::PARTLYCLOUDY);
+  EXPECT_EQ(parse_weather_condition("clear"), WeatherCondition::SUNNY);
+  EXPECT_EQ(parse_weather_condition("LIGHTNING_RAINY"),
+            WeatherCondition::LIGHTNING_RAINY);
+  EXPECT_EQ(parse_weather_condition("unknown-state"), WeatherCondition::NONE);
+  EXPECT_EQ(parse_weather_condition(""), WeatherCondition::NONE);
+
+  const auto pc_night = parse_weather_condition_detail("partlycloudy-night");
+  EXPECT_EQ(pc_night.condition, WeatherCondition::PARTLYCLOUDY);
+  EXPECT_TRUE(pc_night.force_night);
+
+  elem.set_condition(std::string("unavailable"));
+  EXPECT_FALSE(elem.is_active());
+
+  elem.set_condition(WeatherCondition::SUNNY);
+  EXPECT_TRUE(elem.is_active());
+  elem.clear_condition();
+  EXPECT_FALSE(elem.is_active());
+}
+
+TEST(WeatherElement, AllConditionsRenderCleanlyWithinBounds) {
+  for (const char* name : kAllHaConditions) {
+    const WeatherCondition cond = parse_weather_condition(name);
+    for (bool night : {false, true}) {
+      // Standard 32x32
+      auto frame32 = render_snapshot(cond, night, 0.0f, 0, 32, 32);
+      EXPECT_GT(count_non_black(frame32), 15);
+
+      // Small forecast tile 10x10
+      auto frame10 = render_snapshot(cond, night, 0.0f, 0, 10, 10);
+      EXPECT_GT(count_non_black(frame10), 4);
+
+      // Clipped sub-bounds inside larger display: zero pixels leak outside
+      esphome::test::g_mock_millis = 0;
+      WeatherElement elem(nullptr, nullptr);
+      elem.set_condition(cond);
+      elem.set_night(night);
+      elem.update_visibility(true);
+      MockDisplay disp(40, 40);
+      const display::Rect bounds(6, 4, 24, 18);
+      elem.draw(disp, bounds, make_ctx(500));
+      EXPECT_FALSE(disp.has_pixels_outside(bounds));
+    }
+  }
+
+  // Zero-size and inactive bounds draw nothing
+  WeatherElement inactive(nullptr, nullptr);
+  MockDisplay disp(16, 16);
+  inactive.draw(disp, display::Rect(0, 0, 16, 16), make_ctx(0));
+  inactive.set_condition(WeatherCondition::SUNNY);
+  inactive.draw(disp, display::Rect(0, 0, 0, 16), make_ctx(0));
+  inactive.draw(disp, display::Rect(0, 0, 16, 0), make_ctx(0));
+  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 16, 16)), 0);
+}
+
+TEST(WeatherElement, PaletteColorsAndDistinctness) {
+  // Expected day palette colors at static t=0
+  const auto sunny = render_snapshot(WeatherCondition::SUNNY, false, 0.0f, 0);
+  EXPECT_TRUE(has_close_color(sunny, 253, 217, 60));
+
+  const auto clear_night =
+      render_snapshot(WeatherCondition::CLEAR_NIGHT, false, 0.0f, 0);
+  EXPECT_TRUE(has_close_color(clear_night, 252, 244, 151));
+
+  const auto cloudy = render_snapshot(WeatherCondition::CLOUDY, false, 0.0f, 0);
+  EXPECT_TRUE(has_close_color(cloudy, 212, 212, 212));
+  EXPECT_TRUE(has_close_color(cloudy, 249, 249, 249));
+
+  const auto rainy = render_snapshot(WeatherCondition::RAINY, false, 0.0f, 0);
+  EXPECT_TRUE(has_close_color(rainy, 48, 179, 255));
+
+  // Previously duplicated icons must be visually distinct even at static t=0
+  const auto fog = render_snapshot(WeatherCondition::FOG, false, 0.0f, 0);
+  const auto hail = render_snapshot(WeatherCondition::HAIL, false, 0.0f, 0);
+  const auto snowy = render_snapshot(WeatherCondition::SNOWY, false, 0.0f, 0);
+  const auto snowy_rainy =
+      render_snapshot(WeatherCondition::SNOWY_RAINY, false, 0.0f, 0);
+  const auto windy = render_snapshot(WeatherCondition::WINDY, false, 0.0f, 0);
+  const auto windy_var =
+      render_snapshot(WeatherCondition::WINDY_VARIANT, false, 0.0f, 0);
+
+  EXPECT_TRUE(frames_differ(fog, cloudy));
+  EXPECT_TRUE(frames_differ(hail, rainy));
+  EXPECT_TRUE(frames_differ(snowy_rainy, snowy));
+  EXPECT_TRUE(frames_differ(snowy_rainy, rainy));
+  EXPECT_TRUE(frames_differ(windy, windy_var));
+}
+
+TEST(WeatherElement, DayNightAdaptation) {
+  // sunny + night == clear-night
+  const auto sunny_night =
+      render_snapshot(WeatherCondition::SUNNY, true, 0.0f, 0);
+  const auto clear_night =
+      render_snapshot(WeatherCondition::CLEAR_NIGHT, false, 0.0f, 0);
+  EXPECT_FALSE(frames_differ(sunny_night, clear_night));
+
+  // clear-night ignores night=false and always renders night
+  const auto clear_night_forced =
+      render_snapshot(WeatherCondition::CLEAR_NIGHT, true, 0.0f, 0);
+  EXPECT_FALSE(frames_differ(clear_night, clear_night_forced));
+
+  // Every other condition adapts subtly between day and night
+  for (const char* name : kAllHaConditions) {
+    const WeatherCondition cond = parse_weather_condition(name);
+    if (cond == WeatherCondition::CLEAR_NIGHT) continue;
+    const auto day_frame = render_snapshot(cond, false, 0.0f, 0);
+    const auto night_frame = render_snapshot(cond, true, 0.0f, 0);
+    EXPECT_TRUE(frames_differ(day_frame, night_frame));
+  }
+}
+
+TEST(WeatherElement, Animation) {
+  for (const char* name : kAllHaConditions) {
+    const WeatherCondition cond = parse_weather_condition(name);
+
+    // speed == 0 is completely static across time
+    const auto s0_a = render_snapshot(cond, false, 0.0f, 0);
+    const auto s0_b = render_snapshot(cond, false, 0.0f, 2345);
+    EXPECT_FALSE(frames_differ(s0_a, s0_b));
+
+    // speed == 1 animates over time (lightning checked during flash window)
+    const auto anim_0 = render_snapshot(cond, false, 1.0f, 0);
+    const auto anim_1 = render_snapshot(cond, false, 1.0f, 1400);
+    EXPECT_TRUE(frames_differ(anim_0, anim_1));
+  }
+}
+
+TEST(WeatherDayNightHelper, IsoParsingAndHourlyComputation) {
+  // 2026-12-07T07:00:00Z and 2026-12-07T16:00:00+00:00
+  const int64_t t_0700 = parse_iso8601_utc("2026-12-07T07:00:00Z");
+  const int64_t t_1600 = parse_iso8601_utc("2026-12-07T16:00:00.123456+00:00");
+  const int64_t t_1600_tz = parse_iso8601_utc("2026-12-07T17:00:00+01:00");
+  EXPECT_GT(t_0700, 0);
+  EXPECT_EQ(t_1600 - t_0700, int64_t(9 * 3600));
+  EXPECT_EQ(t_1600, t_1600_tz);
+  EXPECT_EQ(parse_iso8601_utc("invalid"), int64_t(0));
+
+  // Case 1: Currently daytime at 13:00 (next_setting=16:00,
+  // next_rising=07:00+1d)
+  const int64_t now_day = t_0700 + 6 * 3600;     // 13:00
+  const int64_t next_set = t_1600;               // 16:00
+  const int64_t next_rise = t_0700 + 24 * 3600;  // 07:00 tomorrow
+  EXPECT_FALSE(
+      is_weather_night_at(now_day, next_rise, next_set, 0, true));  // 13:00 day
+  EXPECT_FALSE(
+      is_weather_night_at(now_day, next_rise, next_set, 2, true));  // 15:00 day
+  EXPECT_TRUE(is_weather_night_at(now_day, next_rise, next_set, 3,
+                                  false));  // 16:00 night
+  EXPECT_TRUE(is_weather_night_at(now_day, next_rise, next_set, 6,
+                                  false));  // 19:00 night
+
+  // Case 2: Currently nighttime at 04:00 (next_rising=07:00,
+  // next_setting=16:00)
+  const int64_t now_night = t_0700 - 3 * 3600;  // 04:00
+  EXPECT_TRUE(
+      is_weather_night_at(now_night, t_0700, t_1600, 0, false));  // 04:00 night
+  EXPECT_TRUE(
+      is_weather_night_at(now_night, t_0700, t_1600, 2, false));  // 06:00 night
+  EXPECT_FALSE(
+      is_weather_night_at(now_night, t_0700, t_1600, 3, true));  // 07:00 day
+  EXPECT_FALSE(
+      is_weather_night_at(now_night, t_0700, t_1600, 6, true));  // 10:00 day
+
+  // Fallback when timestamps are unavailable
+  EXPECT_TRUE(is_weather_night_at(0, 0, 0, 0, true));
+  EXPECT_FALSE(is_weather_night_at(0, 0, 0, 1, true));
+}
+
+}  // namespace esphome::elements::test

@@ -33,6 +33,17 @@ jobs:
         run: pip install esphome
       - name: Run Python unit tests
         run: ./bin/test.sh python
+      - name: Prepare secrets.yaml
+        run: |
+          echo "wifi_ssid: undefined" > secrets.yaml
+          echo "wifi_password: undefined" >> secrets.yaml
+          echo "captive_portal_ssid: undefined" >> secrets.yaml
+          echo "captive_portal_password: undefined" >> secrets.yaml
+      - name: Validate ESPHome configs
+        run: |
+          for f in elements.yaml screen.yaml example_*.yaml; do
+            esphome config "$f"
+          done
 
   test-cpp:
     name: C++ Unit Tests
@@ -48,14 +59,25 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
         file:
-          - example.yaml
+          - elements.yaml
         esphome-version:
           - stable
           - beta
           - dev
+        include:
+          - file: screen.yaml
+            esphome-version: stable
+          - file: example_animations.yaml
+            esphome-version: stable
+          - file: example_blends.yaml
+            esphome-version: stable
+          - file: example_transitions.yaml
+            esphome-version: stable
+          - file: example_weather.yaml
+            esphome-version: stable
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7

@@ -23,7 +23,7 @@ class ElementRegistryTests(unittest.TestCase):
             "spectral_animation", "spiral_animation", "splatter_animation",
             "stars_animation", "static_text", "time_text", "timeout",
             "tunnel_animation", "vertical", "voronoi_animation",
-            "wave_animation",
+            "wave_animation", "weather",
         }
         self.assertEqual(set(element_registry._ELEMENT_REGISTRY.keys()), expected)
 

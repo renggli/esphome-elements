@@ -47,7 +47,7 @@ elements:
 
 [![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
 
-For a complete configuration example demonstrating various features, refer to [example.yaml](example.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), and [example_blends.yaml](example_blends.yaml).
+For a complete configuration example demonstrating various features, refer to [elements.yaml](elements.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), [example_blends.yaml](example_blends.yaml), and [example_weather.yaml](example_weather.yaml).
 
 ## Elements
 
@@ -134,6 +134,32 @@ The following example displays the image of a cat:
 ```yaml
 type: image
 image: cat
+```
+
+### Weather Element
+
+Displays procedural, subtly animated weather icons supporting all 15 official [Home Assistant weather conditions](https://contributors.home-assistant.io/core/entities/weather/#conditions) (`clear-night`, `cloudy`, `exceptional`, `fog`, `hail`, `lightning`, `lightning-rainy`, `partlycloudy`, `pouring`, `rainy`, `snowy`, `snowy-rainy`, `sunny`, `windy`, `windy-variant`), with both day and night variants and resolution-independent anti-aliased rendering (automatically reports inactive when unset or `NONE`).
+
+The following configuration variables are supported:
+
+- **condition** (Optional, enum): Initial weather condition matching Home Assistant weather state names (case-insensitive, `-` or `_`). Omit to leave inactive until updated dynamically via `set_condition(...)`.
+- **night** (Optional, boolean): Renders the night variant when `true` (default `false`; `clear-night` always renders in night mode).
+- **speed** (Optional, float): Animation speed multiplier (`>= 0.0`, default `1.0`). Set to `0.0` for a static icon.
+
+The following example binds a Home Assistant weather sensor to a `weather` element:
+
+```yaml
+text_sensor:
+  - platform: homeassistant
+    entity_id: sensor.weather_condition_0h
+    on_value:
+      - lambda: id(weather_now).set_condition(x);
+
+elements:
+  ...
+  element:
+    type: weather
+    id: weather_now
 ```
 
 ### Clock Element

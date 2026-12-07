@@ -2,6 +2,7 @@
 
 #include "animation_3d.h"
 #include "animation_element.h"
+#include "animation_sdf.h"
 #include "animation_shader.h"
 #include "animation_simulation.h"
 #include "mocks/test_helpers.h"
@@ -838,6 +839,58 @@ TEST(AnimationElement, ShadersHandleWideBoundsAndHighCountViaRAMBuffer) {
   wave.set_color_scheme(&kScheme);
   wave.draw(wide_disp, wide, 0.5f, make_ctx(100));
   EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+}
+
+TEST(AnimationElement, SdfAnimationsBoundsAndAnimateOverTime) {
+  auto check_sdf = [&](auto& anim) {
+    verify_animation_bounds(_ctx, anim, true);
+
+    MockDisplay disp_a(24, 24);
+    MockDisplay disp_b(24, 24);
+    display::Rect r(0, 0, 24, 24);
+    anim.set_color_scheme(&kScheme);
+    anim.update_visibility(true);
+    anim.draw(disp_a, r, 0.25f, make_ctx(250));
+    anim.draw(disp_b, r, 2.50f, make_ctx(2500));
+
+    int diff = 0;
+    for (int y = 0; y < 24; ++y) {
+      for (int x = 0; x < 24; ++x) {
+        if (disp_a.get_pixel(x, y) != disp_b.get_pixel(x, y)) ++diff;
+      }
+    }
+    EXPECT_GT(diff, 0);
+  };
+
+  {
+    ShadowsAnimationElement a(nullptr, nullptr);
+    a.set_count(4);
+    check_sdf(a);
+  }
+  {
+    LavaLampAnimationElement a(nullptr, nullptr);
+    a.set_count(5);
+    check_sdf(a);
+  }
+  {
+    KaleidoscopeAnimationElement a(nullptr, nullptr);
+    a.set_count(6);
+    check_sdf(a);
+  }
+  {
+    MorphAnimationElement a(nullptr, nullptr);
+    check_sdf(a);
+  }
+  {
+    TruchetAnimationElement a(nullptr, nullptr);
+    a.set_count(4);
+    check_sdf(a);
+  }
+  {
+    TopoAnimationElement a(nullptr, nullptr);
+    a.set_count(5);
+    check_sdf(a);
+  }
 }
 
 }  // namespace esphome::elements::test

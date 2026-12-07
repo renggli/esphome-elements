@@ -18,7 +18,7 @@
 
 ## Key Files
 
-- `components/elements/` - Custom ESPHome component (Python config, C++ implementation; animations split across `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, and `animation_3d.*`)
+- `components/elements/` - Custom ESPHome component (Python config, C++ implementation; animations split across `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, and `animation_3d.*`)
 - `components/elements/animation_data.py` - Pre-computed vertex, edge, face, and normal data for 3D meshes
 - `bin/export_blender.py` - Blender Python export tool for mesh inspection (`shapes.blend`)
 - `tests/` - Parallel Python (`tests/python/`) and C++ (`tests/cpp/`) unit test suites and host mocks (`tests/cpp/mocks/`)
@@ -36,7 +36,7 @@
 
 - `elements` component manages a tree of `Element` objects
 - Elements: text (static/dynamic/time), image, rectangle, custom, clock, weather, animations, composition (flex/horizontal/vertical/overlay), selection (priority/sequence/random), delegate (timeout/repeat/padding)
-- Animations include blackhole, caustics, clockwork, fire, frizzle, interference, julia, lorenz, matrix, meatballs, plasma, ripples, solid (3D shapes), spectral, spiral, splatter, stars, tunnel, voronoi, wave
+- Animations include blackhole, caustics, clockwork, fire, frizzle, interference, julia, kaleidoscope, lavalamp, lorenz, matrix, meatballs, morph, plasma, ripples, shadows, solid (3D shapes), spectral, spiral, splatter, stars, topo, truchet, tunnel, voronoi, wave
 - `solid_animation` renders 3D polyhedra via depth buffer with modes: `wire`, `hidden`, `solid`
 - Element components auto-load: `display`, `image`, `time`
 

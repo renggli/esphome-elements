@@ -402,6 +402,98 @@
         from: "#D50000" # red
         to: "#FFD600" # yellow
         fraction: 0.50
-
-
-
+- type: shadows_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: gradient
+        from: "#000000" # black
+        to: "#311B92" # deep indigo
+        fraction: 0.35
+      - type: gradient
+        from: "#311B92" # deep indigo
+        to: "#FF6D00" # amber
+        fraction: 0.40
+      - type: gradient
+        from: "#FF6D00" # amber
+        to: "#FFF59D" # warm light
+        fraction: 0.25
+- type: lavalamp_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.10
+        color: "#000000" # black
+      - type: gradient
+        from: "#4A0072" # deep plum
+        to: "#D500F9" # magenta
+        fraction: 0.45
+      - type: gradient
+        from: "#D500F9" # magenta
+        to: "#FFEA00" # glowing gold
+        fraction: 0.45
+- type: kaleidoscope_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.18
+        color: "#000000" # black
+      - type: gradient
+        from: "#004D40" # deep teal
+        to: "#00E5FF" # cyan
+        fraction: 0.42
+      - type: gradient
+        from: "#00E5FF" # cyan
+        to: "#FF4081" # pink
+        fraction: 0.40
+- type: morph_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.15
+        color: "#000000" # black
+      - type: gradient
+        from: "#1A237E" # indigo
+        to: "#00E5FF" # electric cyan
+        fraction: 0.50
+      - type: gradient
+        from: "#00E5FF" # electric cyan
+        to: "#FFFFFF" # crisp white
+        fraction: 0.35
+- type: truchet_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.12
+        color: "#000000" # black
+      - type: gradient
+        from: "#00695C" # emerald dark
+        to: "#00E676" # emerald bright
+        fraction: 0.53
+      - type: gradient
+        from: "#00E676" # emerald bright
+        to: "#E0F2F1" # mint white
+        fraction: 0.35
+- type: topo_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.10
+        color: "#000000" # black
+      - type: gradient
+        from: "#0D47A1" # deep ocean blue
+        to: "#00E676" # lowland green
+        fraction: 0.45
+      - type: gradient
+        from: "#00E676" # lowland green
+        to: "#FFAB00" # ridge amber
+        fraction: 0.30
+      - type: gradient
+        from: "#FFAB00" # ridge amber
+        to: "#FFFFFF" # peak white
+        fraction: 0.15

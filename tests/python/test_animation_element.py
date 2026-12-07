@@ -35,6 +35,12 @@ class AnimationElementTests(unittest.TestCase):
             {"type": "spectral_animation", "id": "a17", "length": 10.0},
             {"type": "splatter_animation", "id": "a18", "count": 5},
             {"type": "blackhole_animation", "id": "a19", "speed": 2.0, "color_scheme": {"type": "rainbow"}},
+            {"type": "shadows_animation", "id": "a20", "count": 4},
+            {"type": "lavalamp_animation", "id": "a21", "count": 5},
+            {"type": "kaleidoscope_animation", "id": "a22", "count": 6},
+            {"type": "morph_animation", "id": "a23", "speed": 1.2},
+            {"type": "truchet_animation", "id": "a24", "count": 4},
+            {"type": "topo_animation", "id": "a25", "count": 5},
         ]
         comp = cg.MockObj("comp", "->")
         parent = cg.RawExpression("nullptr")
@@ -53,6 +59,11 @@ class AnimationElementTests(unittest.TestCase):
             {"type": "solid_animation", "id": "b3", "shape": "not_a_shape"},
             {"type": "solid_animation", "id": "b4", "mode": "xray"},
             {"type": "plasma_animation", "id": "b5", "speed": -0.5},
+            {"type": "shadows_animation", "id": "b6", "count": 9},
+            {"type": "lavalamp_animation", "id": "b7", "count": 0},
+            {"type": "kaleidoscope_animation", "id": "b8", "count": 2},
+            {"type": "truchet_animation", "id": "b9", "count": 13},
+            {"type": "topo_animation", "id": "b10", "count": 1},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)

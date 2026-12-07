@@ -161,6 +161,37 @@ _ANIMATIONS = (
         {cv.Optional(CONF_COUNT, default=5): cv.int_range(min=1)},
         ((CONF_COUNT, "set_count"),),
     ),
+    (
+        "shadows_animation",
+        "ShadowsAnimationElement",
+        {cv.Optional(CONF_COUNT, default=4): cv.int_range(min=1, max=8)},
+        ((CONF_COUNT, "set_count"),),
+    ),
+    (
+        "lavalamp_animation",
+        "LavaLampAnimationElement",
+        {cv.Optional(CONF_COUNT, default=5): cv.int_range(min=1, max=10)},
+        ((CONF_COUNT, "set_count"),),
+    ),
+    (
+        "kaleidoscope_animation",
+        "KaleidoscopeAnimationElement",
+        {cv.Optional(CONF_COUNT, default=6): cv.int_range(min=3, max=16)},
+        ((CONF_COUNT, "set_count"),),
+    ),
+    ("morph_animation", "MorphAnimationElement", {}, ()),
+    (
+        "truchet_animation",
+        "TruchetAnimationElement",
+        {cv.Optional(CONF_COUNT, default=4): cv.int_range(min=1, max=12)},
+        ((CONF_COUNT, "set_count"),),
+    ),
+    (
+        "topo_animation",
+        "TopoAnimationElement",
+        {cv.Optional(CONF_COUNT, default=5): cv.int_range(min=2, max=12)},
+        ((CONF_COUNT, "set_count"),),
+    ),
 )
 
 for _name, _cpp_class, _extra_schema, _setters in _ANIMATIONS:

@@ -80,4 +80,33 @@ TEST(Sdf, BasicShapesAndBooleanPrimitives) {
               sd_tapered_bar(0.2f, 0.15f, 0.0f, 1.0f, 0.2f, 0.05f), 1e-5f);
 }
 
+TEST(Sdf, SmoothOperatorsAndPolygons) {
+  // Smooth min/max: equal inputs blend by k/4; far-apart inputs match min/max.
+  EXPECT_NEAR(sdf_smin(2.0f, 2.0f, 1.0f), 1.75f, 1e-5f);
+  EXPECT_NEAR(sdf_smin(1.0f, 5.0f, 1.0f), 1.0f, 1e-5f);
+  EXPECT_NEAR(sdf_smin(2.0f, 2.0f, 0.0f), 2.0f, 1e-5f);
+  EXPECT_NEAR(sdf_smax(2.0f, 2.0f, 1.0f), 2.25f, 1e-5f);
+  EXPECT_NEAR(sdf_smax(1.0f, 5.0f, 1.0f), 5.0f, 1e-5f);
+
+  // Regular square (sides=4) with apothem 3 matches [-3, 3]^2 box.
+  EXPECT_NEAR(sd_regular_polygon(0.0f, 0.0f, 3.0f, 4), -3.0f, 1e-5f);
+  EXPECT_NEAR(sd_regular_polygon(3.0f, 0.0f, 3.0f, 4), 0.0f, 1e-5f);
+  EXPECT_NEAR(sd_regular_polygon(3.0f, 3.0f, 3.0f, 4), 0.0f, 1e-5f);
+  EXPECT_NEAR(sd_regular_polygon(4.0f, 4.0f, 3.0f, 4), std::sqrt(2.0f), 1e-4f);
+
+  // Equilateral triangle (sides=3): flat bottom at y=2, top vertex at (0, -4).
+  EXPECT_NEAR(sd_regular_polygon(0.0f, 2.0f, 2.0f, 3), 0.0f, 1e-5f);
+  EXPECT_NEAR(sd_regular_polygon(0.0f, -4.0f, 2.0f, 3), 0.0f, 1e-4f);
+  EXPECT_LT(sd_regular_polygon(0.0f, 0.0f, 2.0f, 3), 0.0f);
+
+  // Regular hexagon (sides=6): symmetric on bottom edge and inside at center.
+  EXPECT_NEAR(sd_regular_polygon(0.0f, 2.0f, 2.0f, 6), 0.0f, 1e-5f);
+  EXPECT_NEAR(sd_regular_polygon(0.0f, 0.0f, 2.0f, 6), -2.0f, 1e-5f);
+
+  // 5-point star: center inside, top tip (0, -4) on boundary, valley indented.
+  EXPECT_LT(sd_star_polygon(0.0f, 0.0f, 4.0f, 5, 0.45f), 0.0f);
+  EXPECT_NEAR(sd_star_polygon(0.0f, -4.0f, 4.0f, 5, 0.45f), 0.0f, 1e-5f);
+  EXPECT_GT(sd_star_polygon(0.0f, 4.0f, 4.0f, 5, 0.45f), 0.0f);
+}
+
 }  // namespace esphome::elements::test

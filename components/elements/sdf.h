@@ -19,18 +19,25 @@ struct RgbF {
   float b;
 };
 
+/// Clamps `v` into `[0, 1]`.
 inline float sdf_clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
 
+/// Cubic Hermite smooth interpolation from `0` at `edge0` to `1` at `edge1`
+/// (supports inverted edges for descending ramps).
 inline float sdf_smoothstep(float edge0, float edge1, float x) {
   float u = sdf_clamp01((x - edge0) / (edge1 - edge0));
   return u * u * (3.0f - 2.0f * u);
 }
 
+/// Converts signed distance `dist` (`<= 0` inside) to anti-aliased coverage
+/// in `[0, 1]` over transition width `aa` (hard step when `aa <= 0`).
 inline float sdf_aa_coverage(float dist, float aa) {
   return aa > 0.0f ? sdf_clamp01(0.5f - dist / aa)
                    : (dist <= 0.0f ? 1.0f : 0.0f);
 }
 
+/// Linearly interpolates between linear RGB colors `a` and `b` using `factor`
+/// clamped to `[0, 1]`.
 inline RgbF mix_rgb(RgbF a, RgbF b, float factor) {
   float k = sdf_clamp01(factor);
   return {
@@ -40,6 +47,8 @@ inline RgbF mix_rgb(RgbF a, RgbF b, float factor) {
   };
 }
 
+/// Source-over composites straight-RGB `color` with opacity `alpha` onto
+/// accumulated `(cr, cg, cb, ca)`.
 inline void blend_over(float& cr, float& cg, float& cb, float& ca, RgbF color,
                        float alpha) {
   if (alpha <= 0.0f) return;
@@ -51,12 +60,16 @@ inline void blend_over(float& cr, float& cg, float& cb, float& ca, RgbF color,
   ca = alpha + ca * inv;
 }
 
+/// Signed distance from `(px, py)` to a circle centered at `(cx, cy)` with
+/// radius `r` (`< 0` inside).
 inline float sd_circle(float px, float py, float cx, float cy, float r) {
   float dx = px - cx;
   float dy = py - cy;
   return std::sqrt(dx * dx + dy * dy) - r;
 }
 
+/// Signed distance from `(px, py)` to an axis-aligned box centered at
+/// `(cx, cy)` with half-extents `(hx, hy)`.
 inline float sd_box(float px, float py, float cx, float cy, float hx,
                     float hy) {
   float dx = std::abs(px - cx) - hx;
@@ -66,11 +79,15 @@ inline float sd_box(float px, float py, float cx, float cy, float hx,
   return std::sqrt(ox * ox + oy * oy) + std::min(std::max(dx, dy), 0.0f);
 }
 
+/// Signed distance to an axis-aligned box centered at `(cx, cy)` with
+/// half-extents `(hx, hy)` and corner radius `r`.
 inline float sd_rounded_box(float px, float py, float cx, float cy, float hx,
                             float hy, float r) {
   return sd_box(px, py, cx, cy, hx - r, hy - r) - r;
 }
 
+/// Unsigned Euclidean distance from `(px, py)` to the line segment from
+/// `(ax, ay)` to `(bx, by)`.
 inline float sd_segment(float px, float py, float ax, float ay, float bx,
                         float by) {
   float pax = px - ax;
@@ -86,6 +103,8 @@ inline float sd_segment(float px, float py, float ax, float ay, float bx,
   return std::sqrt(dx * dx + dy * dy);
 }
 
+/// Signed distance to a tapered capsule connecting disks `(ax, ay, ra)` and
+/// `(bx, by, rb)` (falls back to the larger disk if endpoints coincide).
 inline float sd_uneven_capsule(float px, float py, float ax, float ay, float bx,
                                float by, float ra, float rb) {
   float pax = px - ax;
@@ -116,6 +135,8 @@ inline float sd_uneven_capsule(float px, float py, float ax, float ay, float bx,
   return (std::sqrt(x2 * a2 * il2) + y * rr) * il2 - ra;
 }
 
+/// Exact signed distance from `(px, py)` to triangle `(a, b, c)`
+/// independent of vertex winding order.
 inline float sd_triangle(float px, float py, Vec2 a, Vec2 b, Vec2 c) {
   Vec2 e0{b.x - a.x, b.y - a.y};
   Vec2 e1{c.x - b.x, c.y - b.y};
@@ -138,6 +159,8 @@ inline float sd_triangle(float px, float py, Vec2 a, Vec2 b, Vec2 c) {
   return -std::sqrt(dx) * std::copysign(1.0f, dy);
 }
 
+/// Signed distance from `(px, py)` to a closed simple polygon of `count`
+/// vertices via edge distance and even-odd ray casting.
 inline float sd_polygon(float px, float py, const Vec2* verts, int count) {
   float min_d2 = 1e9f;
   bool inside = false;
@@ -165,6 +188,9 @@ inline float sd_polygon(float px, float py, const Vec2* verts, int count) {
   return inside ? -d : d;
 }
 
+/// CSG signed distance (`max(outer, -inner)`) to a circle of radius `r` at
+/// `(cx, cy)` rotated by `tilt_rad` with a circular cutout of radius `cut_r` at
+/// local offset `(cut_dx, cut_dy)`.
 inline float sd_crescent(float px, float py, float cx, float cy, float r,
                          float cut_dx, float cut_dy, float cut_r,
                          float tilt_rad) {
@@ -179,6 +205,8 @@ inline float sd_crescent(float px, float py, float cx, float cy, float r,
   return std::max(outer, -inner);
 }
 
+/// Signed distance to a 45-degree rotated square (diamond) centered at
+/// `(cx, cy)` with vertex half-diagonal `r`.
 inline float sd_diamond(float px, float py, float cx, float cy, float r) {
   constexpr float kInvSqrt2 = 0.70710678f;
   float dx = std::abs(px - cx);
@@ -186,6 +214,10 @@ inline float sd_diamond(float px, float py, float cx, float cy, float r) {
   return (dx + dy - r) * kInvSqrt2;
 }
 
+/// Approximate signed distance to a stroked single-cycle polyline sine wave
+/// across `[x0, x1]` centered at `y_mid` with amplitude `amp`, phase `phase`,
+/// and `half_width` (tapered at the start and optionally at the end via
+/// `taper_end`).
 inline float sd_sine_wave(float px, float py, float x0, float x1, float y_mid,
                           float amp, float phase, float half_width,
                           bool taper_end = true) {
@@ -210,6 +242,9 @@ inline float sd_sine_wave(float px, float py, float x0, float x1, float y_mid,
   return best - w;
 }
 
+/// Signed distance to a stroked circular arc of radius `r` and `half_width`
+/// centered at `(cx, cy)` spanning `[a0, a1]` radians (`a1 >= a0`) with round
+/// end caps.
 inline float sd_arc(float px, float py, float cx, float cy, float r, float a0,
                     float a1, float half_width) {
   constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
@@ -231,6 +266,9 @@ inline float sd_arc(float px, float py, float cx, float cy, float r, float a0,
   return std::min(da, db) - half_width;
 }
 
+/// Signed distance in bar-local coordinates (`along` axis, `perp >= 0`
+/// perpendicular distance from axis) to a symmetric trapezoid over
+/// `[start, end]` tapering linearly from `half_w0` to `half_w1`.
 inline float sd_tapered_bar(float along, float perp, float start, float end,
                             float half_w0, float half_w1) {
   if (start > end) {
@@ -253,6 +291,56 @@ inline float sd_tapered_bar(float along, float perp, float start, float end,
   const float hw_at = half_w0 + (half_w1 - half_w0) * u;
   const bool inside = (along >= start && along <= end && perp <= hw_at);
   return inside ? -d : d;
+}
+
+/// Polynomial smooth minimum of two signed distances (blend radius `k`).
+inline float sdf_smin(float a, float b, float k) {
+  if (k <= 0.0f) return std::min(a, b);
+  const float h = std::max(k - std::abs(a - b), 0.0f) / k;
+  return std::min(a, b) - h * h * k * 0.25f;
+}
+
+/// Polynomial smooth maximum of two signed distances (blend radius `k`).
+inline float sdf_smax(float a, float b, float k) {
+  if (k <= 0.0f) return std::max(a, b);
+  return -sdf_smin(-a, -b, k);
+}
+
+/// Signed distance to a regular `sides`-gon with inradius (apothem) `r`,
+/// oriented with a flat horizontal edge at `y = r`.
+inline float sd_regular_polygon(float px, float py, float r, int sides) {
+  if (sides < 3) return sd_circle(px, py, 0.0f, 0.0f, r);
+  const float an = 3.14159265f / static_cast<float>(sides);
+  const float en = 2.0f * an;
+  float angle = std::atan2(px, py);
+  angle -= en * std::floor((angle + an) / en);
+  const float len = std::hypot(px, py);
+  const float lx = len * std::cos(angle);
+  const float ly = std::abs(len * std::sin(angle));
+  const float dx = lx - r;
+  const float dy = std::max(ly - r * std::tan(an), 0.0f);
+  return (dx > 0.0f) ? std::hypot(dx, dy) : dx;
+}
+
+/// Signed distance to a symmetric star with `points` outer tips at radius `r`
+/// (first tip pointing up along -y) and inner valleys at `r * inner_ratio`.
+inline float sd_star_polygon(float px, float py, float r, int points,
+                             float inner_ratio) {
+  if (points < 3) return sd_circle(px, py, 0.0f, 0.0f, r);
+  const float ratio = std::clamp(inner_ratio, 0.05f, 1.0f);
+  const float an = 3.14159265f / static_cast<float>(points);
+  const float en = 2.0f * an;
+  float angle = std::atan2(px, -py);
+  angle -= en * std::floor((angle + an) / en);
+  angle = std::abs(angle);
+  const float len = std::hypot(px, py);
+  const float lx = len * std::cos(angle);
+  const float ly = len * std::sin(angle);
+  const float bx = r * ratio * std::cos(an);
+  const float by = r * ratio * std::sin(an);
+  const float d = sd_segment(lx, ly, r, 0.0f, bx, by);
+  const float cross = (bx - r) * ly - by * (lx - r);
+  return (cross > 0.0f) ? -d : d;
 }
 
 }  // namespace esphome::elements

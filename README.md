@@ -164,61 +164,82 @@ elements:
 
 ### Clock Element
 
-Shows a configurable analog clock on the display (automatically reports inactive until time is synced).
+Shows a configurable anti-aliased analog clock on the display (automatically reports inactive until time is synced).
 
 The following configuration variables are supported:
 
 - **time** (Required, ID): The ID of a [time component](https://esphome.io/components/time/index.html). This specifies the source of the time for the clock.
-- **minute_markers** (Optional, AnalogClockOptions): Configuration options for the minute markers. This allows you to customize the appearance of the small lines or dots that indicate the minutes on the clock face.
-- **hour_markers** (Optional, AnalogClockOptions): Configuration options for the hour markers. This allows you to customize the appearance of the lines or numbers that indicate the hours on the clock face.
-- **quarter_markers** (Optional, AnalogClockOptions): Configuration options for the quarter-hour markers. This allows you to customize the appearance of the markers that indicate the 15-minute intervals.
+- **background_color** (Optional, ID or #rrggbb): Optional circular dial fill color. Transparent when omitted.
+- **border_color** (Optional, ID or #rrggbb): Optional outer ring bezel color. Hidden when omitted.
+- **border_width** (Optional, float): Outer bezel thickness as a fraction of the dial radius (`0.0..1.0`, default `0.04`).
+- **center_color** (Optional, ID or #rrggbb): Color of the center pivot cap. Defaults to the topmost visible hand color.
+- **center_radius** (Optional, float): Radius of the center pivot cap as a fraction of the dial radius (`0.0..1.0`, default `0.055`).
+- **minute_markers** (Optional, AnalogClockOptions): Configuration options for the minute markers.
+- **hour_markers** (Optional, AnalogClockOptions): Configuration options for the hour markers.
+- **quarter_markers** (Optional, AnalogClockOptions): Configuration options for the quarter-hour markers.
 - **second_hand** (Optional, AnalogClockOptions): Configuration options for the second hand.
 - **minute_hand** (Optional, AnalogClockOptions): Configuration options for the minute hand.
 - **hour_hand** (Optional, AnalogClockOptions): Configuration options for the hour hand.
 
 For each of the `AnalogClockOptions` the following fields can be defined:
 
-- **start** (Optional, float): The starting position of the marker or hand as a fraction of the clock radius. A value of 0 indicates the center of the clock, and 1 indicates the edge.
-- **end** (Optional, float): The ending position of the marker or hand, expressed as a fraction of the clock radius, using the same scale as start.
-- **color** (Optional, ID or #rrggbb): The color of the marker or hand. This can be specified as an ID reference to a color defined elsewhere or as a hexadecimal color code.
-- **visible** (Optional, boolean): Whether the marker or hand is visible. If set to `false`, the marker or hand will not be displayed.
-- **smooth** (Optional, boolean): Whether the hand moves smoothly. If set to `false`, the hand steps to the next increment.
+- **start** (Optional, float): Starting position of the marker or hand as a fraction of the clock radius (`-1.0..1.0`). Negative values extend past the center as a counterweight tail.
+- **end** (Optional, float): Ending position of the marker or hand as a fraction of the clock radius (`-1.0..1.0`).
+- **width** (Optional, float): Full width at `start` as a fraction of the clock radius (`0.0..1.0`).
+- **tip_width** (Optional, float): Full width at `end` as a fraction of the clock radius (`0.0..1.0`). Defaults to `width` when `width` is specified without `tip_width`.
+- **tip_radius** (Optional, float): Optional circular disc radius centered at `end` as a fraction of the clock radius (`0.0..1.0`, only on `second_hand` by default).
+- **color** (Optional, ID or #rrggbb): The color of the marker or hand.
+- **visible** (Optional, boolean): Whether the marker or hand is visible.
+- **smooth** (Optional, boolean, hands only): Whether the hand sweeps smoothly or steps cleanly.
+- **pause** (Optional, time, `second_hand` only): Optional pause duration at the top of each minute (`0ms..30000ms`, default `1500ms`), completing the sweep in `60s - pause`.
 
-The following example configures the default clock settings. Use this as a template to create your own unique clock face:
+The following example shows the default clock settings:
 
 ```yaml
 type: clock
 time: current_time
+center_radius: 0.055
 minute_markers:
-  start: 0.95
-  end: 1.00
-  color: "#0000ff"
+  start: 0.88
+  end: 0.96
+  width: 0.025
+  color: "#cccccc"
   visible: false
 hour_markers:
-  start: 0.90
-  end: 1.00
-  color: "#0000ff"
+  start: 0.72
+  end: 0.96
+  width: 0.070
+  color: "#ffffff"
   visible: true
 quarter_markers:
-  start: 0.75
-  end: 1.00
-  color: "#0000ff"
+  start: 0.72
+  end: 0.96
+  width: 0.070
+  color: "#ffffff"
   visible: true
 second_hand:
-  start: 0.00
-  end: 0.75
-  color: "#ff0000"
+  start: -0.30
+  end: 0.65
+  width: 0.032
+  tip_width: 0.028
+  tip_radius: 0.105
+  color: "#e51919"
   visible: true
   smooth: true
+  pause: 1500ms
 minute_hand:
-  start: 0.00
-  end: 0.95
+  start: -0.24
+  end: 0.90
+  width: 0.095
+  tip_width: 0.062
   color: "#ffffff"
   visible: true
   smooth: false
 hour_hand:
-  start: 0.00
-  end: 0.66
+  start: -0.22
+  end: 0.62
+  width: 0.115
+  tip_width: 0.085
   color: "#ffffff"
   visible: true
   smooth: true

@@ -1,0 +1,83 @@
+#include "sdf.h"
+#include "test_framework.h"
+
+namespace esphome::elements::test {
+
+TEST(Sdf, CoverageSmoothstepAndColorBlending) {
+  EXPECT_NEAR(sdf_clamp01(-0.5f), 0.0f, 1e-5f);
+  EXPECT_NEAR(sdf_clamp01(1.5f), 1.0f, 1e-5f);
+  EXPECT_NEAR(sdf_smoothstep(0.0f, 1.0f, 0.0f), 0.0f, 1e-5f);
+  EXPECT_NEAR(sdf_smoothstep(0.0f, 1.0f, 0.5f), 0.5f, 1e-5f);
+  EXPECT_NEAR(sdf_smoothstep(0.0f, 1.0f, 1.0f), 1.0f, 1e-5f);
+
+  EXPECT_NEAR(sdf_aa_coverage(-1.0f, 0.5f), 1.0f, 1e-5f);
+  EXPECT_NEAR(sdf_aa_coverage(0.0f, 0.5f), 0.5f, 1e-5f);
+  EXPECT_NEAR(sdf_aa_coverage(1.0f, 0.5f), 0.0f, 1e-5f);
+  EXPECT_NEAR(sdf_aa_coverage(-0.1f, 0.0f), 1.0f, 1e-5f);
+  EXPECT_NEAR(sdf_aa_coverage(0.1f, 0.0f), 0.0f, 1e-5f);
+
+  const RgbF mixed = mix_rgb({1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 0.25f);
+  EXPECT_NEAR(mixed.r, 0.75f, 1e-5f);
+  EXPECT_NEAR(mixed.g, 0.25f, 1e-5f);
+  EXPECT_NEAR(mixed.b, 0.0f, 1e-5f);
+
+  float r = 0.0f, g = 0.0f, b = 0.0f, a = 0.0f;
+  blend_over(r, g, b, a, {1.0f, 0.0f, 0.0f}, 0.5f);
+  blend_over(r, g, b, a, {0.0f, 0.0f, 1.0f}, 0.5f);
+  EXPECT_NEAR(r, 0.25f, 1e-5f);
+  EXPECT_NEAR(b, 0.5f, 1e-5f);
+  EXPECT_NEAR(a, 0.75f, 1e-5f);
+}
+
+TEST(Sdf, BasicShapesAndBooleanPrimitives) {
+  EXPECT_NEAR(sd_circle(3.0f, 4.0f, 0.0f, 0.0f, 5.0f), 0.0f, 1e-5f);
+  EXPECT_LT(sd_circle(1.0f, 1.0f, 0.0f, 0.0f, 5.0f), 0.0f);
+  EXPECT_GT(sd_circle(6.0f, 0.0f, 0.0f, 0.0f, 5.0f), 0.0f);
+
+  EXPECT_NEAR(sd_box(2.0f, 0.0f, 0.0f, 0.0f, 2.0f, 3.0f), 0.0f, 1e-5f);
+  EXPECT_NEAR(sd_box(0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 3.0f), -2.0f, 1e-5f);
+  EXPECT_NEAR(sd_rounded_box(0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 0.5f), -2.0f,
+              1e-5f);
+
+  EXPECT_NEAR(sd_segment(1.5f, 2.0f, 0.0f, 0.0f, 3.0f, 0.0f), 2.0f, 1e-5f);
+  EXPECT_NEAR(sd_segment(5.0f, 0.0f, 0.0f, 0.0f, 3.0f, 0.0f), 2.0f, 1e-5f);
+
+  EXPECT_LT(sd_uneven_capsule(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 3.0f, 1.0f, 0.2f),
+            0.0f);
+  EXPECT_GT(sd_uneven_capsule(2.0f, 3.0f, 0.0f, 0.0f, 0.0f, 3.0f, 1.0f, 0.2f),
+            0.0f);
+
+  // Triangle interior, edge, and exterior above apex (no corner artifacts).
+  const Vec2 a{5.0f, 1.0f};
+  const Vec2 b{9.0f, 8.0f};
+  const Vec2 c{1.0f, 8.0f};
+  EXPECT_LT(sd_triangle(5.0f, 5.0f, a, b, c), 0.0f);
+  EXPECT_NEAR(sd_triangle(5.0f, 8.0f, a, b, c), 0.0f, 1e-5f);
+  EXPECT_GT(sd_triangle(5.0f, 0.0f, a, b, c), 0.5f);
+  EXPECT_GT(sd_triangle(9.5f, 8.5f, a, b, c), 0.5f);
+
+  const Vec2 square[] = {
+      {0.0f, 0.0f}, {4.0f, 0.0f}, {4.0f, 4.0f}, {0.0f, 4.0f}};
+  EXPECT_NEAR(sd_polygon(2.0f, 2.0f, square, 4), -2.0f, 1e-5f);
+  EXPECT_NEAR(sd_polygon(5.0f, 2.0f, square, 4), 1.0f, 1e-5f);
+
+  // Crescent: left side solid, cutout side open.
+  EXPECT_LT(sd_crescent(2.0f, 5.0f, 5.0f, 5.0f, 4.0f, 2.0f, 0.0f, 3.5f, 0.0f),
+            0.0f);
+  EXPECT_GT(sd_crescent(6.0f, 5.0f, 5.0f, 5.0f, 4.0f, 2.0f, 0.0f, 3.5f, 0.0f),
+            0.0f);
+
+  EXPECT_NEAR(sd_diamond(0.0f, 0.0f, 0.0f, 0.0f, 2.0f), -1.41421f, 1e-4f);
+  EXPECT_LT(sd_sine_wave(5.0f, 5.0f, 1.0f, 9.0f, 5.0f, 0.0f, 0.0f, 0.5f), 0.0f);
+  EXPECT_LT(sd_arc(3.0f, 0.0f, 0.0f, 0.0f, 3.0f, -1.0f, 1.0f, 0.4f), 0.0f);
+  EXPECT_GT(sd_arc(-3.0f, 0.0f, 0.0f, 0.0f, 3.0f, -1.0f, 1.0f, 0.4f), 0.0f);
+
+  // Uniform bar matches sd_box; tapered bar narrows cleanly toward end.
+  EXPECT_NEAR(sd_tapered_bar(0.5f, 0.1f, 0.0f, 1.0f, 0.2f, 0.2f), -0.1f, 1e-5f);
+  EXPECT_LT(sd_tapered_bar(0.2f, 0.15f, 0.0f, 1.0f, 0.2f, 0.05f), 0.0f);
+  EXPECT_GT(sd_tapered_bar(0.9f, 0.15f, 0.0f, 1.0f, 0.2f, 0.05f), 0.0f);
+  EXPECT_NEAR(sd_tapered_bar(0.2f, 0.15f, 1.0f, 0.0f, 0.05f, 0.2f),
+              sd_tapered_bar(0.2f, 0.15f, 0.0f, 1.0f, 0.2f, 0.05f), 1e-5f);
+}
+
+}  // namespace esphome::elements::test

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <ctime>
 
 #include "clock_element.h"
@@ -6,9 +7,32 @@
 
 namespace esphome::elements::test {
 
+namespace {
+
+bool color_matches(Color c, uint8_t tr, uint8_t tg, uint8_t tb, int tol) {
+  return std::abs(static_cast<int>(c.r) - tr) <= tol &&
+         std::abs(static_cast<int>(c.g) - tg) <= tol &&
+         std::abs(static_cast<int>(c.b) - tb) <= tol;
+}
+
+bool box_has_color(const MockDisplay& disp, int cx, int cy, int half_span,
+                   uint8_t tr, uint8_t tg, uint8_t tb, int tol = 45) {
+  for (int y = cy - half_span; y <= cy + half_span; ++y) {
+    for (int x = cx - half_span; x <= cx + half_span; ++x) {
+      if (color_matches(disp.get_pixel(x, y), tr, tg, tb, tol)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 TEST(ClockElement, MarkersHandsAndInsetBounds) {
   time::RealTimeClock rtc;
   ESPTime now;
+  now.valid = true;
   now.hour = 3;
   now.minute = 30;
   now.second = 0;
@@ -16,66 +40,147 @@ TEST(ClockElement, MarkersHandsAndInsetBounds) {
 
   ClockElement clock(nullptr, nullptr);
   clock.set_time(&rtc);
-  clock.set_minute_markers({.start = 0.9f, .end = 1.0f, .visible = true});
-  clock.set_hour_markers({.start = 0.85f, .end = 1.0f, .visible = true});
-  clock.set_quarter_markers({.start = 0.75f, .end = 1.0f, .visible = true});
-  clock.set_hour_hand({.start = 0.0f,
-                       .end = 0.6f,
+  clock.set_minute_markers({.start = 0.88f,
+                            .end = 0.96f,
+                            .width = 0.04f,
+                            .tip_width = 0.04f,
+                            .color = Color(0, 0, 255),
+                            .visible = true});
+  clock.set_hour_markers({.start = 0.72f,
+                          .end = 0.96f,
+                          .width = 0.08f,
+                          .tip_width = 0.08f,
+                          .color = Color(0, 255, 255),
+                          .visible = true});
+  clock.set_quarter_markers({.start = 0.72f,
+                             .end = 0.96f,
+                             .width = 0.10f,
+                             .tip_width = 0.10f,
+                             .color = Color(255, 255, 0),
+                             .visible = true});
+  clock.set_hour_hand({.start = -0.22f,
+                       .end = 0.62f,
+                       .width = 0.12f,
+                       .tip_width = 0.10f,
                        .color = Color(255, 0, 0),
                        .visible = true,
                        .smooth = false});
-  clock.set_minute_hand({.start = 0.0f,
-                         .end = 0.9f,
+  clock.set_minute_hand({.start = -0.24f,
+                         .end = 0.90f,
+                         .width = 0.10f,
+                         .tip_width = 0.08f,
                          .color = Color(0, 255, 0),
                          .visible = true,
                          .smooth = false});
-  clock.set_second_hand({.start = 0.0f,
-                         .end = 0.8f,
-                         .color = Color(0, 0, 255),
+  clock.set_second_hand({.start = -0.30f,
+                         .end = 0.65f,
+                         .width = 0.08f,
+                         .tip_width = 0.08f,
+                         .tip_radius = 0.11f,
+                         .color = Color(229, 25, 25),
                          .visible = true,
                          .smooth = false});
 
-  MockDisplay disp(32, 32);
-  display::Rect bounds(4, 2, 20, 24);  // center=(14, 14), radius=10
+  MockDisplay disp(49, 49);
+  display::Rect bounds(4, 2, 41, 45);  // center=(24.5, 24.5), radius=20.5
   clock.draw(disp, bounds, make_ctx());
 
-  // 60 markers + 3 hands = 63 line_at_angle calls
-  ASSERT_TRUE(disp.angle_calls.size() == 63);
-  for (const auto& call : disp.angle_calls) {
-    EXPECT_EQ(call.x, 14);
-    EXPECT_EQ(call.y, 14);
-  }
-  EXPECT_NEAR(disp.angle_calls[60].angle, 0.0f, 0.01f);  // 3:00 hour -> 0 deg
-  EXPECT_NEAR(disp.angle_calls[61].angle, 90.0f,
-              0.01f);  // 30m minute -> 90 deg
-  EXPECT_NEAR(disp.angle_calls[62].angle, -90.0f,
-              0.01f);  // 0s second -> -90 deg
   EXPECT_FALSE(disp.has_pixels_outside(bounds));
 
-  // Smooth minute & hour hand interpolation
+  // Quarter marker at 9 o'clock (x=7, y=24) in yellow.
+  EXPECT_TRUE(box_has_color(disp, 7, 24, 1, 255, 255, 0));
+  // Hour marker at 1 o'clock (30 deg from top: x=33, y=10) in cyan.
+  EXPECT_TRUE(box_has_color(disp, 33, 10, 1, 0, 255, 255));
+  // Minute marker at 1 minute (6 deg from top: r=19 -> x=26, y=6) in blue.
+  EXPECT_TRUE(box_has_color(disp, 26, 6, 1, 0, 0, 255, 80));
+
+  // 3:00 hour hand pointing right at (32, 24).
+  EXPECT_TRUE(box_has_color(disp, 32, 24, 1, 255, 0, 0));
+  // 30m minute hand pointing down at (24, 38).
+  EXPECT_TRUE(box_has_color(disp, 24, 38, 1, 0, 255, 0));
+  // 0s second hand tip disc at 12 o'clock (24, 11) and counterweight tail at
+  // (24, 29).
+  EXPECT_TRUE(box_has_color(disp, 24, 11, 1, 229, 25, 25));
+  EXPECT_TRUE(box_has_color(disp, 24, 29, 1, 229, 25, 25));
+
+  // Smooth hour hand at 3:30 advances halfway toward 4 o'clock (15 deg).
   disp.clear_records();
   clock.set_minute_markers({.visible = false});
   clock.set_hour_markers({.visible = false});
   clock.set_quarter_markers({.visible = false});
   clock.set_second_hand({.visible = false});
-  clock.set_minute_hand({.visible = true, .smooth = false});
-  clock.set_hour_hand({.visible = true, .smooth = true});
-  clock.draw(disp, bounds, make_ctx());
+  clock.set_minute_hand({.visible = false});
+  clock.set_hour_hand({.start = 0.0f,
+                       .end = 0.8f,
+                       .width = 0.10f,
+                       .tip_width = 0.10f,
+                       .color = Color(255, 0, 0),
+                       .visible = true,
+                       .smooth = true});
+  clock.draw(disp, display::Rect(0, 0, 41, 41), make_ctx());
+  // At 15 deg below horizontal, r=12 -> (20.5 + 11.6, 20.5 + 3.1) -> (32, 23).
+  EXPECT_TRUE(box_has_color(disp, 32, 23, 1, 255, 0, 0));
+}
 
-  ASSERT_TRUE(disp.angle_calls.size() == 2);
-  EXPECT_NEAR(disp.angle_calls[0].angle, 15.0f, 0.01f);  // 3.5h -> 15 deg
+TEST(ClockElement, DialBackgroundBorderCenterAndPauseTiming) {
+  time::RealTimeClock rtc;
+  ESPTime now;
+  now.valid = true;
+  now.hour = 12;
+  now.minute = 0;
+  now.second = 59;
+  rtc.set_time(now);
+
+  ClockElement clock(nullptr, nullptr);
+  clock.set_time(&rtc);
+  clock.set_background_color(Color(240, 240, 240));
+  clock.set_border_color(Color(40, 40, 40));
+  clock.set_border_width(0.05f);
+  clock.set_center_color(Color(10, 20, 200));
+  clock.set_center_radius(0.08f);
+  clock.set_second_hand({.start = -0.30f,
+                         .end = 0.65f,
+                         .width = 0.04f,
+                         .tip_width = 0.03f,
+                         .tip_radius = 0.11f,
+                         .color = Color(220, 20, 20),
+                         .visible = true,
+                         .smooth = false,
+                         .pause_ms = 1500});
+
+  // At second = 59 with pause_ms = 1500 (sweep completes at 58.5s), hand holds
+  // cleanly at 12 o'clock.
+  MockDisplay disp_pause(64, 64);
+  clock.draw(disp_pause, display::Rect(0, 0, 64, 64), make_ctx());
+  // Dial background at (20, 32), border at (0, 32), center cap at (32, 32).
+  EXPECT_TRUE(box_has_color(disp_pause, 20, 32, 0, 240, 240, 240, 20));
+  EXPECT_TRUE(box_has_color(disp_pause, 0, 32, 0, 40, 40, 40, 45));
+  EXPECT_TRUE(box_has_color(disp_pause, 32, 32, 0, 10, 20, 200, 20));
+  // Red second disc at 12 o'clock (32, 11).
+  EXPECT_TRUE(box_has_color(disp_pause, 32, 11, 1, 220, 20, 20, 25));
+
+  // Verify exact match with second = 0.
+  now.second = 0;
+  rtc.set_time(now);
+  MockDisplay disp_zero(64, 64);
+  clock.draw(disp_zero, display::Rect(0, 0, 64, 64), make_ctx());
+  for (int y = 0; y < 64; ++y) {
+    for (int x = 0; x < 64; ++x) {
+      EXPECT_EQ(disp_pause.get_pixel(x, y), disp_zero.get_pixel(x, y));
+    }
+  }
 }
 
 TEST(ClockElement, TimeSyncAwareness) {
   ClockElement clock(nullptr, nullptr);
-  clock.set_hour_hand({.visible = true});
+  clock.set_hour_hand({.width = 0.1f, .tip_width = 0.1f, .visible = true});
   MockDisplay disp(32, 32);
   display::Rect bounds(0, 0, 32, 32);
 
   // Without a clock reference
   EXPECT_FALSE(clock.is_active());
   clock.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.angle_calls.size(), size_t(0));
+  EXPECT_EQ(disp.pixel_count_in(bounds), 0);
 
   // Unsynced clock (valid == false)
   time::RealTimeClock rtc;
@@ -85,7 +190,7 @@ TEST(ClockElement, TimeSyncAwareness) {
   clock.set_time(&rtc);
   EXPECT_FALSE(clock.is_active());
   clock.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.angle_calls.size(), size_t(0));
+  EXPECT_EQ(disp.pixel_count_in(bounds), 0);
 
   // Synced clock (valid == true)
   ESPTime synced;
@@ -94,7 +199,7 @@ TEST(ClockElement, TimeSyncAwareness) {
   rtc.set_time(synced);
   EXPECT_TRUE(clock.is_active());
   clock.draw(disp, bounds, make_ctx());
-  EXPECT_GT(disp.angle_calls.size(), size_t(0));
+  EXPECT_GT(disp.pixel_count_in(bounds), 0);
 }
 
 TEST(ClockElement, EmptyBoundsAndSmoothSecondBoundary) {
@@ -107,33 +212,35 @@ TEST(ClockElement, EmptyBoundsAndSmoothSecondBoundary) {
 
   ClockElement clock(nullptr, nullptr);
   clock.set_time(&rtc);
-  clock.set_second_hand({.visible = true, .smooth = true});
-  MockDisplay disp(32, 32);
+  clock.set_second_hand({.start = 0.0f,
+                         .end = 0.85f,
+                         .width = 0.08f,
+                         .tip_width = 0.08f,
+                         .color = Color(255, 0, 0),
+                         .visible = true,
+                         .smooth = true});
+  MockDisplay disp(65, 65);
 
   // Empty or negative bounds skip drawing cleanly.
   rtc.set_time(now);
   clock.draw(disp, display::Rect(0, 0, 0, 16), make_ctx());
   clock.draw(disp, display::Rect(0, 0, -4, 16), make_ctx());
-  EXPECT_EQ(disp.angle_calls.size(), size_t(0));
+  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 65, 65)), 0);
 
   // When wall clock has rolled past time.timestamp by >= 1s, fractional
-  // microseconds clamp to ~1s instead of jumping backward by 1 second.
+  // microseconds clamp to ~1s (11s -> 66 deg from 12 -> r=20 at (50, 24)).
   now.timestamp = 100;
   rtc.set_time(now);
-  clock.draw(disp, display::Rect(0, 0, 32, 32), make_ctx());
-  ASSERT_TRUE(disp.angle_calls.size() == 1);
-  EXPECT_NEAR(disp.angle_calls[0].angle, (360.0f * 11.0f / 60.0f) - 90.0f,
-              0.01f);
+  clock.draw(disp, display::Rect(0, 0, 65, 65), make_ctx());
+  EXPECT_TRUE(box_has_color(disp, 50, 24, 1, 255, 0, 0));
 
   // When wall clock is behind time.timestamp, fractional microseconds clamp to
-  // 0.
+  // 0 (10s -> 60 deg from 12 -> r=20 at (49, 22)).
   disp.clear_records();
   now.timestamp = std::time(nullptr) + 100;
   rtc.set_time(now);
-  clock.draw(disp, display::Rect(0, 0, 32, 32), make_ctx());
-  ASSERT_TRUE(disp.angle_calls.size() == 1);
-  EXPECT_NEAR(disp.angle_calls[0].angle, (360.0f * 10.0f / 60.0f) - 90.0f,
-              0.01f);
+  clock.draw(disp, display::Rect(0, 0, 65, 65), make_ctx());
+  EXPECT_TRUE(box_has_color(disp, 49, 22, 1, 255, 0, 0));
 }
 
 }  // namespace esphome::elements::test

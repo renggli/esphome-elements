@@ -378,11 +378,12 @@ This category of elements displays exactly one child at a time, with different s
 
 **Navigation Actions:**
 
-To control `sequence` and `random` elements from automations, use their respective actions:
+To control `sequence` and `random` elements from automations, use the following actions:
 
-- `elements.next` / `elements.prev`
-
-Both require the `id` of the target element.
+- `elements.next` / `elements.prev`: Advance to the next or previous active child (`id` required; optional `transition` overrides the element's configured transition for this step, e.g. `none` to switch immediately without animating).
+- `elements.go_to`: Switch directly to a child specified by `index` or `element` (`id` required; optional `transition` overrides the element's configured transition for this jump).
+- `elements.push`: Enqueue one `element` or a list of `elements` on a `random` element, with optional `clear` (clear existing queue), `advance` (immediately advance to the next item), and `transition` (override the transition when `advance: true`).
+- `elements.clear_queue`: Clear any queued items on a `random` element (`id` required).
 
 The following configuration variables are supported:
 

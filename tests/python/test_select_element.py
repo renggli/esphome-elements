@@ -113,3 +113,92 @@ class SelectElementTests(unittest.TestCase):
         test_helpers.run_to_code(select_element.elements_next_to_code({"id": rnd_id}, next_id, cg.TemplateArguments(), []))
         test_helpers.run_to_code(select_element.elements_prev_to_code({"id": rnd_id}, prev_id, cg.TemplateArguments(), []))
         test_helpers.run_to_code(select_element.elements_clear_queue_to_code({"id": rnd_id}, clr_id, cg.TemplateArguments(), []))
+
+    def test_action_transition_override_schema_and_to_code(self):
+        seq_id = test_helpers.register_var("seq1", select_element.SequenceElement)
+        rnd_id = test_helpers.register_var("rnd1", select_element.RandomElement)
+        el_id = test_helpers.register_var("child1", element.Element)
+
+        # Simple ID shorthand still validates for next/prev and emits no set_transition
+        next_simple = select_element.SELECT_STEP_ACTION_SCHEMA(str(seq_id))
+        self.assertEqual(str(next_simple["id"]), "seq1")
+        self.assertNotIn("transition", next_simple)
+        _, next_simple_cpp, _ = test_helpers.run_to_code(
+            select_element.elements_next_to_code(
+                next_simple,
+                ID("act_next_simple", is_declaration=True, type=automation.Action),
+                cg.TemplateArguments(),
+                [],
+            )
+        )
+        self.assertNotIn("set_transition(", next_simple_cpp)
+
+        # next/prev accept transition overrides
+        next_cfg = select_element.SELECT_STEP_ACTION_SCHEMA(
+            {"id": str(seq_id), "transition": "none"}
+        )
+        _, next_cpp, _ = test_helpers.run_to_code(
+            select_element.elements_next_to_code(
+                next_cfg,
+                ID("act_next_none", is_declaration=True, type=automation.Action),
+                cg.TemplateArguments(),
+                [],
+            )
+        )
+        self.assertIn("set_transition(elements::TransitionType::NONE)", next_cpp)
+
+        prev_cfg = select_element.SELECT_STEP_ACTION_SCHEMA(
+            {"id": str(seq_id), "transition": "fade"}
+        )
+        _, prev_cpp, _ = test_helpers.run_to_code(
+            select_element.elements_prev_to_code(
+                prev_cfg,
+                ID("act_prev_fade", is_declaration=True, type=automation.Action),
+                cg.TemplateArguments(),
+                [],
+            )
+        )
+        self.assertIn("set_transition(elements::TransitionType::FADE)", prev_cpp)
+
+        # go_to accepts transition override
+        goto_cfg = select_element.SELECT_GO_TO_ACTION_SCHEMA(
+            {"id": str(seq_id), "index": 1, "transition": "none"}
+        )
+        _, goto_cpp, _ = test_helpers.run_to_code(
+            select_element.elements_go_to_to_code(
+                goto_cfg,
+                ID("act_goto_none", is_declaration=True, type=automation.Action),
+                cg.TemplateArguments(),
+                [],
+            )
+        )
+        self.assertIn("set_transition(elements::TransitionType::NONE)", goto_cpp)
+
+        # push accepts transition override
+        push_cfg = select_element.RANDOM_PUSH_ACTION_SCHEMA(
+            {
+                "id": str(rnd_id),
+                "clear": True,
+                "advance": True,
+                "transition": "none",
+                "elements": [str(el_id)],
+            }
+        )
+        _, push_cpp, _ = test_helpers.run_to_code(
+            select_element.elements_push_to_code(
+                push_cfg,
+                ID("act_push_none", is_declaration=True, type=automation.Action),
+                cg.TemplateArguments(),
+                [],
+            )
+        )
+        self.assertIn("set_transition(elements::TransitionType::NONE)", push_cpp)
+
+        # Invalid transition value raises cv.Invalid
+        for schema, bad in (
+            (select_element.SELECT_STEP_ACTION_SCHEMA, {"id": str(seq_id), "transition": "star_wipe"}),
+            (select_element.SELECT_GO_TO_ACTION_SCHEMA, {"id": str(seq_id), "index": 0, "transition": "star_wipe"}),
+            (select_element.RANDOM_PUSH_ACTION_SCHEMA, {"id": str(rnd_id), "transition": "star_wipe"}),
+        ):
+            with self.assertRaises(cv.Invalid):
+                schema(bad)

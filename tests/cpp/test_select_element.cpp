@@ -616,4 +616,227 @@ TEST(SelectElement, ReentrantGoToTimeoutExpiryAndDrawTransitionCleanup) {
   EXPECT_TRUE(y.is_visible());
 }
 
+TEST(SelectTransition, OverrideAndSuppressTransitionViaMethodsAndActions) {
+  auto make_fill = [](Color c) {
+    return [c](display::Display& d, const display::Rect& rect) {
+      d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, c);
+    };
+  };
+  const Color red(200, 0, 0);
+  const Color green(0, 200, 0);
+  const Color blue(0, 0, 200);
+  const display::Rect bounds(0, 0, 8, 4);
+
+  // 1. go_to(index, NONE) and go_to(element, NONE) skip configured SLIDE_LEFT
+  {
+    MockElement a, b, c;
+    a.draw_callback = make_fill(red);
+    b.draw_callback = make_fill(green);
+    c.draw_callback = make_fill(blue);
+
+    SequenceElement seq(nullptr, nullptr);
+    seq.add_element(&a);
+    seq.add_element(&b);
+    seq.add_element(&c);
+    seq.set_transition(TransitionType::SLIDE_LEFT, 200,
+                       TransitionEasing::LINEAR, true);
+
+    esphome::test::g_mock_millis = 1000;
+    seq.update_visibility(true);
+    seq.update_state(make_ctx(1000));
+    seq.update_visibility(true);
+    EXPECT_TRUE(a.is_visible());
+
+    seq.go_to(1, TransitionType::NONE);
+    EXPECT_FALSE(a.is_visible());
+    EXPECT_TRUE(b.is_visible());
+    MockDisplay disp(8, 4);
+    seq.draw(disp, bounds, make_ctx(1050));
+    EXPECT_EQ(disp.get_pixel(0, 0), green);
+    EXPECT_EQ(disp.get_pixel(7, 0), green);
+
+    seq.go_to(&c, TransitionType::NONE);
+    EXPECT_FALSE(b.is_visible());
+    EXPECT_TRUE(c.is_visible());
+    disp.clear();
+    seq.draw(disp, bounds, make_ctx(1100));
+    EXPECT_EQ(disp.get_pixel(0, 0), blue);
+    EXPECT_EQ(disp.get_pixel(7, 0), blue);
+
+    // Mid-transition go_to(other, NONE) cancels transition & hides outgoing
+    seq.go_to(0);  // starts SLIDE_LEFT from c (2) -> a (0)
+    EXPECT_TRUE(c.is_visible());
+    EXPECT_TRUE(a.is_visible());
+    seq.go_to(1, TransitionType::NONE);
+    EXPECT_FALSE(c.is_visible());
+    EXPECT_FALSE(a.is_visible());
+    EXPECT_TRUE(b.is_visible());
+
+    // Mid-transition self-reselection go_to(current, NONE) cancels & hides
+    // outgoing immediately
+    seq.go_to(0);  // starts SLIDE_LEFT from b (1) -> a (0)
+    EXPECT_TRUE(b.is_visible());
+    EXPECT_TRUE(a.is_visible());
+    seq.go_to(0, TransitionType::NONE);
+    EXPECT_FALSE(b.is_visible());
+    EXPECT_TRUE(a.is_visible());
+  }
+
+  // 2. Override SLIDE_LEFT with FADE, then default next() / prev() revert,
+  //    and explicit prev(SLIDE_LEFT) is not reversed.
+  {
+    MockElement a, b;
+    a.draw_callback = make_fill(Color(200, 0, 0));
+    b.draw_callback = make_fill(Color(0, 200, 0));
+
+    SequenceElement seq(nullptr, nullptr);
+    seq.add_element(&a);
+    seq.add_element(&b);
+    seq.set_transition(TransitionType::SLIDE_LEFT, 200,
+                       TransitionEasing::LINEAR, true);
+
+    esphome::test::g_mock_millis = 2000;
+    seq.update_visibility(true);
+    seq.update_state(make_ctx(2000));
+    seq.update_visibility(true);
+
+    // Override with FADE
+    seq.next(TransitionType::FADE);
+    esphome::test::g_mock_millis = 2100;
+    MockDisplay disp(8, 4);
+    seq.draw(disp, bounds, make_ctx(2100));
+    Color mid = disp.get_pixel(0, 0);
+    EXPECT_GE(mid.r, 98);
+    EXPECT_LE(mid.r, 102);
+    EXPECT_GE(mid.g, 98);
+    EXPECT_LE(mid.g, 102);
+
+    // Finish FADE
+    esphome::test::g_mock_millis = 2200;
+    seq.update_state(make_ctx(2200));
+    seq.update_visibility(true);
+    EXPECT_FALSE(a.is_visible());
+    EXPECT_TRUE(b.is_visible());
+
+    // Default prev() reverts to SLIDE_LEFT reversed -> SLIDE_RIGHT
+    seq.prev();
+    esphome::test::g_mock_millis = 2300;
+    disp.clear();
+    seq.draw(disp, bounds, make_ctx(2300));
+    EXPECT_EQ(disp.get_pixel(0, 0), red);
+    EXPECT_EQ(disp.get_pixel(7, 0), green);
+
+    // Finish transition
+    esphome::test::g_mock_millis = 2400;
+    seq.update_state(make_ctx(2400));
+    seq.update_visibility(true);
+
+    // Explicit prev(SLIDE_LEFT) honors SLIDE_LEFT instead of reversing
+    seq.prev(TransitionType::SLIDE_LEFT);
+    esphome::test::g_mock_millis = 2500;
+    disp.clear();
+    seq.draw(disp, bounds, make_ctx(2500));
+    EXPECT_EQ(disp.get_pixel(0, 0), red);
+    EXPECT_EQ(disp.get_pixel(7, 0), green);
+
+    // Finish transition and verify next(NONE) skips transition
+    esphome::test::g_mock_millis = 2600;
+    seq.update_state(make_ctx(2600));
+    seq.update_visibility(true);
+    seq.next(TransitionType::NONE);
+    EXPECT_FALSE(b.is_visible());
+    EXPECT_TRUE(a.is_visible());
+  }
+
+  // 3. Element configured with no transition can be overridden with SLIDE_LEFT
+  {
+    MockElement a, b;
+    a.draw_callback = make_fill(red);
+    b.draw_callback = make_fill(blue);
+
+    SequenceElement seq(nullptr, nullptr);
+    seq.add_element(&a);
+    seq.add_element(&b);
+
+    esphome::test::g_mock_millis = 3000;
+    seq.update_visibility(true);
+    seq.update_state(make_ctx(3000));
+    seq.update_visibility(true);
+
+    seq.next(TransitionType::SLIDE_LEFT);
+    EXPECT_TRUE(a.is_visible());
+    EXPECT_TRUE(b.is_visible());
+    esphome::test::g_mock_millis = 3150;  // 50% of default 300ms
+    MockDisplay disp(8, 4);
+    seq.draw(disp, bounds, make_ctx(3150));
+    EXPECT_EQ(disp.get_pixel(0, 0), red);
+    EXPECT_EQ(disp.get_pixel(7, 0), blue);
+
+    // Subsequent default next() returns to no transition
+    esphome::test::g_mock_millis = 3300;
+    seq.update_state(make_ctx(3300));
+    seq.update_visibility(true);
+    seq.next();
+    EXPECT_FALSE(b.is_visible());
+    EXPECT_TRUE(a.is_visible());
+  }
+
+  // 4. Actions: SelectNextAction, SelectPrevAction, SelectGoToAction,
+  //    and RandomPushAction (clear + advance + transition: NONE)
+  {
+    MockElement a, b, c;
+    a.draw_callback = make_fill(red);
+    b.draw_callback = make_fill(green);
+    c.draw_callback = make_fill(blue);
+
+    RandomElement rnd(nullptr, nullptr);
+    rnd.add_element(&a);
+    rnd.add_element(&b);
+    rnd.add_element(&c);
+    rnd.set_transition(TransitionType::SLIDE_LEFT, 200,
+                       TransitionEasing::LINEAR, true);
+
+    esphome::test::g_mock_millis = 4000;
+    rnd.update_visibility(true);
+    rnd.go_to(0, TransitionType::NONE);
+    EXPECT_TRUE(a.is_visible());
+
+    RandomPushAction<> push_act(&rnd);
+    push_act.set_clear(true);
+    push_act.set_advance(true);
+    push_act.set_transition(TransitionType::NONE);
+    push_act.add_element(&b);
+    push_act.add_element(&c);
+    push_act.play();
+    EXPECT_FALSE(a.is_visible());
+    EXPECT_TRUE(b.is_visible());
+
+    SelectNextAction<> next_act(&rnd);
+    next_act.set_transition(TransitionType::NONE);
+    next_act.play();
+    EXPECT_FALSE(b.is_visible());
+    EXPECT_TRUE(c.is_visible());
+
+    SelectPrevAction<> prev_act(&rnd);
+    prev_act.set_transition(TransitionType::NONE);
+    prev_act.play();
+    EXPECT_FALSE(c.is_visible());
+    EXPECT_TRUE(b.is_visible());
+
+    SelectGoToAction<> goto_idx(&rnd);
+    goto_idx.set_index(0);
+    goto_idx.set_transition(TransitionType::NONE);
+    goto_idx.play();
+    EXPECT_FALSE(b.is_visible());
+    EXPECT_TRUE(a.is_visible());
+
+    SelectGoToAction<> goto_ptr(&rnd);
+    goto_ptr.set_element(&c);
+    goto_ptr.set_transition(TransitionType::FADE);
+    goto_ptr.play();
+    EXPECT_TRUE(a.is_visible());
+    EXPECT_TRUE(c.is_visible());
+  }
+}
+
 }  // namespace esphome::elements::test

@@ -47,10 +47,12 @@ switch:
       - elements.go_to:
           id: weather_sequence
           index: 1
+          transition: none
       - elements.push:
           id: primary_elements
           clear: true
           advance: true
+          transition: none
           elements:
             - time_element
             - temperature_element

@@ -2,6 +2,7 @@
 
 #include <deque>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "element.h"
@@ -36,7 +37,9 @@ enum class TransitionEasing : std::uint8_t {
 class SelectTransition {
  public:
   virtual ~SelectTransition() = default;
-  virtual void start(int from_index, bool reversed) = 0;
+  virtual void start(
+      int from_index, bool reversed,
+      std::optional<TransitionType> type_override = std::nullopt) = 0;
   virtual void cancel() = 0;
   virtual void update(uint32_t now) = 0;
   virtual int get_from_index() const = 0;
@@ -71,16 +74,20 @@ class SelectElement : public Element {
   int index_of(const Element* element) const;
 
   /// Go to an element with a specific index.
-  void go_to(int index);
+  void go_to(int index,
+             std::optional<TransitionType> transition = std::nullopt);
 
   /// Go to a specific element.
-  void go_to(const Element* element);
+  void go_to(const Element* element,
+             std::optional<TransitionType> transition = std::nullopt);
 
   /// Advance to the previous active child.
-  virtual void prev() = 0;
+  virtual void prev(
+      std::optional<TransitionType> transition = std::nullopt) = 0;
 
   /// Advance to the next active child.
-  virtual void next() = 0;
+  virtual void next(
+      std::optional<TransitionType> transition = std::nullopt) = 0;
 
   /// Register a callback for when the selection changes.
   /// Receives (from_index, from_element, to_index, to_element).
@@ -94,7 +101,8 @@ class SelectElement : public Element {
   void on_change(int from_index, int to_index);
 
  protected:
-  void go_to_reversed_(int index);
+  void go_to_reversed_(int index,
+                       std::optional<TransitionType> transition = std::nullopt);
   void update_new_active_child_(int prev_index, const FrameContext& ctx);
 
   std::vector<Element*> elements_;
@@ -120,20 +128,24 @@ template <typename... Ts>
 class SelectNextAction : public Action<Ts...> {
  public:
   SelectNextAction(SelectElement* element) : element_(element) {}
-  void play(const Ts&... x) override { element_->next(); }
+  void set_transition(TransitionType transition) { transition_ = transition; }
+  void play(const Ts&... x) override { element_->next(transition_); }
 
  protected:
   SelectElement* element_;
+  std::optional<TransitionType> transition_;
 };
 
 template <typename... Ts>
 class SelectPrevAction : public Action<Ts...> {
  public:
   SelectPrevAction(SelectElement* element) : element_(element) {}
-  void play(const Ts&... x) override { element_->prev(); }
+  void set_transition(TransitionType transition) { transition_ = transition; }
+  void play(const Ts&... x) override { element_->prev(transition_); }
 
  protected:
   SelectElement* element_;
+  std::optional<TransitionType> transition_;
 };
 
 template <typename... Ts>
@@ -142,18 +154,20 @@ class SelectGoToAction : public Action<Ts...> {
   SelectGoToAction(SelectElement* element) : element_(element) {}
   TEMPLATABLE_VALUE(int, index)
   void set_element(Element* element) { target_element_ = element; }
+  void set_transition(TransitionType transition) { transition_ = transition; }
 
   void play(const Ts&... x) override {
     if (target_element_ != nullptr) {
-      element_->go_to(target_element_);
+      element_->go_to(target_element_, transition_);
     } else if (this->index_.has_value()) {
-      element_->go_to(this->index_.value(x...));
+      element_->go_to(this->index_.value(x...), transition_);
     }
   }
 
  protected:
   SelectElement* element_;
   Element* target_element_{nullptr};
+  std::optional<TransitionType> transition_;
 };
 
 // ---------------------------------------------------------------------------
@@ -172,8 +186,8 @@ class PriorityElement : public SelectElement {
   void update_state(const FrameContext& ctx) override;
   void on_child_complete(Element* child) override;
 
-  void prev() override {}
-  void next() override {}
+  void prev(std::optional<TransitionType> transition = std::nullopt) override {}
+  void next(std::optional<TransitionType> transition = std::nullopt) override {}
 
  protected:
   int find_active_index_() const;
@@ -193,8 +207,8 @@ class RandomElement : public SelectElement {
 
   void update_state(const FrameContext& ctx) override;
 
-  void prev() override;
-  void next() override;
+  void prev(std::optional<TransitionType> transition = std::nullopt) override;
+  void next(std::optional<TransitionType> transition = std::nullopt) override;
 
   void push(int index);
   void push(Element* element);
@@ -215,6 +229,7 @@ class RandomPushAction : public Action<Ts...> {
   RandomPushAction(RandomElement* element) : element_(element) {}
   void set_clear(bool clear) { clear_ = clear; }
   void set_advance(bool advance) { advance_ = advance; }
+  void set_transition(TransitionType transition) { transition_ = transition; }
   void set_elements(const std::vector<Element*>& elements) {
     elements_ = elements;
   }
@@ -228,7 +243,7 @@ class RandomPushAction : public Action<Ts...> {
       element_->push(elem);
     }
     if (advance_) {
-      element_->next();
+      element_->next(transition_);
     }
   }
 
@@ -236,6 +251,7 @@ class RandomPushAction : public Action<Ts...> {
   RandomElement* element_;
   bool clear_{false};
   bool advance_{false};
+  std::optional<TransitionType> transition_;
   std::vector<Element*> elements_;
 };
 
@@ -264,8 +280,8 @@ class SequenceElement : public SelectElement {
 
   void update_state(const FrameContext& ctx) override;
 
-  void prev() override;
-  void next() override;
+  void prev(std::optional<TransitionType> transition = std::nullopt) override;
+  void next(std::optional<TransitionType> transition = std::nullopt) override;
 };
 
 }  // namespace esphome::elements

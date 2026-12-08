@@ -23,18 +23,31 @@ class DefaultSelectTransition : public SelectTransition {
   DefaultSelectTransition(TransitionType type, uint32_t duration_ms,
                           TransitionEasing easing, bool reverse_on_prev)
       : type_(type),
+        active_type_(type),
         duration_ms_(duration_ms),
         easing_(easing),
         reverse_on_prev_(reverse_on_prev) {}
 
-  void start(int from_index, bool reversed) override {
-    if (type_ == TransitionType::NONE) return;
+  void start(
+      int from_index, bool reversed,
+      std::optional<TransitionType> type_override = std::nullopt) override {
+    TransitionType mode = type_override.value_or(type_);
+    if (mode == TransitionType::NONE) {
+      cancel();
+      return;
+    }
+    if (mode != TransitionType::FADE && mode != TransitionType::DISSOLVE) {
+      from_buf_.reset();
+      to_buf_.reset();
+    }
+    active_type_ = mode;
     from_index_ = from_index;
     reversed_ = reversed;
     start_time_ = millis();
   }
 
   void cancel() override {
+    active_type_ = type_;
     from_index_ = -1;
     reversed_ = false;
     from_buf_.reset();
@@ -98,8 +111,8 @@ class DefaultSelectTransition : public SelectTransition {
   }
 
   TransitionType effective_type_() const {
-    if (!reverse_on_prev_ || !reversed_) return type_;
-    switch (type_) {
+    if (!reverse_on_prev_ || !reversed_) return active_type_;
+    switch (active_type_) {
       case TransitionType::SLIDE_LEFT:
         return TransitionType::SLIDE_RIGHT;
       case TransitionType::SLIDE_RIGHT:
@@ -117,7 +130,7 @@ class DefaultSelectTransition : public SelectTransition {
       case TransitionType::WIPE_DOWN:
         return TransitionType::WIPE_UP;
       default:
-        return type_;
+        return active_type_;
     }
   }
 
@@ -284,6 +297,7 @@ class DefaultSelectTransition : public SelectTransition {
   }
 
   TransitionType type_;
+  TransitionType active_type_;
   uint32_t duration_ms_;
   TransitionEasing easing_;
   bool reverse_on_prev_;
@@ -408,9 +422,10 @@ int SelectElement::index_of(const Element* element) const {
   return -1;
 }
 
-void SelectElement::go_to_reversed_(int index) {
-  next_transition_reversed_ = true;
-  go_to(index);
+void SelectElement::go_to_reversed_(int index,
+                                    std::optional<TransitionType> transition) {
+  next_transition_reversed_ = !transition.has_value();
+  go_to(index, transition);
 }
 
 void SelectElement::update_new_active_child_(int prev_index,
@@ -421,7 +436,7 @@ void SelectElement::update_new_active_child_(int prev_index,
   }
 }
 
-void SelectElement::go_to(int index) {
+void SelectElement::go_to(int index, std::optional<TransitionType> transition) {
   auto guard = lock_component_();
   bool reversed = next_transition_reversed_;
   next_transition_reversed_ = false;
@@ -431,12 +446,20 @@ void SelectElement::go_to(int index) {
   if (index != index_) {
     int from = index_;
     const uint32_t epoch = ++selection_epoch_;
-    if (transition_ != nullptr) {
-      if (this->visible_ && from >= 0 && index >= 0) {
-        transition_->start(from, reversed);
-      } else {
-        transition_->cancel();
+    const bool suppressed =
+        transition.has_value() && *transition == TransitionType::NONE;
+    if (!suppressed && this->visible_ && from >= 0 && index >= 0) {
+      if (transition_ == nullptr && transition.has_value()) {
+        transition_ = std::unique_ptr<SelectTransition>(
+            new (std::nothrow)
+                DefaultSelectTransition(TransitionType::NONE, 300,
+                                        TransitionEasing::EASE_IN_OUT, true));
       }
+      if (transition_ != nullptr) {
+        transition_->start(from, reversed, transition);
+      }
+    } else if (transition_ != nullptr) {
+      transition_->cancel();
     }
     index_ = index;
     if (this->visible_) {
@@ -450,9 +473,16 @@ void SelectElement::go_to(int index) {
     const int target_index = index_;
     const uint32_t epoch = ++selection_epoch_;
     if (transition_ != nullptr) {
+      int old_from = transition_->get_from_index();
       transition_->cancel();
+      if (old_from >= 0 && old_from < static_cast<int>(elements_.size()) &&
+          old_from != target_index) {
+        elements_[old_from]->update_visibility(false);
+      }
     }
-    target->update_visibility(false);
+    if (selection_epoch_ == epoch && index_ == target_index) {
+      target->update_visibility(false);
+    }
     if (selection_epoch_ == epoch && index_ == target_index) {
       target->update_visibility(this->visible_);
       on_change(target_index, target_index);
@@ -460,10 +490,11 @@ void SelectElement::go_to(int index) {
   }
 }
 
-void SelectElement::go_to(const Element* element) {
+void SelectElement::go_to(const Element* element,
+                          std::optional<TransitionType> transition) {
   int index = index_of(element);
   if (index >= 0) {
-    go_to(index);
+    go_to(index, transition);
   }
 }
 
@@ -535,13 +566,13 @@ void RandomElement::update_history_() {
   }
 }
 
-void RandomElement::prev() {
+void RandomElement::prev(std::optional<TransitionType> transition) {
   auto guard = lock_component_();
   while (!history_.empty()) {
     int index = history_.back();
     history_.pop_back();
     if (elements_[index]->is_active()) {
-      go_to_reversed_(index);
+      go_to_reversed_(index, transition);
       return;
     }
   }
@@ -566,7 +597,7 @@ void RandomElement::clear_queue() {
   queue_.clear();
 }
 
-void RandomElement::next() {
+void RandomElement::next(std::optional<TransitionType> transition) {
   auto guard = lock_component_();
   while (!queue_.empty()) {
     int index = queue_.front();
@@ -574,7 +605,7 @@ void RandomElement::next() {
     if (index >= 0 && index < (int)elements_.size() &&
         elements_[index]->is_active()) {
       update_history_();
-      go_to(index);
+      go_to(index, transition);
       return;
     }
   }
@@ -600,9 +631,9 @@ void RandomElement::next() {
   if (!candidates.empty()) {
     int index = candidates[random_uint32() % candidates.size()];
     update_history_();
-    go_to(index);
+    go_to(index, transition);
   } else if (index_ != -1 && !elements_[index_]->is_active()) {
-    go_to(-1);
+    go_to(-1, transition);
   }
 }
 
@@ -619,7 +650,7 @@ void SequenceElement::update_state(const FrameContext& ctx) {
   }
 }
 
-void SequenceElement::prev() {
+void SequenceElement::prev(std::optional<TransitionType> transition) {
   auto guard = lock_component_();
   int count = elements_.size();
   if (count == 0) return;
@@ -627,16 +658,16 @@ void SequenceElement::prev() {
   for (int offset = 0; offset < count; offset++) {
     int new_index = (start - offset + count) % count;
     if (new_index != index_ && elements_[new_index]->is_active()) {
-      go_to_reversed_(new_index);
+      go_to_reversed_(new_index, transition);
       return;
     }
   }
   if (index_ != -1 && !elements_[index_]->is_active()) {
-    go_to(-1);
+    go_to(-1, transition);
   }
 }
 
-void SequenceElement::next() {
+void SequenceElement::next(std::optional<TransitionType> transition) {
   auto guard = lock_component_();
   int count = elements_.size();
   if (count == 0) return;
@@ -644,12 +675,12 @@ void SequenceElement::next() {
   for (int offset = 0; offset < count; offset++) {
     int new_index = (start + offset) % count;
     if (new_index != index_ && elements_[new_index]->is_active()) {
-      go_to(new_index);
+      go_to(new_index, transition);
       return;
     }
   }
   if (index_ != -1 && !elements_[index_]->is_active()) {
-    go_to(-1);
+    go_to(-1, transition);
   }
 }
 

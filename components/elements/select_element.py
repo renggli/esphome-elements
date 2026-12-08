@@ -118,26 +118,42 @@ async def select_element_to_code(config, component, parent):
     return var
 
 
+SELECT_STEP_ACTION_SCHEMA = automation.maybe_simple_id(
+    {
+        cv.Required(CONF_ID): cv.use_id(SelectElement),
+        cv.Optional(CONF_TRANSITION): cv.enum(
+            TRANSITION_TYPE, upper=True, space="_"
+        ),
+    }
+)
+
+
 @automation.register_action(
     "elements.next",
     shared.elements_ns.class_("SelectNextAction", automation.Action),
-    automation.maybe_simple_id({cv.Required(CONF_ID): cv.use_id(SelectElement)}),
+    SELECT_STEP_ACTION_SCHEMA,
     synchronous=True,
 )
 async def elements_next_to_code(config, action_id, template_arg, args):
     paren = await cg.get_variable(config[CONF_ID])
-    return cg.new_Pvariable(action_id, template_arg, paren)
+    var = cg.new_Pvariable(action_id, template_arg, paren)
+    if CONF_TRANSITION in config:
+        cg.add(var.set_transition(config[CONF_TRANSITION]))
+    return var
 
 
 @automation.register_action(
     "elements.prev",
     shared.elements_ns.class_("SelectPrevAction", automation.Action),
-    automation.maybe_simple_id({cv.Required(CONF_ID): cv.use_id(SelectElement)}),
+    SELECT_STEP_ACTION_SCHEMA,
     synchronous=True,
 )
 async def elements_prev_to_code(config, action_id, template_arg, args):
     paren = await cg.get_variable(config[CONF_ID])
-    return cg.new_Pvariable(action_id, template_arg, paren)
+    var = cg.new_Pvariable(action_id, template_arg, paren)
+    if CONF_TRANSITION in config:
+        cg.add(var.set_transition(config[CONF_TRANSITION]))
+    return var
 
 
 SELECT_GO_TO_ACTION_SCHEMA = cv.All(
@@ -146,6 +162,9 @@ SELECT_GO_TO_ACTION_SCHEMA = cv.All(
             cv.Required(CONF_ID): cv.use_id(SelectElement),
             cv.Optional(CONF_INDEX): cv.templatable(cv.int_),
             cv.Optional(CONF_ELEMENT): cv.use_id(element.Element),
+            cv.Optional(CONF_TRANSITION): cv.enum(
+                TRANSITION_TYPE, upper=True, space="_"
+            ),
         }
     ),
     cv.has_exactly_one_key(CONF_INDEX, CONF_ELEMENT),
@@ -167,6 +186,8 @@ async def elements_go_to_to_code(config, action_id, template_arg, args):
     if CONF_ELEMENT in config:
         elem = await cg.get_variable(config[CONF_ELEMENT])
         cg.add(var.set_element(elem))
+    if CONF_TRANSITION in config:
+        cg.add(var.set_transition(config[CONF_TRANSITION]))
     return var
 
 
@@ -204,6 +225,9 @@ RANDOM_PUSH_ACTION_SCHEMA = cv.Schema(
         cv.Required(CONF_ID): cv.use_id(RandomElement),
         cv.Optional(CONF_CLEAR, default=False): cv.boolean,
         cv.Optional(CONF_ADVANCE, default=False): cv.boolean,
+        cv.Optional(CONF_TRANSITION): cv.enum(
+            TRANSITION_TYPE, upper=True, space="_"
+        ),
         cv.Optional(CONF_ELEMENT): cv.use_id(element.Element),
         cv.Optional(CONF_ELEMENTS, default=[]): cv.ensure_list(
             cv.use_id(element.Element)
@@ -225,6 +249,8 @@ async def elements_push_to_code(config, action_id, template_arg, args):
         cg.add(var.set_clear(True))
     if config[CONF_ADVANCE]:
         cg.add(var.set_advance(True))
+    if CONF_TRANSITION in config:
+        cg.add(var.set_transition(config[CONF_TRANSITION]))
     if CONF_ELEMENT in config:
         elem = await cg.get_variable(config[CONF_ELEMENT])
         cg.add(var.add_element(elem))

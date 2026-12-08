@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "display.h"
+#include "fast_math.h"
 
 namespace esphome::elements {
 
@@ -116,8 +117,8 @@ void PlasmaAnimationElement::draw(display::Display& display,
     float cy_sq = cy * cy;
     for (int x = 0; x < width; ++x) {
       float val = px[x].sin_x;
-      val += std::sin(px[x].ax + ay_term);
-      val += std::sin(std::sqrt(128.0f * (px[x].cx_sq + cy_sq) + 1.0f) + phase);
+      val += fast_sin(px[x].ax + ay_term);
+      val += fast_sin(std::sqrt(128.0f * (px[x].cx_sq + cy_sq) + 1.0f) + phase);
       val = (val / 3.0f + 1.0f) / 2.0f;
       display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
@@ -189,7 +190,7 @@ void RipplesAnimationElement::draw(display::Display& display,
         const float diff = std::sqrt(d2) - ripples[i].radius;
         const float diff2 = diff * diff;
         if (diff2 <= 20.0f) {
-          val += std::exp(-diff2 * kInvSigma2) * ripples[i].fade;
+          val += fast_exp_neg(diff2 * kInvSigma2) * ripples[i].fade;
         }
       }
       if (val < 0.05f) {
@@ -222,7 +223,7 @@ void SpiralAnimationElement::draw(display::Display& display,
     for (int x = 0; x < width; ++x) {
       const float dx = static_cast<float>(x) - cx;
       const float dist = std::sqrt(dx * dx + dy_sq);
-      const float val = animation_fract(std::atan2(dy, dx) * kInvTwoPi +
+      const float val = animation_fract(fast_atan2(dy, dx) * kInvTwoPi +
                                         dist * 0.125f - wrapped_time);
       display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
@@ -405,16 +406,21 @@ void TunnelAnimationElement::draw(display::Display& display,
   const int width = bounds.w, height = bounds.h;
   if (width <= 0 || height <= 0) return;
   const float wrapped_time = std::fmod(time * 2.0f, 1.0f);
+  const float half_w = static_cast<float>(width) * 0.5f;
+  const float half_h = static_cast<float>(height) * 0.5f;
+  constexpr float kInvTwoPi = 1.0f / TWO_PI_F;
   for (int y = 0; y < height; ++y) {
+    const float dy = static_cast<float>(y) - half_h;
+    const float dy_sq = dy * dy;
     for (int x = 0; x < width; ++x) {
-      float dx = x - width / 2.0f;
-      float dy = y - height / 2.0f;
-      float dist = std::sqrt(dx * dx + dy * dy) + 0.1f;
-      float angle = animation_fract(std::atan2(dy, dx) / TWO_PI_F);
-      float depth = 10.0f / dist;
-      float stripe = animation_fract(depth - wrapped_time);
-      float twist = animation_fract(angle + depth * 0.25f);
-      float val = animation_fract(stripe + twist);
+      const float dx = static_cast<float>(x) - half_w;
+      const float d2 = dx * dx + dy_sq;
+      const float dist = (d2 > 0.0f ? d2 * fast_rsqrt(d2) : 0.0f) + 0.1f;
+      const float angle = animation_fract(fast_atan2(dy, dx) * kInvTwoPi);
+      const float depth = 10.0f / dist;
+      const float stripe = animation_fract(depth - wrapped_time);
+      const float twist = animation_fract(angle + depth * 0.25f);
+      const float val = animation_fract(stripe + twist);
       display.draw_pixel_at(ox + x, oy + y, get_color_(val));
     }
   }
@@ -478,12 +484,12 @@ void CausticsAnimationElement::draw(display::Display& display,
       for (int i = 1; i <= 4; ++i) {
         float fi = (float)i;
         float u_next =
-            u + (0.6f / fi) * std::sin(fi * v + time * 2.5f + fi * 0.4f);
+            u + (0.6f / fi) * fast_sin(fi * v + time * 2.5f + fi * 0.4f);
         float v_next =
-            v + (0.6f / fi) * std::cos(fi * u - time * 2.2f + fi * 0.6f);
+            v + (0.6f / fi) * fast_cos(fi * u - time * 2.2f + fi * 0.6f);
         u = u_next;
         v = v_next;
-        sum += std::abs(std::sin(u) * std::cos(v));
+        sum += std::abs(fast_sin(u) * fast_cos(v));
       }
       float t = sum * 0.25f;
       float val = std::clamp(t * t * t, 0.0f, 1.0f);
@@ -640,7 +646,7 @@ void SpectralAnimationElement::draw(display::Display& display,
         float dx = fx - wisp_x[w];
         float exponent = (dx * dx) * inv_2sigma2;
         if (exponent <= 6.0f) {
-          total_val += std::exp(-exponent) * row_gain;
+          total_val += fast_exp_neg(exponent) * row_gain;
         }
       }
       if (total_val > 0.12f) {

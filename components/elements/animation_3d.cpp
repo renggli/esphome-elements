@@ -6,6 +6,7 @@
 #include <new>
 
 #include "display.h"
+#include "fast_math.h"
 
 namespace esphome::elements {
 
@@ -580,7 +581,7 @@ void BlackholeAnimationElement::draw(display::Display& display,
       float rdx = fwd_x + px * right_x + py * up_x;
       float rdy = fwd_y + py * up_y;
       float rdz = fwd_z + px * right_z + py * up_z;
-      const float inv_len = 1.0f / std::sqrt(rdx * rdx + rdy * rdy + rdz * rdz);
+      const float inv_len = fast_rsqrt(rdx * rdx + rdy * rdy + rdz * rdz);
       rdx *= inv_len;
       rdy *= inv_len;
       rdz *= inv_len;
@@ -600,8 +601,12 @@ void BlackholeAnimationElement::draw(display::Display& display,
           fell_in = true;
           break;
         }
+        if (r2 > 16.0f && (pos_x * rdx + pos_y * rdy + pos_z * rdz) > 0.0f) {
+          break;
+        }
 
-        const float r = std::sqrt(r2);
+        const float inv_r = fast_rsqrt(r2);
+        const float r = r2 * inv_r;
         if (r < min_r) min_r = r;
 
         // Conserved angular momentum L = pos x rd
@@ -611,12 +616,12 @@ void BlackholeAnimationElement::draw(display::Display& display,
         const float l2 = lx * lx + ly * ly + lz * lz;
 
         // Gravitational light deflection in Schwarzschild metric
-        const float bend = 1.5f * rs * l2 / (r2 * r2 * r + 1e-4f);
+        const float inv_r2 = inv_r * inv_r;
+        const float bend = 1.5f * rs * l2 * inv_r2 * inv_r2 * inv_r;
         rdx -= pos_x * bend * dt;
         rdy -= pos_y * bend * dt;
         rdz -= pos_z * bend * dt;
-        const float inv_rd =
-            1.0f / std::sqrt(rdx * rdx + rdy * rdy + rdz * rdz);
+        const float inv_rd = fast_rsqrt(rdx * rdx + rdy * rdy + rdz * rdz);
         rdx *= inv_rd;
         rdy *= inv_rd;
         rdz *= inv_rd;
@@ -632,20 +637,21 @@ void BlackholeAnimationElement::draw(display::Display& display,
           const float r_disk_sq = cx_p * cx_p + cz_p * cz_p;
 
           if (r_disk_sq >= r_in_sq && r_disk_sq <= r_out_sq) {
-            const float r_disk = std::sqrt(r_disk_sq);
+            const float inv_r_disk = fast_rsqrt(r_disk_sq);
+            const float r_disk = r_disk_sq * inv_r_disk;
             const float t_d = (r_disk - r_in) * inv_r_span;
             const float prof =
-                std::sin(t_d * PI_F) * std::pow(r_in / r_disk, 0.65f);
-            const float phi = std::atan2(cz_p, cx_p);
+                fast_sin(t_d * PI_F) * std::pow(r_in * inv_r_disk, 0.65f);
+            const float phi = fast_atan2(cz_p, cx_p);
             const float omega =
                 std::sqrt(rs / (r_disk_sq * r_disk + 0.1f)) * 3.2f;
             const float arm1 =
-                std::sin(3.0f * (phi - omega * time) - r_disk * 4.0f);
+                fast_sin(3.0f * (phi - omega * time) - r_disk * 4.0f);
             const float arm2 =
-                std::sin(7.0f * (phi - 0.7f * omega * time) + r_disk * 3.0f);
+                fast_sin(7.0f * (phi - 0.7f * omega * time) + r_disk * 3.0f);
             const float swirl = 0.45f + 0.35f * arm1 + 0.20f * arm2;
-            const float v_rot = 0.65f * std::sqrt(rs / r_disk);
-            const float v_proj = (cz_p * rdx - cx_p * rdz) / r_disk * v_rot;
+            const float v_rot = 0.65f * std::sqrt(rs * inv_r_disk);
+            const float v_proj = (cz_p * rdx - cx_p * rdz) * inv_r_disk * v_rot;
             const float doppler =
                 std::max(0.08f, std::pow(1.0f + v_proj, 3.2f));
             const float emission = prof * swirl * doppler;
@@ -666,7 +672,8 @@ void BlackholeAnimationElement::draw(display::Display& display,
       // Thin photon ring encircling the event horizon shadow
       if (!fell_in && min_r < rs * 2.0f) {
         const float d_ph = std::abs(min_r - rs * 1.5f);
-        const float ring = std::exp(-(d_ph * d_ph) / 0.008f) * 0.45f;
+        const float ring =
+            fast_exp_neg((d_ph * d_ph) * (1.0f / 0.008f)) * 0.45f;
         val += ring * (1.0f - opacity);
       }
 

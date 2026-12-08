@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "display.h"
+#include "fast_math.h"
 #include "sdf.h"
 
 namespace esphome::elements {
@@ -170,17 +171,17 @@ void ShadowsAnimationElement::draw(display::Display& display,
       const float scene_d = evaluate_shadows_scene(nx, ny, obs, count);
       const float to_lx = lx - nx;
       const float light_dist_sq = to_lx * to_lx + to_ly_sq;
-      const float light_dist = std::sqrt(light_dist_sq);
+      const float inv_ld = fast_rsqrt(light_dist_sq);
+      const float light_dist = light_dist_sq * inv_ld;
 
       float shadow = 1.0f;
       if (scene_d <= 0.0f) {
         shadow = 0.0f;
-      } else if (light_dist > 0.02f) {
-        const float inv_ld = 1.0f / light_dist;
+      } else if (scene_d < light_dist && light_dist > 0.02f) {
         const float dir_x = to_lx * inv_ld;
         const float dir_y = to_ly * inv_ld;
-        float t = 0.025f;
-        for (int step = 0; step < 16 && t < light_dist; ++step) {
+        float t = std::max(0.025f, scene_d);
+        for (int step = 0; step < 12 && t < light_dist; ++step) {
           const float h = evaluate_shadows_scene(nx + dir_x * t, ny + dir_y * t,
                                                  obs, count);
           if (h < 0.002f) {
@@ -188,14 +189,18 @@ void ShadowsAnimationElement::draw(display::Display& display,
             break;
           }
           shadow = std::min(shadow, 14.0f * h / t);
-          t += std::max(h, 0.02f);
+          if (shadow < 0.02f) {
+            shadow = 0.0f;
+            break;
+          }
+          t += std::max(h, 0.03f);
         }
         shadow = sdf_clamp01(shadow);
       }
 
       const float falloff = 1.0f / (1.0f + 0.45f * light_dist_sq);
       const float orb = aa_cov_inv(light_dist - 0.075f, grid.inv_px_size);
-      const float orb_halo = 0.35f * std::exp(-light_dist_sq * 18.0f);
+      const float orb_halo = 0.35f * fast_exp_neg(light_dist_sq * 18.0f);
       const float floor_lit = (0.04f + 0.88f * shadow) * falloff;
       const float rim =
           aa_cov_inv(std::abs(scene_d), inv_rim_aa) * (0.25f + 0.75f * falloff);
@@ -277,7 +282,10 @@ void LavaLampAnimationElement::draw(display::Display& display,
       float d = std::min(0.86f - ny + wave, ny + 0.86f - wave);
       for (int i = 0; i < count; ++i) {
         const float dx = nx - blobs[i].cx;
-        const float bd = std::sqrt(dx * dx + dy_sq[i]) - blobs[i].r;
+        const float dist_sq = dx * dx + dy_sq[i];
+        const float limit = d + blobs[i].r + 0.28f;
+        if (limit > 0.0f && dist_sq >= limit * limit) continue;
+        const float bd = std::sqrt(dist_sq) - blobs[i].r;
         d = sdf_smin(d, bd, 0.28f);
       }
 
@@ -285,7 +293,7 @@ void LavaLampAnimationElement::draw(display::Display& display,
       const float core = sdf_clamp01(-d * kInvCore);
       float val = inside * (0.22f + 0.78f * core);
       if (inside < 1.0f && d < 1.2f) {
-        const float halo = 0.12f * std::exp(-std::max(d, 0.0f) * 6.0f);
+        const float halo = 0.12f * fast_exp_neg(std::max(d, 0.0f) * 6.0f);
         val += (1.0f - inside) * halo;
       }
       display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
@@ -322,14 +330,14 @@ void KaleidoscopeAnimationElement::draw(display::Display& display,
     const float ny_sq = ny * ny;
     float nx = nx0;
     for (int x = 0; x < width; ++x, nx += grid.scale) {
-      float angle = std::atan2(ny, nx) + rot;
+      float angle = fast_atan2(ny, nx) + rot;
       angle -= two_sector * std::floor(angle * inv_two_sector);
       if (angle > sector) angle = two_sector - angle;
 
       const float rad_sq = nx * nx + ny_sq;
       const float rad = std::sqrt(rad_sq);
-      const float kx = rad * std::cos(angle);
-      const float ky = rad * std::sin(angle);
+      const float kx = rad * fast_cos(angle);
+      const float ky = rad * fast_sin(angle);
 
       const float d_box = sd_rounded_box(kx, ky, c1x, c1y, 0.16f, 0.10f, 0.03f);
       const float d_circ = sd_circle(kx, ky, c2x, c2y, 0.13f);
@@ -337,7 +345,7 @@ void KaleidoscopeAnimationElement::draw(display::Display& display,
       float d = sdf_smin(d_box, d_circ, 0.09f);
       d = sdf_smin(d, d_center, 0.06f);
 
-      const float wave = 0.5f + 0.5f * std::cos(d * 13.0f - time_phase);
+      const float wave = 0.5f + 0.5f * fast_cos(d * 13.0f - time_phase);
       const float isoline = wave * (0.15f + 0.85f * wave);
       const float rim = aa_cov_inv(std::abs(d) - 0.025f, inv_rim_aa);
       const float falloff = 1.0f / (1.0f + 0.30f * rad_sq);
@@ -397,8 +405,8 @@ void MorphAnimationElement::draw(display::Display& display,
       const float rim = aa_cov_inv(std::abs(d) - 0.018f, inv_rim_aa);
       const float echo =
           (d > 0.0f && d < 2.0f)
-              ? (0.5f + 0.5f * std::cos(d * 14.0f - time_phase)) *
-                    std::exp(-d * 2.3f) * 0.78f
+              ? (0.5f + 0.5f * fast_cos(d * 14.0f - time_phase)) *
+                    fast_exp_neg(d * 2.3f) * 0.78f
               : 0.0f;
       const float core = sdf_clamp01(-d * kInvCore);
       float val = fill * (0.45f + 0.40f * core) + (1.0f - fill) * echo;

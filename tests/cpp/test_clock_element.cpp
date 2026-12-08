@@ -243,4 +243,71 @@ TEST(ClockElement, EmptyBoundsAndSmoothSecondBoundary) {
   EXPECT_TRUE(box_has_color(disp, 49, 22, 1, 255, 0, 0));
 }
 
+TEST(ClockElement, DialCacheInvalidationSlideTransitionAndReadOnly) {
+  time::RealTimeClock rtc;
+  ESPTime now;
+  now.valid = true;
+  now.hour = 9;
+  now.minute = 15;
+  now.second = 0;
+  rtc.set_time(now);
+
+  ClockElement clock(nullptr, nullptr);
+  clock.set_time(&rtc);
+  clock.set_background_color(Color(20, 30, 40));
+  clock.set_border_color(Color(200, 200, 200));
+  clock.set_border_width(0.06f);
+  clock.set_quarter_markers({.start = 0.75f,
+                             .end = 0.95f,
+                             .width = 0.08f,
+                             .color = Color(0, 200, 255),
+                             .visible = true});
+  clock.set_hour_hand({.start = 0.0f,
+                       .end = 0.6f,
+                       .width = 0.1f,
+                       .color = Color(255, 255, 255),
+                       .visible = true});
+
+  clock.update_visibility(true);
+  MockDisplay d1(32, 32);
+  clock.draw(d1, display::Rect(0, 0, 32, 32), make_ctx(100));
+
+  // Second draw hits dial cache and renders identically.
+  MockDisplay d2(32, 32);
+  clock.draw(d2, display::Rect(0, 0, 32, 32), make_ctx(120));
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      EXPECT_EQ(d1.get_pixel(x, y), d2.get_pixel(x, y));
+    }
+  }
+
+  // Shifted bounds.x (e.g. slide transition) shifts pixels cleanly by +8.
+  MockDisplay d_shifted(48, 32);
+  clock.draw(d_shifted, display::Rect(8, 0, 32, 32), make_ctx(140));
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      EXPECT_EQ(d_shifted.get_pixel(x + 8, y), d1.get_pixel(x, y));
+    }
+  }
+
+  // Changing dial/marker color invalidates cache immediately.
+  clock.set_background_color(Color(200, 10, 10));
+  MockDisplay d_changed(32, 32);
+  clock.draw(d_changed, display::Rect(0, 0, 32, 32), make_ctx(160));
+  EXPECT_TRUE(box_has_color(d_changed, 16, 10, 0, 200, 10, 10, 10));
+
+  // on_hide() releases cache and re-show + read_only draw still matches.
+  clock.update_visibility(false);
+  clock.update_visibility(true);
+  MockDisplay d_ro(32, 32);
+  clock.draw(d_ro, display::Rect(0, 0, 32, 32), make_ctx(180, 0.0f, true));
+  MockDisplay d_normal(32, 32);
+  clock.draw(d_normal, display::Rect(0, 0, 32, 32), make_ctx(200, 0.0f, false));
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      EXPECT_EQ(d_ro.get_pixel(x, y), d_normal.get_pixel(x, y));
+    }
+  }
+}
+
 }  // namespace esphome::elements::test

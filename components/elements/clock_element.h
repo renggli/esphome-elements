@@ -33,12 +33,15 @@ class ClockElement : public Element {
 
   void set_minute_markers(const ClockOptions& minute_markers) {
     minute_markers_ = minute_markers;
+    ++dial_version_;
   }
   void set_hour_markers(const ClockOptions& hour_markers) {
     hour_markers_ = hour_markers;
+    ++dial_version_;
   }
   void set_quarter_markers(const ClockOptions& quarter_markers) {
     quarter_markers_ = quarter_markers;
+    ++dial_version_;
   }
   void set_second_hand(const ClockOptions& second_hand) {
     second_hand_ = second_hand;
@@ -51,13 +54,16 @@ class ClockElement : public Element {
   void set_background_color(Color color) {
     background_color_ = color;
     has_background_color_ = true;
+    ++dial_version_;
   }
   void set_border_color(Color color) {
     border_color_ = color;
     has_border_color_ = true;
+    ++dial_version_;
   }
   void set_border_width(float width) {
     border_width_ = std::clamp(width, 0.0f, 1.0f);
+    ++dial_version_;
   }
   void set_center_color(Color color) {
     center_color_ = color;
@@ -69,6 +75,7 @@ class ClockElement : public Element {
 
   /// Returns true when the backing clock has a valid synced time.
   bool is_active() override;
+  void on_hide() override;
   void draw(display::Display& display, const display::Rect& bounds,
             const FrameContext& ctx) override;
 
@@ -88,6 +95,14 @@ class ClockElement : public Element {
   Color center_color_ = Color::WHITE;
   bool has_center_color_ = false;
   float center_radius_ = 0.055f;
+
+  uint32_t dial_version_ = 1;
+  RAMBuffer<uint8_t> dial_cache_;
+  int dial_cache_bounds_w_ = 0;
+  int dial_cache_bounds_h_ = 0;
+  int dial_cache_box_w_ = 0;
+  int dial_cache_box_h_ = 0;
+  uint32_t dial_cache_version_ = 0;
 };
 
 }  // namespace esphome::elements

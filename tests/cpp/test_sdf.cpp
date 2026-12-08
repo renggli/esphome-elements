@@ -161,4 +161,42 @@ TEST(Sdf, FastPathConsistencyAndArcEdgeCases) {
               1e-5f);
 }
 
+TEST(Sdf, PreparedPrimitivesAndByteConversion) {
+  EXPECT_EQ(sdf_to_u8(-0.2f), 0);
+  EXPECT_EQ(sdf_to_u8(0.0f), 0);
+  EXPECT_EQ(sdf_to_u8(0.5f), 128);
+  EXPECT_EQ(sdf_to_u8(1.0f), 255);
+  EXPECT_EQ(sdf_to_u8(1.4f), 255);
+
+  const PreparedUnevenCapsule cap =
+      prepare_uneven_capsule(1.0f, 2.0f, 5.0f, 6.0f, 0.8f, 0.2f);
+  const PreparedTriangle tri =
+      prepare_triangle({2.0f, 1.0f}, {7.0f, 6.0f}, {1.0f, 7.0f});
+  const Vec2 poly_verts[] = {
+      {1.0f, 1.0f}, {6.0f, 2.0f}, {5.0f, 7.0f}, {2.0f, 6.0f}};
+  const PreparedPolygon poly = prepare_polygon(poly_verts, 4);
+  const PreparedArc arc = prepare_arc(4.0f, 4.0f, 2.5f, -0.8f, 1.7f, 0.35f);
+  const PreparedSineWave wave =
+      prepare_sine_wave(1.0f, 8.0f, 4.0f, 0.6f, 0.7f, 0.4f, true);
+
+  for (float py = 0.0f; py <= 8.0f; py += 1.25f) {
+    for (float px = 0.0f; px <= 8.0f; px += 1.25f) {
+      EXPECT_NEAR(sd_prepared_uneven_capsule(px, py, cap),
+                  sd_uneven_capsule(px, py, 1.0f, 2.0f, 5.0f, 6.0f, 0.8f, 0.2f),
+                  1e-5f);
+      EXPECT_NEAR(sd_prepared_triangle(px, py, tri),
+                  sd_triangle(px, py, {2.0f, 1.0f}, {7.0f, 6.0f}, {1.0f, 7.0f}),
+                  1e-5f);
+      EXPECT_NEAR(sd_prepared_polygon(px, py, poly),
+                  sd_polygon(px, py, poly_verts, 4), 1e-5f);
+      EXPECT_NEAR(sd_prepared_arc(px, py, arc),
+                  sd_arc(px, py, 4.0f, 4.0f, 2.5f, -0.8f, 1.7f, 0.35f), 1e-5f);
+      EXPECT_NEAR(
+          sd_prepared_sine_wave(px, py, wave),
+          sd_sine_wave(px, py, 1.0f, 8.0f, 4.0f, 0.6f, 0.7f, 0.4f, true),
+          1e-5f);
+    }
+  }
+}
+
 }  // namespace esphome::elements::test

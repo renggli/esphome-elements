@@ -97,14 +97,10 @@ Palette resolve_palette(bool night) {
   };
 }
 
-inline float sd_teardrop(float px, float py, float cx, float cy, float scale) {
-  // Slanted ~38 deg down-left teardrop.
-  float bx = cx - 0.28f * scale;
-  float by = cy + 0.30f * scale;
-  float tx = cx + 0.38f * scale;
-  float ty = cy - 0.42f * scale;
-  return sd_uneven_capsule(px, py, bx, by, tx, ty, 0.50f * scale,
-                           0.10f * scale);
+inline bool in_aabb(float x, float y, float min_x, float max_x, float min_y,
+                    float max_y, float pad) {
+  return x >= min_x - pad && x <= max_x + pad && y >= min_y - pad &&
+         y <= max_y + pad;
 }
 
 inline float sd_cloud_back(float px, float py, float ox, float oy) {
@@ -153,6 +149,31 @@ struct RainSpec {
   float phase;
   float scale;
 };
+
+inline void prepare_rain_capsule(const RainSpec& spec, float t,
+                                 float fall_speed, float travel_span,
+                                 float x_slope, float y_slope,
+                                 PreparedUnevenCapsule& out_cap,
+                                 float& out_fade) {
+  float dx = spec.base_x;
+  float dy = spec.base_y;
+  float fade = 1.0f;
+  if (t > 0.0f) {
+    const float prog = std::fmod(spec.phase + t * fall_speed, 1.0f);
+    const float travel = (prog - 0.5f) * travel_span;
+    dx = spec.base_x - x_slope * travel;
+    dy = 14.0f + y_slope * travel;
+    fade =
+        sdf_smoothstep(0.0f, 0.22f, prog) * sdf_smoothstep(1.0f, 0.72f, prog);
+  }
+  const float bx = dx - 0.28f * spec.scale;
+  const float by = dy + 0.30f * spec.scale;
+  const float tx = dx + 0.38f * spec.scale;
+  const float ty = dy - 0.42f * spec.scale;
+  out_cap = prepare_uneven_capsule(bx, by, tx, ty, 0.50f * spec.scale,
+                                   0.10f * spec.scale);
+  out_fade = fade;
+}
 
 constexpr RainSpec kRainyDrops[4] = {
     {5.02f, 14.32f, 0.10f, 0.96f},
@@ -356,8 +377,274 @@ void WeatherElement::draw(display::Display& display,
   const int py_max = std::min<int>(
       bounds.y2(), static_cast<int>(std::ceil(origin_y + size)) + 1);
 
+  const float cloud_back_min_x = cloud_back_dx + 1.429f - aa;
+  const float cloud_back_max_x = cloud_back_dx + 15.405f + aa;
+  const float cloud_back_min_y = cloud_back_dy + 1.870f - aa;
+  const float cloud_back_max_y = cloud_back_dy + 11.837f + aa;
+  const float cloud_front_min_x = cloud_front_dx + 2.680f - aa;
+  const float cloud_front_max_x = cloud_front_dx + 11.318f + aa;
+  const float cloud_front_min_y = cloud_front_dy + 5.740f - aa;
+  const float cloud_front_max_y = cloud_front_dy + 11.904f + aa;
+
+  // Per-frame precomputed geometry and animation state hoisted out of pixel
+  // loop.
+  const float sunny_pulse = t > 0.0f ? 0.16f * std::sin(t * 1.4f) : 0.0f;
+  const float sunny_r = 5.995f + sunny_pulse;
+  const float sunny_halo_amp =
+      t > 0.0f ? (0.18f + 0.08f * std::sin(t * 1.4f)) : 0.0f;
+
+  const float night_tilt = t > 0.0f ? 0.065f * std::sin(t * 1.05f) : 0.0f;
+  const float night_cos_tilt = night_tilt == 0.0f ? 1.0f : std::cos(night_tilt);
+  const float night_sin_tilt = night_tilt == 0.0f ? 0.0f : std::sin(night_tilt);
+  const float night_bob = t > 0.0f ? 0.18f * std::sin(t * 0.9f) : 0.0f;
+  const float night_halo_amp =
+      t > 0.0f ? (0.14f + 0.05f * std::sin(t * 1.1f)) : 0.0f;
+
+  constexpr float kClearStars[3][3] = {
+      {11.7f, 4.1f, 0.0f},
+      {13.9f, 6.3f, 2.1f},
+      {10.5f, 6.7f, 4.2f},
+  };
+  float clear_star_tw[3]{};
+  float clear_star_r[3]{};
+  if (effective_cond == WeatherCondition::CLEAR_NIGHT) {
+    for (int i = 0; i < 3; ++i) {
+      clear_star_tw[i] =
+          t > 0.0f ? 0.45f + 0.45f * std::sin(t * 2.1f + kClearStars[i][2])
+                   : 0.55f;
+      clear_star_r[i] = 0.46f + 0.10f * clear_star_tw[i];
+    }
+  }
+
+  const float partly_cel_bob = t > 0.0f ? 0.18f * std::sin(t * 1.2f) : 0.0f;
+  const float partly_star_tw =
+      t > 0.0f ? 0.45f + 0.45f * std::sin(t * 2.0f + 1.0f) : 0.65f;
+  const float partly_sun_r =
+      3.484f + (t > 0.0f ? 0.12f * std::sin(t * 1.4f) : 0.0f);
+
+  constexpr float kCloudStars[2][3] = {
+      {12.9f, 2.6f, 0.4f},
+      {3.5f, 2.9f, 2.7f},
+  };
+  float cloudy_star_tw[2]{};
+  if (effective_cond == WeatherCondition::CLOUDY && night) {
+    for (int i = 0; i < 2; ++i) {
+      cloudy_star_tw[i] =
+          t > 0.0f ? 0.40f + 0.45f * std::sin(t * 1.9f + kCloudStars[i][2])
+                   : 0.60f;
+    }
+  }
+
+  struct MistBar {
+    float cx;
+    float cy;
+    float hx;
+    float dir;
+    float phase;
+  };
+  constexpr MistBar kMist[3] = {
+      {8.3f, 11.9f, 4.9f, 1.0f, 0.0f},
+      {7.6f, 13.7f, 4.1f, -1.0f, 1.9f},
+      {9.0f, 15.5f, 4.7f, 1.0f, 3.6f},
+  };
+  float mist_cx[3]{};
+  float mist_alpha[3]{};
+  if (effective_cond == WeatherCondition::FOG) {
+    for (int i = 0; i < 3; ++i) {
+      const float dx =
+          t > 0.0f ? kMist[i].dir * 0.65f * std::sin(t * 0.9f + kMist[i].phase)
+                   : 0.0f;
+      mist_cx[i] = kMist[i].cx + dx;
+      mist_alpha[i] = t > 0.0f
+                          ? 0.72f + 0.22f * std::sin(t * 1.1f + kMist[i].phase)
+                          : 0.85f;
+    }
+  }
+
+  PreparedUnevenCapsule rain_caps[6]{};
+  float rain_fade[6]{};
+  int rain_count = 0;
+  const RgbF rain_front_col =
+      (cloud_flash_glow > 0.0f)
+          ? mix_rgb(pal.cloud_front, pal.sun, cloud_flash_glow)
+          : pal.cloud_front;
+  if (effective_cond == WeatherCondition::RAINY ||
+      effective_cond == WeatherCondition::POURING ||
+      effective_cond == WeatherCondition::LIGHTNING_RAINY) {
+    const bool pouring = (effective_cond == WeatherCondition::POURING);
+    const RainSpec* drops = pouring ? kPouringDrops : kRainyDrops;
+    rain_count = pouring ? 6 : 4;
+    const float fall_speed = pouring ? 1.05f : 0.72f;
+    for (int i = 0; i < rain_count; ++i) {
+      prepare_rain_capsule(drops[i], t, fall_speed, 4.2f, 0.58f, 0.82f,
+                           rain_caps[i], rain_fade[i]);
+    }
+  }
+
+  PreparedPolygon lightning_poly{};
+  if (effective_cond == WeatherCondition::LIGHTNING ||
+      effective_cond == WeatherCondition::LIGHTNING_RAINY) {
+    lightning_poly = prepare_polygon(kLightningVerts, 9);
+  }
+  const float lightning_pad = flash > 0.75f ? std::max(0.9f, aa) : aa;
+
+  float hail_dx[4]{};
+  float hail_dy[4]{};
+  float hail_outer_r[4]{};
+  float hail_fade[4]{};
+  if (effective_cond == WeatherCondition::HAIL) {
+    for (int i = 0; i < 4; ++i) {
+      hail_dx[i] = kHailPellets[i].base_x;
+      hail_dy[i] = kHailPellets[i].base_y;
+      hail_fade[i] = 1.0f;
+      if (t > 0.0f) {
+        const float prog = std::fmod(kHailPellets[i].phase + t * 0.95f, 1.0f);
+        const float travel = (prog - 0.5f) * 4.3f;
+        hail_dx[i] = kHailPellets[i].base_x - 0.22f * travel;
+        hail_dy[i] = 14.0f + travel;
+        hail_fade[i] = sdf_smoothstep(0.0f, 0.18f, prog) *
+                       sdf_smoothstep(1.0f, 0.78f, prog);
+      }
+      hail_outer_r[i] = kHailPellets[i].scale * 1.25f;
+    }
+  }
+
+  float snow_fx[3]{};
+  float snow_fy[3]{};
+  float snow_fade[3]{};
+  if (effective_cond == WeatherCondition::SNOWY) {
+    for (int i = 0; i < 3; ++i) {
+      snow_fx[i] = kSnowFlakes[i].base_x;
+      snow_fy[i] = kSnowFlakes[i].base_y;
+      snow_fade[i] = 1.0f;
+      if (t > 0.0f) {
+        const float prog = std::fmod(kSnowFlakes[i].phase + t * 0.36f, 1.0f);
+        snow_fx[i] =
+            kSnowFlakes[i].base_x +
+            0.55f * std::sin(prog * kTwoPi + static_cast<float>(i) * 1.7f);
+        snow_fy[i] = 12.1f + prog * 4.3f;
+        snow_fade[i] = sdf_smoothstep(0.0f, 0.22f, prog) *
+                       sdf_smoothstep(1.0f, 0.72f, prog);
+      }
+    }
+  }
+
+  constexpr RainSpec kMixedDrops[2] = {
+      {4.95f, 14.30f, 0.12f, 0.94f},
+      {9.85f, 13.85f, 0.65f, 0.92f},
+  };
+  constexpr SnowSpec kMixedFlakes[2] = {
+      {7.65f, 15.10f, 0.60f, 0.35f},
+      {11.75f, 14.40f, 0.62f, 0.82f},
+  };
+  PreparedUnevenCapsule mixed_caps[2]{};
+  float mixed_drop_fade[2]{};
+  float mixed_fx[2]{};
+  float mixed_fy[2]{};
+  float mixed_flake_fade[2]{};
+  if (effective_cond == WeatherCondition::SNOWY_RAINY) {
+    for (int i = 0; i < 2; ++i) {
+      prepare_rain_capsule(kMixedDrops[i], t, 0.72f, 4.0f, 0.55f, 0.80f,
+                           mixed_caps[i], mixed_drop_fade[i]);
+      if (t > 0.0f) {
+        const float prog_d = std::fmod(kMixedDrops[i].phase + t * 0.72f, 1.0f);
+        mixed_drop_fade[i] = sdf_smoothstep(0.0f, 0.20f, prog_d) *
+                             sdf_smoothstep(1.0f, 0.74f, prog_d);
+      }
+      mixed_fx[i] = kMixedFlakes[i].base_x;
+      mixed_fy[i] = kMixedFlakes[i].base_y;
+      mixed_flake_fade[i] = 1.0f;
+      if (t > 0.0f) {
+        const float prog_f = std::fmod(kMixedFlakes[i].phase + t * 0.38f, 1.0f);
+        mixed_fx[i] =
+            kMixedFlakes[i].base_x +
+            0.48f * std::sin(prog_f * kTwoPi + static_cast<float>(i) * 2.1f);
+        mixed_fy[i] = 12.2f + prog_f * 4.1f;
+        mixed_flake_fade[i] = sdf_smoothstep(0.0f, 0.22f, prog_f) *
+                              sdf_smoothstep(1.0f, 0.72f, prog_f);
+      }
+    }
+  }
+
+  struct RibbonSpec {
+    float x0;
+    float x1;
+    float y;
+    float amp;
+    float phase_off;
+    float curl_y;
+    float curl_a0;
+    float curl_a1;
+    bool highlight;
+  };
+  constexpr RibbonSpec kRibbons[3] = {
+      {2.3f, 11.9f, 5.2f, 0.35f, 0.0f, -1.30f, -2.10f, 1.5708f, false},
+      {2.9f, 14.3f, 8.8f, -0.35f, 1.3f, 0.0f, 0.0f, 0.0f, true},
+      {2.1f, 11.4f, 12.6f, 0.35f, 2.6f, 1.30f, -1.5708f, 2.10f, false},
+  };
+  PreparedSineWave windy_waves[3]{};
+  PreparedArc windy_curls[3]{};
+  float windy_wave_x[3]{};
+  float windy_star_tw = 0.65f;
+  if (effective_cond == WeatherCondition::WINDY) {
+    if (night && t > 0.0f) {
+      windy_star_tw = 0.45f + 0.45f * std::sin(t * 2.0f);
+    }
+    for (int i = 0; i < 3; ++i) {
+      const float phase =
+          t > 0.0f ? -t * 3.2f + kRibbons[i].phase_off : kRibbons[i].phase_off;
+      windy_waves[i] =
+          prepare_sine_wave(kRibbons[i].x0, kRibbons[i].x1, kRibbons[i].y,
+                            kRibbons[i].amp, phase, 0.48f, i == 1);
+      if (i != 1) {
+        const float tip_y =
+            kRibbons[i].y + kRibbons[i].amp * std::sin(kTwoPi + phase);
+        windy_curls[i] =
+            prepare_arc(kRibbons[i].x1, tip_y + kRibbons[i].curl_y, 1.30f,
+                        kRibbons[i].curl_a0, kRibbons[i].curl_a1, 0.48f);
+      }
+      if (t > 0.0f) {
+        windy_wave_x[i] =
+            std::fmod(t * 9.0f + static_cast<float>(i) * 4.0f, 17.0f);
+      }
+    }
+  }
+
+  PreparedSineWave windy_var_waves[2]{};
+  float windy_var_wave_x[2]{};
+  if (effective_cond == WeatherCondition::WINDY_VARIANT) {
+    for (int i = 0; i < 2; ++i) {
+      const float x0 = i == 0 ? 4.4f : 7.8f;
+      const float x1 = i == 0 ? 10.6f : 14.0f;
+      const float ym = i == 0 ? 13.7f : 15.2f;
+      const float phase = t > 0.0f ? -t * 3.4f + static_cast<float>(i) * 1.6f
+                                   : static_cast<float>(i) * 1.6f;
+      windy_var_waves[i] =
+          prepare_sine_wave(x0, x1, ym, 0.34f, phase, 0.44f, true);
+      if (t > 0.0f) {
+        windy_var_wave_x[i] =
+            4.0f + std::fmod(t * 8.0f + static_cast<float>(i) * 4.5f, 11.0f);
+      }
+    }
+  }
+
+  float exc_pulse = 0.0f;
+  RgbF exc_tri_col = pal.exceptional;
+  PreparedTriangle exc_tri{};
+  if (effective_cond == WeatherCondition::EXCEPTIONAL) {
+    exc_pulse = t > 0.0f ? 0.5f + 0.5f * std::sin(t * 2.6f) : 0.0f;
+    exc_tri_col = mix_rgb(pal.exceptional, pal.sun, 0.25f * exc_pulse);
+    exc_tri = prepare_triangle({8.5f, 3.0f}, {14.2f, 13.4f}, {2.8f, 13.4f});
+  }
+  const float exc_pad = (t > 0.0f ? 1.3f : 0.0f) + 0.92f + aa;
+
   for (int py = py_min; py < py_max; ++py) {
     const float sy = (static_cast<float>(py) + 0.5f - origin_y) * scale_to_svg;
+    const bool in_cloud_back_y =
+        sy >= cloud_back_min_y && sy <= cloud_back_max_y;
+    const bool in_cloud_front_y =
+        sy >= cloud_front_min_y && sy <= cloud_front_max_y;
+
     for (int px = px_min; px < px_max; ++px) {
       const float sx =
           (static_cast<float>(px) + 0.5f - origin_x) * scale_to_svg;
@@ -369,128 +656,145 @@ void WeatherElement::draw(display::Display& display,
 
       switch (effective_cond) {
         case WeatherCondition::SUNNY: {
-          const float pulse = t > 0.0f ? 0.16f * std::sin(t * 1.4f) : 0.0f;
-          const float r = 5.995f + pulse;
-          const float d = sd_circle(sx, sy, 8.398f, 8.403f, r);
-          if (t > 0.0f && d > 0.0f && d < 1.5f) {
-            const float halo =
-                (1.0f - d / 1.5f) * (0.18f + 0.08f * std::sin(t * 1.4f));
-            blend_over(cr, cg, cb, ca, pal.sun, halo);
+          const float reach = sunny_r + (t > 0.0f ? 1.5f : aa);
+          if (std::abs(sx - 8.398f) <= reach &&
+              std::abs(sy - 8.403f) <= reach) {
+            const float d = sd_circle(sx, sy, 8.398f, 8.403f, sunny_r);
+            if (t > 0.0f && d > 0.0f && d < 1.5f) {
+              const float halo = (1.0f - d / 1.5f) * sunny_halo_amp;
+              blend_over(cr, cg, cb, ca, pal.sun, halo);
+            }
+            blend_over(cr, cg, cb, ca, pal.sun, sdf_aa_coverage(d, aa));
           }
-          blend_over(cr, cg, cb, ca, pal.sun, sdf_aa_coverage(d, aa));
           break;
         }
 
         case WeatherCondition::CLEAR_NIGHT: {
-          const float tilt = t > 0.0f ? 0.065f * std::sin(t * 1.05f) : 0.0f;
-          const float bob = t > 0.0f ? 0.18f * std::sin(t * 0.9f) : 0.0f;
-          const float d = sd_crescent(sx, sy, 8.263f, 8.551f + bob, 5.954f,
-                                      2.408f, -2.409f, 5.954f, tilt);
-          if (t > 0.0f && d > 0.0f && d < 1.3f) {
-            const float halo =
-                (1.0f - d / 1.3f) * (0.14f + 0.05f * std::sin(t * 1.1f));
-            blend_over(cr, cg, cb, ca, pal.moon, halo);
+          const float moon_cy = 8.551f + night_bob;
+          const float moon_reach = 5.954f + (t > 0.0f ? 1.3f : aa);
+          if (std::abs(sx - 8.263f) <= moon_reach &&
+              std::abs(sy - moon_cy) <= moon_reach) {
+            const float d = sd_crescent_trig(sx, sy, 8.263f, moon_cy, 5.954f,
+                                             2.408f, -2.409f, 5.954f,
+                                             night_cos_tilt, night_sin_tilt);
+            if (t > 0.0f && d > 0.0f && d < 1.3f) {
+              const float halo = (1.0f - d / 1.3f) * night_halo_amp;
+              blend_over(cr, cg, cb, ca, pal.moon, halo);
+            }
+            blend_over(cr, cg, cb, ca, pal.moon, sdf_aa_coverage(d, aa));
           }
-          blend_over(cr, cg, cb, ca, pal.moon, sdf_aa_coverage(d, aa));
           // Subtle twinkling stars inside the upper-right crescent opening.
-          constexpr float kStars[3][3] = {
-              {11.7f, 4.1f, 0.0f},
-              {13.9f, 6.3f, 2.1f},
-              {10.5f, 6.7f, 4.2f},
-          };
           for (int i = 0; i < 3; ++i) {
-            const float tw =
-                t > 0.0f ? 0.45f + 0.45f * std::sin(t * 2.1f + kStars[i][2])
-                         : 0.55f;
-            const float sr = 0.46f + 0.10f * tw;
-            const float ds = sd_diamond(sx, sy, kStars[i][0], kStars[i][1], sr);
-            blend_over(cr, cg, cb, ca, pal.star, sdf_aa_coverage(ds, aa) * tw);
+            const float sr = clear_star_r[i];
+            const float pad = sr + aa * 1.5f;
+            if (std::abs(sx - kClearStars[i][0]) <= pad &&
+                std::abs(sy - kClearStars[i][1]) <= pad) {
+              const float ds =
+                  sd_diamond(sx, sy, kClearStars[i][0], kClearStars[i][1], sr);
+              blend_over(cr, cg, cb, ca, pal.star,
+                         sdf_aa_coverage(ds, aa) * clear_star_tw[i]);
+            }
           }
           break;
         }
 
         case WeatherCondition::PARTLYCLOUDY: {
-          const float cel_bob = t > 0.0f ? 0.18f * std::sin(t * 1.2f) : 0.0f;
           if (night) {
-            const float dm = sd_crescent(sx, sy, 11.75f, 4.45f + cel_bob, 3.55f,
-                                         -1.65f, 1.15f, 3.05f, 0.0f);
-            blend_over(cr, cg, cb, ca, pal.moon, sdf_aa_coverage(dm, aa));
-            const float tw =
-                t > 0.0f ? 0.45f + 0.45f * std::sin(t * 2.0f + 1.0f) : 0.65f;
-            const float ds = sd_diamond(sx, sy, 3.0f, 2.9f, 0.48f);
-            blend_over(cr, cg, cb, ca, pal.star, sdf_aa_coverage(ds, aa) * tw);
+            const float moon_cy = 4.45f + partly_cel_bob;
+            if (std::abs(sx - 11.75f) <= 3.55f + aa &&
+                std::abs(sy - moon_cy) <= 3.55f + aa) {
+              const float dm =
+                  sd_crescent_trig(sx, sy, 11.75f, moon_cy, 3.55f, -1.65f,
+                                   1.15f, 3.05f, 1.0f, 0.0f);
+              blend_over(cr, cg, cb, ca, pal.moon, sdf_aa_coverage(dm, aa));
+            }
+            const float star_pad = 0.48f + aa * 1.5f;
+            if (std::abs(sx - 3.0f) <= star_pad &&
+                std::abs(sy - 2.9f) <= star_pad) {
+              const float ds = sd_diamond(sx, sy, 3.0f, 2.9f, 0.48f);
+              blend_over(cr, cg, cb, ca, pal.star,
+                         sdf_aa_coverage(ds, aa) * partly_star_tw);
+            }
           } else {
-            const float r =
-                3.484f + (t > 0.0f ? 0.12f * std::sin(t * 1.4f) : 0.0f);
-            const float d_sun = sd_circle(sx, sy, 11.497f, 4.211f + cel_bob, r);
-            blend_over(cr, cg, cb, ca, pal.sun, sdf_aa_coverage(d_sun, aa));
+            const float sun_cy = 4.211f + partly_cel_bob;
+            const float sun_reach = partly_sun_r + aa;
+            if (std::abs(sx - 11.497f) <= sun_reach &&
+                std::abs(sy - sun_cy) <= sun_reach) {
+              const float d_sun =
+                  sd_circle(sx, sy, 11.497f, sun_cy, partly_sun_r);
+              blend_over(cr, cg, cb, ca, pal.sun, sdf_aa_coverage(d_sun, aa));
+            }
           }
-          const float db = sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
-          const float df =
-              sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
-          blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
-          blend_over(cr, cg, cb, ca, pal.cloud_front, sdf_aa_coverage(df, aa));
+          if (in_cloud_back_y && sx >= cloud_back_min_x &&
+              sx <= cloud_back_max_x) {
+            const float db =
+                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
+          }
+          if (in_cloud_front_y && sx >= cloud_front_min_x &&
+              sx <= cloud_front_max_x) {
+            const float df =
+                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_front,
+                       sdf_aa_coverage(df, aa));
+          }
           break;
         }
 
         case WeatherCondition::CLOUDY: {
           if (night) {
-            constexpr float kCloudStars[2][3] = {
-                {12.9f, 2.6f, 0.4f},
-                {3.5f, 2.9f, 2.7f},
-            };
+            const float star_pad = 0.46f + aa * 1.5f;
             for (int i = 0; i < 2; ++i) {
-              const float tw =
-                  t > 0.0f
-                      ? 0.40f + 0.45f * std::sin(t * 1.9f + kCloudStars[i][2])
-                      : 0.60f;
-              const float ds = sd_diamond(sx, sy, kCloudStars[i][0],
-                                          kCloudStars[i][1], 0.46f);
-              blend_over(cr, cg, cb, ca, pal.star,
-                         sdf_aa_coverage(ds, aa) * tw);
+              if (std::abs(sx - kCloudStars[i][0]) <= star_pad &&
+                  std::abs(sy - kCloudStars[i][1]) <= star_pad) {
+                const float ds = sd_diamond(sx, sy, kCloudStars[i][0],
+                                            kCloudStars[i][1], 0.46f);
+                blend_over(cr, cg, cb, ca, pal.star,
+                           sdf_aa_coverage(ds, aa) * cloudy_star_tw[i]);
+              }
             }
           }
-          const float db = sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
-          const float df =
-              sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
-          blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
-          blend_over(cr, cg, cb, ca, pal.cloud_front, sdf_aa_coverage(df, aa));
+          if (in_cloud_back_y && sx >= cloud_back_min_x &&
+              sx <= cloud_back_max_x) {
+            const float db =
+                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
+          }
+          if (in_cloud_front_y && sx >= cloud_front_min_x &&
+              sx <= cloud_front_max_x) {
+            const float df =
+                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_front,
+                       sdf_aa_coverage(df, aa));
+          }
           break;
         }
 
         case WeatherCondition::FOG: {
-          const float db = sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
-          const float df =
-              sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
-          blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
-          blend_over(cr, cg, cb, ca, pal.cloud_front, sdf_aa_coverage(df, aa));
+          if (in_cloud_back_y && sx >= cloud_back_min_x &&
+              sx <= cloud_back_max_x) {
+            const float db =
+                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
+          }
+          if (in_cloud_front_y && sx >= cloud_front_min_x &&
+              sx <= cloud_front_max_x) {
+            const float df =
+                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_front,
+                       sdf_aa_coverage(df, aa));
+          }
 
           // Three distinct rounded horizontal mist bars beneath the cloud.
-          struct MistBar {
-            float cx;
-            float cy;
-            float hx;
-            float dir;
-            float phase;
-          };
-          constexpr MistBar kMist[3] = {
-              {8.3f, 11.9f, 4.9f, 1.0f, 0.0f},
-              {7.6f, 13.7f, 4.1f, -1.0f, 1.9f},
-              {9.0f, 15.5f, 4.7f, 1.0f, 3.6f},
-          };
           for (int i = 0; i < 3; ++i) {
-            const float dx = t > 0.0f ? kMist[i].dir * 0.65f *
-                                            std::sin(t * 0.9f + kMist[i].phase)
-                                      : 0.0f;
-            const float alpha_mod =
-                t > 0.0f ? 0.72f + 0.22f * std::sin(t * 1.1f + kMist[i].phase)
-                         : 0.85f;
-            const float dm =
-                sd_rounded_box(sx, sy, kMist[i].cx + dx, kMist[i].cy,
-                               kMist[i].hx, 0.46f, 0.44f);
-            const RgbF col = (i == 1) ? pal.cloud_front : pal.mist;
-            blend_over(cr, cg, cb, ca, col,
-                       sdf_aa_coverage(dm, aa) * alpha_mod);
+            if (std::abs(sy - kMist[i].cy) <= 0.46f + aa &&
+                std::abs(sx - mist_cx[i]) <= kMist[i].hx + aa) {
+              const float dm = sd_rounded_box(sx, sy, mist_cx[i], kMist[i].cy,
+                                              kMist[i].hx, 0.46f, 0.44f);
+              const RgbF col = (i == 1) ? pal.cloud_front : pal.mist;
+              blend_over(cr, cg, cb, ca, col,
+                         sdf_aa_coverage(dm, aa) * mist_alpha[i]);
+            }
           }
           break;
         }
@@ -498,41 +802,35 @@ void WeatherElement::draw(display::Display& display,
         case WeatherCondition::RAINY:
         case WeatherCondition::POURING:
         case WeatherCondition::LIGHTNING_RAINY: {
-          const float db = sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
-          const float df =
-              sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
-          const RgbF front_col =
-              (cloud_flash_glow > 0.0f)
-                  ? mix_rgb(pal.cloud_front, pal.sun, cloud_flash_glow)
-                  : pal.cloud_front;
-          blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
-          blend_over(cr, cg, cb, ca, front_col, sdf_aa_coverage(df, aa));
-
-          const bool pouring = (effective_cond == WeatherCondition::POURING);
-          const RainSpec* drops = pouring ? kPouringDrops : kRainyDrops;
-          const int drop_count = pouring ? 6 : 4;
-          const float fall_speed = pouring ? 1.05f : 0.72f;
-          for (int i = 0; i < drop_count; ++i) {
-            float dx = drops[i].base_x;
-            float dy = drops[i].base_y;
-            float fade = 1.0f;
-            if (t > 0.0f) {
-              const float prog =
-                  std::fmod(drops[i].phase + t * fall_speed, 1.0f);
-              // Glide down-left along the drop angle across a 4.4 SVG span.
-              const float travel = (prog - 0.5f) * 4.2f;
-              dx = drops[i].base_x - 0.58f * travel;
-              dy = 14.0f + 0.82f * travel;
-              fade = sdf_smoothstep(0.0f, 0.22f, prog) *
-                     sdf_smoothstep(1.0f, 0.72f, prog);
-            }
-            const float dd = sd_teardrop(sx, sy, dx, dy, drops[i].scale);
-            blend_over(cr, cg, cb, ca, pal.rain,
-                       sdf_aa_coverage(dd, aa) * fade);
+          if (in_cloud_back_y && sx >= cloud_back_min_x &&
+              sx <= cloud_back_max_x) {
+            const float db =
+                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
+          }
+          if (in_cloud_front_y && sx >= cloud_front_min_x &&
+              sx <= cloud_front_max_x) {
+            const float df =
+                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+            blend_over(cr, cg, cb, ca, rain_front_col, sdf_aa_coverage(df, aa));
           }
 
-          if (effective_cond == WeatherCondition::LIGHTNING_RAINY) {
-            const float dl = sd_polygon(sx, sy, kLightningVerts, 9);
+          for (int i = 0; i < rain_count; ++i) {
+            if (rain_fade[i] <= 0.0f) continue;
+            const PreparedUnevenCapsule& cap = rain_caps[i];
+            if (in_aabb(sx, sy, cap.min_x, cap.max_x, cap.min_y, cap.max_y,
+                        aa)) {
+              const float dd = sd_prepared_uneven_capsule(sx, sy, cap);
+              blend_over(cr, cg, cb, ca, pal.rain,
+                         sdf_aa_coverage(dd, aa) * rain_fade[i]);
+            }
+          }
+
+          if (effective_cond == WeatherCondition::LIGHTNING_RAINY &&
+              in_aabb(sx, sy, lightning_poly.min_x, lightning_poly.max_x,
+                      lightning_poly.min_y, lightning_poly.max_y,
+                      lightning_pad)) {
+            const float dl = sd_prepared_polygon(sx, sy, lightning_poly);
             if (flash > 0.75f && dl > 0.0f && dl < 0.9f) {
               const float glow = (1.0f - dl / 0.9f) * (flash - 0.75f) * 1.4f;
               blend_over(cr, cg, cb, ca, pal.sun, glow);
@@ -544,249 +842,246 @@ void WeatherElement::draw(display::Display& display,
         }
 
         case WeatherCondition::HAIL: {
-          const float db = sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
-          const float df =
-              sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
-          blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
-          blend_over(cr, cg, cb, ca, pal.cloud_front, sdf_aa_coverage(df, aa));
+          if (in_cloud_back_y && sx >= cloud_back_min_x &&
+              sx <= cloud_back_max_x) {
+            const float db =
+                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
+          }
+          if (in_cloud_front_y && sx >= cloud_front_min_x &&
+              sx <= cloud_front_max_x) {
+            const float df =
+                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_front,
+                       sdf_aa_coverage(df, aa));
+          }
 
           // Crisp rounded icy hailstones with bright core and blue rim.
           for (int i = 0; i < 4; ++i) {
-            float dx = kHailPellets[i].base_x;
-            float dy = kHailPellets[i].base_y;
-            float fade = 1.0f;
-            if (t > 0.0f) {
-              const float prog =
-                  std::fmod(kHailPellets[i].phase + t * 0.95f, 1.0f);
-              const float travel = (prog - 0.5f) * 4.3f;
-              dx = kHailPellets[i].base_x - 0.22f * travel;
-              dy = 14.0f + travel;
-              fade = sdf_smoothstep(0.0f, 0.18f, prog) *
-                     sdf_smoothstep(1.0f, 0.78f, prog);
+            if (hail_fade[i] <= 0.0f) continue;
+            const float outer_r = hail_outer_r[i];
+            const float reach = outer_r + aa;
+            if (std::abs(sx - hail_dx[i]) <= reach &&
+                std::abs(sy - hail_dy[i]) <= reach) {
+              const float dh =
+                  sd_circle(sx, sy, hail_dx[i], hail_dy[i], outer_r);
+              const float dc = sd_circle(sx, sy, hail_dx[i] - 0.12f,
+                                         hail_dy[i] - 0.12f, outer_r * 0.52f);
+              blend_over(cr, cg, cb, ca, pal.rain,
+                         sdf_aa_coverage(dh, aa) * hail_fade[i]);
+              blend_over(cr, cg, cb, ca, pal.hail_core,
+                         sdf_aa_coverage(dc, aa) * hail_fade[i]);
             }
-            const float outer_r = kHailPellets[i].scale * 1.25f;
-            const float dh = sd_circle(sx, sy, dx, dy, outer_r);
-            const float dc =
-                sd_circle(sx, sy, dx - 0.12f, dy - 0.12f, outer_r * 0.52f);
-            blend_over(cr, cg, cb, ca, pal.rain,
-                       sdf_aa_coverage(dh, aa) * fade);
-            blend_over(cr, cg, cb, ca, pal.hail_core,
-                       sdf_aa_coverage(dc, aa) * fade);
           }
           break;
         }
 
         case WeatherCondition::SNOWY: {
-          const float db = sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
-          const float df =
-              sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
-          blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
-          blend_over(cr, cg, cb, ca, pal.cloud_front, sdf_aa_coverage(df, aa));
+          if (in_cloud_back_y && sx >= cloud_back_min_x &&
+              sx <= cloud_back_max_x) {
+            const float db =
+                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
+          }
+          if (in_cloud_front_y && sx >= cloud_front_min_x &&
+              sx <= cloud_front_max_x) {
+            const float df =
+                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_front,
+                       sdf_aa_coverage(df, aa));
+          }
 
           for (int i = 0; i < 3; ++i) {
-            float fx = kSnowFlakes[i].base_x;
-            float fy = kSnowFlakes[i].base_y;
-            float fade = 1.0f;
-            if (t > 0.0f) {
-              const float prog =
-                  std::fmod(kSnowFlakes[i].phase + t * 0.36f, 1.0f);
-              fx = kSnowFlakes[i].base_x +
-                   0.55f *
-                       std::sin(prog * kTwoPi + static_cast<float>(i) * 1.7f);
-              fy = 12.1f + prog * 4.3f;
-              fade = sdf_smoothstep(0.0f, 0.22f, prog) *
-                     sdf_smoothstep(1.0f, 0.72f, prog);
-            }
+            if (snow_fade[i] <= 0.0f) continue;
             const float r = kSnowFlakes[i].radius;
-            const float d_outer = sd_circle(sx, sy, fx, fy, r + 0.42f);
-            const float d_inner = sd_circle(sx, sy, fx, fy, r);
-            blend_over(cr, cg, cb, ca, pal.snow_stroke,
-                       sdf_aa_coverage(d_outer, aa) * fade);
-            blend_over(cr, cg, cb, ca, pal.snow_core,
-                       sdf_aa_coverage(d_inner, aa) * fade);
+            const float reach = r + 0.42f + aa;
+            if (std::abs(sx - snow_fx[i]) <= reach &&
+                std::abs(sy - snow_fy[i]) <= reach) {
+              const float d_outer =
+                  sd_circle(sx, sy, snow_fx[i], snow_fy[i], r + 0.42f);
+              const float d_inner =
+                  sd_circle(sx, sy, snow_fx[i], snow_fy[i], r);
+              blend_over(cr, cg, cb, ca, pal.snow_stroke,
+                         sdf_aa_coverage(d_outer, aa) * snow_fade[i]);
+              blend_over(cr, cg, cb, ca, pal.snow_core,
+                         sdf_aa_coverage(d_inner, aa) * snow_fade[i]);
+            }
           }
           break;
         }
 
         case WeatherCondition::SNOWY_RAINY: {
-          const float db = sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
-          const float df =
-              sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
-          blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
-          blend_over(cr, cg, cb, ca, pal.cloud_front, sdf_aa_coverage(df, aa));
-
-          // Mixed precipitation: 2 blue raindrops + 2 outlined snowflakes.
-          constexpr RainSpec kMixedDrops[2] = {
-              {4.95f, 14.30f, 0.12f, 0.94f},
-              {9.85f, 13.85f, 0.65f, 0.92f},
-          };
-          for (int i = 0; i < 2; ++i) {
-            float dx = kMixedDrops[i].base_x;
-            float dy = kMixedDrops[i].base_y;
-            float fade = 1.0f;
-            if (t > 0.0f) {
-              const float prog =
-                  std::fmod(kMixedDrops[i].phase + t * 0.72f, 1.0f);
-              const float travel = (prog - 0.5f) * 4.0f;
-              dx = kMixedDrops[i].base_x - 0.55f * travel;
-              dy = 14.0f + 0.80f * travel;
-              fade = sdf_smoothstep(0.0f, 0.20f, prog) *
-                     sdf_smoothstep(1.0f, 0.74f, prog);
-            }
-            const float dd = sd_teardrop(sx, sy, dx, dy, kMixedDrops[i].scale);
-            blend_over(cr, cg, cb, ca, pal.rain,
-                       sdf_aa_coverage(dd, aa) * fade);
+          if (in_cloud_back_y && sx >= cloud_back_min_x &&
+              sx <= cloud_back_max_x) {
+            const float db =
+                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
+          }
+          if (in_cloud_front_y && sx >= cloud_front_min_x &&
+              sx <= cloud_front_max_x) {
+            const float df =
+                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_front,
+                       sdf_aa_coverage(df, aa));
           }
 
-          constexpr SnowSpec kMixedFlakes[2] = {
-              {7.65f, 15.10f, 0.60f, 0.35f},
-              {11.75f, 14.40f, 0.62f, 0.82f},
-          };
+          // Mixed precipitation: 2 blue raindrops + 2 outlined snowflakes.
           for (int i = 0; i < 2; ++i) {
-            float fx = kMixedFlakes[i].base_x;
-            float fy = kMixedFlakes[i].base_y;
-            float fade = 1.0f;
-            if (t > 0.0f) {
-              const float prog =
-                  std::fmod(kMixedFlakes[i].phase + t * 0.38f, 1.0f);
-              fx = kMixedFlakes[i].base_x +
-                   0.48f *
-                       std::sin(prog * kTwoPi + static_cast<float>(i) * 2.1f);
-              fy = 12.2f + prog * 4.1f;
-              fade = sdf_smoothstep(0.0f, 0.22f, prog) *
-                     sdf_smoothstep(1.0f, 0.72f, prog);
+            if (mixed_drop_fade[i] > 0.0f &&
+                in_aabb(sx, sy, mixed_caps[i].min_x, mixed_caps[i].max_x,
+                        mixed_caps[i].min_y, mixed_caps[i].max_y, aa)) {
+              const float dd =
+                  sd_prepared_uneven_capsule(sx, sy, mixed_caps[i]);
+              blend_over(cr, cg, cb, ca, pal.rain,
+                         sdf_aa_coverage(dd, aa) * mixed_drop_fade[i]);
             }
-            const float r = kMixedFlakes[i].radius;
-            const float d_outer = sd_circle(sx, sy, fx, fy, r + 0.40f);
-            const float d_inner = sd_circle(sx, sy, fx, fy, r);
-            blend_over(cr, cg, cb, ca, pal.snow_stroke,
-                       sdf_aa_coverage(d_outer, aa) * fade);
-            blend_over(cr, cg, cb, ca, pal.snow_core,
-                       sdf_aa_coverage(d_inner, aa) * fade);
+            if (mixed_flake_fade[i] > 0.0f) {
+              const float r = kMixedFlakes[i].radius;
+              const float reach = r + 0.40f + aa;
+              if (std::abs(sx - mixed_fx[i]) <= reach &&
+                  std::abs(sy - mixed_fy[i]) <= reach) {
+                const float d_outer =
+                    sd_circle(sx, sy, mixed_fx[i], mixed_fy[i], r + 0.40f);
+                const float d_inner =
+                    sd_circle(sx, sy, mixed_fx[i], mixed_fy[i], r);
+                blend_over(cr, cg, cb, ca, pal.snow_stroke,
+                           sdf_aa_coverage(d_outer, aa) * mixed_flake_fade[i]);
+                blend_over(cr, cg, cb, ca, pal.snow_core,
+                           sdf_aa_coverage(d_inner, aa) * mixed_flake_fade[i]);
+              }
+            }
           }
           break;
         }
 
         case WeatherCondition::LIGHTNING: {
-          const float db = sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
-          const float df =
-              sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
-          const RgbF front_col =
-              (cloud_flash_glow > 0.0f)
-                  ? mix_rgb(pal.cloud_front, pal.sun, cloud_flash_glow)
-                  : pal.cloud_front;
-          blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
-          blend_over(cr, cg, cb, ca, front_col, sdf_aa_coverage(df, aa));
-
-          const float dl = sd_polygon(sx, sy, kLightningVerts, 9);
-          if (flash > 0.75f && dl > 0.0f && dl < 0.9f) {
-            const float glow = (1.0f - dl / 0.9f) * (flash - 0.75f) * 1.4f;
-            blend_over(cr, cg, cb, ca, pal.sun, glow);
+          if (in_cloud_back_y && sx >= cloud_back_min_x &&
+              sx <= cloud_back_max_x) {
+            const float db =
+                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
           }
-          blend_over(cr, cg, cb, ca, pal.sun, sdf_aa_coverage(dl, aa) * flash);
+          if (in_cloud_front_y && sx >= cloud_front_min_x &&
+              sx <= cloud_front_max_x) {
+            const float df =
+                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+            blend_over(cr, cg, cb, ca, rain_front_col, sdf_aa_coverage(df, aa));
+          }
+
+          if (in_aabb(sx, sy, lightning_poly.min_x, lightning_poly.max_x,
+                      lightning_poly.min_y, lightning_poly.max_y,
+                      lightning_pad)) {
+            const float dl = sd_prepared_polygon(sx, sy, lightning_poly);
+            if (flash > 0.75f && dl > 0.0f && dl < 0.9f) {
+              const float glow = (1.0f - dl / 0.9f) * (flash - 0.75f) * 1.4f;
+              blend_over(cr, cg, cb, ca, pal.sun, glow);
+            }
+            blend_over(cr, cg, cb, ca, pal.sun,
+                       sdf_aa_coverage(dl, aa) * flash);
+          }
           break;
         }
 
         case WeatherCondition::WINDY: {
           if (night) {
-            const float tw =
-                t > 0.0f ? 0.45f + 0.45f * std::sin(t * 2.0f) : 0.65f;
-            const float ds = sd_diamond(sx, sy, 3.2f, 2.7f, 0.48f);
-            blend_over(cr, cg, cb, ca, pal.star, sdf_aa_coverage(ds, aa) * tw);
+            const float star_pad = 0.48f + aa * 1.5f;
+            if (std::abs(sx - 3.2f) <= star_pad &&
+                std::abs(sy - 2.7f) <= star_pad) {
+              const float ds = sd_diamond(sx, sy, 3.2f, 2.7f, 0.48f);
+              blend_over(cr, cg, cb, ca, pal.star,
+                         sdf_aa_coverage(ds, aa) * windy_star_tw);
+            }
           }
           // Standalone 3 flowing wind ribbons with curled tips (no clouds).
-          struct RibbonSpec {
-            float x0;
-            float x1;
-            float y;
-            float amp;
-            float phase_off;
-            float curl_y;
-            float curl_a0;
-            float curl_a1;
-            bool highlight;
-          };
-          constexpr RibbonSpec kRibbons[3] = {
-              {2.3f, 11.9f, 5.2f, 0.35f, 0.0f, -1.30f, -2.10f, 1.5708f, false},
-              {2.9f, 14.3f, 8.8f, -0.35f, 1.3f, 0.0f, 0.0f, 0.0f, true},
-              {2.1f, 11.4f, 12.6f, 0.35f, 2.6f, 1.30f, -1.5708f, 2.10f, false},
-          };
           for (int i = 0; i < 3; ++i) {
-            const float phase = t > 0.0f ? -t * 3.2f + kRibbons[i].phase_off
-                                         : kRibbons[i].phase_off;
-            float d = sd_sine_wave(sx, sy, kRibbons[i].x0, kRibbons[i].x1,
-                                   kRibbons[i].y, kRibbons[i].amp, phase, 0.48f,
-                                   i == 1);
-            if (i != 1) {
-              const float tip_y =
-                  kRibbons[i].y + kRibbons[i].amp * std::sin(kTwoPi + phase);
-              d = std::min(
-                  d, sd_arc(sx, sy, kRibbons[i].x1, tip_y + kRibbons[i].curl_y,
-                            1.30f, kRibbons[i].curl_a0, kRibbons[i].curl_a1,
-                            0.48f));
+            const PreparedSineWave& wave = windy_waves[i];
+            const bool hit_wave = in_aabb(sx, sy, wave.min_x, wave.max_x,
+                                          wave.min_y, wave.max_y, aa);
+            const bool hit_curl =
+                (i != 1) &&
+                in_aabb(sx, sy, windy_curls[i].min_x, windy_curls[i].max_x,
+                        windy_curls[i].min_y, windy_curls[i].max_y, aa);
+            if (!hit_wave && !hit_curl) continue;
+
+            float d = 1e6f;
+            if (hit_wave) {
+              d = sd_prepared_sine_wave(sx, sy, wave);
             }
-            float gust = 1.0f;
-            if (t > 0.0f) {
-              const float wave_x =
-                  std::fmod(t * 9.0f + static_cast<float>(i) * 4.0f, 17.0f);
-              const float dist_g = std::abs(sx - wave_x);
-              gust = 0.72f + 0.28f * std::exp(-(dist_g * dist_g) / 9.0f);
+            if (hit_curl) {
+              d = std::min(d, sd_prepared_arc(sx, sy, windy_curls[i]));
             }
-            const RgbF col = kRibbons[i].highlight ? pal.cloud_front : pal.wind;
-            blend_over(cr, cg, cb, ca, col, sdf_aa_coverage(d, aa) * gust);
+            const float cov = sdf_aa_coverage(d, aa);
+            if (cov > 0.0f) {
+              float gust = 1.0f;
+              if (t > 0.0f) {
+                const float dist_g = std::abs(sx - windy_wave_x[i]);
+                gust = 0.72f + 0.28f * std::exp(-(dist_g * dist_g) / 9.0f);
+              }
+              const RgbF col =
+                  kRibbons[i].highlight ? pal.cloud_front : pal.wind;
+              blend_over(cr, cg, cb, ca, col, cov * gust);
+            }
           }
           break;
         }
 
         case WeatherCondition::WINDY_VARIANT: {
-          const float db = sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
-          const float df =
-              sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
-          blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
-          blend_over(cr, cg, cb, ca, pal.cloud_front, sdf_aa_coverage(df, aa));
+          if (in_cloud_back_y && sx >= cloud_back_min_x &&
+              sx <= cloud_back_max_x) {
+            const float db =
+                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
+          }
+          if (in_cloud_front_y && sx >= cloud_front_min_x &&
+              sx <= cloud_front_max_x) {
+            const float df =
+                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+            blend_over(cr, cg, cb, ca, pal.cloud_front,
+                       sdf_aa_coverage(df, aa));
+          }
 
           for (int i = 0; i < 2; ++i) {
-            const float x0 = i == 0 ? 4.4f : 7.8f;
-            const float x1 = i == 0 ? 10.6f : 14.0f;
-            const float ym = i == 0 ? 13.7f : 15.2f;
-            const float phase = t > 0.0f
-                                    ? -t * 3.4f + static_cast<float>(i) * 1.6f
-                                    : static_cast<float>(i) * 1.6f;
-            const float d =
-                sd_sine_wave(sx, sy, x0, x1, ym, 0.34f, phase, 0.44f);
-            float gust = 1.0f;
-            if (t > 0.0f) {
-              const float wave_x =
-                  4.0f +
-                  std::fmod(t * 8.0f + static_cast<float>(i) * 4.5f, 11.0f);
-              const float dist_g = std::abs(sx - wave_x);
-              gust = 0.72f + 0.28f * std::exp(-(dist_g * dist_g) / 6.0f);
+            const PreparedSineWave& wave = windy_var_waves[i];
+            if (!in_aabb(sx, sy, wave.min_x, wave.max_x, wave.min_y, wave.max_y,
+                         aa)) {
+              continue;
             }
-            blend_over(cr, cg, cb, ca, pal.wind, sdf_aa_coverage(d, aa) * gust);
+            const float d = sd_prepared_sine_wave(sx, sy, wave);
+            const float cov = sdf_aa_coverage(d, aa);
+            if (cov > 0.0f) {
+              float gust = 1.0f;
+              if (t > 0.0f) {
+                const float dist_g = std::abs(sx - windy_var_wave_x[i]);
+                gust = 0.72f + 0.28f * std::exp(-(dist_g * dist_g) / 6.0f);
+              }
+              blend_over(cr, cg, cb, ca, pal.wind, cov * gust);
+            }
           }
           break;
         }
 
         case WeatherCondition::EXCEPTIONAL: {
-          const float pulse =
-              t > 0.0f ? 0.5f + 0.5f * std::sin(t * 2.6f) : 0.0f;
-          const float dt =
-              sd_triangle(sx, sy, {8.5f, 3.0f}, {14.2f, 13.4f}, {2.8f, 13.4f}) -
-              0.92f;
-          if (t > 0.0f && dt > 0.0f && dt < 1.3f) {
-            const float halo = (1.0f - dt / 1.3f) * (0.14f + 0.14f * pulse);
-            blend_over(cr, cg, cb, ca, pal.sun, halo);
-          }
-          const RgbF tri_col = mix_rgb(pal.exceptional, pal.sun, 0.25f * pulse);
-          blend_over(cr, cg, cb, ca, tri_col, sdf_aa_coverage(dt, aa));
+          if (in_aabb(sx, sy, exc_tri.min_x, exc_tri.max_x, exc_tri.min_y,
+                      exc_tri.max_y, exc_pad)) {
+            const float dt = sd_prepared_triangle(sx, sy, exc_tri) - 0.92f;
+            if (t > 0.0f && dt > 0.0f && dt < 1.3f) {
+              const float halo =
+                  (1.0f - dt / 1.3f) * (0.14f + 0.14f * exc_pulse);
+              blend_over(cr, cg, cb, ca, pal.sun, halo);
+            }
+            blend_over(cr, cg, cb, ca, exc_tri_col, sdf_aa_coverage(dt, aa));
 
-          // Bold exclamation mark inside warning triangle.
-          const float d_stem =
-              sd_segment(sx, sy, 8.5f, 6.2f, 8.5f, 9.6f) - 0.72f;
-          const float d_dot = sd_circle(sx, sy, 8.5f, 11.7f, 0.76f);
-          const float d_bang = std::min(d_stem, d_dot);
-          blend_over(cr, cg, cb, ca, kDayCloudFront,
-                     sdf_aa_coverage(d_bang, aa));
+            // Bold exclamation mark inside warning triangle.
+            if (std::abs(sx - 8.5f) <= 0.76f + aa && sy >= 6.2f - 0.72f - aa &&
+                sy <= 11.7f + 0.76f + aa) {
+              const float d_stem =
+                  sd_segment(sx, sy, 8.5f, 6.2f, 8.5f, 9.6f) - 0.72f;
+              const float d_dot = sd_circle(sx, sy, 8.5f, 11.7f, 0.76f);
+              const float d_bang = std::min(d_stem, d_dot);
+              blend_over(cr, cg, cb, ca, kDayCloudFront,
+                         sdf_aa_coverage(d_bang, aa));
+            }
+          }
           break;
         }
 
@@ -795,13 +1090,8 @@ void WeatherElement::draw(display::Display& display,
       }
 
       if (ca > 0.004f) {
-        const uint8_t r8 = static_cast<uint8_t>(
-            std::clamp(std::lround(cr * 255.0f), 0L, 255L));
-        const uint8_t g8 = static_cast<uint8_t>(
-            std::clamp(std::lround(cg * 255.0f), 0L, 255L));
-        const uint8_t b8 = static_cast<uint8_t>(
-            std::clamp(std::lround(cb * 255.0f), 0L, 255L));
-        display.draw_pixel_at(px, py, Color(r8, g8, b8, 0));
+        display.draw_pixel_at(
+            px, py, Color(sdf_to_u8(cr), sdf_to_u8(cg), sdf_to_u8(cb), 0));
       }
     }
   }

@@ -80,6 +80,8 @@ All elements support the following triggers out-of-the-box:
 
 _Displays textual information, labels, or dynamic messages._
 
+![Text Elements Overview](assets/text.png)
+
 There are three text elements with the following specific configuration variables:
 
 1. `static_text` displays a fixed string:
@@ -138,6 +140,8 @@ format: "%H:%M:%S"
 
 Shows static or animated images on the display.
 
+![Image Element Overview](assets/image.png)
+
 The following configuration variables are supported:
 
 - **image** (Required, ID): The ID of the image to display. This references an image definition in your configuration.
@@ -154,6 +158,8 @@ image: cat
 ### Weather Element
 
 Displays procedural, subtly animated weather icons supporting all 15 official [Home Assistant weather conditions](https://contributors.home-assistant.io/core/entities/weather/#conditions) (`clear-night`, `cloudy`, `exceptional`, `fog`, `hail`, `lightning`, `lightning-rainy`, `partlycloudy`, `pouring`, `rainy`, `snowy`, `snowy-rainy`, `sunny`, `windy`, `windy-variant`), with both day and night variants and resolution-independent anti-aliased rendering (automatically reports inactive when unset or `NONE`).
+
+![Weather Element Overview](assets/weather.png)
 
 The following configuration variables are supported:
 
@@ -180,6 +186,8 @@ elements:
 ### Clock Element
 
 Shows a configurable anti-aliased analog clock on the display (automatically reports inactive until time is synced).
+
+![Clock Element Overview](assets/clock.png)
 
 The following configuration variables are supported:
 
@@ -290,6 +298,8 @@ The `solid_animation` renders 3D polyhedra with depth testing and supports:
 
 Draws a rectangle with an optional `fill`, an optional inset `border`, and optional rounded corners within its bounding rectangle. Each of `fill` and `border` accepts either a single color (hex, RGB/HSV object, or ESPHome `color:` ID) or any `ColorScheme` gradient; omitting either leaves it transparent.
 
+![Rectangle Element Overview](assets/rectangles.png)
+
 - **fill** (Optional, Color or ColorScheme): Interior fill color or gradient palette.
 - **border** (Optional, Color or ColorScheme): Inset border color or gradient palette.
 - **fill_direction** (Optional, enum): Gradient axis for `fill` gradients: `horizontal` (default), `vertical`, `diagonal`, `radial`, or `conic`.
@@ -314,6 +324,8 @@ fill:
 ### Custom Element
 
 Allows for user-defined, highly specific visual elements or behaviors beyond the built-in options. Both `type: custom` and `type: custom_animation` are supported.
+
+![Custom Element Overview](assets/custom.png)
 
 The following configuration variables are supported:
 
@@ -340,6 +352,8 @@ draw: |-
 ### Composition Elements
 
 Arranges multiple elements within the display area to create a cohesive visual layout.
+
+![Composition Elements Overview](assets/composition.png)
 
 1. `flex` arranges its children along a `row` (default) or `column` axis with configurable spacing, alignment, collapsing, and per-child flex sizing.
 2. `horizontal` is a shorthand for `flex` with `direction: row`.
@@ -395,6 +409,8 @@ elements:
 
 This category of elements displays exactly one child at a time, with different strategies for choosing which one.
 
+![Selection Transitions Overview](assets/transitions.png)
+
 - `priority`: Displays the first active child element in its list, re-evaluated each frame based on each child's `is_active` state.
 - `sequence`: Presents its active children in a defined order, automatically advancing when the current child completes (configurable via `auto_advance`) and skipping inactive children. Use the `elements.next` and `elements.prev` actions to advance manually.
 - `random`: Shows its active children in a random order, avoiding recently shown items, automatically advancing when the current child completes (configurable via `auto_advance`) and skipping inactive children. Use the `elements.next` and `elements.prev` actions to advance manually.
@@ -421,6 +437,8 @@ The following configuration variables are supported:
 ### Delegate Elements
 
 Changes the default behavior of elements by wrapping them.
+
+![Delegate Elements Overview](assets/delegates.png)
 
 - `timeout`: Wraps a single child element and fires `on_complete` based on configurable time bounds and child completion. The timer resets each time the element becomes visible or completes.
   - **duration** (Optional, time): Exact duration after which `on_complete` fires (cannot be combined with `min_duration` or `max_duration`).

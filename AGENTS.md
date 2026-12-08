@@ -7,7 +7,7 @@
 - Python tests (`tests/python/`): parallel `unittest` modules (`test_<module>.py`) covering schemas, code generation, color schemes, and 3D mesh topology; executed against the Python environment providing `esphome`
 - C++ tests (`tests/cpp/`): parallel host C++20 test suites (`test_<module>.cpp`) compiled with `-std=c++20 -fsanitize=address,undefined` against lightweight ESPHome header mocks in `tests/cpp/mocks/` (`MockDisplay`, `MockFont`, `MockElement`)
 - GitHub Actions CI: `.github/workflows/ci.yml` runs `./bin/test.sh python` (`test-python` job) and `./bin/test.sh cpp` (`test-cpp` job) in parallel alongside the firmware matrix build (`ci` job)
-- Animations & 3D shapes preview: `./bin/export_animations.py` (generates `assets/animations.png` and `assets/shapes.png`)
+- Element previews: `./bin/export_previews.py` (generates `assets/text.png`, `assets/image.png`, `assets/weather.png`, `assets/clock.png`, `assets/animations.png`, `assets/shapes.png`, `assets/rectangles.png`, `assets/custom.png`, `assets/composition.png`, `assets/transitions.png`, and `assets/delegates.png`)
 - Blender export: `./bin/export_blender.py` (generates `build/shapes.blend`)
 
 ## Code Style
@@ -21,7 +21,7 @@
 
 - `components/elements/` - Custom ESPHome component (Python config, C++ implementation; animations split across `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, and `animation_3d.*`)
 - `components/elements/animation_data.py` - Pre-computed vertex, edge, face, and normal data for 3D meshes
-- `bin/export_animations.py` - Host C++ render tool generating `assets/animations.png` and `assets/shapes.png`
+- `bin/export_previews.py` - Host C++ render tool generating all `assets/*.png` element overview previews
 - `bin/export_blender.py` - Blender Python export tool for mesh inspection (`build/shapes.blend`)
 - `tests/` - Parallel Python (`tests/python/`) and C++ (`tests/cpp/`) unit test suites and host mocks (`tests/cpp/mocks/`)
 - `common/` - Shared YAML configs (animations, display, hardware)

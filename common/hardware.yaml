@@ -37,6 +37,10 @@ ota:
 # Homeassistant
 api:
 
+# Web Server
+web_server:
+  port: 80
+
 # Busses
 i2c:
   - sda: GPIO21

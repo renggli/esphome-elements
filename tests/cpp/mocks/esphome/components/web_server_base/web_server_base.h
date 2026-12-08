@@ -39,6 +39,10 @@ class AsyncResponseStream {
     bytes_.insert(bytes_.end(), str.begin(), str.end());
     write_calls_++;
   }
+  void addHeader(const char* name, const char* value) {
+    headers_.insert_or_assign(name, value);
+  }
+  const std::map<std::string, std::string>& headers() const { return headers_; }
   const std::string& content_type() const { return content_type_; }
   const std::vector<uint8_t>& bytes() const { return bytes_; }
   size_t write_calls() const { return write_calls_; }
@@ -46,6 +50,7 @@ class AsyncResponseStream {
  private:
   std::string content_type_;
   std::vector<uint8_t> bytes_;
+  std::map<std::string, std::string> headers_;
   size_t write_calls_ = 0;
 };
 
@@ -94,6 +99,11 @@ class AsyncWebServerRequest {
     return response_content_type_;
   }
   const std::string& response_text() const { return response_text_; }
+  std::string response_header(const std::string& name) const {
+    if (!stream_) return "";
+    auto it = stream_->headers().find(name);
+    return it == stream_->headers().end() ? "" : it->second;
+  }
   const std::vector<uint8_t>& response_bytes() const {
     static const std::vector<uint8_t> kEmpty;
     return stream_ ? stream_->bytes() : kEmpty;

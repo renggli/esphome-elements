@@ -50,6 +50,16 @@ The `elements` component also supports:
 - **enabled** (Optional, boolean): Whether the element tree updates and draws on startup (default `true`).
 - **elements.enable** / **elements.disable** (Action): Enable or disable an `elements` component by `id`. Disabling hides the root element (`on_hide` runs to release animation buffers), skips drawing, and pauses the component's main loop until re-enabled.
 
+### Web Preview & Home Assistant
+
+When ESPHome's `web_server:` component is enabled, `elements` exposes a live, single-pass web preview with zero idle overhead when no viewer is connected:
+
+- **`/preview`**: Serves a dark, frameless live HTML `<canvas>` preview that connects to `/stream`, automatically scaling at full display resolution (`devicePixelRatio`) to fit the browser window or Home Assistant **Webpage** card (`http://<device-ip>/preview`) and disconnecting when hidden or off-screen. Supports query parameters:
+  - `fps`: Stream frame rate (`1..50`, default `25`).
+  - `pad`: Gap ratio between LEDs (`0..0.5`, default `0.2`; set `0` for seamless pixels).
+  - `shape`: `circle` (default) or `square`.
+- **`/stream`**: Streams framed little-endian RGB565 frames (`application/octet-stream`, `Cache-Control: no-store`) captured in a single pass during display rendering (`CaptureDisplay`), using PackBits RLE compression when smaller than raw RGB565 and deduplicating identical frames. Supports optional `?fps=1..50` (default `25`).
+
 [![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
 
 For a complete configuration example demonstrating various features, refer to [elements.yaml](elements.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), [example_blends.yaml](example_blends.yaml), and [example_weather.yaml](example_weather.yaml).

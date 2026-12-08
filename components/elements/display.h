@@ -66,6 +66,36 @@ class BlendDisplay : public display::Display {
   int get_height_internal() override { return target_.get_height(); }
 };
 
+/// Converts an 8-bit Color to little-endian RGB565.
+inline uint16_t color_to_rgb565(Color color) {
+  return static_cast<uint16_t>(((color.r & 0xF8) << 8) |
+                               ((color.g & 0xFC) << 3) | (color.b >> 3));
+}
+
+/// Stack-allocated display proxy that forwards pixel writes to `target` while
+/// capturing an RGB565 frame buffer in a single pass.
+class CaptureDisplay : public display::Display {
+ public:
+  CaptureDisplay(display::Display& target, uint16_t* rgb565, int width,
+                 int height)
+      : target_(target), rgb565_(rgb565), width_(width), height_(height) {}
+
+  display::DisplayType get_display_type() override {
+    return target_.get_display_type();
+  }
+  void HOT draw_pixel_at(int x, int y, Color color) override;
+
+ protected:
+  display::Display& target_;
+  uint16_t* rgb565_;
+  int width_;
+  int height_;
+
+  void update() override {}
+  int get_width_internal() override { return width_; }
+  int get_height_internal() override { return height_; }
+};
+
 /// Clips drawing on `display` to `bounds` for the lifetime of this object,
 /// intersecting with any active parent clip rectangle safely and skipping
 /// redundant clip calls when `bounds` already covers the active viewport.

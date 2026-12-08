@@ -12,13 +12,16 @@
 #endif
 
 #ifdef USE_WEBSERVER
-#include "esphome/components/web_server_base/web_server_base.h"
+#include <vector>
 #endif
 
 namespace esphome::elements {
 
 class Element;
 struct FrameContext;
+#ifdef USE_WEBSERVER
+class ElementComponentHandler;
+#endif
 
 /// Recursive mutex protecting ElementComponent tree state across tasks.
 class ElementMutex {
@@ -114,9 +117,9 @@ class ElementComponent : public Component {
   uint32_t last_draw_time_ = 0;
   bool has_draw_time_ = false;
   mutable ElementMutex lock_;
-
 #ifdef USE_WEBSERVER
-  friend class ElementComponentHandler;
+  ElementComponentHandler* web_handler_ = nullptr;
+  std::vector<uint16_t> capture_buf_;
 #endif
 };
 
@@ -141,26 +144,5 @@ class ElementDisableAction : public Action<Ts...> {
  protected:
   ElementComponent* component_;
 };
-
-#ifdef USE_WEBSERVER
-class ElementComponentHandler : public AsyncWebHandler {
- public:
-#ifdef USE_PSRAM
-  static constexpr int MAX_BMP_DIMENSION = 512;
-#else
-  static constexpr int MAX_BMP_DIMENSION = 128;
-#endif
-  static constexpr int MAX_BMP_PIXELS = MAX_BMP_DIMENSION * MAX_BMP_DIMENSION;
-
-  ElementComponentHandler(ElementComponent* component)
-      : component_(component) {}
-
-  bool canHandle(AsyncWebServerRequest* request) const override;
-  void handleRequest(AsyncWebServerRequest* request) override;
-
- protected:
-  ElementComponent* component_;
-};
-#endif
 
 }  // namespace esphome::elements

@@ -1,0 +1,863 @@
+#include "web_server.h"
+
+#ifdef USE_WEBSERVER
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#ifdef USE_ESP32
+#include <netinet/tcp.h>
+#include <sys/socket.h>
+#endif
+
+#include "component.h"
+#include "display.h"
+#include "element.h"
+
+namespace esphome::elements {
+
+namespace {
+
+template <typename Request>
+bool request_url_equals(const Request* request, const char* path) {
+  if constexpr (requires { Request::URL_BUF_SIZE; }) {
+    char url_buf[Request::URL_BUF_SIZE];
+    return request->url_to(url_buf) == path;
+  } else {
+    return request->url() == path;
+  }
+}
+
+template <typename Stream>
+void write_bytes(Stream* stream, const uint8_t* data, size_t len) {
+  if constexpr (requires { stream->write(data, len); }) {
+    stream->write(data, len);
+  } else if constexpr (requires {
+                         stream->print(std::string(
+                             reinterpret_cast<const char*>(data), len));
+                       }) {
+    stream->print(std::string(reinterpret_cast<const char*>(data), len));
+  } else {
+    for (size_t i = 0; i < len; ++i) {
+      stream->write(data[i]);
+    }
+  }
+}
+
+void write_frame_header(uint8_t* dst, uint8_t format, uint16_t width,
+                        uint16_t height, uint16_t payload_len) {
+  dst[0] = FRAME_MAGIC;
+  dst[1] = format;
+  dst[2] = static_cast<uint8_t>(width & 0xFF);
+  dst[3] = static_cast<uint8_t>(width >> 8);
+  dst[4] = static_cast<uint8_t>(height & 0xFF);
+  dst[5] = static_cast<uint8_t>(height >> 8);
+  dst[6] = static_cast<uint8_t>(payload_len & 0xFF);
+  dst[7] = static_cast<uint8_t>(payload_len >> 8);
+}
+
+constexpr char kPreviewHtml[] = R"HTML(<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Elements Preview</title>
+<style>
+html,body{margin:0;height:100%;background:#0a0a0d;color-scheme:dark;overflow:hidden}
+body{display:grid;place-items:center;height:100dvh}
+.stage{width:100vw;height:100dvh;display:grid;place-items:center;content-visibility:auto;contain-intrinsic-size:256px 256px}
+canvas{display:block;image-rendering:pixelated}
+</style>
+</head>
+<body>
+<div class="stage" id="stage"><canvas id="display" role="img" aria-label="Live display preview"></canvas></div>
+<script>
+const p = new URLSearchParams(location.search);
+const clampInt = (v, lo, hi, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+const clampFloat = (v, lo, hi, d) => { const n = Number.parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+const fps = clampInt(p.get("fps"), 1, 50, 25);
+const pad = clampFloat(p.get("pad"), 0, 0.5, 0.2);
+const shape = p.get("shape") === "square" ? "square" : "circle";
+const streamUrl = "/stream?fps=" + fps;
+const canvas = document.getElementById("display");
+const ctx = canvas.getContext("2d", { alpha: false });
+const stage = document.getElementById("stage");
+let visible = !document.hidden;
+let offscreen = false;
+let ac = null;
+let timer = 0;
+let rafId = 0;
+let pixels = new Uint16Array(0);
+let frameW = 0;
+let frameH = 0;
+let dirty = false;
+
+function renderFrame() {
+  rafId = 0;
+  if (!dirty || frameW <= 0 || frameH <= 0) return;
+  dirty = false;
+  const rect = stage.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const availW = Math.max(1, rect.width - 16);
+  const availH = Math.max(1, rect.height - 16);
+  const cell = Math.min((availW * dpr) / frameW, (availH * dpr) / frameH);
+  const outW = Math.max(1, Math.round(cell * frameW));
+  const outH = Math.max(1, Math.round(cell * frameH));
+  if (canvas.width !== outW || canvas.height !== outH) {
+    canvas.width = outW;
+    canvas.height = outH;
+    canvas.style.width = (outW / dpr) + "px";
+    canvas.style.height = (outH / dpr) + "px";
+  }
+  ctx.fillStyle = "#0a0a0d";
+  ctx.fillRect(0, 0, outW, outH);
+  const dot = Math.max(1, cell * (1 - pad));
+  const r = dot * 0.5;
+  const inset = (cell - dot) * 0.5;
+  const circle = shape === "circle" && dot >= 3;
+  for (let y = 0; y < frameH; y++) {
+    const row = y * frameW;
+    const y0 = Math.round(y * cell);
+    const y1 = Math.round((y + 1) * cell);
+    for (let x = 0; x < frameW; x++) {
+      const c = pixels[row + x];
+      if (c === 0) {
+        if (pad === 0) continue;
+        ctx.fillStyle = "#17171c";
+      } else {
+        let cr = (c >> 8) & 0xF8; cr |= cr >> 5;
+        let cg = (c >> 3) & 0xFC; cg |= cg >> 6;
+        let cb = (c & 0x1F) << 3; cb |= cb >> 5;
+        ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      }
+      if (circle) {
+        ctx.beginPath();
+        ctx.arc((x + 0.5) * cell, (y + 0.5) * cell, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (pad === 0) {
+        const x0 = Math.round(x * cell);
+        const x1 = Math.round((x + 1) * cell);
+        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      } else {
+        ctx.fillRect(x * cell + inset, y * cell + inset, dot, dot);
+      }
+    }
+  }
+}
+
+function scheduleDraw() {
+  if (!rafId) rafId = requestAnimationFrame(renderFrame);
+}
+
+function decodePacket(fmt, w, h, data) {
+  const total = w * h;
+  if (total <= 0) return;
+  if (pixels.length !== total) pixels = new Uint16Array(total);
+  if (fmt === 1) {
+    if (data.length < total * 2) return;
+    for (let i = 0; i < total; i++) {
+      pixels[i] = data[i * 2] | (data[i * 2 + 1] << 8);
+    }
+  } else if (fmt === 2) {
+    let di = 0;
+    let pi = 0;
+    while (di < data.length && pi < total) {
+      const ctrl = data[di++];
+      if (ctrl < 128) {
+        const count = ctrl + 1;
+        for (let k = 0; k < count && di + 1 < data.length && pi < total; k++) {
+          pixels[pi++] = data[di] | (data[di + 1] << 8);
+          di += 2;
+        }
+      } else {
+        const count = (ctrl - 128) + 2;
+        if (di + 1 >= data.length) break;
+        const val = data[di] | (data[di + 1] << 8);
+        di += 2;
+        const end = Math.min(total, pi + count);
+        while (pi < end) pixels[pi++] = val;
+      }
+    }
+  } else {
+    return;
+  }
+  frameW = w;
+  frameH = h;
+  dirty = true;
+  scheduleDraw();
+}
+
+function active() { return visible && !offscreen; }
+
+async function connect() {
+  if (!active() || ac) return;
+  ac = new AbortController();
+  try {
+    const res = await fetch(streamUrl, { cache: "no-store", signal: ac.signal });
+    if (!res.ok || !res.body) throw new Error("stream error");
+    const reader = res.body.getReader();
+    let buf = new Uint8Array(4096);
+    let len = 0;
+    while (active()) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (len + value.length > buf.length) {
+        const next = new Uint8Array(Math.max(buf.length * 2, len + value.length));
+        next.set(buf.subarray(0, len));
+        buf = next;
+      }
+      buf.set(value, len);
+      len += value.length;
+      while (len >= 8) {
+        if (buf[0] !== 0x45) throw new Error("bad magic");
+        const fmt = buf[1];
+        const w = buf[2] | (buf[3] << 8);
+        const h = buf[4] | (buf[5] << 8);
+        const plen = buf[6] | (buf[7] << 8);
+        if (len < 8 + plen) break;
+        if (fmt === 1 || fmt === 2) {
+          decodePacket(fmt, w, h, buf.subarray(8, 8 + plen));
+        }
+        const rem = len - (8 + plen);
+        if (rem > 0) buf.copyWithin(0, 8 + plen, len);
+        len = rem;
+      }
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+  } finally {
+    ac = null;
+  }
+  if (active()) {
+    clearTimeout(timer);
+    timer = setTimeout(connect, 1000);
+  }
+}
+
+function sync() {
+  if (active()) {
+    clearTimeout(timer);
+    timer = 0;
+    if (!ac) connect();
+  } else {
+    clearTimeout(timer);
+    timer = 0;
+    if (ac) { ac.abort(); ac = null; }
+  }
+}
+
+document.addEventListener("visibilitychange", () => { visible = !document.hidden; sync(); });
+const onResize = () => { if (frameW > 0 && frameH > 0) { dirty = true; scheduleDraw(); } };
+if ("ResizeObserver" in window) {
+  new ResizeObserver(onResize).observe(stage);
+} else {
+  window.addEventListener("resize", onResize);
+}
+if ("contentVisibility" in document.documentElement.style) {
+  stage.addEventListener("contentvisibilityautostatechange", (e) => { offscreen = e.skipped; sync(); });
+} else if ("IntersectionObserver" in window) {
+  new IntersectionObserver((entries) => {
+    offscreen = !entries.some((e) => e.isIntersecting);
+    sync();
+  }).observe(stage);
+}
+sync();
+</script>
+</body>
+</html>)HTML";
+
+}  // namespace
+
+size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
+                           uint16_t height, std::vector<uint8_t>& out) {
+  const size_t total = static_cast<size_t>(width) * static_cast<size_t>(height);
+  const size_t raw_size = total * 2;
+  out.clear();
+  out.reserve(FRAME_HEADER_SIZE + raw_size);
+  out.resize(FRAME_HEADER_SIZE);
+
+  auto get_pixel = [pixels](size_t idx) -> uint16_t {
+    return pixels != nullptr ? pixels[idx] : 0;
+  };
+
+  size_t i = 0;
+  while (i < total) {
+    const uint16_t p = get_pixel(i);
+    size_t run = 1;
+    while (i + run < total && run < 129 && get_pixel(i + run) == p) {
+      ++run;
+    }
+    if (run >= 2) {
+      out.push_back(static_cast<uint8_t>(128 + (run - 2)));
+      out.push_back(static_cast<uint8_t>(p & 0xFF));
+      out.push_back(static_cast<uint8_t>(p >> 8));
+      i += run;
+    } else {
+      size_t lit = 1;
+      while (i + lit < total && lit < 128) {
+        if (i + lit + 1 < total &&
+            get_pixel(i + lit) == get_pixel(i + lit + 1)) {
+          break;
+        }
+        ++lit;
+      }
+      out.push_back(static_cast<uint8_t>(lit - 1));
+      for (size_t k = 0; k < lit; ++k) {
+        const uint16_t lp = get_pixel(i + k);
+        out.push_back(static_cast<uint8_t>(lp & 0xFF));
+        out.push_back(static_cast<uint8_t>(lp >> 8));
+      }
+      i += lit;
+    }
+  }
+
+  const size_t rle_size = out.size() - FRAME_HEADER_SIZE;
+  if (rle_size < raw_size) {
+    write_frame_header(out.data(), FRAME_FORMAT_RGB565_RLE, width, height,
+                       static_cast<uint16_t>(rle_size));
+    return out.size();
+  }
+
+  out.resize(FRAME_HEADER_SIZE + raw_size);
+  for (size_t idx = 0; idx < total; ++idx) {
+    const uint16_t p = get_pixel(idx);
+    out[FRAME_HEADER_SIZE + idx * 2] = static_cast<uint8_t>(p & 0xFF);
+    out[FRAME_HEADER_SIZE + idx * 2 + 1] = static_cast<uint8_t>(p >> 8);
+  }
+  write_frame_header(out.data(), FRAME_FORMAT_RGB565_RAW, width, height,
+                     static_cast<uint16_t>(raw_size));
+  return out.size();
+}
+
+struct ElementComponentHandler::StreamSession {
+#ifdef USE_ESP32
+  ElementComponentHandler* owner{nullptr};
+  httpd_handle_t hd{nullptr};
+  std::atomic<int> fd{0};
+  std::atomic<bool> close_work_queued{false};
+  std::atomic<bool> lru_work_queued{false};
+  bool close_requested{false};
+  uint32_t min_interval_ms{40};
+  uint32_t last_send_ms{0};
+  uint32_t last_lru_refresh_ms{0};
+  uint32_t stall_started_ms{0};
+  bool has_sent_frame{false};
+  uint32_t last_sent_seq{0};
+  std::vector<uint8_t> pending_chunk;
+  size_t pending_offset{0};
+
+  bool owns_session(int current_fd) const {
+    return current_fd != 0 && httpd_sess_get_ctx(hd, current_fd) == this;
+  }
+
+  bool safe_to_delete() const {
+    return fd.load() == 0 &&
+           !close_work_queued.load(std::memory_order_acquire) &&
+           !lru_work_queued.load(std::memory_order_acquire);
+  }
+
+  static void destroy(void* ptr) {
+    auto* session = static_cast<StreamSession*>(ptr);
+    if (session->fd.exchange(0) != 0 && session->owner != nullptr) {
+      session->owner->active_socket_count_.fetch_sub(1,
+                                                     std::memory_order_relaxed);
+    }
+  }
+#endif
+};
+
+ElementComponentHandler::~ElementComponentHandler() {
+  for (StreamSession* session : sessions_) {
+    delete session;
+  }
+  sessions_.clear();
+  std::lock_guard<std::mutex> lock(pending_mutex_);
+  for (StreamSession* session : pending_sessions_) {
+    delete session;
+  }
+  pending_sessions_.clear();
+}
+
+ElementComponentHandler* register_web_server_handler(
+    ElementComponent* component) {
+  auto* web_server_base = web_server_base::global_web_server_base;
+  if (web_server_base == nullptr) {
+    return nullptr;
+  }
+  auto* handler = new ElementComponentHandler(component);
+  web_server_base->add_handler(handler);
+  return handler;
+}
+
+bool ElementComponentHandler::canHandle(AsyncWebServerRequest* request) const {
+  if (request->method() == HTTP_GET) {
+    if (request_url_equals(request, "/preview") ||
+        request_url_equals(request, "/stream")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void ElementComponentHandler::handleRequest(AsyncWebServerRequest* request) {
+  if (request_url_equals(request, "/stream")) {
+    handle_stream_request_(request);
+    return;
+  }
+  handle_preview_request_(request);
+}
+
+void ElementComponentHandler::handle_preview_request_(
+    AsyncWebServerRequest* request) {
+#ifdef USE_ESP32
+  AsyncWebServerResponse* response = request->beginResponse(
+      200, "text/html; charset=utf-8",
+      reinterpret_cast<const uint8_t*>(kPreviewHtml), sizeof(kPreviewHtml) - 1);
+  response->addHeader("Cache-Control", "no-store");
+  request->send(response);
+#else
+  AsyncResponseStream* stream =
+      request->beginResponseStream("text/html; charset=utf-8");
+  stream->addHeader("Cache-Control", "no-store");
+  write_bytes(stream, reinterpret_cast<const uint8_t*>(kPreviewHtml),
+              sizeof(kPreviewHtml) - 1);
+  request->send(stream);
+#endif
+}
+
+bool ElementComponentHandler::has_clients() const {
+  return !sessions_.empty() ||
+         has_pending_sessions_.load(std::memory_order_acquire);
+}
+
+bool ElementComponentHandler::wants_frame(uint32_t now) const {
+#ifdef USE_ESP32
+  for (const StreamSession* session : sessions_) {
+    if (session->close_requested || session->fd.load() == 0) continue;
+    if (!session->pending_chunk.empty()) continue;
+    if (!session->has_sent_frame ||
+        elapsed_ms(now, session->last_send_ms) >= session->min_interval_ms) {
+      return true;
+    }
+  }
+#endif
+  return false;
+}
+
+void ElementComponentHandler::publish_frame(const uint16_t* pixels, int width,
+                                            int height, uint32_t now) {
+  if (pixels == nullptr || width <= 0 || height <= 0) return;
+  const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
+  const bool changed =
+      !has_last_frame_ || last_width_ != width || last_height_ != height ||
+      std::memcmp(last_frame_.data(), pixels, count * sizeof(uint16_t)) != 0;
+  if (changed) {
+    last_frame_.assign(pixels, pixels + count);
+    last_width_ = width;
+    last_height_ = height;
+    has_last_frame_ = true;
+    ++frame_seq_;
+    encode_frame_rgb565(pixels, static_cast<uint16_t>(width),
+                        static_cast<uint16_t>(height), encoded_buf_);
+  }
+  send_to_ready_sessions_(now, false);
+}
+
+void ElementComponentHandler::push_black_frame(int width, int height,
+                                               uint32_t now) {
+  adopt_pending_sessions_();
+  if (width <= 0 || height <= 0) return;
+  const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
+  last_frame_.assign(count, 0);
+  last_width_ = width;
+  last_height_ = height;
+  has_last_frame_ = true;
+  ++frame_seq_;
+  encode_frame_rgb565(nullptr, static_cast<uint16_t>(width),
+                      static_cast<uint16_t>(height), encoded_buf_);
+  send_to_ready_sessions_(now, true);
+}
+
+void ElementComponentHandler::adopt_pending_sessions_() {
+#ifdef USE_ESP32
+  if (!has_pending_sessions_.load(std::memory_order_acquire)) return;
+  std::vector<StreamSession*> incoming;
+  {
+    std::lock_guard<std::mutex> lock(pending_mutex_);
+    incoming.swap(pending_sessions_);
+    has_pending_sessions_.store(false, std::memory_order_relaxed);
+  }
+  for (StreamSession* session : incoming) {
+    if (session->safe_to_delete()) {
+      delete session;
+      continue;
+    }
+    const int fd = session->fd.load();
+    if (httpd_sess_get_ctx(session->hd, fd) != session) {
+      std::lock_guard<std::mutex> lock(pending_mutex_);
+      pending_sessions_.push_back(session);
+      has_pending_sessions_.store(true, std::memory_order_release);
+      continue;
+    }
+    sessions_.push_back(session);
+  }
+#endif
+}
+
+void ElementComponentHandler::send_to_ready_sessions_(uint32_t now,
+                                                      bool force) {
+#ifdef USE_ESP32
+  if (encoded_buf_.empty()) return;
+  for (StreamSession* session : sessions_) {
+    if (session->close_requested || session->fd.load() == 0) continue;
+    if (!session->pending_chunk.empty()) continue;
+    if (session->has_sent_frame && session->last_sent_seq == frame_seq_) {
+      continue;
+    }
+    if (!force && session->has_sent_frame &&
+        elapsed_ms(now, session->last_send_ms) < session->min_interval_ms) {
+      continue;
+    }
+    if (send_chunk_(session, encoded_buf_.data(), encoded_buf_.size(), now)) {
+      session->has_sent_frame = true;
+      session->last_sent_seq = frame_seq_;
+      session->last_send_ms = now;
+    }
+  }
+#endif
+}
+
+void ElementComponentHandler::poll(uint32_t now) {
+#ifdef USE_ESP32
+  adopt_pending_sessions_();
+  for (size_t i = 0; i < sessions_.size();) {
+    StreamSession* session = sessions_[i];
+    if (session->safe_to_delete()) {
+      delete session;
+      sessions_[i] = sessions_.back();
+      sessions_.pop_back();
+      continue;
+    }
+    if (!session->pending_chunk.empty()) {
+      drain_pending_(session, now);
+    }
+    if (!session->close_requested && session->fd.load() != 0) {
+      refresh_lru_(session, now);
+      if (session->pending_chunk.empty() &&
+          elapsed_ms(now, session->last_send_ms) >= KEEPALIVE_INTERVAL_MS) {
+        uint8_t keepalive[FRAME_HEADER_SIZE];
+        write_frame_header(keepalive, FRAME_FORMAT_KEEPALIVE,
+                           static_cast<uint16_t>(last_width_),
+                           static_cast<uint16_t>(last_height_), 0);
+        if (send_chunk_(session, keepalive, sizeof(keepalive), now)) {
+          session->last_send_ms = now;
+        }
+      }
+    }
+    ++i;
+  }
+#endif
+}
+
+#ifdef USE_ESP32
+int ElementComponentHandler::nonblocking_send_(httpd_handle_t /*hd*/,
+                                               int sockfd, const char* buf,
+                                               size_t buf_len, int flags) {
+  if (buf == nullptr) return HTTPD_SOCK_ERR_INVALID;
+  int ret = send(sockfd, buf, buf_len, flags | MSG_DONTWAIT);
+  if (ret < 0) {
+    if (errno == EAGAIN || errno == EWOULDBLOCK) return HTTPD_SOCK_ERR_TIMEOUT;
+    return HTTPD_SOCK_ERR_FAIL;
+  }
+  return ret;
+}
+
+void ElementComponentHandler::refresh_lru_work_(void* arg) {
+  auto* session = static_cast<StreamSession*>(arg);
+  const int fd = session->fd.load();
+  if (session->owns_session(fd)) {
+    httpd_sess_update_lru_counter(session->hd, fd);
+  }
+  session->lru_work_queued.store(false, std::memory_order_release);
+}
+
+void ElementComponentHandler::close_session_work_(void* arg) {
+  auto* session = static_cast<StreamSession*>(arg);
+  const int fd = session->fd.load();
+  if (session->owns_session(fd)) {
+    shutdown(fd, SHUT_RDWR);
+  }
+  session->close_work_queued.store(false, std::memory_order_release);
+}
+
+void ElementComponentHandler::request_close_(StreamSession* session) {
+  if (session->close_requested) return;
+  session->close_requested = true;
+  session->pending_chunk.clear();
+  if (session->fd.load() == 0 ||
+      session->close_work_queued.load(std::memory_order_acquire)) {
+    return;
+  }
+  session->close_work_queued.store(true, std::memory_order_release);
+  if (httpd_queue_work(session->hd,
+                       &ElementComponentHandler::close_session_work_,
+                       session) != ESP_OK) {
+    session->close_work_queued.store(false, std::memory_order_release);
+  }
+}
+
+void ElementComponentHandler::refresh_lru_(StreamSession* session,
+                                           uint32_t now) {
+  if (!session->pending_chunk.empty() || session->fd.load() == 0) return;
+  if (elapsed_ms(now, session->last_lru_refresh_ms) < LRU_REFRESH_INTERVAL_MS ||
+      session->lru_work_queued.load(std::memory_order_acquire)) {
+    return;
+  }
+  session->last_lru_refresh_ms = now;
+  session->lru_work_queued.store(true, std::memory_order_release);
+  if (httpd_queue_work(session->hd, &ElementComponentHandler::refresh_lru_work_,
+                       session) != ESP_OK) {
+    session->lru_work_queued.store(false, std::memory_order_release);
+  }
+}
+
+bool ElementComponentHandler::send_chunk_(StreamSession* session,
+                                          const uint8_t* data, size_t len,
+                                          uint32_t now) {
+  const int fd = session->fd.load();
+  if (!session->owns_session(fd)) return false;
+
+  char hdr[16];
+  const int hdr_len = std::snprintf(hdr, sizeof(hdr), "%zx\r\n", len);
+  if (hdr_len <= 0) return false;
+  static constexpr char kCrlf[] = "\r\n";
+
+  struct iovec iov[3] = {
+      {hdr, static_cast<size_t>(hdr_len)},
+      {const_cast<uint8_t*>(data), len},
+      {const_cast<char*>(kCrlf), 2},
+  };
+  struct msghdr msg{};
+  msg.msg_iov = iov;
+  msg.msg_iovlen = 3;
+
+  const ssize_t sent = sendmsg(fd, &msg, MSG_DONTWAIT);
+  const size_t total = static_cast<size_t>(hdr_len) + len + 2;
+  if (sent < 0) {
+    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      return false;
+    }
+    request_close_(session);
+    return false;
+  }
+  if (static_cast<size_t>(sent) == total) {
+    return true;
+  }
+
+  // Partial write after chunk header started: buffer remaining tail so HTTP
+  // chunked framing remains intact.
+  session->pending_chunk.clear();
+  session->pending_chunk.reserve(total - static_cast<size_t>(sent));
+  size_t pos = static_cast<size_t>(sent);
+  for (int i = 0; i < 3; ++i) {
+    const size_t seg_len = iov[i].iov_len;
+    if (pos < seg_len) {
+      const auto* base = static_cast<const uint8_t*>(iov[i].iov_base);
+      session->pending_chunk.insert(session->pending_chunk.end(), base + pos,
+                                    base + seg_len);
+      pos = 0;
+    } else {
+      pos -= seg_len;
+    }
+  }
+  session->pending_offset = 0;
+  session->stall_started_ms = now;
+  return true;
+}
+
+void ElementComponentHandler::drain_pending_(StreamSession* session,
+                                             uint32_t now) {
+  if (session->close_requested || session->pending_chunk.empty()) return;
+  const int fd = session->fd.load();
+  if (!session->owns_session(fd)) return;
+
+  const size_t remaining =
+      session->pending_chunk.size() - session->pending_offset;
+  const ssize_t sent =
+      send(fd, session->pending_chunk.data() + session->pending_offset,
+           remaining, MSG_DONTWAIT);
+  if (sent > 0) {
+    session->pending_offset += static_cast<size_t>(sent);
+    if (session->pending_offset >= session->pending_chunk.size()) {
+      session->pending_chunk.clear();
+      session->pending_offset = 0;
+      session->stall_started_ms = 0;
+    }
+    return;
+  }
+  if (sent < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+    request_close_(session);
+    return;
+  }
+  if (elapsed_ms(now, session->stall_started_ms) >= SEND_STALL_TIMEOUT_MS) {
+    request_close_(session);
+  }
+}
+
+void ElementComponentHandler::handle_stream_request_(
+    AsyncWebServerRequest* request) {
+  uint32_t fps = DEFAULT_STREAM_FPS;
+  if (request->hasParam("fps")) {
+    auto parsed =
+        parse_number<uint32_t>(request->getParam("fps")->value().c_str());
+    if (!parsed.has_value() || *parsed == 0 || *parsed > MAX_STREAM_FPS) {
+      request->send(400, "text/plain", "Invalid fps parameter.");
+      return;
+    }
+    fps = *parsed;
+  }
+
+  // Reap dead pending sessions here too in case ElementComponent::loop() is
+  // disabled while the display is off.
+  {
+    std::lock_guard<std::mutex> lock(pending_mutex_);
+    for (size_t i = 0; i < pending_sessions_.size();) {
+      if (pending_sessions_[i]->safe_to_delete()) {
+        delete pending_sessions_[i];
+        pending_sessions_[i] = pending_sessions_.back();
+        pending_sessions_.pop_back();
+      } else {
+        ++i;
+      }
+    }
+    if (pending_sessions_.empty()) {
+      has_pending_sessions_.store(false, std::memory_order_relaxed);
+    }
+  }
+
+  if (active_socket_count_.load(std::memory_order_relaxed) >=
+      MAX_STREAM_CLIENTS) {
+    request->send(503, "text/plain", "Too many preview streams.");
+    return;
+  }
+
+  display::Display* display_component = component_->get_display();
+  const uint16_t width =
+      display_component != nullptr
+          ? static_cast<uint16_t>(display_component->get_width())
+          : 0;
+  const uint16_t height =
+      display_component != nullptr
+          ? static_cast<uint16_t>(display_component->get_height())
+          : 0;
+
+  httpd_req_t* req = *request;
+  httpd_resp_set_status(req, HTTPD_200);
+  httpd_resp_set_type(req, "application/octet-stream");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "keep-alive");
+  httpd_resp_set_hdr(req, "X-Accel-Buffering", "no");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+
+  const int fd = httpd_req_to_sockfd(req);
+  int nodelay = 1;
+  setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+
+  std::vector<uint8_t> init_packet;
+  bool sent_initial_frame = false;
+  if (!component_->is_enabled() && width > 0 && height > 0) {
+    encode_frame_rgb565(nullptr, width, height, init_packet);
+    sent_initial_frame = true;
+  } else {
+    init_packet.resize(FRAME_HEADER_SIZE);
+    write_frame_header(init_packet.data(), FRAME_FORMAT_KEEPALIVE, width,
+                       height, 0);
+  }
+  if (httpd_resp_send_chunk(
+          req, reinterpret_cast<const char*>(init_packet.data()),
+          static_cast<ssize_t>(init_packet.size())) != ESP_OK) {
+    return;
+  }
+
+  auto* session = new (std::nothrow) StreamSession();
+  if (session == nullptr) return;
+  session->owner = this;
+  session->hd = req->handle;
+  session->fd.store(fd);
+  session->min_interval_ms = 1000 / fps;
+  session->last_send_ms = millis();
+  session->last_lru_refresh_ms = session->last_send_ms;
+  session->has_sent_frame = sent_initial_frame;
+
+  active_socket_count_.fetch_add(1, std::memory_order_relaxed);
+  req->sess_ctx = session;
+  req->free_ctx = StreamSession::destroy;
+  httpd_sess_set_send_override(session->hd, fd,
+                               &ElementComponentHandler::nonblocking_send_);
+
+  std::lock_guard<std::mutex> lock(pending_mutex_);
+  pending_sessions_.push_back(session);
+  has_pending_sessions_.store(true, std::memory_order_release);
+}
+#else
+void ElementComponentHandler::handle_stream_request_(
+    AsyncWebServerRequest* request) {
+  if (request->hasParam("fps")) {
+    auto parsed =
+        parse_number<uint32_t>(request->getParam("fps")->value().c_str());
+    if (!parsed.has_value() || *parsed == 0 || *parsed > MAX_STREAM_FPS) {
+      request->send(400, "text/plain", "Invalid fps parameter.");
+      return;
+    }
+  }
+
+  display::Display* display_component = component_->get_display();
+  const int width =
+      display_component != nullptr ? display_component->get_width() : 0;
+  const int height =
+      display_component != nullptr ? display_component->get_height() : 0;
+  if (width <= 0 || height <= 0) {
+    request->send(400, "text/plain", "Invalid display dimensions.");
+    return;
+  }
+
+  std::vector<uint8_t> packet;
+  if (!component_->is_enabled()) {
+    encode_frame_rgb565(nullptr, static_cast<uint16_t>(width),
+                        static_cast<uint16_t>(height), packet);
+  } else if (has_last_frame_ && last_width_ == width &&
+             last_height_ == height && !encoded_buf_.empty()) {
+    packet = encoded_buf_;
+  } else {
+    ImageDisplay display_buffer(width, height);
+    if (!display_buffer.is_valid()) {
+      request->send(500, "text/plain", "Unable to allocate display buffer.");
+      return;
+    }
+    component_->draw(display_buffer, true);
+    std::vector<uint16_t> rgb565(static_cast<size_t>(width) * height, 0);
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        rgb565[x + y * width] = color_to_rgb565(display_buffer.get_pixel(x, y));
+      }
+    }
+    encode_frame_rgb565(rgb565.data(), static_cast<uint16_t>(width),
+                        static_cast<uint16_t>(height), packet);
+  }
+
+  AsyncResponseStream* stream =
+      request->beginResponseStream("application/octet-stream");
+  stream->addHeader("Cache-Control", "no-store");
+  write_bytes(stream, packet.data(), packet.size());
+  request->send(stream);
+}
+#endif
+
+}  // namespace esphome::elements
+
+#endif

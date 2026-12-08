@@ -78,4 +78,12 @@ void BlendDisplay::draw_pixel_at(int x, int y, Color color) {
   }
 }
 
+void CaptureDisplay::draw_pixel_at(int x, int y, Color color) {
+  if (this->is_point_clipped(x, y) || target_.is_point_clipped(x, y)) return;
+  target_.draw_pixel_at(x, y, color);
+  if (rgb565_ != nullptr && 0 <= x && x < width_ && 0 <= y && y < height_) {
+    rgb565_[x + y * width_] = color_to_rgb565(color);
+  }
+}
+
 }  // namespace esphome::elements

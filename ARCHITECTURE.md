@@ -16,7 +16,7 @@ flowchart LR
     Flash --> Tree
     Loop["ESPHome Main Loop"] --> Tree
     Display["Display Refresh"] --> Tree
-    Web["Web Preview (/icon.bmp)"] --> Tree
+    Web["Web Preview (/preview, /stream)"] --> Tree
 ```
 
 Four core ideas guide the design:
@@ -28,7 +28,7 @@ Four core ideas guide the design:
 
 ## The Element Tree
 
-Every node in the tree participates in four behaviors. It can report whether it currently has content to show (activeness), track whether it sits on the active display path (visibility), notify its parent when a display cycle finishes (completion), and draw into whatever region its parent gives it. A shared `FrameContext` (`frame_time`, `dt`, `read_only`) is passed into `update_state()` and `draw()` so all visible elements align to a single frame timestamp and `/icon.bmp` snapshots render without advancing scrolling text or stateful simulations.
+Every node in the tree participates in four behaviors. It can report whether it currently has content to show (activeness), track whether it sits on the active display path (visibility), notify its parent when a display cycle finishes (completion), and draw into whatever region its parent gives it. A shared `FrameContext` (`frame_time`, `dt`, `read_only`) is passed into `update_state()` and `draw()` so all visible elements align to a single frame timestamp and non-live renders do not advance scrolling text or stateful simulations.
 
 The elements fall into four roles:
 
@@ -89,7 +89,7 @@ Layout containers and padding delegates pass a bounding rectangle directly to th
 
 Text and images position themselves using an anchor (a relative fraction of the bounding rectangle plus a pixel offset) combined with alignment. Text elements cache their measured bounds until their string or origin changes and scroll smoothly across their bounds based on elapsed time. Images either draw at native resolution or downsample on the fly using box filtering. Animations advance relative to the moment they became visible, scaled by their speed setting.
 
-If ESPHome's web server is enabled, the component also exposes a live `/icon.bmp` endpoint. On each request, it renders the current visible tree into an off-screen pixel buffer and streams it as a 24-bit bitmap image.
+If ESPHome's web server is enabled, `ElementComponent` also exposes a live `/preview` `<canvas>` page backed by a `/stream` binary feed. When a viewer connects, live display rendering routes through a lightweight `CaptureDisplay` proxy to capture RGB565 pixels in a single pass, compresses each changed frame with PackBits RLE (falling back to raw RGB565 if smaller), and streams it non-blockingly over HTTP without re-rendering on the web server task.
 
 ## Events and Completion Bubbling
 

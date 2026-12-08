@@ -329,4 +329,106 @@ TEST(ElementComponent, ConcurrentLoopMutationsAndHttpSnapshots) {
   EXPECT_FALSE(failed.load());
 }
 
+TEST(ElementComponent, EnableDisablePausesLoopHidesRootAndSkipsDraw) {
+  MockDisplay disp(8, 8);
+  MockElement child0, child1;
+  child0.draw_callback = [](display::Display& d, const display::Rect& b) {
+    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(200, 0, 0));
+  };
+  child1.draw_callback = [](display::Display& d, const display::Rect& b) {
+    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(0, 200, 0));
+  };
+
+  SequenceElement root(nullptr, nullptr);
+  root.set_transition(TransitionType::SLIDE_LEFT, 500);
+  root.add_element(&child0);
+  root.add_element(&child1);
+
+  ElementComponent comp;
+  comp.set_display(&disp);
+  comp.set_root(&root);
+  comp.setup();
+
+  EXPECT_TRUE(comp.is_enabled());
+  EXPECT_TRUE(comp.is_loop_enabled());
+
+  // First loop + draw shows child0
+  esphome::test::g_mock_millis = 100;
+  comp.loop();
+  EXPECT_TRUE(root.is_visible());
+  EXPECT_TRUE(child0.is_visible());
+
+  // Start transition 0 -> 1 so both children are visible
+  root.next();
+  EXPECT_TRUE(child0.is_visible());
+  EXPECT_TRUE(child1.is_visible());
+
+  // Disable pauses loop, hides root & children, cancels transition, skips draws
+  comp.set_enabled(false);
+  EXPECT_FALSE(comp.is_enabled());
+  EXPECT_FALSE(comp.is_loop_enabled());
+  EXPECT_FALSE(root.is_visible());
+  EXPECT_FALSE(child0.is_visible());
+  EXPECT_FALSE(child1.is_visible());
+  EXPECT_EQ(child1.hide_count, 1);
+
+  int states_before = child1.update_state_count;
+  esphome::test::g_mock_millis = 200;
+  comp.loop();
+  EXPECT_EQ(child1.update_state_count, states_before);
+  EXPECT_FALSE(root.is_visible());
+
+  disp.clear();
+  disp.clear_records();
+  comp.draw(disp, false);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(0, 0, 0));
+  ImageDisplay preview(8, 8);
+  comp.draw(preview, true);
+  EXPECT_EQ(preview.get_pixel(0, 0), Color(0, 0, 0));
+
+  // Re-enable via action resumes loop and draw cleanly
+  ElementEnableAction<> enable_act(&comp);
+  enable_act.play();
+  EXPECT_TRUE(comp.is_enabled());
+  EXPECT_TRUE(comp.is_loop_enabled());
+
+  esphome::test::g_mock_millis = 300;
+  comp.loop();
+  EXPECT_TRUE(root.is_visible());
+  EXPECT_TRUE(child1.is_visible());
+  comp.draw(disp, false);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color(0, 200, 0));
+
+  // Disable via action
+  ElementDisableAction<> disable_act(&comp);
+  disable_act.play();
+  EXPECT_FALSE(comp.is_enabled());
+  EXPECT_FALSE(comp.is_loop_enabled());
+  EXPECT_FALSE(root.is_visible());
+
+  // set_enabled(false) before setup() defers disable_loop() until setup()
+  ElementComponent pre_disabled;
+  MockElement pre_root(&pre_disabled, nullptr);
+  pre_disabled.set_root(&pre_root);
+  pre_disabled.set_enabled(false);
+  EXPECT_TRUE(pre_disabled.is_loop_enabled());
+  pre_disabled.setup();
+  EXPECT_FALSE(pre_disabled.is_loop_enabled());
+  pre_disabled.loop();
+  EXPECT_FALSE(pre_root.is_visible());
+
+  // Re-entrant set_enabled(false) inside on_show during loop() leaves root
+  // hidden
+  ElementComponent reentrant;
+  MockElement reentrant_root(&reentrant, nullptr);
+  reentrant_root.add_on_show_callback(
+      [&](Element*) { reentrant.set_enabled(false); });
+  reentrant.set_root(&reentrant_root);
+  reentrant.setup();
+  reentrant.loop();
+  EXPECT_FALSE(reentrant.is_enabled());
+  EXPECT_FALSE(reentrant.is_loop_enabled());
+  EXPECT_FALSE(reentrant_root.is_visible());
+}
+
 }  // namespace esphome::elements::test

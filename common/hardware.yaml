@@ -20,7 +20,7 @@ esphome:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-  power_save_mode: NONE
+  power_save_mode: LIGHT
   ap:
     ssid: !secret captive_portal_ssid
     password: !secret captive_portal_password

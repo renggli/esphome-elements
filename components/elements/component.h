@@ -1,6 +1,7 @@
 #pragma once
 
 #include "esphome/components/display/display.h"
+#include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
@@ -91,6 +92,10 @@ class ElementComponent : public Component {
   void set_root(Element* root) { root_ = root; }
   Element* get_root() const { return root_; }
 
+  /// Enable or disable updates and drawing for this component.
+  void set_enabled(bool enabled);
+  bool is_enabled() const { return enabled_; }
+
   /// Draws the element onto the provided display.
   void draw(display::Display& display, bool read_only = false);
   /// Draws the element onto the provided display using an explicit frame
@@ -102,6 +107,8 @@ class ElementComponent : public Component {
 
   Element* root_ = nullptr;
   display::Display* display_ = nullptr;
+  bool enabled_ = true;
+  bool setup_done_ = false;
   uint32_t last_loop_time_ = 0;
   bool has_loop_time_ = false;
   uint32_t last_draw_time_ = 0;
@@ -111,6 +118,28 @@ class ElementComponent : public Component {
 #ifdef USE_WEBSERVER
   friend class ElementComponentHandler;
 #endif
+};
+
+template <typename... Ts>
+class ElementEnableAction : public Action<Ts...> {
+ public:
+  explicit ElementEnableAction(ElementComponent* component)
+      : component_(component) {}
+  void play(const Ts&... x) override { component_->set_enabled(true); }
+
+ protected:
+  ElementComponent* component_;
+};
+
+template <typename... Ts>
+class ElementDisableAction : public Action<Ts...> {
+ public:
+  explicit ElementDisableAction(ElementComponent* component)
+      : component_(component) {}
+  void play(const Ts&... x) override { component_->set_enabled(false); }
+
+ protected:
+  ElementComponent* component_;
 };
 
 #ifdef USE_WEBSERVER

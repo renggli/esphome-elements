@@ -45,6 +45,11 @@ elements:
     type: custom
 ```
 
+The `elements` component also supports:
+
+- **enabled** (Optional, boolean): Whether the element tree updates and draws on startup (default `true`).
+- **elements.enable** / **elements.disable** (Action): Enable or disable an `elements` component by `id`. Disabling hides the root element (`on_hide` runs to release animation buffers), skips drawing, and pauses the component's main loop until re-enabled.
+
 [![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
 
 For a complete configuration example demonstrating various features, refer to [elements.yaml](elements.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), [example_blends.yaml](example_blends.yaml), and [example_weather.yaml](example_weather.yaml).

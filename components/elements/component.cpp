@@ -34,6 +34,32 @@ void ElementComponent::setup() {
     web_server_base->add_handler(new ElementComponentHandler(this));
   }
 #endif
+
+  auto guard = lock();
+  setup_done_ = true;
+  if (!enabled_) {
+    this->disable_loop();
+  }
+}
+
+void ElementComponent::set_enabled(bool enabled) {
+  auto guard = lock();
+  if (enabled_ == enabled) return;
+  enabled_ = enabled;
+  if (!enabled_) {
+    if (root_ != nullptr) {
+      root_->update_visibility(false);
+    }
+    has_loop_time_ = false;
+    has_draw_time_ = false;
+    if (setup_done_) {
+      this->disable_loop();
+    }
+  } else {
+    if (setup_done_) {
+      this->enable_loop();
+    }
+  }
 }
 
 void ElementComponent::dump_config() {
@@ -45,7 +71,7 @@ void ElementComponent::dump_config() {
 
 void ElementComponent::loop() {
   auto guard = lock();
-  if (root_ == nullptr) return;
+  if (!enabled_ || root_ == nullptr) return;
   const uint32_t now = millis();
   float dt = has_loop_time_
                  ? static_cast<float>(now - last_loop_time_) / 1000.0f
@@ -56,12 +82,15 @@ void ElementComponent::loop() {
 
   FrameContext ctx{.frame_time = now, .dt = dt, .read_only = false};
   root_->update_visibility(true);
+  if (!enabled_) return;
   root_->update_state(ctx);
+  if (!enabled_) return;
   root_->update_visibility(true);
 }
 
 void ElementComponent::draw(display::Display& display, bool read_only) {
   auto guard = lock();
+  if (!enabled_) return;
   if (read_only) {
     FrameContext ctx{
         .frame_time = has_draw_time_ ? last_draw_time_ : millis(),
@@ -91,11 +120,14 @@ void ElementComponent::draw(display::Display& display,
 
 void ElementComponent::draw_locked_(display::Display& display,
                                     const FrameContext& ctx) {
-  if (root_ == nullptr) return;
+  if (!enabled_ || root_ == nullptr) return;
   if (!ctx.read_only && !root_->is_visible()) {
     root_->update_visibility(true);
+    if (!enabled_) return;
     root_->update_state(ctx);
+    if (!enabled_) return;
     root_->update_visibility(true);
+    if (!enabled_) return;
   }
   display::Rect bounds(0, 0, static_cast<int16_t>(display.get_width()),
                        static_cast<int16_t>(display.get_height()));

@@ -22,6 +22,7 @@ switch:
     name: "Switch"
     optimistic: true
     turn_on_action:
+      - elements.enable: elements_display
       - lambda: "id(led_display).set_enabled(true);"
       - delay: 100ms
       - light.turn_on:
@@ -32,6 +33,7 @@ switch:
           id: led_grid
           transition_length: 0s
       - lambda: "id(led_display).set_enabled(false);"
+      - elements.disable: elements_display
 
 number:
   # Set the brightness of the display.

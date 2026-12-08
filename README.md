@@ -270,7 +270,7 @@ Provides complex procedural animations to serve as backgrounds or standalone vis
 
 All animations support the following configuration variables:
 
-- **color_scheme** (Optional, ColorScheme): Configures the color palette and gradients of the animation. Depending on the `type`, it can be `static`, `gradient`, `sequence`, `mirror`, `inverse`, `rainbow` (full 360° HSV hue rotation with optional `hue_offset`, `saturation`, and `value`), `monochromatic`, `analogous`, `complementary`, `split_complementary`, `triadic`, or `square`. Scheme colors support hex literals, RGB/HSV objects, and named ESPHome `color:` IDs.
+- **color_scheme** (Optional, ColorScheme): Configures the color palette and gradients of the animation. Depending on the `type`, it can be `static`, `gradient`, `sequence`, `mirror`, `inverse`, `rainbow` (full 360° HSV hue rotation with optional `hue_offset`, `saturation`, and `value`), `monochromatic`, `analogous`, `complementary`, `split_complementary`, `triadic`, or `square`. Scheme colors support hex literals, RGB/HSV objects, and named ESPHome `color:` IDs; a plain color is also accepted directly as a shorthand for a 1-step `static` scheme.
 - **speed** (Optional, float): A multiplier to speed up or slow down the animation. Defaults to `1.0`.
 
 Depending on the animation type, extra options like `strength`, `cooling`, `length`, `density`, `count`, `shape`, `mode`, or `layers` might also be available.
@@ -288,16 +288,24 @@ The `solid_animation` renders 3D polyhedra with depth testing and supports:
 
 ### Rectangle Element
 
-Fills its bounding rectangle with a solid color or a `color_scheme` gradient.
+Draws a rectangle with an optional `fill`, an optional inset `border`, and optional rounded corners within its bounding rectangle. Each of `fill` and `border` accepts either a single color (hex, RGB/HSV object, or ESPHome `color:` ID) or any `ColorScheme` gradient; omitting either leaves it transparent.
 
-- **color** (Optional, ID or #rrggbb): Solid fill color (mutually exclusive with `color_scheme`). Defaults to white (`#ffffff`).
-- **color_scheme** (Optional, ColorScheme): Gradient palette filling the bounds (mutually exclusive with `color`). Supports the same scheme types as [Animation Elements](#animation-elements).
-- **direction** (Optional, enum): Gradient axis when `color_scheme` is set: `horizontal` (default), `vertical`, `diagonal`, or `radial`.
+- **fill** (Optional, Color or ColorScheme): Interior fill color or gradient palette.
+- **border** (Optional, Color or ColorScheme): Inset border color or gradient palette.
+- **fill_direction** (Optional, enum): Gradient axis for `fill` gradients: `horizontal` (default), `vertical`, `diagonal`, `radial`, or `conic`.
+- **border_direction** (Optional, enum): Gradient axis for `border` gradients: `horizontal` (default), `vertical`, `diagonal`, `radial`, or `conic`.
+- **border_width** (Optional, int): Border thickness in pixels (`>= 0`, default `1`).
+- **border_radius** (Optional, int): Outer corner radius in pixels (`>= 0`, default `0`, clamped to half the shorter side).
 
 ```yaml
 type: rectangle
-direction: diagonal
-color_scheme:
+fill_direction: diagonal
+border_direction: conic
+border:
+  type: rainbow
+border_width: 2
+border_radius: 4
+fill:
   type: gradient
   from: "#001030"
   to: "#00e5ff"

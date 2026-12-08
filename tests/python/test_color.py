@@ -218,3 +218,53 @@ class ColorTests(unittest.TestCase):
         mid_gray_rgb = color._hsv_to_rgb8(*mid_gray(0.5))
         self.assertGreater(mid_gray_rgb[0], 0)
         self.assertEqual(mid_gray_rgb[0], mid_gray_rgb[2])
+
+    def test_color_shorthand_and_static_single_step(self):
+        # Plain colors validate as 1-step static color schemes.
+        hex_cfg = color.COLOR_SCHEME_SCHEMA("#112233")
+        self.assertEqual(hex_cfg["type"], "static")
+        self.assertEqual(hex_cfg["steps"], 1)
+        self.assertEqual(hex_cfg["color"], (0x11, 0x22, 0x33, 0))
+
+        rgbw_cfg = color.COLOR_SCHEME_SCHEMA({"r": 1, "g": 2, "b": 3, "w": 4})
+        var_rgbw, cpp_rgbw, _ = test_helpers.run_to_code(
+            color.color_scheme_to_code(rgbw_cfg)
+        )
+        self.assertIn("0x01, 0x02, 0x03, 0x04", cpp_rgbw.lower())
+        self.assertIn(", 1)", cpp_rgbw)
+
+        hsv_cfg = color.COLOR_SCHEME_SCHEMA({"h": 120.0, "s": 1.0, "v": 1.0})
+        self.assertEqual(hsv_cfg["color"], (0, 255, 0, 0))
+
+        # Explicit static scheme also defaults to 1 step.
+        static_cfg = color.COLOR_SCHEME_SCHEMA({"type": "static", "color": "#ff0000"})
+        self.assertEqual(static_cfg["steps"], 1)
+
+        # Resolved named color ID deduplicates with matching hex literal.
+        test_helpers.reset_core()
+        red_id = test_helpers.register_var("theme_red", esphome_color.ColorStruct)
+        CORE.config = {
+            "color": [esphome_color.CONFIG_SCHEMA({"id": "theme_red", "hex": "ff0000"})]
+        }
+        v_hex, cpp_hex, _ = test_helpers.run_to_code(
+            color.color_scheme_to_code(color.COLOR_SCHEME_SCHEMA("#ff0000"))
+        )
+        v_id, cpp_id, _ = test_helpers.run_to_code(
+            color.color_scheme_to_code(color.COLOR_SCHEME_SCHEMA(red_id))
+        )
+        self.assertEqual(str(v_hex), str(v_id))
+        self.assertEqual(cpp_hex, cpp_id)
+
+        # Unresolved named color ID emits ColorScheme(&var, 1) and deduplicates.
+        test_helpers.reset_core()
+        CORE.config = None
+        ext_id = test_helpers.register_var("ext_color", esphome_color.ColorStruct)
+        v_ext1, cpp_ext1, _ = test_helpers.run_to_code(
+            color.color_scheme_to_code(color.COLOR_SCHEME_SCHEMA(ext_id))
+        )
+        v_ext2, cpp_ext2, _ = test_helpers.run_to_code(
+            color.color_scheme_to_code(color.COLOR_SCHEME_SCHEMA(ext_id))
+        )
+        self.assertEqual(str(v_ext1), str(v_ext2))
+        self.assertIn("ColorScheme(&ext_color, 1)", cpp_ext1)
+        self.assertEqual(cpp_ext1, cpp_ext2)

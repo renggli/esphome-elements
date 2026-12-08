@@ -12,6 +12,8 @@ TEST(ColorScheme, LookupAndClamping) {
       {0, 0, 30, 0},
   };
   ColorScheme scheme(colors, 3);
+  EXPECT_EQ(scheme.size(), 3u);
+  EXPECT_FALSE(scheme.is_solid());
 
   EXPECT_EQ(scheme.get_color(0.0f), colors[0]);
   EXPECT_EQ(scheme.get_color(-0.5f), colors[0]);
@@ -31,12 +33,16 @@ TEST(ColorScheme, LookupAndClamping) {
             colors[2]);
 
   ColorScheme empty(nullptr, 0);
+  EXPECT_EQ(empty.size(), 0u);
+  EXPECT_TRUE(empty.is_solid());
   EXPECT_EQ(empty.get_color(0.5f), Color::BLACK);
 }
 
 TEST(ColorScheme, SingleColor) {
   static const Color only[] = {{1, 2, 3, 4}};
   ColorScheme scheme(only, 1);
+  EXPECT_EQ(scheme.size(), 1u);
+  EXPECT_TRUE(scheme.is_solid());
 
   EXPECT_EQ(scheme.get_color(0.0f), only[0]);
   EXPECT_EQ(scheme.get_color(0.5f), only[0]);

@@ -13,6 +13,9 @@ class ColorScheme {
   ColorScheme(const Color* colors, const size_t size)
       : colors_(colors), size_(size) {}
 
+  size_t size() const { return size_; }
+  bool is_solid() const { return size_ <= 1; }
+
   Color get_color(float p) const {
     if (size_ == 0) return Color::BLACK;
     if (!(p > 0.0f)) return colors_[0];

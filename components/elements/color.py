@@ -386,6 +386,7 @@ CS_BASE_SCHEMA = cv.Schema(
 STATIC_CS_SCHEMA = CS_BASE_SCHEMA.extend(
     {
         cv.Required(CONF_COLOR): COLOR_SCHEMA,
+        cv.Optional(CONF_CS_STEPS, default=1): cv.int_range(min=1, max=1024),
     }
 )
 
@@ -469,7 +470,7 @@ RAINBOW_CS_SCHEMA = CS_BASE_SCHEMA.extend(
     }
 )
 
-COLOR_SCHEME_SCHEMA = cv.typed_schema(
+_TYPED_COLOR_SCHEME_SCHEMA = cv.typed_schema(
     {
         "static": STATIC_CS_SCHEMA,
         "gradient": GRADIENT_CS_SCHEMA,
@@ -487,6 +488,17 @@ COLOR_SCHEME_SCHEMA = cv.typed_schema(
     },
     lower=True,
 )
+
+
+def COLOR_SCHEME_SCHEMA(value):
+    if isinstance(value, dict) and "type" in value:
+        return _TYPED_COLOR_SCHEME_SCHEMA(value)
+    return {
+        "type": "static",
+        CONF_COLOR: COLOR_SCHEMA(value),
+        CONF_CS_STEPS: 1,
+        CONF_CS_FRACTION: 1.0,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -514,13 +526,9 @@ def _compute_sampled_data(sampler, steps):
     return data
 
 
-async def color_scheme_to_code(config):
-    """Emit or reuse a ColorScheme* with a precomputed LUT from the Python sampler."""
+def _emit_color_scheme_from_data(scheme_data):
+    """Emit or reuse a ColorScheme* backed by a PROGMEM Color array."""
     global _color_scheme_counter
-
-    sampler = _scheme_config_to_sampler(config)
-    steps = config.get(CONF_CS_STEPS, 32)
-    scheme_data = _compute_sampled_data(sampler, steps)
 
     cache_key = tuple(tuple(int(c) for c in row) for row in scheme_data)
     cache = core.CORE.data.setdefault("elements_color_schemes", {})
@@ -540,6 +548,55 @@ async def color_scheme_to_code(config):
         type=ColorScheme,
     )
 
-    scheme_var = cg.new_Pvariable(scheme_object_id, scheme_array, steps)
+    scheme_var = cg.new_Pvariable(scheme_object_id, scheme_array, len(scheme_data))
     cache[cache_key] = scheme_var
     return scheme_var
+
+
+async def _emit_color_id_scheme(color_id: core.ID):
+    """Emit or reuse a 1-entry ColorScheme* pointing to an unresolved Color ID."""
+    global _color_scheme_counter
+
+    cache_key = ("id", str(color_id))
+    cache = core.CORE.data.setdefault("elements_color_schemes", {})
+    if cache_key in cache:
+        return cache[cache_key]
+
+    var = await cg.get_variable(color_id)
+    _color_scheme_counter += 1
+    scheme_object_id = core.ID(
+        f"color_scheme_{_color_scheme_counter}",
+        is_declaration=True,
+        type=ColorScheme,
+    )
+    scheme_var = cg.new_Pvariable(scheme_object_id, cg.RawExpression(f"&{var}"), 1)
+    cache[cache_key] = scheme_var
+    return scheme_var
+
+
+async def color_scheme_to_code(config):
+    """Emit or reuse a ColorScheme* with a precomputed LUT from the Python sampler."""
+    steps = config.get(CONF_CS_STEPS, 32)
+    if config.get("type") == "static" and steps == 1:
+        color_cfg = config[CONF_COLOR]
+        if isinstance(color_cfg, core.ID):
+            resolved = _resolve_color_id(color_cfg)
+            if resolved is None:
+                return await _emit_color_id_scheme(color_cfg)
+            r, g, b, w = resolved
+        else:
+            r, g, b, w = color_cfg
+        return _emit_color_scheme_from_data(
+            [
+                [
+                    core.HexInt(r),
+                    core.HexInt(g),
+                    core.HexInt(b),
+                    core.HexInt(w),
+                ]
+            ]
+        )
+
+    sampler = _scheme_config_to_sampler(config)
+    scheme_data = _compute_sampled_data(sampler, steps)
+    return _emit_color_scheme_from_data(scheme_data)

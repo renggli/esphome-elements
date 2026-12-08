@@ -463,4 +463,79 @@ TEST(TextElement, OverflowCanCompleteBeforeDrawZeroSpeedAndEmptyBounds) {
   EXPECT_LE(disp.print_calls.back().x, x_before_empty);
 }
 
+TEST(TextElement, SiblingScrollLinesStayPhaseLockedAndStaticCacheRefreshes) {
+  MockFont font(6, 8);
+  StaticTextElement short_line(nullptr, nullptr);
+  StaticTextElement long_line(nullptr, nullptr);
+  for (auto* line : {&short_line, &long_line}) {
+    line->set_font(&font);
+    line->set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    line->set_scroll_speed(20.0f);  // 1 px per 50 ms
+  }
+  short_line.set_text("AB");          // 12 px wide -> exits after 44 px (2.2s)
+  long_line.set_text("ABCDEFGHIJK");  // 66 px wide
+
+  // Simulate stagger in millis() during on_show() (e.g. logging delay between
+  // sibling on_show callbacks).
+  esphome::test::g_mock_millis = 1000;
+  short_line.update_visibility(true);
+  esphome::test::g_mock_millis = 1005;
+  long_line.update_visibility(true);
+
+  MockDisplay disp(32, 16);
+  const display::Rect top_bounds(0, 0, 32, 8);
+  const display::Rect bot_bounds(0, 8, 32, 8);
+
+  bool saw_wrap = false;
+  int prev_short_x = -999;
+  int prev_long_x = -999;
+  uint32_t t = 1020;
+  // Use 17ms frame step (non-divisor of 50ms) so fractional phase matters
+  // across wraps.
+  for (int frame = 0; frame < 180; ++frame, t += 17) {
+    disp.clear_records();
+    short_line.draw(disp, top_bounds, make_ctx(t));
+    long_line.draw(disp, bot_bounds, make_ctx(t));
+    if (disp.print_calls.size() == 2) {
+      const int sx = disp.print_calls[0].x;
+      const int lx = disp.print_calls[1].x;
+      if (!saw_wrap) {
+        EXPECT_EQ(sx, lx);
+      }
+      if (prev_short_x != -999 && prev_long_x != -999) {
+        EXPECT_EQ(sx != prev_short_x, lx != prev_long_x);
+      }
+      prev_short_x = sx;
+      prev_long_x = lx;
+    } else {
+      // Exactly the frame where short_line exits and resets phase.
+      saw_wrap = true;
+      prev_short_x = -999;
+      prev_long_x = -999;
+    }
+  }
+  EXPECT_TRUE(saw_wrap);
+
+  // StaticTextElement cache refreshes cleanly on set_text() and on_hide().
+  StaticTextElement cached(nullptr, nullptr);
+  cached.set_font(&font);
+  cached.set_text("ONE");
+  cached.update_visibility(true);
+  disp.clear_records();
+  cached.update_state(make_ctx(3000));
+  cached.draw(disp, top_bounds, make_ctx(3000));
+  EXPECT_EQ(disp.print_calls.back().text, "ONE");
+
+  cached.set_text("TWO");
+  cached.update_state(make_ctx(3020));
+  cached.draw(disp, top_bounds, make_ctx(3020));
+  EXPECT_EQ(disp.print_calls.back().text, "TWO");
+
+  cached.update_visibility(false);
+  cached.set_text("THREE");
+  cached.update_visibility(true);
+  cached.draw(disp, top_bounds, make_ctx(3040));
+  EXPECT_EQ(disp.print_calls.back().text, "THREE");
+}
+
 }  // namespace esphome::elements::test

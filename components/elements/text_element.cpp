@@ -1,5 +1,7 @@
 #include "text_element.h"
 
+#include <cmath>
+
 #include "display.h"
 
 namespace esphome::elements {
@@ -67,7 +69,9 @@ void TextElement::refresh_text_(uint32_t frame_time, bool cache_result) {
 
 void TextElement::update_state(const FrameContext& ctx) {
   Element::update_state(ctx);
-  refresh_text_(ctx.frame_time, true);
+  if (!text_cached_ || is_text_dynamic_()) {
+    refresh_text_(ctx.frame_time, true);
+  }
 }
 
 void TextElement::draw(display::Display& display, const display::Rect& bounds,
@@ -81,7 +85,8 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
       local_text = get_text();
       active_text_ptr = &local_text;
     }
-  } else if (!text_cached_ || text_cache_frame_ != ctx.frame_time) {
+  } else if (!text_cached_ ||
+             (is_text_dynamic_() && text_cache_frame_ != ctx.frame_time)) {
     refresh_text_(ctx.frame_time, true);
   }
   const std::string& active_text = *active_text_ptr;
@@ -200,7 +205,8 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
     }
     if (exited) {
       if (!ctx.read_only) {
-        scroll_offset_ = 0.0f;
+        const float frac = scroll_offset_ - std::floor(scroll_offset_);
+        scroll_offset_ = (frac >= 0.0f && frac < 1.0f) ? frac : 0.0f;
         on_complete();
       }
       return;
@@ -229,10 +235,8 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
 
 void TextElement::on_show() {
   scroll_offset_ = 0.0f;
-  last_scroll_time_ = millis();
-  has_last_scroll_time_ = true;
-  static_start_time_ = last_scroll_time_;
-  has_static_start_ = true;
+  has_last_scroll_time_ = false;
+  has_static_start_ = false;
   Element::on_show();
 }
 

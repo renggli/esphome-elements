@@ -87,6 +87,7 @@ class TextElement : public Element {
   void on_hide() override;
 
  protected:
+  virtual bool is_text_dynamic_() const { return true; }
   void refresh_text_(uint32_t frame_time, bool cache_result);
   void invalidate_text_cache_() {
     text_cached_ = false;
@@ -137,6 +138,7 @@ class StaticTextElement : public TextElement {
   std::string get_text() override;
 
  protected:
+  bool is_text_dynamic_() const override { return false; }
   std::string text_;
 };
 

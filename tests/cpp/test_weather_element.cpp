@@ -6,6 +6,7 @@
 
 #include "../../common/weather_day_night.h"
 #include "mocks/test_helpers.h"
+#include "sdf.h"
 #include "test_framework.h"
 #include "weather_element.h"
 
@@ -252,6 +253,41 @@ TEST(WeatherDayNightHelper, IsoParsingAndHourlyComputation) {
   // Fallback when timestamps are unavailable
   EXPECT_TRUE(is_weather_night_at(0, 0, 0, 0, true));
   EXPECT_FALSE(is_weather_night_at(0, 0, 0, 1, true));
+}
+
+TEST(WeatherElement, ClearNightStarsOutsideMoonDisk) {
+  constexpr int kSize = 64;
+  const auto pixels = render_snapshot(WeatherCondition::CLEAR_NIGHT, true, 0.0f,
+                                      0, kSize, kSize);
+  const float scale = 17.0f / static_cast<float>(kSize);
+
+  int dark_moon_pixels = 0;
+  int sky_star_pixels = 0;
+  for (int py = 0; py < kSize; ++py) {
+    const float sy = (static_cast<float>(py) + 0.5f) * scale;
+    for (int px = 0; px < kSize; ++px) {
+      const float sx = (static_cast<float>(px) + 0.5f) * scale;
+      const float disk_d = sd_circle(sx, sy, 8.263f, 8.551f, 5.954f);
+      const float crescent_d = sd_crescent(sx, sy, 8.263f, 8.551f, 5.954f,
+                                           2.408f, -2.409f, 5.954f, 0.0f);
+      const Color& c = pixels[static_cast<size_t>(py) * kSize + px];
+
+      // Dark unlit side of the lunar sphere must remain strictly black.
+      if (disk_d < -1.0f && crescent_d > 1.0f) {
+        ++dark_moon_pixels;
+        EXPECT_EQ(c.r, 0);
+        EXPECT_EQ(c.g, 0);
+        EXPECT_EQ(c.b, 0);
+      }
+
+      // Cool blue-white stars should appear only in open sky outside the disk.
+      if (disk_d > 1.0f && c.b > c.r && c.b > 30) {
+        ++sky_star_pixels;
+      }
+    }
+  }
+  EXPECT_GT(dark_moon_pixels, 20);
+  EXPECT_GT(sky_star_pixels, 6);
 }
 
 }  // namespace esphome::elements::test

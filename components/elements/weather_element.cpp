@@ -13,6 +13,10 @@ namespace esphome::elements {
 
 namespace {
 
+// Weather icon geometry, 17x17 viewBox paths, and base colors are adapted from
+// Lovelace Weather Icons by Sergio Cinos (MIT License):
+// https://github.com/scinos/lovelace-weather-icons
+
 inline constexpr float kSvgSize = 17.0f;
 inline constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
 
@@ -400,10 +404,12 @@ void WeatherElement::draw(display::Display& display,
   const float night_halo_amp =
       t > 0.0f ? (0.14f + 0.05f * std::sin(t * 1.1f)) : 0.0f;
 
+  // Stars placed well outside the lunar disk (center (8.263, 8.551 ± 0.18),
+  // radius 5.954) so stars never shine through the dark side of the moon.
   constexpr float kClearStars[3][3] = {
-      {11.7f, 4.1f, 0.0f},
-      {13.9f, 6.3f, 2.1f},
-      {10.5f, 6.7f, 4.2f},
+      {14.3f, 2.6f, 0.0f},
+      {2.5f, 2.8f, 2.1f},
+      {14.8f, 13.6f, 4.2f},
   };
   float clear_star_tw[3]{};
   float clear_star_r[3]{};
@@ -683,16 +689,23 @@ void WeatherElement::draw(display::Display& display,
             }
             blend_over(cr, cg, cb, ca, pal.moon, sdf_aa_coverage(d, aa));
           }
-          // Subtle twinkling stars inside the upper-right crescent opening.
+          // Subtle twinkling stars in the open sky outside the full lunar
+          // disk.
           for (int i = 0; i < 3; ++i) {
             const float sr = clear_star_r[i];
             const float pad = sr + aa * 1.5f;
             if (std::abs(sx - kClearStars[i][0]) <= pad &&
                 std::abs(sy - kClearStars[i][1]) <= pad) {
-              const float ds =
-                  sd_diamond(sx, sy, kClearStars[i][0], kClearStars[i][1], sr);
-              blend_over(cr, cg, cb, ca, pal.star,
-                         sdf_aa_coverage(ds, aa) * clear_star_tw[i]);
+              const float moon_disk_d =
+                  sd_circle(sx, sy, 8.263f, moon_cy, 5.954f);
+              const float sky_vis = 1.0f - sdf_aa_coverage(moon_disk_d, aa);
+              if (sky_vis > 0.0f) {
+                const float ds = sd_diamond(sx, sy, kClearStars[i][0],
+                                            kClearStars[i][1], sr);
+                blend_over(
+                    cr, cg, cb, ca, pal.star,
+                    sdf_aa_coverage(ds, aa) * clear_star_tw[i] * sky_vis);
+              }
             }
           }
           break;
@@ -711,9 +724,14 @@ void WeatherElement::draw(display::Display& display,
             const float star_pad = 0.48f + aa * 1.5f;
             if (std::abs(sx - 3.0f) <= star_pad &&
                 std::abs(sy - 2.9f) <= star_pad) {
-              const float ds = sd_diamond(sx, sy, 3.0f, 2.9f, 0.48f);
-              blend_over(cr, cg, cb, ca, pal.star,
-                         sdf_aa_coverage(ds, aa) * partly_star_tw);
+              const float moon_disk_d =
+                  sd_circle(sx, sy, 11.75f, moon_cy, 3.55f);
+              const float sky_vis = 1.0f - sdf_aa_coverage(moon_disk_d, aa);
+              if (sky_vis > 0.0f) {
+                const float ds = sd_diamond(sx, sy, 3.0f, 2.9f, 0.48f);
+                blend_over(cr, cg, cb, ca, pal.star,
+                           sdf_aa_coverage(ds, aa) * partly_star_tw * sky_vis);
+              }
             }
           } else {
             const float sun_cy = 4.211f + partly_cel_bob;

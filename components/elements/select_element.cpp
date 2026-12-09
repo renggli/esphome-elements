@@ -238,12 +238,12 @@ class DefaultSelectTransition : public SelectTransition {
                             static_cast<float>(bh)};
     from_buf->clear({0, 0, 0, 255});
     {
-      Canvas fc(*from_buf);
+      Canvas fc(*from_buf, canvas.pool(), canvas.lut());
       from->draw(fc, local, ctx);
     }
     to_buf->clear({0, 0, 0, 255});
     {
-      Canvas tc(*to_buf);
+      Canvas tc(*to_buf, canvas.pool(), canvas.lut());
       to->draw(tc, local, ctx);
     }
 

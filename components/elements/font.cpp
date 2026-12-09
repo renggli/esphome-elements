@@ -501,10 +501,9 @@ TextMetrics BitmapFont::measure(std::string_view text,
   m.descent = static_cast<float>(descender_);
   if (text.empty()) return m;
 
-  int min_x = 0;
+  float min_x = 0.0f;
   bool has_char = false;
-  int pen_x = 0;
-  int glyph_count = 0;
+  float pen_x = 0.0f;
 
   std::string_view cursor = text;
   while (!cursor.empty()) {
@@ -512,27 +511,30 @@ TextMetrics BitmapFont::measure(std::string_view text,
     const font::Glyph* glyph = font_->find_glyph(cp);
     if (glyph == nullptr) {
       if (!font_->get_glyphs().empty()) {
-        pen_x += font_->get_glyphs()[0].advance;
-        glyph_count++;
+        if (has_char) pen_x += style.letter_spacing;
+        if (!has_char) {
+          min_x = pen_x;
+          has_char = true;
+        } else {
+          min_x = std::min(min_x, pen_x);
+        }
+        pen_x += static_cast<float>(font_->get_glyphs()[0].advance);
       }
       continue;
     }
+    if (has_char) pen_x += style.letter_spacing;
+    const float gx = pen_x + static_cast<float>(glyph->offset_x);
     if (!has_char) {
-      min_x = glyph->offset_x;
+      min_x = gx;
       has_char = true;
     } else {
-      min_x = std::min(min_x, pen_x + glyph->offset_x);
+      min_x = std::min(min_x, gx);
     }
-    pen_x += glyph->advance;
-    glyph_count++;
+    pen_x += static_cast<float>(glyph->advance);
   }
 
-  const float spacing =
-      glyph_count > 1
-          ? style.letter_spacing * static_cast<float>(glyph_count - 1)
-          : 0.0f;
-  m.x_offset = static_cast<float>(min_x);
-  m.width = std::max(0.0f, static_cast<float>(pen_x - min_x) + spacing);
+  m.x_offset = min_x;
+  m.width = std::max(0.0f, pen_x - min_x);
 #else
   (void)text;
   (void)style;
@@ -700,8 +702,9 @@ void SdfFont::draw(Canvas& canvas, float x, float y, std::string_view text,
   const bool use_rgss = scale < 0.75f;
   const float edge_pad = 0.5f;
 
-  const float raw_baseline = y + canvas.origin().y + ascent_ * scale;
-  const float y_frac = y - std::floor(y);
+  const float surf_y = y + canvas.origin().y;
+  const float raw_baseline = surf_y + ascent_ * scale;
+  const float y_frac = surf_y - std::floor(surf_y);
   const bool snap_y =
       target_size <= 16.0f && (y_frac < 1e-3f || y_frac > 1.0f - 1e-3f);
   const float baseline_y = snap_y ? std::round(raw_baseline) : raw_baseline;
@@ -854,7 +857,7 @@ void StrokeFont::draw(Canvas& canvas, float x, float y, std::string_view text,
   const float pad = stroke_half_w + fx.max_pad(aa_px) + 0.5f;
 
   const float raw_top = y + canvas.origin().y;
-  const float y_frac = y - std::floor(y);
+  const float y_frac = raw_top - std::floor(raw_top);
   const bool snap_y =
       target_size <= 16.0f && (y_frac < 1e-3f || y_frac > 1.0f - 1e-3f);
   const float top_y = snap_y ? std::round(raw_top) : raw_top;

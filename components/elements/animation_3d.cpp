@@ -216,11 +216,22 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
 
   constexpr uint16_t BIAS = 2048;
 
+  auto clear_depth_band = [&]() {
+    if (min_py <= max_py) {
+      const size_t clear_start = static_cast<size_t>(min_py) * width;
+      const size_t clear_count =
+          static_cast<size_t>(max_py - min_py + 1) * width;
+      std::memset(&depth_buffer[clear_start], 0,
+                  clear_count * sizeof(uint16_t));
+    }
+  };
+
   if (edges_ != nullptr &&
       (mode_ == SolidMode::HIDDEN || mode_ == SolidMode::SOLID)) {
     auto& visible_edges = scratch.visible_edges;
     if (visible_edges.size() < num_edges_ &&
         !visible_edges.resize(num_edges_)) {
+      clear_depth_band();
       return;
     }
     size_t visible_edge_count = 0;
@@ -256,12 +267,8 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     }
   }
 
-  // Reset depth buffer for the active vertical span while cache-warm
-  if (min_py <= max_py) {
-    const size_t clear_start = static_cast<size_t>(min_py) * width;
-    const size_t clear_count = static_cast<size_t>(max_py - min_py + 1) * width;
-    std::memset(&depth_buffer[clear_start], 0, clear_count * sizeof(uint16_t));
-  }
+  // Reset depth buffer for the active vertical span while cache-warm.
+  clear_depth_band();
 }
 
 void SolidAnimationElement::rasterize_triangle_(

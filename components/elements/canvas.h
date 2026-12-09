@@ -330,6 +330,8 @@ class Canvas {
   Rect<int> clip_rect() const { return clip_; }
   /// Current accumulated floating-point translation offset.
   Vec2 origin() const { return origin_; }
+  SurfacePool* pool() const { return pool_; }
+  const LinearLut* lut() const { return lut_; }
 
   /// True when the active clip rect is empty (skip entire subtree).
   bool is_empty() const { return clip_.empty(); }
@@ -466,6 +468,8 @@ class Canvas {
               const char* fmt, ...) __attribute__((format(printf, 6, 7)));
 
  private:
+  void blit_surface_(const Surface& src, int dx, int dy, uint8_t alpha_u8,
+                     BlendMode mode);
   void blend_surface_pixel_(int sx, int sy, Color c, uint8_t cov,
                             BlendMode mode);
   void fill_span_surface_(int sy, int sx0, int sx1, Color c);

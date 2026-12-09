@@ -4,6 +4,8 @@
 #include <vector>
 
 #include "canvas.h"
+#include "esphome/components/image/image.h"
+#include "font.h"
 #include "mocks/test_helpers.h"
 #include "test_framework.h"
 
@@ -442,6 +444,101 @@ TEST(Canvas, LinearBlendEliminatesSubpixelBrightnessPump) {
       std::abs(static_cast<float>(half_shifted) - static_cast<float>(aligned)) /
       static_cast<float>(aligned);
   EXPECT_LT(diff_pct, 0.02f);
+}
+
+TEST(Canvas, Rgba8888PremulFlushAndReadoutPreservesAlpha) {
+  Surface s;
+  EXPECT_TRUE(s.resize(4, 4, Surface::Format::RGBA8888_PREMUL));
+  s.clear({0, 0, 0, 0});
+  Canvas c(s);
+  c.blend_pixel(1, 1, Color::WHITE, 0.25f);
+
+  EXPECT_LT(s.get_pixel(1, 1).r, 100u);
+
+  MockDisplay disp(4, 4);
+  s.flush_to(disp);
+  EXPECT_LT(disp.get_pixel(1, 1).r, 100u);
+
+  std::vector<uint16_t> buf(16, 0);
+  s.copy_rgb565_to(buf.data());
+  EXPECT_LT(rgb565_to_color(buf[1 * 4 + 1]).r, 100u);
+}
+
+TEST(Canvas, DrawSurfaceAndImageHonorFractionalTranslate) {
+  Surface src;
+  EXPECT_TRUE(src.resize(2, 1, Surface::Format::RGB888));
+  src.clear({0, 0, 0, 255});
+  {
+    Canvas sc(src);
+    sc.set_pixel(0, 0, Color(255, 0, 0));
+    sc.set_pixel(1, 0, Color(0, 0, 255));
+  }
+
+  image::Image img(2, 1);
+  img.set_has_transparency(false);
+  img.set_pixel_raw(0, 0, Color(255, 0, 0, 255));
+  img.set_pixel_raw(1, 0, Color(0, 0, 255, 255));
+
+  Surface dst_s, dst_i;
+  EXPECT_TRUE(dst_s.resize(6, 4, Surface::Format::RGB888));
+  EXPECT_TRUE(dst_i.resize(6, 4, Surface::Format::RGB888));
+  dst_s.clear({0, 0, 0, 255});
+  dst_i.clear({0, 0, 0, 255});
+
+  Canvas cs(dst_s), ci(dst_i);
+  {
+    auto tr_s = cs.push_translate(0.5f, 0.0f);
+    cs.draw_surface(src, Rect<float>{1.0f, 1.0f, 2.0f, 1.0f},
+                    FilterMode::BILINEAR);
+  }
+  {
+    auto tr_i = ci.push_translate(0.5f, 0.0f);
+    ci.draw_image(img, Rect<float>{1.0f, 1.0f, 2.0f, 1.0f},
+                  FilterMode::BILINEAR);
+  }
+
+  const Color ps = read_surface_rgb(dst_s, 2, 1);
+  const Color pi = read_surface_rgb(dst_i, 2, 1);
+  EXPECT_GT(ps.r, 60u);
+  EXPECT_GT(ps.b, 60u);
+  EXPECT_GT(pi.r, 60u);
+  EXPECT_GT(pi.b, 60u);
+}
+
+TEST(Canvas, StrokeArcButtCapInteriorAntiAliasingAndReflex) {
+  constexpr float kPi = std::numbers::pi_v<float>;
+  Surface acute;
+  EXPECT_TRUE(acute.resize(24, 24, Surface::Format::RGB888));
+  acute.clear({0, 0, 0, 255});
+  Canvas ca(acute);
+  ca.stroke_arc(Vec2{12.0f, 12.4f}, 8.0f, 0.0f, 0.5f * kPi,
+                Stroke(4.0f, LineCap::BUTT, 1.0f), Color::WHITE);
+  const Color edge_px = read_surface_rgb(acute, 20, 12);
+  EXPECT_GT(edge_px.r, 100u);
+  EXPECT_LT(edge_px.r, 230u);
+
+  Surface reflex;
+  EXPECT_TRUE(reflex.resize(24, 24, Surface::Format::RGB888));
+  reflex.clear({0, 0, 0, 255});
+  Canvas cr(reflex);
+  cr.stroke_arc(Vec2{12.0f, 12.0f}, 8.0f, 0.0f, 1.95f * kPi,
+                Stroke(4.0f, LineCap::BUTT, 1.0f), Color::WHITE);
+  EXPECT_GT(read_surface_rgb(reflex, 4, 12).r, 240u);
+}
+
+TEST(Canvas, CanvasDrawTextCullsWithFullOutlineAndWeight) {
+  TestCanvas c(24, 20);
+  {
+    auto clip = c->push_clip(Rect<float>{0.0f, 0.0f, 10.0f, 20.0f});
+    c->draw_text({12.2f, 4.0f}, "I", StrokeFont::instance(), Align::TOP_LEFT,
+                 {
+                     .fill = Paint::solid(Color::WHITE),
+                     .outline_paint = Paint::solid(Color(0, 255, 0)),
+                     .outline_width = 3.0f,
+                     .size = 10.0f,
+                 });
+  }
+  EXPECT_GT(c.pixel_count_in(Rect<int>{8, 4, 2, 12}), 0);
 }
 
 }  // namespace esphome::elements::test

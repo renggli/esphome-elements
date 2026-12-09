@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "canvas.h"
 #include "esphome/components/display/display.h"
 #include "esphome/core/automation.h"
@@ -98,7 +100,7 @@ class ElementComponent : public Component {
 
   /// Enable or disable updates and drawing for this component.
   void set_enabled(bool enabled);
-  bool is_enabled() const { return enabled_; }
+  bool is_enabled() const { return enabled_.load(std::memory_order_acquire); }
 
   /// Draws the element onto the provided display.
   void draw(display::Display& display, bool read_only = false);
@@ -121,7 +123,7 @@ class ElementComponent : public Component {
   display::Display* display_ = nullptr;
   Surface surface_;
   SurfacePool pool_;
-  bool enabled_ = true;
+  std::atomic<bool> enabled_{true};
   bool setup_done_ = false;
   uint32_t last_loop_time_ = 0;
   bool has_loop_time_ = false;

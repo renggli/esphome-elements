@@ -163,8 +163,9 @@ inline Color blend_color(Color dst, Color src, BlendMode mode, uint8_t alpha) {
 /// Flash-backed gamma lookup tables for linear-light alpha compositing.
 /// Eliminates sub-pixel scrolling shimmer on gamma-corrected LEDs.
 struct LinearLut {
-  uint16_t to_linear[256];  ///< Maps sRGB byte `[0..255]` to `[0..4095]`.
-  uint8_t to_srgb[1024];    ///< Maps linear `[0..4095] >> 2` back to sRGB byte.
+  uint16_t to_linear[256];     ///< Maps sRGB byte `[0..255]` to `[0..65535]`.
+  uint8_t to_srgb_low[256];    ///< Exact sRGB map for dark linear `[0..255]`.
+  uint8_t to_srgb_high[1024];  ///< sRGB map for linear `lin >> 6` (`>= 256`).
 
   /// Default sRGB (gamma 2.2) LUT in Flash; custom gamma builds on demand.
   static const LinearLut& srgb_2_2();
@@ -173,11 +174,13 @@ struct LinearLut {
   /// Linear-light blend of `src` over `dst` with coverage `alpha` in
   /// `[0..255]`.
   inline uint8_t blend_u8(uint8_t dst, uint8_t src, uint8_t alpha) const {
+    if (alpha == 0 || src == dst) return dst;
+    if (alpha == 255) return src;
     const uint32_t lin =
         (static_cast<uint32_t>(to_linear[src]) * alpha +
          static_cast<uint32_t>(to_linear[dst]) * (255u - alpha) + 127u) /
         255u;
-    return to_srgb[lin >> 2];
+    return lin < 256u ? to_srgb_low[lin] : to_srgb_high[lin >> 6];
   }
 };
 

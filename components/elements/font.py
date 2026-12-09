@@ -96,6 +96,10 @@ def render_sdf_atlas(face: Face, codepoints: list[int], atlas_size: int, spread:
         bm = face.glyph.bitmap
         width = int(bm.width)
         height = int(bm.rows)
+        if width > 255 or height > 255:
+            raise ValueError(
+                f"SDF glyph U+{cp:04X} dimensions {width}x{height} exceed uint8_t limit (255)"
+            )
         pitch = abs(int(bm.pitch))
         offset = len(data_bytes) if (width > 0 and height > 0) else 0
         if width > 0 and height > 0:

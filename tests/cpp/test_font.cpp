@@ -366,4 +366,56 @@ TEST(Font, StrokeFontCoverageEffectsGradientAndClip) {
   EXPECT_GT(c_fx.pixel_count_in(Rect<int>{2, 2, 34, 16}), 20);
 }
 
+TEST(Font, SdfAndStrokeFontHonorFractionalVerticalOrigin) {
+  auto differs = [](const TestCanvas& a, const TestCanvas& b) {
+    for (int y = 0; y < a.height(); ++y) {
+      for (int x = 0; x < a.width(); ++x) {
+        if (a.get_pixel(x, y) != b.get_pixel(x, y)) return true;
+      }
+    }
+    return false;
+  };
+
+  TestCanvas s0(16, 16), s1(16, 16);
+  s0->draw_text({2.0f, 2.0f}, "2", StrokeFont::instance(), Align::TOP_LEFT,
+                {.fill = Paint::solid(Color::WHITE), .size = 10.0f});
+  {
+    auto tr = s1->push_translate(0.0f, 0.4f);
+    s1->draw_text({2.0f, 2.0f}, "2", StrokeFont::instance(), Align::TOP_LEFT,
+                  {.fill = Paint::solid(Color::WHITE), .size = 10.0f});
+  }
+  EXPECT_TRUE(differs(s0, s1));
+
+  const std::vector<uint8_t> disk = make_disk_sdf_bitmap(16, 4.0f, 3.0f);
+  const SdfGlyph glyphs[] = {{'A', 0u, 12 << 6, -1, 12, 16, 16}};
+  SdfFont sdf(glyphs, 1, disk.data(), 16.0f, 3.0f, 12.0f, 4.0f, 16.0f);
+
+  TestCanvas a0(16, 16), a1(16, 16);
+  a0->draw_text({2.0f, 2.0f}, "A", sdf, Align::TOP_LEFT,
+                {.fill = Paint::solid(Color::WHITE), .size = 10.0f});
+  {
+    auto tr = a1->push_translate(0.0f, 0.4f);
+    a1->draw_text({2.0f, 2.0f}, "A", sdf, Align::TOP_LEFT,
+                  {.fill = Paint::solid(Color::WHITE), .size = 10.0f});
+  }
+  EXPECT_TRUE(differs(a0, a1));
+}
+
+TEST(Font, BitmapFontMeasureLeadingMissingGlyph) {
+  const uint8_t box[] = {255, 255, 255, 255, 255, 255};
+  const font::Glyph glyphs[] = {{'X', box, 6, 3, 0, 2, 3}};
+  font::Font font(glyphs, 1, 3, 4, 1, 0, 0, 8);
+  BitmapFont bf(&font);
+
+  const TextMetrics m = bf.measure("?X");
+  EXPECT_NEAR(m.x_offset, 0.0f, 1e-4f);
+  EXPECT_NEAR(m.width, 12.0f, 1e-4f);
+
+  TestCanvas c(20, 10);
+  c->draw_text({4.0f, 2.0f}, "?X", bf, Align::TOP_LEFT,
+               {.fill = Paint::solid(Color::WHITE)});
+  EXPECT_EQ(c.pixel_count_in(Rect<int>{0, 0, 3, 10}), 0);
+  EXPECT_GT(c.pixel_count_in(Rect<int>{4, 2, 12, 4}), 0);
+}
+
 }  // namespace esphome::elements::test

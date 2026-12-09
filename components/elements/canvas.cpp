@@ -44,8 +44,7 @@ inline Color read_pixel_rgb(const uint8_t* row, Surface::Format fmt, int x) {
     }
     case Surface::Format::RGBA8888_PREMUL: {
       const uint8_t* p = row + static_cast<size_t>(x) * 4u;
-      return Color(unpremul_channel(p[0], p[3]), unpremul_channel(p[1], p[3]),
-                   unpremul_channel(p[2], p[3]), 0);
+      return Color(p[0], p[1], p[2], 0);
     }
     case Surface::Format::RGB565: {
       const uint8_t* p = row + static_cast<size_t>(x) * 2u;
@@ -471,10 +470,7 @@ void Surface::flush_to(display::Display& display) const {
       for (int y = 0; y < h; ++y) {
         const uint8_t* p = row_ptr(y);
         for (int x = 0; x < w; ++x, p += 4) {
-          display.draw_pixel_at(
-              x, y,
-              Color(unpremul_channel(p[0], p[3]), unpremul_channel(p[1], p[3]),
-                    unpremul_channel(p[2], p[3]), 0));
+          display.draw_pixel_at(x, y, Color(p[0], p[1], p[2], 0));
         }
       }
       return;
@@ -509,9 +505,7 @@ void Surface::copy_rgb565_to(uint16_t* dst) const {
     case Format::RGBA8888_PREMUL: {
       const uint8_t* p = buffer_.data();
       for (size_t i = 0; i < pixels; ++i, p += 4) {
-        dst[i] = color_to_rgb565(Color(unpremul_channel(p[0], p[3]),
-                                       unpremul_channel(p[1], p[3]),
-                                       unpremul_channel(p[2], p[3]), 0));
+        dst[i] = color_to_rgb565(Color(p[0], p[1], p[2], 0));
       }
       return;
     }
@@ -846,6 +840,11 @@ void Canvas::blit(const Surface& src, int x, int y, float alpha,
 
   const int dx = x + static_cast<int>(std::lround(origin_.x));
   const int dy = y + static_cast<int>(std::lround(origin_.y));
+  blit_surface_(src, dx, dy, alpha_u8, mode);
+}
+
+void Canvas::blit_surface_(const Surface& src, int dx, int dy, uint8_t alpha_u8,
+                           BlendMode mode) {
   const Rect<int> dst_rect =
       Rect<int>{dx, dy, src.width(), src.height()}.intersect(clip_);
   if (dst_rect.empty()) return;
@@ -1213,21 +1212,17 @@ void Canvas::stroke_arc(Vec2 center, float radius, float a0, float a1,
     return;
   }
 
-  // Butt-capped arc: radial end segments at [max(0, radius -
-  // hw), radius + hw].
+  // Butt-capped arc evaluated in folded rotated space `(rx, ry)`.
   const float inner_r = std::max(0.0f, radius - hw);
-  const Vec2 s0a{center.x + inner_r * std::cos(a0),
-                 center.y + inner_r * std::sin(a0)};
-  const Vec2 s0b{center.x + (radius + hw) * std::cos(a0),
-                 center.y + (radius + hw) * std::sin(a0)};
-  const Vec2 s1a{center.x + inner_r * std::cos(a1),
-                 center.y + inner_r * std::sin(a1)};
-  const Vec2 s1b{center.x + (radius + hw) * std::cos(a1),
-                 center.y + (radius + hw) * std::sin(a1)};
+  const float outer_r = radius + hw;
+  const float c0x = inner_r * arc.ch;
+  const float c0y = inner_r * arc.sh;
+  const float c1x = outer_r * arc.ch;
+  const float c1y = outer_r * arc.sh;
 
   fill_sdf(
       aabb,
-      [arc, center, radius, hw, s0a, s0b, s1a, s1b](float px, float py) {
+      [arc, center, radius, hw, c0x, c0y, c1x, c1y](float px, float py) {
         const float dx = px - center.x;
         const float dy = py - center.y;
         const float rx = dx * arc.cm + dy * arc.sm;
@@ -1235,11 +1230,11 @@ void Canvas::stroke_arc(Vec2 center, float radius, float a0, float a1,
         const float d_radial =
             std::abs(std::sqrt(dx * dx + dy * dy) - radius) - hw;
         if (arc.has_sector && ry * arc.ch <= rx * arc.sh) {
-          return d_radial;
+          if (d_radial >= 0.0f) return d_radial;
+          const float d_cap = sd_segment(rx, ry, c0x, c0y, c1x, c1y);
+          return std::max(d_radial, -d_cap);
         }
-        const float d_cap0 = sd_segment(px, py, s0a.x, s0a.y, s0b.x, s0b.y);
-        const float d_cap1 = sd_segment(px, py, s1a.x, s1a.y, s1b.x, s1b.y);
-        return std::min(d_cap0, d_cap1);
+        return sd_segment(rx, ry, c0x, c0y, c1x, c1y);
       },
       paint, stroke.aa);
 }
@@ -1312,23 +1307,21 @@ void Canvas::draw_surface(const Surface& src, const Rect<float>& dst,
                           FilterMode filter, float alpha, BlendMode mode,
                           float corner_radius) {
   if (is_empty() || !src.valid() || dst.empty() || alpha <= 0.0f) return;
+  const uint8_t alpha_u8 = cov_to_u8(alpha);
+  if (alpha_u8 == 0) return;
 
-  // Fast-path: 1:1 integer-aligned blit without corner
-  // masking.
-  int ix, iy, iw, ih;
-  if (corner_radius <= 0.0f && is_near_int(dst.x, ix) &&
-      is_near_int(dst.y, iy) && is_near_int(dst.w, iw) &&
+  // Fast-path: 1:1 integer-aligned blit without corner masking.
+  int dx, dy, iw, ih;
+  if (corner_radius <= 0.0f && is_near_int(dst.x + origin_.x, dx) &&
+      is_near_int(dst.y + origin_.y, dy) && is_near_int(dst.w, iw) &&
       is_near_int(dst.h, ih) && iw == src.width() && ih == src.height()) {
-    blit(src, ix, iy, alpha, mode);
+    blit_surface_(src, dx, dy, alpha_u8, mode);
     return;
   }
 
   const Rect<int> vis =
       visible_rect({dst.x - 0.5f, dst.y - 0.5f, dst.w + 1.0f, dst.h + 1.0f});
   if (vis.empty()) return;
-
-  const uint8_t alpha_u8 = cov_to_u8(alpha);
-  if (alpha_u8 == 0) return;
 
   const Surface::Format sfmt = src.format();
   draw_sampled_rgba(
@@ -1352,12 +1345,10 @@ void Canvas::draw_image(const image::Image& img, const Rect<float>& dst,
   const bool has_trans = img.has_transparency();
 
   // Fast-path: 1:1 integer-aligned unmasked image transfer.
-  int ix, iy, iw, ih;
-  if (corner_radius <= 0.0f && is_near_int(dst.x, ix) &&
-      is_near_int(dst.y, iy) && is_near_int(dst.w, iw) &&
+  int dx, dy, iw, ih;
+  if (corner_radius <= 0.0f && is_near_int(dst.x + origin_.x, dx) &&
+      is_near_int(dst.y + origin_.y, dy) && is_near_int(dst.w, iw) &&
       is_near_int(dst.h, ih) && iw == sw && ih == sh) {
-    const int dx = ix + static_cast<int>(std::lround(origin_.x));
-    const int dy = iy + static_cast<int>(std::lround(origin_.y));
     const Rect<int> vis = Rect<int>{dx, dy, sw, sh}.intersect(clip_);
     if (vis.empty()) return;
     const Surface::Format dfmt = target_->format();
@@ -1436,9 +1427,11 @@ void Canvas::draw_text(Vec2 pos, std::string_view text, const TextFont& font,
   const float tx = origin.x;
   const float ty = origin.y;
 
-  const float pad =
-      std::max(0.5f * std::max(0.0f, style.outline_width) + 0.5f,
-               style.glow_alpha > 0.0f ? style.glow_radius + 0.5f : 0.0f);
+  const float weight_pad = std::max(0.0f, style.weight);
+  const float outline_pad = std::max(0.0f, style.outline_width);
+  const float glow_pad =
+      style.glow_alpha > 0.0f ? std::max(0.0f, style.glow_radius) : 0.0f;
+  const float pad = weight_pad + std::max(outline_pad, glow_pad) + 1.0f;
   if (!is_visible(Rect<float>{tx - pad, ty - pad, m.width + 2.0f * pad,
                               m.height + 2.0f * pad})) {
     return;

@@ -2,6 +2,7 @@ import pathlib
 import struct
 import tempfile
 import unittest
+from unittest import mock
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -221,3 +222,22 @@ class SdfFontTests(unittest.TestCase):
         bm_id = test_helpers.register_var("bm_a", esphome_font.Font)
         self.assertEqual(str(text_element.validate_font_ref(str(sdf_id))), "sdf_a")
         self.assertEqual(str(text_element.validate_font_ref(str(bm_id))), "bm_a")
+
+    def test_render_sdf_atlas_rejects_oversized_glyph(self):
+        fake_face = mock.MagicMock()
+        fake_face.size.ascender = 256 * 64
+        fake_face.size.descender = -64 * 64
+        fake_face.size.height = 320 * 64
+        fake_face.glyph.bitmap.width = 256
+        fake_face.glyph.bitmap.rows = 10
+        fake_face.glyph.bitmap.pitch = 256
+        fake_face.glyph.advance.x = 640
+        fake_face.glyph.bitmap_left = 0
+        fake_face.glyph.bitmap_top = 10
+
+        with (
+            mock.patch.object(elements_font, "_set_freetype_sdf_spread"),
+            mock.patch.object(elements_font, "FT_Render_Glyph", return_value=0),
+            self.assertRaises(ValueError),
+        ):
+            elements_font.render_sdf_atlas(fake_face, [65], atlas_size=24, spread=4)

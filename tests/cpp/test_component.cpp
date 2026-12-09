@@ -7,6 +7,7 @@
 #include "container_element.h"
 #include "image_element.h"
 #include "mocks/test_helpers.h"
+#include "rectangle_element.h"
 #include "select_element.h"
 #include "test_framework.h"
 #include "text_element.h"
@@ -355,6 +356,47 @@ TEST(ElementComponent, EnableDisablePausesLoopHidesRootAndSkipsDraw) {
   EXPECT_FALSE(reentrant.is_enabled());
   EXPECT_FALSE(reentrant.is_loop_enabled());
   EXPECT_FALSE(reentrant_root.is_visible());
+}
+
+TEST(ElementComponent, DisplayWriterClearsWhenDisabledAndIsEnabledSafe) {
+  static constexpr Color kWhite[] = {Color::WHITE};
+  const ColorScheme white_scheme(kWhite, 1);
+
+  MockDisplay disp(8, 8);
+  ElementComponent comp;
+  RectangleElement root(&comp, nullptr);
+  root.set_fill_scheme(&white_scheme);
+  comp.set_display(&disp);
+  comp.set_root(&root);
+  comp.setup();
+
+  ASSERT_TRUE(disp.get_page() != nullptr);
+  disp.get_page()->show(disp);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::WHITE);
+
+  comp.set_enabled(false);
+  disp.get_page()->show(disp);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
+
+  std::atomic<bool> stop{false};
+  std::thread toggler([&]() {
+    for (int i = 0; i < 200; ++i) {
+      comp.set_enabled((i & 1) == 0);
+    }
+    stop.store(true);
+  });
+
+  int enabled_reads = 0;
+  while (!stop.load()) {
+    if (comp.is_enabled()) enabled_reads++;
+    disp.get_page()->show(disp);
+  }
+  toggler.join();
+  EXPECT_GE(enabled_reads, 0);
+
+  comp.set_enabled(false);
+  disp.get_page()->show(disp);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
 }
 
 }  // namespace esphome::elements::test

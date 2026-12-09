@@ -180,6 +180,7 @@ struct PreparedTriangle {
   Vec2 e0, e1, e2;
   float inv_d0, inv_d1, inv_d2;
   float s;
+  bool degenerate = false;
   float min_x, max_x, min_y, max_y;
 };
 
@@ -194,10 +195,15 @@ inline PreparedTriangle prepare_triangle(Vec2 a, Vec2 b, Vec2 c) {
   tri.e1 = {c.x - b.x, c.y - b.y};
   tri.e2 = {a.x - c.x, a.y - c.y};
   auto dot2 = [](Vec2 u, Vec2 v) { return u.x * v.x + u.y * v.y; };
-  tri.inv_d0 = 1.0f / dot2(tri.e0, tri.e0);
-  tri.inv_d1 = 1.0f / dot2(tri.e1, tri.e1);
-  tri.inv_d2 = 1.0f / dot2(tri.e2, tri.e2);
-  tri.s = std::copysign(1.0f, tri.e0.x * tri.e2.y - tri.e0.y * tri.e2.x);
+  const float d0 = dot2(tri.e0, tri.e0);
+  const float d1 = dot2(tri.e1, tri.e1);
+  const float d2 = dot2(tri.e2, tri.e2);
+  tri.inv_d0 = d0 > 1e-6f ? 1.0f / d0 : 0.0f;
+  tri.inv_d1 = d1 > 1e-6f ? 1.0f / d1 : 0.0f;
+  tri.inv_d2 = d2 > 1e-6f ? 1.0f / d2 : 0.0f;
+  const float area2 = tri.e0.x * tri.e2.y - tri.e0.y * tri.e2.x;
+  tri.degenerate = std::abs(area2) < 1e-6f;
+  tri.s = std::copysign(1.0f, area2);
   tri.min_x = std::min({a.x, b.x, c.x});
   tri.max_x = std::max({a.x, b.x, c.x});
   tri.min_y = std::min({a.y, b.y, c.y});
@@ -219,6 +225,7 @@ inline float sd_prepared_triangle(float px, float py,
   const Vec2 pq1{v1.x - tri.e1.x * t1, v1.y - tri.e1.y * t1};
   const Vec2 pq2{v2.x - tri.e2.x * t2, v2.y - tri.e2.y * t2};
   const float dx = std::min({dot2(pq0, pq0), dot2(pq1, pq1), dot2(pq2, pq2)});
+  if (tri.degenerate) return std::sqrt(dx);
   const float dy = std::min({tri.s * (v0.x * tri.e0.y - v0.y * tri.e0.x),
                              tri.s * (v1.x * tri.e1.y - v1.y * tri.e1.x),
                              tri.s * (v2.x * tri.e2.y - v2.y * tri.e2.x)});

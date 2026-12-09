@@ -99,9 +99,9 @@ TEST(Color, ColorFRgb565AndLinearLut) {
 
   const LinearLut& lut = LinearLut::srgb_2_2();
   EXPECT_EQ(lut.to_linear[0], 0u);
-  EXPECT_EQ(lut.to_linear[255], 4095u);
-  EXPECT_EQ(lut.to_srgb[0], 0u);
-  EXPECT_EQ(lut.to_srgb[1023], 255u);
+  EXPECT_EQ(lut.to_linear[255], 65535u);
+  EXPECT_EQ(lut.to_srgb_low[0], 0u);
+  EXPECT_EQ(lut.to_srgb_high[1023], 255u);
   // 50% linear blend between 0 and 255 encodes near ~186 in sRGB (not 128).
   const uint8_t half_lin = lut.blend_u8(0, 255, 128);
   EXPECT_GT(half_lin, 175u);
@@ -153,6 +153,24 @@ TEST(Color, PaintAndPreparedPaintGradients) {
   const Paint conic = Paint::gradient(&scheme, GradientDirection::CONIC, box);
   EXPECT_EQ(conic.sample(12.5f, 20.5f), colors[0]);  // 12 o'clock -> 0.0
   EXPECT_EQ(conic.sample(14.5f, 22.5f), colors[1]);  // 3 o'clock -> 0.25..0.5
+}
+
+TEST(Color, LinearLutDarkPrecisionAndIdentity) {
+  const LinearLut& lut = LinearLut::srgb_2_2();
+  for (int v = 0; v <= 255; ++v) {
+    const uint8_t u = static_cast<uint8_t>(v);
+    EXPECT_EQ(lut.blend_u8(u, u, 128), u);
+    EXPECT_EQ(lut.blend_u8(0, u, 255), u);
+    EXPECT_EQ(lut.blend_u8(u, 255, 0), u);
+  }
+  EXPECT_GT(lut.blend_u8(0, 10, 128), 0u);
+  const uint8_t mid_dark = lut.blend_u8(4, 12, 128);
+  EXPECT_GT(mid_dark, 4u);
+  EXPECT_LT(mid_dark, 12u);
+
+  const LinearLut built = LinearLut::build(2.2f);
+  EXPECT_EQ(built.blend_u8(8, 8, 128), 8u);
+  EXPECT_EQ(built.blend_u8(0, 8, 255), 8u);
 }
 
 }  // namespace esphome::elements::test

@@ -22,10 +22,11 @@ void ElementComponent::setup() {
   // argument.
   if (display_ != nullptr) {
     display::display_writer_t writer = [this](display::Display& it) {
-      if (!enabled_) {
+      auto guard = lock();
+      if (!enabled_.load(std::memory_order_acquire)) {
         it.clear();
       } else {
-        draw(it);
+        draw_locked_(it, make_frame_context_(false));
       }
     };
     display_->show_page(new display::DisplayPage(writer));
@@ -40,15 +41,15 @@ void ElementComponent::setup() {
 
   auto guard = lock();
   setup_done_ = true;
-  if (!enabled_) {
+  if (!enabled_.load(std::memory_order_acquire)) {
     this->disable_loop();
   }
 }
 
 void ElementComponent::set_enabled(bool enabled) {
   auto guard = lock();
-  if (enabled_ == enabled) return;
-  enabled_ = enabled;
+  if (enabled_.load(std::memory_order_relaxed) == enabled) return;
+  enabled_.store(enabled, std::memory_order_release);
   if (!enabled_) {
     if (root_ != nullptr) {
       root_->update_visibility(false);

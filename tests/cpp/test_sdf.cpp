@@ -1,3 +1,6 @@
+#include <cmath>
+
+#include "canvas.h"
 #include "sdf.h"
 #include "test_framework.h"
 
@@ -197,6 +200,30 @@ TEST(Sdf, PreparedPrimitivesAndByteConversion) {
           1e-5f);
     }
   }
+}
+
+TEST(Sdf, DegenerateAndCollinearTrianglesAreFiniteAndNonFlooding) {
+  const float d_coincident =
+      sd_triangle(5.0f, 5.0f, {2.0f, 2.0f}, {2.0f, 2.0f}, {8.0f, 2.0f});
+  EXPECT_TRUE(std::isfinite(d_coincident));
+  EXPECT_GE(d_coincident, 0.0f);
+
+  const float d_point =
+      sd_triangle(2.0f, 2.0f, {2.0f, 2.0f}, {2.0f, 2.0f}, {2.0f, 2.0f});
+  EXPECT_TRUE(std::isfinite(d_point));
+  EXPECT_GE(d_point, 0.0f);
+
+  const float d_collinear =
+      sd_triangle(0.0f, 5.0f, {2.0f, 5.0f}, {6.0f, 5.0f}, {10.0f, 5.0f});
+  EXPECT_TRUE(std::isfinite(d_collinear));
+  EXPECT_GT(d_collinear, 1.5f);
+
+  Surface s;
+  EXPECT_TRUE(s.resize(16, 10, Surface::Format::RGB888));
+  s.clear({0, 0, 0, 255});
+  Canvas c(s);
+  c.fill_triangle({2.0f, 5.0f}, {6.0f, 5.0f}, {10.0f, 5.0f}, Color::WHITE);
+  EXPECT_EQ(s.get_pixel(0, 5), Color::BLACK);
 }
 
 }  // namespace esphome::elements::test

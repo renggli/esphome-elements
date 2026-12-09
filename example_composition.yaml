@@ -3,7 +3,6 @@
 # drawing, repeat, and priority elements.
 
 external_components:
-  - source: github://renggli/esphome-clock
   - source:
       type: local
       path: components
@@ -16,7 +15,7 @@ esphome:
   merge_warnings: false
 
 time:
-  - platform: homeassistant
+  - platform: sntp
     id: current_time
 
 elements:
@@ -146,14 +145,13 @@ elements:
               type: overlay
               elements:
                 - type: wave_animation
-                  speed: 0.4
                   color_scheme:
                     type: gradient
                     from: "#3e1000"
                     to: "#ff8f00"
                 - type: padding
-                  horizontal: 5
-                  vertical: 6
+                  horizontal: 3
+                  vertical: 3
                   element:
                     type: rectangle
                     border_radius: 4

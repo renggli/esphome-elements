@@ -1,7 +1,6 @@
 # Primary home configuration for the 32x32 RGB LED matrix display.
 
 external_components:
-  - source: github://renggli/esphome-clock
   - source:
       type: local
       path: components
@@ -91,22 +90,6 @@ script:
                 now_epoch, rising, setting, h, fallback_night));
           }
 
-# Timer
-timer:
-  id: default_timer
-  duration:
-    name: Timer Duration
-  start:
-    name: Timer Start
-  pause:
-    name: Timer Pause
-  stop:
-    name: Timer Stop
-  state:
-    name: Timer State
-  remaining:
-    name: Timer Remaining
-
 # Binary Sensors
 binary_sensor:
   - id: smoke_alarm
@@ -125,7 +108,7 @@ sensor:
             const float min = 0.0f, max = 40.0f;
             uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
             id(outside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
-            id(outside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
+            id(outside_temperature_text_element).set_text(str_snprintf("%.1f°", 12, x));
           } else {
             id(outside_temperature_text_element).set_text("");
           }
@@ -138,7 +121,7 @@ sensor:
             const float min = 20.0f, max = 30.0f;
             uint8_t hue = remap<int, float>(clamp(x, min, max), min, max, 0x80, 0xff);
             id(inside_temperature_text_element).set_color(ESPHSVColor(hue, 0xff, 0xff).to_rgb());
-            id(inside_temperature_text_element).set_text(str_snprintf("%.1f °C", 12, x));
+            id(inside_temperature_text_element).set_text(str_snprintf("%.1f°", 12, x));
           } else {
             id(inside_temperature_text_element).set_text("");
           }
@@ -384,13 +367,13 @@ elements:
               {bounds.x + 1.0f, bounds.y + 1.0f, bounds.w - 2.0f, bounds.h - 2.0f},
               3.0f, 1.0f, fg);
           canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 5.0f},
-                           "SMOKE", *id(font_roboto_sdf),
+                           "SMOKE", *id(font_roboto_condensed_sdf),
                            elements::Align::TOP_CENTER,
                            {.fill = fg, .size = 9.0f});
-          canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 18.0f},
-                           "ALARM", *id(font_roboto_sdf),
+          canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 17.0f},
+                           "ALARM", *id(font_roboto_condensed_sdf),
                            elements::Align::TOP_CENTER,
-                           {.fill = fg, .size = 8.5f});
+                           {.fill = fg, .size = 9.0f});
       # Hardware & Electrical Faults
       - type: vertical
         id: hardware_fault_element
@@ -398,8 +381,11 @@ elements:
           - type: static_text
             id: hardware_fault_header_text_element
             font: font_roboto_sdf
-            font_size: 8.5
+            font_size: 9
             color: red_500
+            scroll_mode: LEFT_TO_RIGHT
+            scroll_speed: 20
+            scroll_overflow_only: true
           - type: static_text
             id: hardware_faults_text_element
             font: font_roboto_sdf
@@ -427,8 +413,11 @@ elements:
                 - type: static_text
                   id: weather_warning_header_text_element
                   font: font_roboto_sdf
-                  font_size: 8.5
+                  font_size: 9
                   color: yellow_500
+                  scroll_mode: LEFT_TO_RIGHT
+                  scroll_speed: 20
+                  scroll_overflow_only: true
                 - type: static_text
                   id: weather_warning_text_element
                   font: font_roboto_sdf
@@ -442,35 +431,99 @@ elements:
           - type: static_text
             id: message_text_element
             font: font_roboto_sdf
-            font_size: 10
+            font_size: 11
             scroll_mode: LEFT_TO_RIGHT
             scroll_speed: 24 # pixel per second
-            color: deep_purple_400
+            color_scheme:
+              type: rainbow
           # Time and Date
           - type: timeout
             id: time_element
             duration: 10s
+            on_hide:
+              - elements.go_to:
+                  id: time_header_sequence
+                  index: 0
+                  transition: none
             element:
-              type: vertical
+              type: flex
+              direction: column
               elements:
+                - type: overlay
+                  flex_basis: 10
+                  elements:
+                    - type: rectangle
+                      fill: "#051633"
+                    - type: sequence
+                      id: time_header_sequence
+                      transition: slide_up
+                      transition_duration: 350ms
+                      transition_easing: ease_in_out
+                      elements:
+                        - type: timeout
+                          duration: 2500ms
+                          element:
+                            type: dynamic_text
+                            font: font_roboto_condensed_sdf
+                            font_size: 10
+                            weight: 0.08
+                            color: white
+                            lambda: |-
+                              auto t = id(current_time).now();
+                              if (!t.is_valid()) return "";
+                              std::string day = t.strftime("%a");
+                              for (char& c : day) {
+                                if (c >= 'a' && c <= 'z') c -= 32;
+                              }
+                              return str_snprintf("%s %d", 16, day.c_str(), t.day_of_month);
+                        - type: timeout
+                          duration: 2500ms
+                          element:
+                            type: dynamic_text
+                            font: font_roboto_condensed_sdf
+                            font_size: 10
+                            weight: 0.08
+                            color: white
+                            lambda: |-
+                              auto t = id(current_time).now();
+                              if (!t.is_valid()) return "";
+                              std::string mon = t.strftime("%b");
+                              for (char& c : mon) {
+                                if (c >= 'a' && c <= 'z') c -= 32;
+                              }
+                              return str_snprintf("%s %02d", 16, mon.c_str(), t.year % 100);
                 - type: time_text
+                  flex: 1
                   time: current_time
-                  font: font_roboto_sdf
-                  font_size: 8.5
-                  color: light_blue_400
-                  format: "%a %e" # abbr weekday name, day of month
-                - type: time_text
-                  time: current_time
-                  font: font_roboto_sdf
-                  font_size: 8
-                  color: cyan_400
-                  format: "%b %Y" # abbr month name, year
-                - type: time_text
-                  time: current_time
-                  font: font_roboto_sdf
-                  font_size: 8.5
-                  color: teal_300
-                  format: "%H:%M:%S"
+                  font: font_roboto_condensed_sdf
+                  font_size: 13
+                  color: "#00e5ff"
+                  format: "%H:%M"
+                - type: custom
+                  flex_basis: 2
+                  is_active: return id(current_time).now().is_valid();
+                  draw: |-
+                    const auto t = id(current_time).now();
+                    float progress = 0.0f;
+                    if (t.is_valid()) {
+                      static int last_sec = -1;
+                      static float last_sec_t = 0.0f;
+                      if (t.second != last_sec || time < last_sec_t) {
+                        last_sec = t.second;
+                        last_sec_t = time;
+                      }
+                      const float frac = clamp(time - last_sec_t, 0.0f, 1.0f);
+                      progress = clamp((static_cast<float>(t.second) + frac) / 60.0f,
+                                       0.0f, 1.0f);
+                    }
+                    canvas.fill_rect(bounds, Color(10, 34, 51));
+                    const float w = bounds.w * progress;
+                    if (w > 0.0f) {
+                      canvas.fill_rect({bounds.x, bounds.y, w, bounds.h}, id(cyan_400));
+                      const float tip_w = std::min(w, 2.0f);
+                      canvas.fill_rect({bounds.x + w - tip_w, bounds.y, tip_w, bounds.h},
+                                       Color(128, 247, 255));
+                    }
           # Weather
           - type: timeout
             id: weather_element
@@ -528,13 +581,13 @@ elements:
                 - type: static_text
                   id: calendar_current_event_text_element
                   font: font_roboto_sdf
-                  font_size: 10
+                  font_size: 11
                   color: red_400
                   scroll_mode: LEFT_TO_RIGHT
                 - type: static_text
                   id: calendar_next_event_text_element
                   font: font_roboto_sdf
-                  font_size: 10
+                  font_size: 11
                   color: amber_700
                   scroll_mode: LEFT_TO_RIGHT
           # Dishwasher
@@ -550,13 +603,13 @@ elements:
                   - type: static_text
                     id: dishwasher_status_text_element
                     font: font_roboto_sdf
-                    font_size: 10
+                    font_size: 11
                     color: light_green_400
                     scroll_mode: LEFT_TO_RIGHT
                   - type: static_text
                     id: dishwasher_notification_text_element
                     font: font_roboto_sdf
-                    font_size: 10
+                    font_size: 11
                     color: cyan_300
                     scroll_mode: LEFT_TO_RIGHT
           # Flight
@@ -568,43 +621,24 @@ elements:
               elements:
                 - type: static_text
                   id: flight_current_flight_number_text_element
-                  font: font_roboto_sdf
+                  font: stroke
                   font_size: 7.5
                   color: amber_500
                 - type: static_text
                   id: flight_current_origin_text_element
-                  font: font_roboto_sdf
+                  font: stroke
                   font_size: 7.5
                   color: orange_300
                 - type: static_text
                   id: flight_current_destination_text_element
-                  font: font_roboto_sdf
+                  font: stroke
                   font_size: 7.5
                   color: orange_300
                 - type: static_text
                   id: flight_current_aircraft_code_text_element
-                  font: font_roboto_sdf
+                  font: stroke
                   font_size: 7.5
                   color: blue_gray_300
-          # Timer
-          - type: timeout
-            duration: 10s
-            element:
-              type: dynamic_text
-              font: font_roboto_sdf
-              font_size: 11
-              lambda: |-
-                const std::string state = id(default_timer).get_state();
-                if (state == "Stopped") return "";
-                element.set_color(
-                  state == "Expired" ? id(red_500) :
-                  state == "Paused" ? id(blue_500) :
-                  id(blue_gray_500));
-                int remaining = id(default_timer).get_remaining() / 1000;
-                int seconds = remaining % 60;
-                int minutes = (remaining - seconds) / 60;
-                const char* sign = remaining >= 0 ? "" : "-";
-                return str_snprintf("%s%d:%02d", 12, sign, abs(minutes), abs(seconds));
           # Temperature
           - type: timeout
             id: temperature_element
@@ -614,14 +648,14 @@ elements:
               elements:
                 - type: static_text
                   id: outside_temperature_text_element
-                  font: font_roboto_sdf
-                  font_size: 10
+                  font: font_roboto_condensed_sdf
+                  font_size: 13
                   scroll_mode: LEFT_TO_RIGHT
                   scroll_overflow_only: true
                 - type: static_text
                   id: inside_temperature_text_element
-                  font: font_roboto_sdf
-                  font_size: 10
+                  font: font_roboto_condensed_sdf
+                  font_size: 13
                   scroll_mode: LEFT_TO_RIGHT
                   scroll_overflow_only: true
           # Air Quality
@@ -633,13 +667,19 @@ elements:
                 - type: static_text
                   id: air_quality_label_text_element
                   font: font_roboto_sdf
-                  font_size: 8.5
+                  font_size: 9
                   color: orange_400
+                  scroll_mode: LEFT_TO_RIGHT
+                  scroll_speed: 20
+                  scroll_overflow_only: true
                 - type: static_text
                   id: air_quality_value_text_element
                   font: font_roboto_sdf
-                  font_size: 10.5
+                  font_size: 11
                   color: white
+                  scroll_mode: LEFT_TO_RIGHT
+                  scroll_speed: 20
+                  scroll_overflow_only: true
           # Pollen
           - type: timeout
             duration: 10s
@@ -649,15 +689,18 @@ elements:
                 - type: static_text
                   id: pollen_type_text_element
                   font: font_roboto_sdf
-                  font_size: 8.5
+                  font_size: 9
                   color: yellow_500
                   scroll_mode: LEFT_TO_RIGHT
                   scroll_overflow_only: true
                 - type: static_text
                   id: pollen_value_text_element
                   font: font_roboto_sdf
-                  font_size: 10.5
+                  font_size: 11
                   color: amber_300
+                  scroll_mode: LEFT_TO_RIGHT
+                  scroll_speed: 20
+                  scroll_overflow_only: true
           # Sun, Moon, and Wind
           - type: timeout
             duration: 10s
@@ -685,9 +728,10 @@ elements:
                   float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
                   float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
                   canvas.fill_circle({pos_x, pos_y}, offset, id(yellow_500));
-                  canvas.printf({center_x, center_y + 1.0f}, *id(font_roboto_sdf),
+                  canvas.printf({center_x, center_y + 1.0f},
+                    elements::StrokeFont::instance(),
                     elements::Align::TOP_CENTER,
-                    {.fill = id(yellow_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 8.0f},
+                    {.fill = id(yellow_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
                     "%.0f°", elevation);
                 }
                 // Moon
@@ -703,9 +747,10 @@ elements:
                   }
                   canvas.stroke_circle({pos_x, pos_y}, offset, 1.0f, id(gray_500));
                   if (!has_sun) {
-                    canvas.printf({center_x, center_y - 1.0f}, *id(font_roboto_sdf),
+                    canvas.printf({center_x, center_y - 1.0f},
+                      elements::StrokeFont::instance(),
                       elements::Align::TOP_CENTER,
-                      {.fill = id(gray_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 8.0f},
+                      {.fill = id(gray_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
                       "%.0f°", elevation);
                   }
                 }
@@ -720,9 +765,10 @@ elements:
                         {center_x + (radius + offset) * ca, center_y + (radius + offset) * sa},
                         1.0f, id(light_blue_500));
                   }
-                  canvas.printf({center_x, center_y - offset}, *id(font_roboto_sdf),
+                  canvas.printf({center_x, center_y - offset},
+                      elements::StrokeFont::instance(),
                       elements::Align::BOTTOM_CENTER,
-                      {.fill = id(light_blue_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 8.0f},
+                      {.fill = id(light_blue_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
                       "%.0f", id(wind_speed).state);
                 }
           # Analog Clock

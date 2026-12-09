@@ -1,7 +1,6 @@
 # Selection TransitionType (all 11 modes) and TransitionEasing (all 4 curves) showcase.
 
 external_components:
-  - source: github://renggli/esphome-clock
   - source:
       type: local
       path: components
@@ -53,7 +52,7 @@ elements:
             - &label
               type: static_text
               font: font_roboto_sdf
-              font_size: 8.5
+              font_size: 9
               outline_color: "#000000"
               outline_width: 0.6
               color: "#ffffff"
@@ -75,7 +74,7 @@ elements:
           type: overlay
           elements:
             - { <<: *transition_seq, transition: dissolve }
-            - { <<: *label, text: "DISSOLVE" }
+            - { <<: *label, font_size: 7.5, letter_spacing: -0.5, text: "DISSOLVE" }
 
       # 4. Slide Left
       - type: timeout

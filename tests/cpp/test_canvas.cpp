@@ -737,4 +737,36 @@ TEST(Canvas, StrokeLineRowSpanMatchesReferenceSdfAndNarrowDiagonal) {
   }
 }
 
+TEST(Canvas, ResolveTextOriginCentersSubpixelWithoutFloorBias) {
+  const TextMetrics m{
+      .width = 19.5f,
+      .height = 9.9f,
+      .ascent = 8.1f,
+      .descent = 2.1f,
+      .x_offset = 0.0f,
+  };
+
+  const Vec2 center =
+      Canvas::resolve_text_origin({16.0f, 5.0f}, m, Align::CENTER);
+  EXPECT_NEAR(center.x, 6.25f, 1e-4f);
+  EXPECT_NEAR(center.y, 0.05f, 1e-4f);
+  EXPECT_NEAR(center.x + 0.5f * m.width, 16.0f, 1e-4f);
+  EXPECT_NEAR(center.y + 0.5f * m.height, 5.0f, 1e-4f);
+
+  const Vec2 tl =
+      Canvas::resolve_text_origin({2.5f, 3.25f}, m, Align::TOP_LEFT);
+  EXPECT_NEAR(tl.x, 2.5f, 1e-4f);
+  EXPECT_NEAR(tl.y, 3.25f, 1e-4f);
+
+  const Vec2 br =
+      Canvas::resolve_text_origin({30.0f, 28.0f}, m, Align::BOTTOM_RIGHT);
+  EXPECT_NEAR(br.x, 10.5f, 1e-4f);
+  EXPECT_NEAR(br.y, 18.1f, 1e-4f);
+
+  const Vec2 bl_ctr =
+      Canvas::resolve_text_origin({16.0f, 12.0f}, m, Align::BASELINE_CENTER);
+  EXPECT_NEAR(bl_ctr.x, 6.25f, 1e-4f);
+  EXPECT_NEAR(bl_ctr.y, 3.9f, 1e-4f);
+}
+
 }  // namespace esphome::elements::test

@@ -76,8 +76,6 @@ jobs:
             esphome-version: stable
           - file: example_composition.yaml
             esphome-version: stable
-          - file: example_fonts.yaml
-            esphome-version: stable
           - file: example_text.yaml
             esphome-version: stable
           - file: example_transitions.yaml

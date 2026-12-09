@@ -4,7 +4,6 @@ substitutions:
 packages:
   colors: !include assets/colors/tango.yaml
 external_components:
-  - source: github://renggli/esphome-clock
   - source:
       type: local
       path: components

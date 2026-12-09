@@ -1500,12 +1500,12 @@ Vec2 Canvas::resolve_text_origin(Vec2 pos, const TextMetrics& m, Align align) {
   float tx = pos.x;
   float ty = pos.y;
   if (ax == Align::CENTER_HORIZONTAL) {
-    tx -= std::floor(0.5f * m.width);
+    tx -= 0.5f * m.width;
   } else if (ax == Align::RIGHT) {
     tx -= m.width;
   }
   if (ay == Align::CENTER_VERTICAL) {
-    ty -= std::floor(0.5f * m.height);
+    ty -= 0.5f * m.height;
   } else if (ay == Align::BASELINE) {
     ty -= m.ascent;
   } else if (ay == Align::BOTTOM) {

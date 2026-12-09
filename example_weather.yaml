@@ -1,7 +1,6 @@
 # Weather showcase covering all 14 WeatherCondition enum values across day and night modes.
 
 external_components:
-  - source: github://renggli/esphome-clock
   - source:
       type: local
       path: components

@@ -62,7 +62,7 @@ When ESPHome's `web_server:` component is enabled, `elements` exposes a live, si
 
 [![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
 
-For a complete configuration example demonstrating various features, refer to [elements.yaml](elements.yaml), [screen.yaml](screen.yaml), [example_text.yaml](example_text.yaml), [example_fonts.yaml](example_fonts.yaml), [example_composition.yaml](example_composition.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), [example_blends.yaml](example_blends.yaml), and [example_weather.yaml](example_weather.yaml).
+For a complete configuration example demonstrating various features, refer to [elements.yaml](elements.yaml), [screen.yaml](screen.yaml), [example_text.yaml](example_text.yaml), [example_composition.yaml](example_composition.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), [example_blends.yaml](example_blends.yaml), and [example_weather.yaml](example_weather.yaml).
 
 ## Elements
 
@@ -432,7 +432,7 @@ Direct children of `flex`, `horizontal`, and `vertical` also support CSS-style s
 - **flex_shrink** (Optional, float): Shrink factor when total `flex_basis` exceeds the container size (default `1.0`).
 - **flex** (Optional, float): Shorthand for `flex_grow` with `flex_basis: 0` (cannot be combined with `flex_grow`).
 
-The following example displays a fixed 8px header above two weighted rows with a 1px gap:
+The following example displays a fixed 10px header above a growing time body with a 1px gap:
 
 ```yaml
 type: flex
@@ -440,16 +440,16 @@ direction: column
 gap: 1
 elements:
   - type: static_text
-    flex_basis: 8
+    flex_basis: 10
     font: font_roboto_sdf
-    font_size: 8
+    font_size: 9
     text: "Time"
   - type: time_text
     flex: 2
     time: current_time
     font: font_roboto_sdf
-    font_size: 10
-    format: "%H:%M:%S"
+    font_size: 12
+    format: "%H:%M"
 ```
 
 ### Selection Elements

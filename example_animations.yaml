@@ -1,7 +1,6 @@
 # Animations showcase covering all 27 animation types, 37 3D shapes, and all 3 SolidMode values.
 
 external_components:
-  - source: github://renggli/esphome-clock
   - source:
       type: local
       path: components

@@ -1,7 +1,6 @@
 # BlendMode & layer alpha showcase covering all 6 BlendMode values (normal, add, screen, multiply, lighten, darken).
 
 external_components:
-  - source: github://renggli/esphome-clock
   - source:
       type: local
       path: components
@@ -117,7 +116,7 @@ elements:
                   element: { <<: *hud_label, text: "SCREEN" }
                 - type: timeout
                   duration: 10s
-                  element: { <<: *hud_label, text: "MULTIPLY" }
+                  element: { <<: *hud_label, letter_spacing: -0.5, text: "MULTIPLY" }
                 - type: timeout
                   duration: 10s
                   element: { <<: *hud_label, text: "LIGHTEN" }
@@ -145,4 +144,4 @@ elements:
                   alpha = 1.0f - (elapsed - 6000) / 3000.0f;
                 }
                 id(blend_stage).set_alpha(1, alpha);
-                return str_snprintf("ALPHA %.1f", 12, alpha);
+                return str_snprintf("%.0f%%", 8, alpha * 100.0f);

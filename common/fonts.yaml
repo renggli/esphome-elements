@@ -5,3 +5,9 @@
   spread: 4
   glyphsets:
     - GF_Latin_Core
+- id: font_roboto_condensed_sdf
+  file: "gfonts://Roboto Condensed"
+  atlas_size: 24
+  spread: 4
+  glyphsets:
+    - GF_Latin_Core

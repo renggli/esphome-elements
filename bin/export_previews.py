@@ -1414,7 +1414,7 @@ void render_composition_previews() {{
     hdr_bg.set_fill_scheme(&kScheme_header_blue);
     StaticTextElement hdr_txt(nullptr, nullptr);
     hdr_txt.set_font(&kFont_roboto_sdf);
-    hdr_txt.set_font_size(7.5f);
+    hdr_txt.set_font_size(9.0f);
     hdr_txt.set_color(Color::WHITE);
     hdr_txt.set_text("TIME");
     OverlayElement hdr(nullptr, nullptr);
@@ -1425,7 +1425,7 @@ void render_composition_previews() {{
     body_bg.set_fill_scheme(&kScheme_navy_fill);
     TimeTextElement body_txt(nullptr, nullptr);
     body_txt.set_font(&kFont_roboto_sdf);
-    body_txt.set_font_size(9.5f);
+    body_txt.set_font_size(12.0f);
     body_txt.set_color(Color(0, 229, 255));
     body_txt.set_time(&rtc);
     body_txt.set_format("%H:%M");
@@ -1436,7 +1436,7 @@ void render_composition_previews() {{
     FlexElement flex(nullptr, nullptr);
     flex.set_direction(FlexDirection::COLUMN);
     flex.set_gap(1);
-    flex.add_element(&hdr, FlexItem{{.grow = 0.0f, .shrink = 1.0f, .basis = 9}});
+    flex.add_element(&hdr, FlexItem{{.grow = 0.0f, .shrink = 1.0f, .basis = 10}});
     flex.add_element(&body, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
     render_element_once("{out_dir_str}/comp_fixed_grow.rgb", flex);
   }}

@@ -92,8 +92,9 @@ TEST(ImageElement, UpscaleDrawsExpandedRegion) {
   TestCanvas canvas(8, 8);
   elem.draw(canvas, Rect<float>{1, 1, 6, 6}, make_ctx());
   EXPECT_EQ(canvas.get_pixel(1, 1), Color(0, 0, 255));
-  EXPECT_EQ(canvas.get_pixel(2, 2), Color(0, 0, 255));
-  EXPECT_EQ(canvas.get_pixel(3, 3), Color::BLACK);
+  EXPECT_GT(canvas.get_pixel(2, 2).b, 120);
+  EXPECT_LT(canvas.get_pixel(3, 3).b, canvas.get_pixel(2, 2).b);
+  EXPECT_EQ(canvas.get_pixel(4, 4), Color::BLACK);
 }
 
 TEST(ImageElement, ScaledCacheReuseInvalidationAndHideRelease) {
@@ -163,7 +164,9 @@ TEST(ImageElement, OpaqueBlackPreservedAndTransparencyAndWhiteLeakFixed) {
 
   EXPECT_EQ(canvas.get_pixel(0, 0), Color(0, 0, 0));
   EXPECT_EQ(canvas.get_pixel(2, 0), Color(0, 0, 0));
-  EXPECT_EQ(canvas.get_pixel(0, 2), Color(100, 120, 140));
+  EXPECT_GT(canvas.get_pixel(0, 2).b, 80);
+  EXPECT_LT(canvas.get_pixel(0, 2).b, 140);
+  EXPECT_EQ(canvas.get_pixel(0, 3), Color(100, 120, 140));
   // Outside image retains background.
   EXPECT_EQ(canvas.get_pixel(5, 5), Color(50, 60, 70));
 
@@ -189,6 +192,25 @@ TEST(ImageElement, OpaqueBlackPreservedAndTransparencyAndWhiteLeakFixed) {
 
   EXPECT_EQ(canvas.get_pixel(0, 0), Color(0, 0, 0));
   EXPECT_EQ(canvas.get_pixel(1, 0), Color(50, 60, 70));
+}
+
+TEST(ImageElement, ImageElementUpscaleUsesBilinearSmoothing) {
+  image::Image img(2, 1);
+  img.set_has_transparency(false);
+  img.set_pixel_raw(0, 0, Color(255, 0, 0, 255));
+  img.set_pixel_raw(1, 0, Color(0, 0, 255, 255));
+
+  ImageElement elem(nullptr, nullptr);
+  elem.set_image(&img);
+  elem.set_scale(2.0f);  // 4x2 output
+  elem.set_anchor({.fraction = {.x = 0.0f, .y = 0.0f}});
+  elem.set_align(Align::TOP_LEFT);
+
+  TestCanvas c(6, 4);
+  elem.draw(c, Rect<float>{0.0f, 0.0f, 4.0f, 2.0f}, make_ctx());
+  const Color p1 = c.get_pixel(1, 0);
+  const Color p2 = c.get_pixel(2, 0);
+  EXPECT_TRUE((p1.r > 40 && p1.b > 40) || (p2.r > 40 && p2.b > 40));
 }
 
 }  // namespace esphome::elements::test

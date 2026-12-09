@@ -98,6 +98,12 @@ class ColorTests(unittest.TestCase):
 
         self.assertEqual(len(color._compute_sampled_data(lambda p: (0.0, 1.0, 1.0), 1)), 1)
 
+        for bad_fraction in (float("inf"), float("-inf"), float("nan")):
+            with self.assertRaises(cv.Invalid):
+                color.COLOR_SCHEME_SCHEMA(
+                    {"type": "static", "color": "#ff0000", "fraction": bad_fraction}
+                )
+
         cfg = color.COLOR_SCHEME_SCHEMA({"type": "gradient", "from": "#ff0000", "to": "#0000ff", "steps": 3})
         var, main_cpp, _ = test_helpers.run_to_code(color.color_scheme_to_code(cfg))
         self.assertIn("ColorScheme(", main_cpp)

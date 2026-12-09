@@ -45,5 +45,8 @@ class ImageElementTests(unittest.TestCase):
         self.assertIn("im2->set_scale(0.5f)", cpp_scaled)
         self.assertIn("Align::BOTTOM_RIGHT", cpp_scaled)
 
-        with self.assertRaises(cv.Invalid):
-            element_registry.TYPED_ELEMENT_SCHEMA({"type": "image", "id": "im_bad", "scale": -0.5})
+        for bad_scale in (-0.5, 0.0, float("inf"), float("-inf"), float("nan")):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(
+                    {"type": "image", "id": "im_bad", "scale": bad_scale}
+                )

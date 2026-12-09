@@ -418,4 +418,31 @@ TEST(Font, BitmapFontMeasureLeadingMissingGlyph) {
   EXPECT_GT(c.pixel_count_in(Rect<int>{4, 2, 12, 4}), 0);
 }
 
+TEST(Font, BitmapFontHonorsFractionalVerticalOrigin) {
+  const uint8_t full_block[] = {255, 255, 255, 255, 255, 255};
+  const font::Glyph glyphs[] = {{'X', full_block, 4, 0, 0, 2, 3}};
+  font::Font font(glyphs, 1, 3, 4, 1, 0, 0, 8);
+  BitmapFont bf(&font);
+
+  TestCanvas c0(10, 10), c1(10, 10);
+  c0->draw_text({2.0f, 2.0f}, "X", bf, Align::TOP_LEFT,
+                {.fill = Paint::solid(Color::WHITE)});
+  {
+    auto tr = c1->push_translate(0.0f, 0.4f);
+    c1->draw_text({2.0f, 2.0f}, "X", bf, Align::TOP_LEFT,
+                  {.fill = Paint::solid(Color::WHITE)});
+  }
+
+  bool differs = false;
+  for (int y = 0; y < 10 && !differs; ++y) {
+    for (int x = 0; x < 10; ++x) {
+      if (c0.get_pixel(x, y) != c1.get_pixel(x, y)) {
+        differs = true;
+        break;
+      }
+    }
+  }
+  EXPECT_TRUE(differs);
+}
+
 }  // namespace esphome::elements::test

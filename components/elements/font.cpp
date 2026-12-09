@@ -544,18 +544,23 @@ TextMetrics BitmapFont::measure(std::string_view text,
 
 void BitmapFont::draw(Canvas& canvas, float x, float y, std::string_view text,
                       const TextStyle& style) const {
+  draw_measured(canvas, x, y, text, style, measure(text, style));
+}
+
+void BitmapFont::draw_measured(Canvas& canvas, float x, float y,
+                               std::string_view text, const TextStyle& style,
+                               const TextMetrics& metrics) const {
 #ifdef ELEMENTS_HAS_FONT
   if (font_ == nullptr || text.empty() || canvas.is_empty() ||
       style.fill.is_invisible()) {
     return;
   }
 
-  const TextMetrics metrics = measure(text, style);
   const PreparedPaint pp =
       PreparedPaint::prepare(style.fill, canvas.origin().x, canvas.origin().y);
   if (pp.is_invisible) return;
 
-  const int base_sy = static_cast<int>(std::lround(y + canvas.origin().y));
+  const float surf_y = y + canvas.origin().y;
   const uint8_t bpp_max = static_cast<uint8_t>((1u << bpp_) - 1u);
   const float inv_bpp_max =
       bpp_max > 0 ? 1.0f / static_cast<float>(bpp_max) : 1.0f;
@@ -569,8 +574,7 @@ void BitmapFont::draw(Canvas& canvas, float x, float y, std::string_view text,
     if (glyph == nullptr) {
       if (!font_->get_glyphs().empty()) {
         const int gw = font_->get_glyphs()[0].advance;
-        draw_missing_glyph_box(canvas, pen_x - canvas.origin().x,
-                               static_cast<float>(base_sy) - canvas.origin().y,
+        draw_missing_glyph_box(canvas, pen_x - canvas.origin().x, y,
                                static_cast<float>(gw),
                                static_cast<float>(height_), style);
         pen_x += static_cast<float>(gw) + style.letter_spacing;
@@ -584,14 +588,21 @@ void BitmapFont::draw(Canvas& canvas, float x, float y, std::string_view text,
     const bool subpixel_x = fx > 1e-3f && fx < 1.0f - 1e-3f;
     const int x_shift = fx >= 1.0f - 1e-3f ? 1 : 0;
 
-    const int gy0 = base_sy + glyph->offset_y;
+    const float gy_start = surf_y + static_cast<float>(glyph->offset_y);
+    const int iy0 = static_cast<int>(std::floor(gy_start));
+    const float fy = gy_start - static_cast<float>(iy0);
+    const bool subpixel_y = fy > 1e-3f && fy < 1.0f - 1e-3f;
+    const int y_shift = fy >= 1.0f - 1e-3f ? 1 : 0;
+
     const uint8_t* data = glyph->data;
     uint8_t bitmask = 0;
     uint8_t pixel_data = 0;
 
     for (int gy = 0; gy < glyph->height; ++gy) {
-      const int sy = gy0 + gy;
-      const bool row_visible = sy >= clip.y && sy < clip.y2();
+      const int sy = iy0 + gy;
+      const bool row_vis =
+          subpixel_y ? (sy >= clip.y - 1 && sy < clip.y2())
+                     : (sy + y_shift >= clip.y && sy + y_shift < clip.y2());
       for (int gx = 0; gx < glyph->width; ++gx) {
         uint8_t pixel = 0;
         for (uint8_t bit = 0; bit < bpp_; ++bit) {
@@ -603,13 +614,25 @@ void BitmapFont::draw(Canvas& canvas, float x, float y, std::string_view text,
                                        ((pixel_data & bitmask) != 0 ? 1u : 0u));
           bitmask >>= 1;
         }
-        if (!row_visible || pixel == 0) continue;
+        if (!row_vis || pixel == 0) continue;
         const float cov = static_cast<float>(pixel) * inv_bpp_max;
-        if (subpixel_x) {
-          canvas.blend_surface_paint(ix0 + gx, sy, pp, cov * (1.0f - fx));
-          canvas.blend_surface_paint(ix0 + gx + 1, sy, pp, cov * fx);
+        if (subpixel_x && subpixel_y) {
+          const float wx0 = 1.0f - fx;
+          const float wy0 = 1.0f - fy;
+          canvas.blend_surface_paint(ix0 + gx, sy, pp, cov * wx0 * wy0);
+          canvas.blend_surface_paint(ix0 + gx + 1, sy, pp, cov * fx * wy0);
+          canvas.blend_surface_paint(ix0 + gx, sy + 1, pp, cov * wx0 * fy);
+          canvas.blend_surface_paint(ix0 + gx + 1, sy + 1, pp, cov * fx * fy);
+        } else if (subpixel_x) {
+          canvas.blend_surface_paint(ix0 + gx, sy + y_shift, pp,
+                                     cov * (1.0f - fx));
+          canvas.blend_surface_paint(ix0 + gx + 1, sy + y_shift, pp, cov * fx);
+        } else if (subpixel_y) {
+          canvas.blend_surface_paint(ix0 + gx + x_shift, sy, pp,
+                                     cov * (1.0f - fy));
+          canvas.blend_surface_paint(ix0 + gx + x_shift, sy + 1, pp, cov * fy);
         } else {
-          canvas.blend_surface_paint(ix0 + gx + x_shift, sy, pp, cov);
+          canvas.blend_surface_paint(ix0 + gx + x_shift, sy + y_shift, pp, cov);
         }
       }
     }
@@ -622,6 +645,7 @@ void BitmapFont::draw(Canvas& canvas, float x, float y, std::string_view text,
   (void)y;
   (void)text;
   (void)style;
+  (void)metrics;
 #endif
 }
 

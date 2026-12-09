@@ -45,7 +45,7 @@ WEATHER_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
             cv.enum(WEATHER_CONDITIONS, upper=True, space="_"),
         ),
         cv.Optional(CONF_NIGHT, default=False): cv.boolean,
-        cv.Optional(CONF_SPEED, default=1.0): cv.float_range(min=0.0),
+        cv.Optional(CONF_SPEED, default=1.0): shared.finite_float_range(min=0.0),
     }
 )
 

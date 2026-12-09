@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "delegate_element.h"
 #include "font.h"
 #include "mocks/test_helpers.h"
@@ -589,6 +591,78 @@ TEST(TextElement, StrokeFontStylingAndSubpixelScroll) {
     }
   }
   EXPECT_TRUE(differs);
+}
+
+namespace {
+
+class CountingMockFont : public MockFont {
+ public:
+  using MockFont::MockFont;
+
+  TextMetrics measure(std::string_view text,
+                      const TextStyle& style = {}) const override {
+    measure_calls++;
+    return MockFont::measure(text, style);
+  }
+
+  mutable int measure_calls = 0;
+};
+
+}  // namespace
+
+TEST(TextElement, ScrollExitWaitsForOutlineAndAvoidsDoubleMeasure) {
+  // Part 1: Outlined scrolling text does not report completion while outline is
+  // still visible inside bounds.
+  StaticTextElement el(nullptr, nullptr);
+  el.set_font(&StrokeFont::instance());
+  el.set_text("I");
+  el.set_font_size(10.0f);
+  el.set_outline_color(Color(0, 255, 0));
+  el.set_outline_width(3.0f);
+  el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  el.set_scroll_speed(10.0f);
+  int completed = 0;
+  el.add_on_complete_callback([&](Element*) { completed++; });
+  el.update_visibility(true);
+
+  const Rect<float> bounds{0, 0, 10, 16};
+  const TextMetrics m = StrokeFont::instance().measure(
+      "I", {.outline_width = 3.0f, .size = 10.0f});
+
+  TestCanvas prime(10, 16);
+  el.update_state(make_ctx(0));
+  el.draw(prime, bounds, make_ctx(0));
+
+  // At dist = bounds.w + m.width + 1.0f, glyph extent has exited [-width..0)
+  // while the 3.0px green outline still reaches +2.0px into bounds.
+  const uint32_t t_mid =
+      static_cast<uint32_t>(std::lround((10.0f + m.width + 1.0f) * 100.0f));
+  TestCanvas mid(10, 16);
+  el.update_state(make_ctx(t_mid));
+  el.draw(mid, bounds, make_ctx(t_mid));
+  EXPECT_EQ(completed, 0);
+  EXPECT_GT(mid.pixel_count_in(Rect<int>{0, 0, 3, 16}), 0);
+
+  const uint32_t t_done =
+      static_cast<uint32_t>(std::lround((10.0f + m.width + 5.0f) * 100.0f));
+  TestCanvas done(10, 16);
+  el.update_state(make_ctx(t_done));
+  el.draw(done, bounds, make_ctx(t_done));
+  EXPECT_GE(completed, 1);
+
+  // Part 2: Overflow scroll measures text only once on initial overflow frame.
+  CountingMockFont counting_font(6, 8);
+  StaticTextElement ovf(nullptr, nullptr);
+  ovf.set_font(&counting_font);
+  ovf.set_text("OVERFLOWING_TEXT");
+  ovf.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  ovf.set_scroll_overflow_only(true);
+  ovf.set_scroll_speed(10.0f);
+  ovf.update_visibility(true);
+
+  TestCanvas c_ovf(16, 10);
+  ovf.draw(c_ovf, Rect<float>{0, 0, 16, 10}, make_ctx(0));
+  EXPECT_EQ(counting_font.measure_calls, 1);
 }
 
 }  // namespace esphome::elements::test

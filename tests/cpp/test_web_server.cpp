@@ -1,5 +1,7 @@
+#include <atomic>
 #include <cstdint>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "component.h"
@@ -19,7 +21,10 @@ std::vector<uint16_t> decode_frame_packet(const std::vector<uint8_t>& pkt,
   format_out = pkt[1];
   width_out = static_cast<uint16_t>(pkt[2] | (pkt[3] << 8));
   height_out = static_cast<uint16_t>(pkt[4] | (pkt[5] << 8));
-  const uint16_t plen = static_cast<uint16_t>(pkt[6] | (pkt[7] << 8));
+  const uint32_t plen = static_cast<uint32_t>(pkt[6]) |
+                        (static_cast<uint32_t>(pkt[7]) << 8) |
+                        (static_cast<uint32_t>(pkt[8]) << 16) |
+                        (static_cast<uint32_t>(pkt[9]) << 24);
   if (pkt.size() != FRAME_HEADER_SIZE + plen) return {};
 
   const size_t total = static_cast<size_t>(width_out) * height_out;
@@ -212,6 +217,72 @@ TEST(WebServer, HandlerRoutesStreamFrameAndPreviewHtml) {
                    ok_preview.response_bytes().end());
   EXPECT_TRUE(html.find("<canvas") != std::string::npos);
   EXPECT_TRUE(html.find("/stream") != std::string::npos);
+}
+
+TEST(WebServer, EncodeFrameLarge320x480RoundTrip) {
+  constexpr uint16_t kW = 320;
+  constexpr uint16_t kH = 480;
+  std::vector<uint16_t> pixels(static_cast<size_t>(kW) * kH);
+  for (size_t i = 0; i < pixels.size(); ++i) {
+    pixels[i] = static_cast<uint16_t>((i * 2654435761u) >> 16);
+  }
+  std::vector<uint8_t> out;
+  const size_t encoded = encode_frame_rgb565(pixels.data(), kW, kH, out);
+  EXPECT_EQ(encoded, out.size());
+  EXPECT_EQ(out.size(), FRAME_HEADER_SIZE + pixels.size() * 2);
+
+  uint16_t dw = 0, dh = 0;
+  uint8_t fmt = 0;
+  auto decoded = decode_frame_packet(out, dw, dh, fmt);
+  EXPECT_EQ(dw, kW);
+  EXPECT_EQ(dh, kH);
+  EXPECT_EQ(fmt, FRAME_FORMAT_RGB565_RAW);
+  ASSERT_TRUE(decoded.size() == pixels.size());
+  EXPECT_EQ(decoded[0], pixels[0]);
+  EXPECT_EQ(decoded.back(), pixels.back());
+}
+
+TEST(WebServer, ConcurrentPublishAndStreamRequestSafe) {
+  web_server_base::WebServerBase ws;
+  web_server_base::global_web_server_base = &ws;
+
+  MockDisplay disp(32, 32);
+  MockElement root;
+  std::atomic<uint8_t> tint{10};
+  root.draw_callback = [&](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(tint.load(), 100, 150));
+  };
+
+  ElementComponent comp;
+  comp.set_display(&disp);
+  comp.set_root(&root);
+  comp.setup();
+
+  ASSERT_TRUE(ws.handlers().size() == 1);
+  auto* handler = ws.handlers()[0].get();
+
+  comp.loop();
+  comp.draw(disp, false);
+
+  std::atomic<bool> stop{false};
+  std::thread drawer([&]() {
+    for (int i = 0; i < 80; ++i) {
+      tint.store(static_cast<uint8_t>(20 + (i % 200)));
+      comp.draw(disp, false);
+    }
+    stop.store(true);
+  });
+
+  while (!stop.load()) {
+    AsyncWebServerRequest req(HTTP_GET, "/stream");
+    handler->handleRequest(&req);
+    EXPECT_EQ(req.response_code(), 200);
+    uint16_t dw = 0, dh = 0;
+    uint8_t fmt = 0;
+    auto pixels = decode_frame_packet(req.response_bytes(), dw, dh, fmt);
+    EXPECT_EQ(pixels.size(), size_t(32 * 32));
+  }
+  drawer.join();
 }
 
 }  // namespace esphome::elements::test

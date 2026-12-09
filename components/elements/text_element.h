@@ -191,6 +191,7 @@ class TextElement : public Element {
   Vec2 measured_point_{};
   Vec2 measured_position_{};
   Vec2 measured_extent_{};
+  TextMetrics measured_metrics_{};
   Align measured_align_ = Align::CENTER;
 };
 

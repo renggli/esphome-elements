@@ -25,7 +25,8 @@ inline uint8_t mul_u8(uint8_t a, uint8_t b) {
 }
 
 inline uint8_t cov_to_u8(float cov) {
-  return static_cast<uint8_t>(std::clamp(cov, 0.0f, 1.0f) * 255.0f + 0.5f);
+  if (!(cov > 0.0f)) return 0;
+  return static_cast<uint8_t>(std::min(cov, 1.0f) * 255.0f + 0.5f);
 }
 
 inline uint8_t unpremul_channel(uint8_t premul, uint8_t a) {
@@ -336,35 +337,44 @@ void draw_sampled_rgba(Surface& target, const Rect<int>& vis,
         acc_a = static_cast<uint32_t>(
             std::lround(p00.a * w00 + p10.a * w10 + p01.a * w01 + p11.a * w11));
       } else {
-        // BOX area-averaging over [u0, u1) x [v0, v1) in source pixels.
-        const int x0 =
-            std::clamp(static_cast<int>(std::floor((local_x - 0.5f) * scale_x)),
-                       0, sw - 1);
-        const int x1 =
-            std::clamp(static_cast<int>(std::ceil((local_x + 0.5f) * scale_x)),
-                       x0 + 1, sw);
-        const int y0 =
-            std::clamp(static_cast<int>(std::floor((local_y - 0.5f) * scale_y)),
-                       0, sh - 1);
-        const int y1 =
-            std::clamp(static_cast<int>(std::ceil((local_y + 0.5f) * scale_y)),
-                       y0 + 1, sh);
-        uint32_t cnt = 0;
+        // Exact 2D fractional area-weighted BOX filter over [u0, u1) x [v0,
+        // v1).
+        const float u0 = std::clamp((local_x - 0.5f) * scale_x, 0.0f,
+                                    static_cast<float>(sw));
+        const float u1 = std::clamp((local_x + 0.5f) * scale_x, 0.0f,
+                                    static_cast<float>(sw));
+        const float v0 = std::clamp((local_y - 0.5f) * scale_y, 0.0f,
+                                    static_cast<float>(sh));
+        const float v1 = std::clamp((local_y + 0.5f) * scale_y, 0.0f,
+                                    static_cast<float>(sh));
+        if (u1 <= u0 || v1 <= v0) continue;
+        const int x0 = std::clamp(static_cast<int>(std::floor(u0)), 0, sw - 1);
+        const int x1 = std::clamp(static_cast<int>(std::ceil(u1)), x0 + 1, sw);
+        const int y0 = std::clamp(static_cast<int>(std::floor(v0)), 0, sh - 1);
+        const int y1 = std::clamp(static_cast<int>(std::ceil(v1)), y0 + 1, sh);
+        float sum_r = 0.0f, sum_g = 0.0f, sum_b = 0.0f, sum_a = 0.0f;
+        float sum_w = 0.0f;
         for (int sy = y0; sy < y1; ++sy) {
+          const float wy = std::min(v1, static_cast<float>(sy + 1)) -
+                           std::max(v0, static_cast<float>(sy));
           for (int sx = x0; sx < x1; ++sx) {
+            const float wx = std::min(u1, static_cast<float>(sx + 1)) -
+                             std::max(u0, static_cast<float>(sx));
+            const float w = wx * wy;
             const Rgba8 p = read_premul(sx, sy);
-            acc_r += p.r;
-            acc_g += p.g;
-            acc_b += p.b;
-            acc_a += p.a;
-            cnt++;
+            sum_r += w * static_cast<float>(p.r);
+            sum_g += w * static_cast<float>(p.g);
+            sum_b += w * static_cast<float>(p.b);
+            sum_a += w * static_cast<float>(p.a);
+            sum_w += w;
           }
         }
-        if (cnt > 0) {
-          acc_r = (acc_r + cnt / 2u) / cnt;
-          acc_g = (acc_g + cnt / 2u) / cnt;
-          acc_b = (acc_b + cnt / 2u) / cnt;
-          acc_a = (acc_a + cnt / 2u) / cnt;
+        if (sum_w > 0.0f) {
+          const float inv_w = 1.0f / sum_w;
+          acc_r = static_cast<uint32_t>(std::lround(sum_r * inv_w));
+          acc_g = static_cast<uint32_t>(std::lround(sum_g * inv_w));
+          acc_b = static_cast<uint32_t>(std::lround(sum_b * inv_w));
+          acc_a = static_cast<uint32_t>(std::lround(sum_a * inv_w));
         }
       }
 
@@ -670,17 +680,12 @@ Rect<int> Canvas::visible_rect(const Rect<float>& local_bounds) const {
 }
 
 Canvas::ScopedClip Canvas::push_clip(const Rect<int>& local_rect) {
-  const Rect<int> prev = clip_;
-  if (clip_.empty() || local_rect.empty()) {
-    clip_ = {};
-    return ScopedClip(this, prev, true);
-  }
-  const int ox = static_cast<int>(std::lround(origin_.x));
-  const int oy = static_cast<int>(std::lround(origin_.y));
-  const Rect<int> world{local_rect.x + ox, local_rect.y + oy, local_rect.w,
-                        local_rect.h};
-  clip_ = clip_.intersect(world);
-  return ScopedClip(this, prev, clip_.empty());
+  return push_clip(Rect<float>{
+      static_cast<float>(local_rect.x),
+      static_cast<float>(local_rect.y),
+      static_cast<float>(local_rect.w),
+      static_cast<float>(local_rect.h),
+  });
 }
 
 Canvas::ScopedClip Canvas::push_clip(const Rect<float>& local_rect) {
@@ -1049,7 +1054,11 @@ void Canvas::stroke_rounded_rect(const Rect<float>& rect, float radius,
 }
 
 void Canvas::fill_circle(Vec2 center, float radius, const Paint& paint) {
-  if (is_empty() || radius <= 0.0f || paint.is_invisible()) return;
+  if (is_empty() || !(radius > 0.0f) || !std::isfinite(radius) ||
+      !std::isfinite(center.x) || !std::isfinite(center.y) ||
+      paint.is_invisible()) {
+    return;
+  }
   const PreparedPaint pp = PreparedPaint::prepare(paint, origin_.x, origin_.y);
   if (pp.is_invisible) return;
 
@@ -1105,7 +1114,11 @@ void Canvas::fill_circle(Vec2 center, float radius, const Paint& paint) {
 
 void Canvas::stroke_circle(Vec2 center, float radius, const Stroke& stroke,
                            const Paint& paint) {
-  if (radius <= 0.0f || stroke.width <= 0.0f || paint.is_invisible()) return;
+  if (!(radius > 0.0f) || !std::isfinite(radius) || !std::isfinite(center.x) ||
+      !std::isfinite(center.y) || !(stroke.width > 0.0f) ||
+      !std::isfinite(stroke.width) || paint.is_invisible()) {
+    return;
+  }
   const Rect<float> aabb{center.x - radius, center.y - radius, 2.0f * radius,
                          2.0f * radius};
   stroke_sdf(
@@ -1118,7 +1131,11 @@ void Canvas::stroke_circle(Vec2 center, float radius, const Stroke& stroke,
 
 void Canvas::stroke_line(Vec2 a, Vec2 b, const Stroke& stroke,
                          const Paint& paint) {
-  if (stroke.width <= 0.0f || paint.is_invisible()) return;
+  if (!std::isfinite(a.x) || !std::isfinite(a.y) || !std::isfinite(b.x) ||
+      !std::isfinite(b.y) || !(stroke.width > 0.0f) ||
+      !std::isfinite(stroke.width) || paint.is_invisible()) {
+    return;
+  }
   const float hw = 0.5f * stroke.width;
   const float min_x = std::min(a.x, b.x) - hw;
   const float min_y = std::min(a.y, b.y) - hw;
@@ -1160,8 +1177,8 @@ void Canvas::stroke_line(Vec2 a, Vec2 b, const Stroke& stroke,
 void Canvas::stroke_polyline(const Vec2* pts, size_t count,
                              const Stroke& stroke, const Paint& paint,
                              bool closed) {
-  if (pts == nullptr || count < 2 || stroke.width <= 0.0f ||
-      paint.is_invisible()) {
+  if (pts == nullptr || count < 2 || !(stroke.width > 0.0f) ||
+      !std::isfinite(stroke.width) || paint.is_invisible()) {
     return;
   }
   const float hw = 0.5f * stroke.width;
@@ -1169,7 +1186,9 @@ void Canvas::stroke_polyline(const Vec2* pts, size_t count,
   float max_x = pts[0].x;
   float min_y = pts[0].y;
   float max_y = pts[0].y;
+  if (!std::isfinite(min_x) || !std::isfinite(min_y)) return;
   for (size_t i = 1; i < count; ++i) {
+    if (!std::isfinite(pts[i].x) || !std::isfinite(pts[i].y)) return;
     min_x = std::min(min_x, pts[i].x);
     max_x = std::max(max_x, pts[i].x);
     min_y = std::min(min_y, pts[i].y);
@@ -1177,26 +1196,44 @@ void Canvas::stroke_polyline(const Vec2* pts, size_t count,
   }
   const Rect<float> aabb{min_x - hw, min_y - hw, (max_x - min_x) + stroke.width,
                          (max_y - min_y) + stroke.width};
+  const float safe_aa =
+      std::isfinite(stroke.aa) ? std::max(0.0f, stroke.aa) : 0.0f;
+  const float max_dist = hw + 0.5f * safe_aa + 1e-3f;
+  const float max_dist_sq = max_dist * max_dist;
   const size_t seg_count = closed ? count : (count - 1);
   fill_sdf(
       aabb,
-      [pts, count, seg_count, hw](float px, float py) {
-        float min_d2 = std::numeric_limits<float>::max();
+      [pts, count, seg_count, hw, max_dist, max_dist_sq](float px, float py) {
+        float min_d2 = max_dist_sq;
         for (size_t i = 0; i < seg_count; ++i) {
           const Vec2& p0 = pts[i];
           const Vec2& p1 = pts[(i + 1) % count];
+          const float s_min_x = std::min(p0.x, p1.x);
+          const float s_max_x = std::max(p0.x, p1.x);
+          const float s_min_y = std::min(p0.y, p1.y);
+          const float s_max_y = std::max(p0.y, p1.y);
+          const float dx_box = px < s_min_x
+                                   ? (s_min_x - px)
+                                   : (px > s_max_x ? (px - s_max_x) : 0.0f);
+          const float dy_box = py < s_min_y
+                                   ? (s_min_y - py)
+                                   : (py > s_max_y ? (py - s_max_y) : 0.0f);
+          if (dx_box * dx_box + dy_box * dy_box >= min_d2) continue;
           min_d2 =
               std::min(min_d2, sd_segment_sq(px, py, p0.x, p0.y, p1.x, p1.y));
         }
+        if (min_d2 >= max_dist_sq) return max_dist - hw;
         return std::sqrt(min_d2) - hw;
       },
-      paint, stroke.aa);
+      paint, safe_aa);
 }
 
 void Canvas::stroke_arc(Vec2 center, float radius, float a0, float a1,
                         const Stroke& stroke, const Paint& paint) {
-  if (radius <= 0.0f || stroke.width <= 0.0f || paint.is_invisible() ||
-      a1 < a0) {
+  if (!(radius > 0.0f) || !std::isfinite(radius) || !std::isfinite(center.x) ||
+      !std::isfinite(center.y) || !std::isfinite(a0) || !std::isfinite(a1) ||
+      !(a1 >= a0) || !(stroke.width > 0.0f) || !std::isfinite(stroke.width) ||
+      paint.is_invisible()) {
     return;
   }
   const float hw = 0.5f * stroke.width;
@@ -1241,7 +1278,11 @@ void Canvas::stroke_arc(Vec2 center, float radius, float a0, float a1,
 
 void Canvas::fill_capsule(Vec2 a, Vec2 b, float ra, float rb,
                           const Paint& paint) {
-  if (paint.is_invisible() || (ra <= 0.0f && rb <= 0.0f)) return;
+  if (paint.is_invisible() || !std::isfinite(a.x) || !std::isfinite(a.y) ||
+      !std::isfinite(b.x) || !std::isfinite(b.y) || !std::isfinite(ra) ||
+      !std::isfinite(rb) || (!(ra > 0.0f) && !(rb > 0.0f))) {
+    return;
+  }
   const PreparedUnevenCapsule cap =
       prepare_uneven_capsule(a.x, a.y, b.x, b.y, ra, rb);
   const Rect<float> aabb{cap.min_x, cap.min_y, cap.max_x - cap.min_x,
@@ -1255,7 +1296,11 @@ void Canvas::fill_capsule(Vec2 a, Vec2 b, float ra, float rb,
 }
 
 void Canvas::fill_triangle(Vec2 a, Vec2 b, Vec2 c, const Paint& paint) {
-  if (paint.is_invisible()) return;
+  if (paint.is_invisible() || !std::isfinite(a.x) || !std::isfinite(a.y) ||
+      !std::isfinite(b.x) || !std::isfinite(b.y) || !std::isfinite(c.x) ||
+      !std::isfinite(c.y)) {
+    return;
+  }
   const PreparedTriangle tri = prepare_triangle(a, b, c);
   const Rect<float> aabb{tri.min_x, tri.min_y, tri.max_x - tri.min_x,
                          tri.max_y - tri.min_y};
@@ -1267,6 +1312,9 @@ void Canvas::fill_triangle(Vec2 a, Vec2 b, Vec2 c, const Paint& paint) {
 
 void Canvas::fill_polygon(const Vec2* verts, size_t count, const Paint& paint) {
   if (verts == nullptr || count < 3 || paint.is_invisible()) return;
+  for (size_t i = 0; i < count; ++i) {
+    if (!std::isfinite(verts[i].x) || !std::isfinite(verts[i].y)) return;
+  }
   if (count <= static_cast<size_t>(PreparedPolygon::kMaxVerts)) {
     const PreparedPolygon poly =
         prepare_polygon(verts, static_cast<int>(count));
@@ -1306,7 +1354,10 @@ void Canvas::fill_polygon(const Vec2* verts, size_t count, const Paint& paint) {
 void Canvas::draw_surface(const Surface& src, const Rect<float>& dst,
                           FilterMode filter, float alpha, BlendMode mode,
                           float corner_radius) {
-  if (is_empty() || !src.valid() || dst.empty() || alpha <= 0.0f) return;
+  if (is_empty() || !src.valid() || dst.empty() || !(alpha > 0.0f) ||
+      !std::isfinite(alpha)) {
+    return;
+  }
   const uint8_t alpha_u8 = cov_to_u8(alpha);
   if (alpha_u8 == 0) return;
 
@@ -1337,7 +1388,8 @@ void Canvas::draw_image(const image::Image& img, const Rect<float>& dst,
                         float corner_radius) {
   const int sw = img.get_width();
   const int sh = img.get_height();
-  if (is_empty() || sw <= 0 || sh <= 0 || dst.empty() || alpha <= 0.0f) {
+  if (is_empty() || sw <= 0 || sh <= 0 || dst.empty() || !(alpha > 0.0f) ||
+      !std::isfinite(alpha)) {
     return;
   }
   const uint8_t alpha_u8 = cov_to_u8(alpha);
@@ -1422,7 +1474,13 @@ Vec2 Canvas::resolve_text_origin(Vec2 pos, const TextMetrics& m, Align align) {
 void Canvas::draw_text(Vec2 pos, std::string_view text, const TextFont& font,
                        Align align, const TextStyle& style) {
   if (is_empty() || text.empty()) return;
-  const TextMetrics m = font.measure(text, style);
+  draw_text(pos, text, font, font.measure(text, style), align, style);
+}
+
+void Canvas::draw_text(Vec2 pos, std::string_view text, const TextFont& font,
+                       const TextMetrics& m, Align align,
+                       const TextStyle& style) {
+  if (is_empty() || text.empty()) return;
   const Vec2 origin = resolve_text_origin(pos, m, align);
   const float tx = origin.x;
   const float ty = origin.y;
@@ -1453,9 +1511,9 @@ void Canvas::draw_text(Vec2 pos, std::string_view text, const TextFont& font,
       if (need_outline_bounds) {
         resolved.outline_paint.gradient_bounds = text_bounds;
       }
-      font.draw(*this, tx, ty, text, resolved);
+      font.draw_measured(*this, tx, ty, text, resolved, m);
     } else {
-      font.draw(*this, tx, ty, text, style);
+      font.draw_measured(*this, tx, ty, text, style, m);
     }
   }
 }

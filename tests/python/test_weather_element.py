@@ -81,6 +81,8 @@ class WeatherElementTests(unittest.TestCase):
         for bad in (
             {"type": "weather", "id": "w_bad1", "condition": "tornado"},
             {"type": "weather", "id": "w_bad2", "speed": -0.1},
+            {"type": "weather", "id": "w_bad3", "speed": float("inf")},
+            {"type": "weather", "id": "w_bad4", "speed": float("nan")},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)

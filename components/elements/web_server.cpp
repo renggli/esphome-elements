@@ -48,7 +48,7 @@ void write_bytes(Stream* stream, const uint8_t* data, size_t len) {
 }
 
 void write_frame_header(uint8_t* dst, uint8_t format, uint16_t width,
-                        uint16_t height, uint16_t payload_len) {
+                        uint16_t height, uint32_t payload_len) {
   dst[0] = FRAME_MAGIC;
   dst[1] = format;
   dst[2] = static_cast<uint8_t>(width & 0xFF);
@@ -56,7 +56,9 @@ void write_frame_header(uint8_t* dst, uint8_t format, uint16_t width,
   dst[4] = static_cast<uint8_t>(height & 0xFF);
   dst[5] = static_cast<uint8_t>(height >> 8);
   dst[6] = static_cast<uint8_t>(payload_len & 0xFF);
-  dst[7] = static_cast<uint8_t>(payload_len >> 8);
+  dst[7] = static_cast<uint8_t>((payload_len >> 8) & 0xFF);
+  dst[8] = static_cast<uint8_t>((payload_len >> 16) & 0xFF);
+  dst[9] = static_cast<uint8_t>((payload_len >> 24) & 0xFF);
 }
 
 constexpr char kPreviewHtml[] = R"HTML(<!doctype html>
@@ -212,18 +214,18 @@ async function connect() {
       }
       buf.set(value, len);
       len += value.length;
-      while (len >= 8) {
+      while (len >= 10) {
         if (buf[0] !== 0x45) throw new Error("bad magic");
         const fmt = buf[1];
         const w = buf[2] | (buf[3] << 8);
         const h = buf[4] | (buf[5] << 8);
-        const plen = buf[6] | (buf[7] << 8);
-        if (len < 8 + plen) break;
+        const plen = (buf[6] | (buf[7] << 8) | (buf[8] << 16) | (buf[9] << 24)) >>> 0;
+        if (len < 10 + plen) break;
         if (fmt === 1 || fmt === 2) {
-          decodePacket(fmt, w, h, buf.subarray(8, 8 + plen));
+          decodePacket(fmt, w, h, buf.subarray(10, 10 + plen));
         }
-        const rem = len - (8 + plen);
-        if (rem > 0) buf.copyWithin(0, 8 + plen, len);
+        const rem = len - (10 + plen);
+        if (rem > 0) buf.copyWithin(0, 10 + plen, len);
         len = rem;
       }
     }
@@ -318,7 +320,7 @@ size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
   const size_t rle_size = out.size() - FRAME_HEADER_SIZE;
   if (rle_size < raw_size) {
     write_frame_header(out.data(), FRAME_FORMAT_RGB565_RLE, width, height,
-                       static_cast<uint16_t>(rle_size));
+                       static_cast<uint32_t>(rle_size));
     return out.size();
   }
 
@@ -329,7 +331,7 @@ size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
     out[FRAME_HEADER_SIZE + idx * 2 + 1] = static_cast<uint8_t>(p >> 8);
   }
   write_frame_header(out.data(), FRAME_FORMAT_RGB565_RAW, width, height,
-                     static_cast<uint16_t>(raw_size));
+                     static_cast<uint32_t>(raw_size));
   return out.size();
 }
 
@@ -696,6 +698,8 @@ void ElementComponentHandler::drain_pending_(StreamSession* session,
       session->pending_chunk.clear();
       session->pending_offset = 0;
       session->stall_started_ms = 0;
+    } else {
+      session->stall_started_ms = now;
     }
     return;
   }
@@ -826,23 +830,31 @@ void ElementComponentHandler::handle_stream_request_(
   }
 
   std::vector<uint8_t> packet;
-  if (!component_->is_enabled()) {
-    encode_frame_rgb565(nullptr, static_cast<uint16_t>(width),
-                        static_cast<uint16_t>(height), packet);
-  } else if (has_last_frame_ && last_width_ == width &&
-             last_height_ == height && !encoded_buf_.empty()) {
-    packet = encoded_buf_;
-  } else {
-    Surface surface;
-    if (!surface.resize(width, height, Surface::Format::RGB565)) {
-      request->send(500, "text/plain", "Unable to allocate display buffer.");
-      return;
+  bool alloc_failed = false;
+  {
+    auto guard = component_->lock();
+    if (!component_->is_enabled()) {
+      encode_frame_rgb565(nullptr, static_cast<uint16_t>(width),
+                          static_cast<uint16_t>(height), packet);
+    } else if (has_last_frame_ && last_width_ == width &&
+               last_height_ == height && !encoded_buf_.empty()) {
+      packet = encoded_buf_;
+    } else {
+      Surface surface;
+      if (!surface.resize(width, height, Surface::Format::RGB565)) {
+        alloc_failed = true;
+      } else {
+        component_->draw(surface, true);
+        std::vector<uint16_t> rgb565(static_cast<size_t>(width) * height, 0);
+        surface.copy_rgb565_to(rgb565.data());
+        encode_frame_rgb565(rgb565.data(), static_cast<uint16_t>(width),
+                            static_cast<uint16_t>(height), packet);
+      }
     }
-    component_->draw(surface, true);
-    std::vector<uint16_t> rgb565(static_cast<size_t>(width) * height, 0);
-    surface.copy_rgb565_to(rgb565.data());
-    encode_frame_rgb565(rgb565.data(), static_cast<uint16_t>(width),
-                        static_cast<uint16_t>(height), packet);
+  }
+  if (alloc_failed) {
+    request->send(500, "text/plain", "Unable to allocate display buffer.");
+    return;
   }
 
   AsyncResponseStream* stream =

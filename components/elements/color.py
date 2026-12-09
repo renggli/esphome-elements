@@ -378,7 +378,9 @@ def color_scheme_schema(value):  # forward-declare for recursion
 
 CS_BASE_SCHEMA = cv.Schema(
     {
-        cv.Optional(CONF_CS_FRACTION, default=1.0): cv.float_range(min=0.001),
+        cv.Optional(CONF_CS_FRACTION, default=1.0): shared.finite_float_range(
+            min=0.001
+        ),
         cv.Optional(CONF_CS_STEPS, default=32): cv.int_range(min=1, max=1024),
     }
 )

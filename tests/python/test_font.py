@@ -241,3 +241,32 @@ class SdfFontTests(unittest.TestCase):
             self.assertRaises(ValueError),
         ):
             elements_font.render_sdf_atlas(fake_face, [65], atlas_size=24, spread=4)
+
+    def test_render_sdf_atlas_rejects_int16_metric_overflow(self):
+        for field_name, bad_val in (
+            ("advance_x", 32768),
+            ("bitmap_left", -32769),
+            ("bitmap_top", 32768),
+        ):
+            fake_face = mock.MagicMock()
+            fake_face.size.ascender = 24 * 64
+            fake_face.size.descender = -6 * 64
+            fake_face.size.height = 30 * 64
+            fake_face.glyph.bitmap.width = 4
+            fake_face.glyph.bitmap.rows = 4
+            fake_face.glyph.bitmap.pitch = 4
+            fake_face.glyph.bitmap.buffer = bytes(16)
+            fake_face.glyph.advance.x = bad_val if field_name == "advance_x" else 640
+            fake_face.glyph.bitmap_left = (
+                bad_val if field_name == "bitmap_left" else 0
+            )
+            fake_face.glyph.bitmap_top = (
+                bad_val if field_name == "bitmap_top" else 10
+            )
+
+            with (
+                mock.patch.object(elements_font, "_set_freetype_sdf_spread"),
+                mock.patch.object(elements_font, "FT_Render_Glyph", return_value=0),
+                self.assertRaises(ValueError),
+            ):
+                elements_font.render_sdf_atlas(fake_face, [65], atlas_size=24, spread=4)

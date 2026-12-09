@@ -458,6 +458,9 @@ class Canvas {
 
   void draw_text(Vec2 pos, std::string_view text, const TextFont& font,
                  Align align = Align::TOP_LEFT, const TextStyle& style = {});
+  void draw_text(Vec2 pos, std::string_view text, const TextFont& font,
+                 const TextMetrics& metrics, Align align = Align::TOP_LEFT,
+                 const TextStyle& style = {});
   void draw_text(Vec2 pos, std::string_view text, font::Font* font,
                  Align align = Align::TOP_LEFT, const TextStyle& style = {});
 
@@ -490,10 +493,12 @@ class Canvas {
 template <typename DistFn>
 void Canvas::fill_sdf(const Rect<float>& aabb, DistFn&& dist_fn,
                       const Paint& paint, float aa) {
-  if (is_empty() || paint.is_invisible() || aabb.w < 0.0f || aabb.h < 0.0f) {
+  if (is_empty() || paint.is_invisible() || !std::isfinite(aabb.x) ||
+      !std::isfinite(aabb.y) || !std::isfinite(aabb.w) ||
+      !std::isfinite(aabb.h) || !(aabb.w >= 0.0f) || !(aabb.h >= 0.0f)) {
     return;
   }
-  const float safe_aa = std::max(0.0f, aa);
+  const float safe_aa = std::isfinite(aa) ? std::max(0.0f, aa) : 0.0f;
   const float pad = 0.5f * safe_aa;
   const Rect<float> padded = {
       .x = aabb.x - pad,
@@ -526,12 +531,15 @@ void Canvas::fill_sdf(const Rect<float>& aabb, DistFn&& dist_fn,
 template <typename DistFn>
 void Canvas::stroke_sdf(const Rect<float>& aabb, DistFn&& dist_fn,
                         const Stroke& stroke, const Paint& paint) {
-  if (stroke.width <= 0.0f || paint.is_invisible() || aabb.w < 0.0f ||
-      aabb.h < 0.0f) {
+  if (!(stroke.width > 0.0f) || !std::isfinite(stroke.width) ||
+      paint.is_invisible() || !std::isfinite(aabb.x) ||
+      !std::isfinite(aabb.y) || !std::isfinite(aabb.w) ||
+      !std::isfinite(aabb.h) || !(aabb.w >= 0.0f) || !(aabb.h >= 0.0f)) {
     return;
   }
   const float hw = 0.5f * stroke.width;
-  const float safe_aa = std::max(0.0f, stroke.aa);
+  const float safe_aa =
+      std::isfinite(stroke.aa) ? std::max(0.0f, stroke.aa) : 0.0f;
   const Rect<float> expanded = {
       .x = aabb.x - hw,
       .y = aabb.y - hw,

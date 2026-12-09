@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -539,6 +540,109 @@ TEST(Canvas, CanvasDrawTextCullsWithFullOutlineAndWeight) {
                  });
   }
   EXPECT_GT(c.pixel_count_in(Rect<int>{8, 4, 2, 12}), 0);
+}
+
+TEST(Canvas, NanInputsAreRejectedWithoutUb) {
+  const float qnan = std::numeric_limits<float>::quiet_NaN();
+  EXPECT_TRUE((Rect<float>{0.0f, 0.0f, qnan, 4.0f}.empty()));
+  EXPECT_TRUE((Rect<float>{qnan, 0.0f, 4.0f, 4.0f}.empty()));
+  EXPECT_TRUE(Paint::solid(Color::WHITE, qnan).is_invisible());
+
+  Surface s;
+  EXPECT_TRUE(s.resize(8, 8, Surface::Format::RGB888));
+  s.clear({0, 0, 0, 255});
+  Canvas c(s);
+  c.fill_rect(Rect<float>{0.0f, 0.0f, qnan, 4.0f}, Color::WHITE);
+  c.fill_circle(Vec2{4.0f, 4.0f}, qnan, Color::WHITE);
+  c.stroke_line(Vec2{qnan, 0.0f}, Vec2{4.0f, 4.0f}, 1.0f, Color::WHITE);
+  c.stroke_arc(Vec2{4.0f, 4.0f}, 3.0f, 0.0f, qnan, 1.0f, Color::WHITE);
+  c.fill_rect(Rect<float>{1.0f, 1.0f, 4.0f, 4.0f},
+              Paint::solid(Color::WHITE, qnan));
+
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 8; ++x) {
+      EXPECT_EQ(s.get_pixel(x, y), Color::BLACK);
+    }
+  }
+}
+
+TEST(Canvas, BoxFilterNonIntegerDownscaleIsAreaWeighted) {
+  Surface src;
+  EXPECT_TRUE(src.resize(3, 1, Surface::Format::RGB888));
+  src.clear({0, 0, 0, 255});
+  {
+    Canvas sc(src);
+    sc.set_pixel(0, 0, Color(255, 0, 0));
+    sc.set_pixel(1, 0, Color(0, 255, 0));
+    sc.set_pixel(2, 0, Color(0, 0, 255));
+  }
+
+  Surface dst;
+  EXPECT_TRUE(dst.resize(2, 1, Surface::Format::RGB888));
+  dst.clear({0, 0, 0, 255});
+  Canvas dc(dst);
+  dc.draw_surface(src, Rect<float>{0.0f, 0.0f, 2.0f, 1.0f}, FilterMode::BOX);
+
+  const Color p0 = read_surface_rgb(dst, 0, 0);
+  const Color p1 = read_surface_rgb(dst, 1, 0);
+  EXPECT_GT(p0.r, 155u);
+  EXPECT_LT(p0.g, 100u);
+  EXPECT_GT(p1.b, 155u);
+  EXPECT_LT(p1.g, 100u);
+}
+
+TEST(Canvas, PushClipIntAndFloatMatchUnderFractionalOrigin) {
+  Surface s;
+  EXPECT_TRUE(s.resize(16, 16, Surface::Format::RGB888));
+  Canvas c(s);
+  auto tr = c.push_translate(0.5f, 0.5f);
+
+  Rect<int> int_clip{};
+  {
+    auto cl = c.push_clip(Rect<int>{1, 1, 4, 4});
+    int_clip = c.clip_rect();
+  }
+  Rect<int> float_clip{};
+  {
+    auto cl = c.push_clip(Rect<float>{1.0f, 1.0f, 4.0f, 4.0f});
+    float_clip = c.clip_rect();
+  }
+  EXPECT_EQ(int_clip, float_clip);
+}
+
+TEST(Canvas, StrokePolylineMatchesExactSegmentUnion) {
+  static constexpr Vec2 kPts[] = {
+      {1.0f, 1.0f}, {14.0f, 2.0f}, {2.0f, 10.0f}, {14.0f, 14.0f}, {1.0f, 14.0f},
+  };
+  Surface fast_s, ref_s;
+  EXPECT_TRUE(fast_s.resize(16, 16, Surface::Format::RGB888));
+  EXPECT_TRUE(ref_s.resize(16, 16, Surface::Format::RGB888));
+  fast_s.clear({0, 0, 0, 255});
+  ref_s.clear({0, 0, 0, 255});
+
+  Canvas cf(fast_s), cr(ref_s);
+  const Stroke stroke(1.5f, LineCap::ROUND, 1.0f);
+  cf.stroke_polyline(kPts, 5, stroke, Color(200, 120, 40));
+
+  const float hw = 0.5f * stroke.width;
+  cr.fill_sdf(
+      Rect<float>{0.0f, 0.0f, 16.0f, 16.0f},
+      [hw](float px, float py) {
+        float min_d2 = 1e18f;
+        for (size_t i = 0; i < 4; ++i) {
+          min_d2 =
+              std::min(min_d2, sd_segment_sq(px, py, kPts[i].x, kPts[i].y,
+                                             kPts[i + 1].x, kPts[i + 1].y));
+        }
+        return std::sqrt(min_d2) - hw;
+      },
+      Color(200, 120, 40), stroke.aa);
+
+  for (int y = 0; y < 16; ++y) {
+    for (int x = 0; x < 16; ++x) {
+      EXPECT_EQ(read_surface_rgb(fast_s, x, y), read_surface_rgb(ref_s, x, y));
+    }
+  }
 }
 
 }  // namespace esphome::elements::test

@@ -191,6 +191,10 @@ class TextElementTests(unittest.TestCase):
 
         for bad_kwargs in (
             {"font_size": 0.5},
+            {"font_size": float("inf")},
+            {"font_size": float("nan")},
+            {"scroll_speed": float("inf")},
+            {"scroll_speed": float("nan")},
             {"weight": 5.0},
             {"weight": -5.0},
             {"letter_spacing": -9.0},

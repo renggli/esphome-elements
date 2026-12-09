@@ -25,7 +25,9 @@ IMAGE_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
         cv.Optional(CONF_ALIGN, default="CENTER"): cv.enum(
             geometry.IMAGE_ALIGN, upper=True, space="_"
         ),
-        cv.Optional(CONF_SCALE, default=1.0): cv.positive_float,
+        cv.Optional(CONF_SCALE, default=1.0): shared.finite_float_range(
+            min=0.0, min_included=False
+        ),
     }
 )
 

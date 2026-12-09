@@ -230,7 +230,7 @@ struct Paint {
     return copy;
   }
 
-  bool is_invisible() const { return alpha <= 0.0f; }
+  bool is_invisible() const { return !(alpha > 0.0f); }
   bool is_solid() const { return scheme == nullptr || scheme->is_solid(); }
   bool is_opaque_normal() const {
     return alpha >= 1.0f && blend_mode == BlendMode::NORMAL;

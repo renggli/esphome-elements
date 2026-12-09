@@ -26,12 +26,18 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
   const int width = vp.width, height = vp.height;
 
-  const float ax = time * TWO_PI_F * 0.397f;
-  const float ay = time * TWO_PI_F;
+  const float ax = std::fmod(time * TWO_PI_F * 0.397f, TWO_PI_F);
+  const float ay = std::fmod(time * TWO_PI_F, TWO_PI_F);
   const float cx_r = std::cos(ax), sx_r = std::sin(ax);
   const float cy_r = std::cos(ay), sy_r = std::sin(ay);
   const float scale = std::min(width, height) * 0.42f;
   const float ox = (width - 1) * 0.5f, oy = (height - 1) * 0.5f;
+  const float fcx = bounds.x + 0.5f * bounds.w;
+  const float fcy = bounds.y + 0.5f * bounds.h;
+  const float min_fx = bounds.w >= 1.0f ? bounds.x + 0.5f : fcx;
+  const float max_fx = bounds.w >= 1.0f ? bounds.x2() - 0.5f : fcx;
+  const float min_fy = bounds.h >= 1.0f ? bounds.y + 0.5f : fcy;
+  const float max_fy = bounds.h >= 1.0f ? bounds.y2() - 0.5f : fcy;
 
   SolidScratch local_scratch;
   SolidScratch* scratch_ptr = &local_scratch;
@@ -45,12 +51,15 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
   SolidScratch& scratch = *scratch_ptr;
   auto& rz = scratch.rz;
+  auto& fx = scratch.fx;
+  auto& fy = scratch.fy;
   auto& px = scratch.px;
   auto& py = scratch.py;
   auto& pz = scratch.pz;
   if (px.size() < num_points_) {
     if (!px.resize(num_points_) || !py.resize(num_points_) ||
-        !pz.resize(num_points_) || !rz.resize(num_points_)) {
+        !pz.resize(num_points_) || !rz.resize(num_points_) ||
+        !fx.resize(num_points_) || !fy.resize(num_points_)) {
       return;
     }
   }
@@ -65,6 +74,8 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     const float z1 = vert.y * sx_r + vert.z * cx_r;
     const float x2 = vert.x * cy_r + z1 * sy_r;
     rz[i] = -vert.x * sy_r + z1 * cy_r;
+    fx[i] = std::clamp(fcx + x2 * scale, min_fx, max_fx);
+    fy[i] = std::clamp(fcy - y1 * scale, min_fy, max_fy);
     px[i] =
         std::clamp(static_cast<int>(std::round(ox + x2 * scale)), 0, width - 1);
     py[i] = std::clamp(static_cast<int>(std::round(oy - y1 * scale)), 0,
@@ -83,8 +94,6 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     }
     auto clip = canvas.push_clip(bounds);
     if (clip.is_empty()) return;
-    const float fbx = bounds.x;
-    const float fby = bounds.y;
     // Draw background lines first
     for (size_t i = 0; i < num_edges_; i++) {
       const Edge& edge = edges_[i];
@@ -93,9 +102,8 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
       if (depth < 0.5f) {
-        canvas.stroke_line(Vec2{fbx + px[edge.a], fby + py[edge.a]},
-                           Vec2{fbx + px[edge.b], fby + py[edge.b]},
-                           Stroke(1.0f),
+        canvas.stroke_line(Vec2{fx[edge.a], fy[edge.a]},
+                           Vec2{fx[edge.b], fy[edge.b]}, Stroke(1.0f),
                            get_color_(std::clamp(depth, 0.0f, 1.0f)));
       }
     }
@@ -107,9 +115,8 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
       if (depth >= 0.5f) {
-        canvas.stroke_line(Vec2{fbx + px[edge.a], fby + py[edge.a]},
-                           Vec2{fbx + px[edge.b], fby + py[edge.b]},
-                           Stroke(1.0f),
+        canvas.stroke_line(Vec2{fx[edge.a], fy[edge.a]},
+                           Vec2{fx[edge.b], fy[edge.b]}, Stroke(1.0f),
                            get_color_(std::clamp(depth, 0.0f, 1.0f)));
       }
     }
@@ -552,10 +559,11 @@ void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const int min_dim = std::min(width, height);
   const int step = std::max(1, min_dim / 32);
 
-  const float orbit_angle = time * 0.85f;
+  const float orbit_angle = std::fmod(time * 0.85f, TWO_PI_F);
   const float cam_dist = 3.6f;
   // Slowly vary elevation between ~10 deg and ~23 deg
-  const float elev = 0.28f + 0.12f * std::sin(time * 0.50f);
+  const float elev_phase = std::fmod(time * 0.50f, TWO_PI_F);
+  const float elev = 0.28f + 0.12f * std::sin(elev_phase);
 
   const float cx = cam_dist * std::cos(orbit_angle) * std::cos(elev);
   const float cy = cam_dist * std::sin(elev);
@@ -591,10 +599,12 @@ void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const float fov_scale = 0.85f;
   const float inv_half_dim = 1.0f / ((float)min_dim * 0.5f);
 
-  for (int y = 0; y < height; y += step) {
+  const int y_start = (vp.y0() / step) * step;
+  const int x_start = (vp.x0() / step) * step;
+  for (int y = y_start; y < vp.y1(); y += step) {
     const float py =
         ((float)(height - 1) * 0.5f - (float)y) * inv_half_dim * fov_scale;
-    for (int x = 0; x < width; x += step) {
+    for (int x = x_start; x < vp.x1(); x += step) {
       const float px =
           ((float)x - (float)(width - 1) * 0.5f) * inv_half_dim * fov_scale;
 
@@ -665,10 +675,11 @@ void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
             const float phi = fast_atan2(cz_p, cx_p);
             const float omega =
                 std::sqrt(rs / (r_disk_sq * r_disk + 0.1f)) * 3.2f;
-            const float arm1 =
-                fast_sin(3.0f * (phi - omega * time) - r_disk * 4.0f);
+            const float omega_t = std::fmod(omega * time, TWO_PI_F);
+            const float omega7_t = std::fmod(0.7f * omega * time, TWO_PI_F);
+            const float arm1 = fast_sin(3.0f * (phi - omega_t) - r_disk * 4.0f);
             const float arm2 =
-                fast_sin(7.0f * (phi - 0.7f * omega * time) + r_disk * 3.0f);
+                fast_sin(7.0f * (phi - omega7_t) + r_disk * 3.0f);
             const float swirl = 0.45f + 0.35f * arm1 + 0.20f * arm2;
             const float v_rot = 0.65f * std::sqrt(rs * inv_r_disk);
             const float v_proj = (cz_p * rdx - cx_p * rdz) * inv_r_disk * v_rot;

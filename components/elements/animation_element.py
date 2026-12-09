@@ -30,7 +30,7 @@ AnimationElement = shared.elements_ns.class_("AnimationElement", element.Element
 ANIMATION_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
     {
         cv.Optional(CONF_COLOR_SCHEME): color.COLOR_SCHEME_SCHEMA,
-        cv.Optional(CONF_SPEED, default=1.0): cv.float_range(min=0.0),
+        cv.Optional(CONF_SPEED, default=1.0): shared.finite_float_range(min=0.0),
     }
 )
 
@@ -98,7 +98,7 @@ _ANIMATIONS = (
         "matrix_animation",
         "MatrixAnimationElement",
         {
-            cv.Optional(CONF_LENGTH, default=10.0): cv.float_range(min=1.0),
+            cv.Optional(CONF_LENGTH, default=10.0): shared.finite_float_range(min=1.0),
             cv.Optional(CONF_DENSITY, default=0.5): cv.float_range(min=0.0, max=1.0),
         },
         ((CONF_LENGTH, "set_length"), (CONF_DENSITY, "set_density")),
@@ -125,9 +125,9 @@ _ANIMATIONS = (
         "LorenzAnimationElement",
         {
             cv.Optional(CONF_LENGTH, default=300): cv.int_range(min=10, max=1000),
-            cv.Optional(CONF_SIGMA, default=10.0): cv.float_range(min=0.1),
-            cv.Optional(CONF_RHO, default=28.0): cv.float_range(min=0.1),
-            cv.Optional(CONF_BETA, default=8.0 / 3.0): cv.float_range(min=0.1),
+            cv.Optional(CONF_SIGMA, default=10.0): shared.finite_float_range(min=0.1),
+            cv.Optional(CONF_RHO, default=28.0): shared.finite_float_range(min=0.1),
+            cv.Optional(CONF_BETA, default=8.0 / 3.0): shared.finite_float_range(min=0.1),
         },
         (
             (CONF_LENGTH, "set_length"),
@@ -152,7 +152,7 @@ _ANIMATIONS = (
     (
         "spectral_animation",
         "SpectralAnimationElement",
-        {cv.Optional(CONF_LENGTH, default=12.0): cv.float_range(min=1.0)},
+        {cv.Optional(CONF_LENGTH, default=12.0): shared.finite_float_range(min=1.0)},
         ((CONF_LENGTH, "set_length"),),
     ),
     (

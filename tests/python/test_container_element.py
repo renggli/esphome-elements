@@ -91,14 +91,19 @@ class ContainerElementTests(unittest.TestCase):
         self.assertEqual((children[2]["flex_grow"], children[2]["flex_shrink"], children[2]["flex_basis"]), (0.0, 0.0, 10))
         self.assertEqual((children[3]["flex_grow"], children[3]["flex_basis"]), (1.5, 8))
 
-        with self.assertRaises(cv.Invalid):
-            element_registry.TYPED_ELEMENT_SCHEMA(
-                {
-                    "type": "flex",
-                    "id": "bad",
-                    "elements": [{"type": "custom", "id": "x", "flex": 1, "flex_grow": 2}],
-                }
-            )
+        for bad_flex_grow in (
+            {"flex": 1, "flex_grow": 2},
+            {"flex_grow": float("inf")},
+            {"flex_grow": float("nan")},
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(
+                    {
+                        "type": "flex",
+                        "id": "bad",
+                        "elements": [{"type": "custom", "id": "x", **bad_flex_grow}],
+                    }
+                )
         with self.assertRaises(cv.Invalid):
             element_registry.TYPED_ELEMENT_SCHEMA(
                 {"type": "flex", "id": "bad2", "gap": -1, "elements": [_custom_child("x")]}

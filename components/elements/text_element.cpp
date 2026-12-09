@@ -106,17 +106,19 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
   style.weight = weight_;
   style.letter_spacing = letter_spacing_;
 
-  Vec2 extent = measured_extent_;
-  const bool have_cached_extent =
+  TextMetrics metrics = measured_metrics_;
+  bool have_frame_metrics =
       has_measured_extent_ && (!ctx.read_only || text_cached_);
+  Vec2 extent = measured_extent_;
   const uint32_t now = ctx.frame_time;
   bool current_overflow = is_overflowing_;
   if (scroll_mode_ != ScrollMode::NONE && scroll_overflow_only_) {
-    if (!have_cached_extent) {
-      const TextMetrics metrics =
-          canvas.measure_text(active_text, *font_, style);
+    if (!have_frame_metrics) {
+      metrics = canvas.measure_text(active_text, *font_, style);
+      have_frame_metrics = true;
       extent = Vec2{metrics.width, metrics.height};
       if (!ctx.read_only) {
+        measured_metrics_ = metrics;
         measured_extent_ = extent;
         has_measured_extent_ = true;
         request_measurement_ = true;
@@ -154,10 +156,14 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (should_scroll &&
       ((ctx.read_only && !text_cached_) || request_measurement_ ||
        point != measured_point_ || draw_align != measured_align_)) {
-    const TextMetrics metrics = canvas.measure_text(active_text, *font_, style);
+    if (!have_frame_metrics) {
+      metrics = canvas.measure_text(active_text, *font_, style);
+      have_frame_metrics = true;
+    }
     extent = Vec2{metrics.width, metrics.height};
     position = Canvas::resolve_text_origin(point, metrics, draw_align);
     if (!ctx.read_only) {
+      measured_metrics_ = metrics;
       measured_position_ = position;
       measured_extent_ = extent;
       measured_point_ = point;
@@ -189,19 +195,23 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
         .x = position.x + delta.x * dist,
         .y = position.y + delta.y * dist,
     };
+    const float fx_pad =
+        std::max(0.0f, weight_) +
+        std::max(std::max(0.0f, outline_width_),
+                 glow_alpha_ > 0.0f ? std::max(0.0f, glow_radius_) : 0.0f);
     bool exited = false;
     switch (scroll_mode_) {
       case ScrollMode::LEFT_TO_RIGHT:
-        exited = current.x + extent.x < bounds.x;
+        exited = current.x + extent.x + fx_pad < bounds.x;
         break;
       case ScrollMode::RIGHT_TO_LEFT:
-        exited = current.x > bounds.x2();
+        exited = current.x - fx_pad > bounds.x2();
         break;
       case ScrollMode::BOTTOM_TO_TOP:
-        exited = current.y + extent.y < bounds.y;
+        exited = current.y + extent.y + fx_pad < bounds.y;
         break;
       case ScrollMode::TOP_TO_BOTTOM:
-        exited = current.y > bounds.y2();
+        exited = current.y - fx_pad > bounds.y2();
         break;
       case ScrollMode::NONE:
         break;
@@ -219,7 +229,12 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
   {
     auto clip = canvas.push_clip(bounds);
     if (!clip.is_empty()) {
-      canvas.draw_text(point, active_text, *font_, draw_align, style);
+      if (have_frame_metrics) {
+        canvas.draw_text(point, active_text, *font_, metrics, draw_align,
+                         style);
+      } else {
+        canvas.draw_text(point, active_text, *font_, draw_align, style);
+      }
     }
   }
 

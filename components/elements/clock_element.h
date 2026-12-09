@@ -28,47 +28,63 @@ class ClockElement : public Element {
 
   const char* get_type_name() const override { return "clock"; }
 
-  void set_time(time::RealTimeClock* time) { time_ = time; }
+  void set_time(time::RealTimeClock* time) {
+    auto guard = lock_component_();
+    time_ = time;
+  }
 
   void set_minute_markers(const ClockOptions& minute_markers) {
+    auto guard = lock_component_();
     minute_markers_ = minute_markers;
     ++dial_version_;
   }
   void set_hour_markers(const ClockOptions& hour_markers) {
+    auto guard = lock_component_();
     hour_markers_ = hour_markers;
     ++dial_version_;
   }
   void set_quarter_markers(const ClockOptions& quarter_markers) {
+    auto guard = lock_component_();
     quarter_markers_ = quarter_markers;
     ++dial_version_;
   }
   void set_second_hand(const ClockOptions& second_hand) {
+    auto guard = lock_component_();
     second_hand_ = second_hand;
   }
   void set_minute_hand(const ClockOptions& minute_hand) {
+    auto guard = lock_component_();
     minute_hand_ = minute_hand;
   }
-  void set_hour_hand(const ClockOptions& hour_hand) { hour_hand_ = hour_hand; }
+  void set_hour_hand(const ClockOptions& hour_hand) {
+    auto guard = lock_component_();
+    hour_hand_ = hour_hand;
+  }
 
   void set_background_color(Color color) {
+    auto guard = lock_component_();
     background_color_ = color;
     has_background_color_ = true;
     ++dial_version_;
   }
   void set_border_color(Color color) {
+    auto guard = lock_component_();
     border_color_ = color;
     has_border_color_ = true;
     ++dial_version_;
   }
   void set_border_width(float width) {
+    auto guard = lock_component_();
     border_width_ = std::clamp(width, 0.0f, 1.0f);
     ++dial_version_;
   }
   void set_center_color(Color color) {
+    auto guard = lock_component_();
     center_color_ = color;
     has_center_color_ = true;
   }
   void set_center_radius(float radius) {
+    auto guard = lock_component_();
     center_radius_ = std::clamp(radius, 0.0f, 1.0f);
   }
 

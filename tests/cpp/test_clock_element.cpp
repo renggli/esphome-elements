@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <atomic>
 #include <ctime>
+#include <thread>
 
 #include "clock_element.h"
 #include "mocks/test_helpers.h"
@@ -312,6 +314,41 @@ TEST(ClockElement, DialCacheInvalidationSlideTransitionAndReadOnly) {
       EXPECT_LE(std::abs(static_cast<int>(ro.b) - static_cast<int>(norm.b)), 3);
     }
   }
+}
+
+TEST(ClockElement, ConcurrentSetterAndDrawSafe) {
+  MockDisplay disp(24, 24);
+  ElementComponent comp;
+  ClockElement clock(&comp, nullptr);
+  time::RealTimeClock rtc;
+  ESPTime t;
+  t.hour = 10;
+  t.minute = 15;
+  t.second = 30;
+  rtc.set_time(t);
+  clock.set_time(&rtc);
+  comp.set_display(&disp);
+  comp.set_root(&clock);
+  comp.setup();
+
+  std::atomic<bool> stop{false};
+  std::thread mutator([&]() {
+    for (int i = 0; i < 150; ++i) {
+      clock.set_minute_markers({.start = 0.85f,
+                                .end = 0.95f,
+                                .width = 0.04f,
+                                .color = Color((i * 17) & 0xFF, 100, 200),
+                                .visible = (i & 1) == 0});
+      clock.set_background_color(Color(10, (i * 13) & 0xFF, 40));
+      clock.set_border_width(0.03f + 0.01f * static_cast<float>(i % 4));
+    }
+    stop.store(true);
+  });
+
+  while (!stop.load()) {
+    comp.draw(disp, false);
+  }
+  mutator.join();
 }
 
 }  // namespace esphome::elements::test

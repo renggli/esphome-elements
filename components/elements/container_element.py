@@ -177,7 +177,7 @@ element_registry.register_element(
 
 FlexElement = shared.elements_ns.class_("FlexElement", ContainerElement)
 
-_FLEX_GROW_VALIDATOR = cv.float_range(min=0.0)
+_FLEX_GROW_VALIDATOR = shared.finite_float_range(min=0.0)
 _FLEX_BASIS_VALIDATOR = cv.int_range(min=0)
 
 

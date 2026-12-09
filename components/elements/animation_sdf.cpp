@@ -315,12 +315,12 @@ void KaleidoscopeAnimationElement::draw(Canvas& canvas,
   const float sector = PI_F / static_cast<float>(count_);
   const float two_sector = 2.0f * sector;
   const float inv_two_sector = 1.0f / two_sector;
-  const float rot = time * 0.35f;
-  const float time_phase = time * 2.4f;
-  const float c1x = 0.42f + 0.16f * std::sin(time * 0.9f);
-  const float c1y = 0.14f * std::cos(time * 1.25f);
-  const float c2x = 0.68f + 0.14f * std::cos(time * 0.7f);
-  const float c2y = 0.12f * std::sin(time * 1.1f);
+  const float rot = std::fmod(time * 0.35f, two_sector);
+  const float time_phase = std::fmod(time * 2.4f, TWO_PI_F);
+  const float c1x = 0.42f + 0.16f * std::sin(std::fmod(time * 0.9f, TWO_PI_F));
+  const float c1y = 0.14f * std::cos(std::fmod(time * 1.25f, TWO_PI_F));
+  const float c2x = 0.68f + 0.14f * std::cos(std::fmod(time * 0.7f, TWO_PI_F));
+  const float c2y = 0.12f * std::sin(std::fmod(time * 1.1f, TWO_PI_F));
   const NormGrid grid = NormGrid::from_bounds(width, height);
   const float inv_rim_aa = grid.inv_px_size / 1.1f;
   const float nx0 = grid.norm_x(vp.x0());
@@ -367,19 +367,19 @@ void MorphAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const int width = vp.width, height = vp.height;
 
   constexpr int kShapeCount = 5;
-  const float cycle = time * 0.55f;
+  const float cycle = std::fmod(time * 0.55f, static_cast<float>(kShapeCount));
   const float cyc_floor = std::floor(cycle);
   int idx0 = static_cast<int>(cyc_floor) % kShapeCount;
   if (idx0 < 0) idx0 += kShapeCount;
   const int idx1 = (idx0 + 1) % kShapeCount;
   const float blend = sdf_smoothstep(0.18f, 0.82f, cycle - cyc_floor);
 
-  const float rot = time * 0.45f;
+  const float rot = std::fmod(time * 0.45f, TWO_PI_F);
   const float ca = std::cos(rot);
   const float sa = std::sin(rot);
   const NormGrid grid = NormGrid::from_bounds(width, height);
   const float inv_rim_aa = grid.inv_px_size / 1.1f;
-  const float time_phase = time * 3.2f;
+  const float time_phase = std::fmod(time * 3.2f, TWO_PI_F);
   constexpr float kInvCore = 1.0f / 0.35f;
   const float nx0 = grid.norm_x(vp.x0());
   const float step_rx = grid.scale * ca;

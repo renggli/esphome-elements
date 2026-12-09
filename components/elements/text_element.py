@@ -65,7 +65,7 @@ TEXT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
             rectangle_element.GRADIENT_DIRECTION, upper=True, space="_"
         ),
         cv.Optional(CONF_BACKGROUND_COLOR): color.COLOR_SCHEMA,
-        cv.Optional(CONF_FONT_SIZE): cv.float_range(min=1.0),
+        cv.Optional(CONF_FONT_SIZE): shared.finite_float_range(min=1.0),
         cv.Optional(CONF_WEIGHT): cv.float_range(min=-4.0, max=4.0),
         cv.Optional(CONF_LETTER_SPACING): cv.float_range(min=-8.0, max=16.0),
         cv.Optional(CONF_OUTLINE_COLOR): color.COLOR_SCHEMA,
@@ -78,7 +78,7 @@ TEXT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
             geometry.ALIGN, upper=True, space="_"
         ),
         cv.Optional(CONF_SCROLL_MODE): cv.enum(SCROLL_MODE, upper=True, space="_"),
-        cv.Optional(CONF_SCROLL_SPEED): cv.float_range(min=0),
+        cv.Optional(CONF_SCROLL_SPEED): shared.finite_float_range(min=0.0),
         cv.Optional(CONF_SCROLL_OVERFLOW_ONLY, default=False): cv.boolean,
         cv.Optional(CONF_SCROLL_OVERFLOW_PAUSE): cv.positive_time_period_milliseconds,
     }

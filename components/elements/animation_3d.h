@@ -41,20 +41,29 @@ class SolidAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "solid_animation"; }
 
   void set_points(const Vec3* points, size_t num_points) {
+    auto guard = lock_component_();
     points_ = points;
     num_points_ = num_points;
   }
   void set_edges(const Edge* edges, size_t num_edges) {
+    auto guard = lock_component_();
     edges_ = edges;
     num_edges_ = num_edges;
   }
   void set_faces(const Face* faces, const Vec3* normals, size_t num_faces) {
+    auto guard = lock_component_();
     faces_ = faces;
     normals_ = normals;
     num_faces_ = num_faces;
   }
-  void set_face_edges(const FaceEdges* face_edges) { face_edges_ = face_edges; }
-  void set_mode(SolidMode mode) { mode_ = mode; }
+  void set_face_edges(const FaceEdges* face_edges) {
+    auto guard = lock_component_();
+    face_edges_ = face_edges;
+  }
+  void set_mode(SolidMode mode) {
+    auto guard = lock_component_();
+    mode_ = mode;
+  }
 
   void on_hide() override;
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
@@ -67,6 +76,8 @@ class SolidAnimationElement : public AnimationElement {
       uint16_t index;
     };
     RAMBuffer<float> rz;
+    RAMBuffer<float> fx;
+    RAMBuffer<float> fy;
     RAMBuffer<int> px;
     RAMBuffer<int> py;
     RAMBuffer<uint16_t> pz;

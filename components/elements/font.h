@@ -48,6 +48,13 @@ class TextFont {
   /// Draws `text` with its bounding box top-left at canvas coordinate `(x, y)`.
   virtual void draw(Canvas& canvas, float x, float y, std::string_view text,
                     const TextStyle& style) const = 0;
+
+  /// Draws `text` reusing precomputed `metrics` to avoid duplicate measurement.
+  virtual void draw_measured(Canvas& canvas, float x, float y,
+                             std::string_view text, const TextStyle& style,
+                             const TextMetrics& /*metrics*/) const {
+    draw(canvas, x, y, text, style);
+  }
 };
 
 /// `TextFont` adapter over ESPHome's compiled bitmap `esphome::font::Font`
@@ -64,6 +71,9 @@ class BitmapFont final : public TextFont {
                       const TextStyle& style = {}) const override;
   void draw(Canvas& canvas, float x, float y, std::string_view text,
             const TextStyle& style) const override;
+  void draw_measured(Canvas& canvas, float x, float y, std::string_view text,
+                     const TextStyle& style,
+                     const TextMetrics& metrics) const override;
 
  private:
   const font::Font* font_ = nullptr;

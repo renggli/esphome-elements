@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <type_traits>
 
 namespace esphome::elements {
 
@@ -28,7 +29,14 @@ struct Rect {
 
   T x2() const { return x + w; }
   T y2() const { return y + h; }
-  bool empty() const { return w <= T(0) || h <= T(0); }
+  bool empty() const {
+    if constexpr (std::is_floating_point_v<T>) {
+      return !std::isfinite(x) || !std::isfinite(y) || !(w > T(0)) ||
+             !(h > T(0)) || !std::isfinite(w) || !std::isfinite(h);
+    } else {
+      return w <= T(0) || h <= T(0);
+    }
+  }
 
   bool contains(T px, T py) const {
     return !empty() && px >= x && px < x2() && py >= y && py < y2();

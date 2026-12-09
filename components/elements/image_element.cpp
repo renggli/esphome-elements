@@ -41,6 +41,10 @@ void ImageElement::draw(Canvas& canvas, const Rect<float>& bounds,
     canvas.draw_image(*image_, dst, FilterMode::NEAREST);
     return;
   }
+  if (scale_ > 1.0f) {
+    canvas.draw_image(*image_, dst, FilterMode::BILINEAR);
+    return;
+  }
 
   const bool cache_valid = cached_image_ == image_ && cached_dst_w_ == dst_w &&
                            cached_dst_h_ == dst_h && scaled_cache_.valid();

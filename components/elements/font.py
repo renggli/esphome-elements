@@ -100,6 +100,18 @@ def render_sdf_atlas(face: Face, codepoints: list[int], atlas_size: int, spread:
             raise ValueError(
                 f"SDF glyph U+{cp:04X} dimensions {width}x{height} exceed uint8_t limit (255)"
             )
+        advance_q6 = int(face.glyph.advance.x)
+        bearing_x = int(face.glyph.bitmap_left)
+        bearing_y = int(face.glyph.bitmap_top)
+        for field_name, val in (
+            ("advance_q6", advance_q6),
+            ("bearing_x", bearing_x),
+            ("bearing_y", bearing_y),
+        ):
+            if val < -32768 or val > 32767:
+                raise ValueError(
+                    f"SDF glyph U+{cp:04X} {field_name}={val} exceeds int16_t range (-32768..32767)"
+                )
         pitch = abs(int(bm.pitch))
         offset = len(data_bytes) if (width > 0 and height > 0) else 0
         if width > 0 and height > 0:
@@ -111,9 +123,9 @@ def render_sdf_atlas(face: Face, codepoints: list[int], atlas_size: int, spread:
             {
                 "code_point": cp,
                 "data_offset": offset,
-                "advance_q6": int(face.glyph.advance.x),
-                "bearing_x": int(face.glyph.bitmap_left),
-                "bearing_y": int(face.glyph.bitmap_top),
+                "advance_q6": advance_q6,
+                "bearing_x": bearing_x,
+                "bearing_y": bearing_y,
                 "width": width,
                 "height": height,
             }

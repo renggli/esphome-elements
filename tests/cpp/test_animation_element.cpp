@@ -909,4 +909,67 @@ TEST(AnimationElement, SdfAnimationsBoundsAndAnimateOverTime) {
   EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 }
 
+TEST(SolidAnimationElement, SolidWireframeCentersSymmetricallyOnOddBounds) {
+  static constexpr Vec3 kLineVerts[2] = {{-1.0f, 0.0f, 0.0f},
+                                         {1.0f, 0.0f, 0.0f}};
+  static constexpr Edge kLineEdges[1] = {{0, 1}};
+  SolidAnimationElement wire(nullptr, nullptr);
+  wire.set_color_scheme(&kScheme);
+  wire.set_points(kLineVerts, 2);
+  wire.set_edges(kLineEdges, 1);
+  wire.set_mode(SolidMode::WIRE);
+
+  TestCanvas c(15, 15);
+  wire.draw(c, Rect<float>{0.0f, 0.0f, 15.0f, 15.0f}, 0.0f, make_ctx());
+  EXPECT_EQ(c.get_pixel(7, 6), c.get_pixel(7, 8));
+  EXPECT_GT(c.get_pixel(7, 7).r, c.get_pixel(7, 6).r);
+}
+
+TEST(AnimationElement, BlackholeClippedMatchesUnclippedAndLargeTimeIsStable) {
+  const Rect<float> full{0.0f, 0.0f, 32.0f, 32.0f};
+  const Rect<float> clip_r{10.0f, 10.0f, 8.0f, 8.0f};
+  constexpr float kLargeTime = 1000000.0f;
+
+  BlackholeAnimationElement bh(nullptr, nullptr);
+  bh.set_color_scheme(&kScheme);
+  TestCanvas unclipped(32, 32), clipped(32, 32);
+  bh.draw(unclipped, full, kLargeTime, make_ctx());
+  {
+    auto clip = clipped->push_clip(clip_r);
+    bh.draw(clipped, full, kLargeTime, make_ctx());
+  }
+  EXPECT_FALSE(clipped.has_pixels_outside(clip_r));
+  EXPECT_GT(clipped.pixel_count_in(clip_r), 0);
+  for (int y = 10; y < 18; ++y) {
+    for (int x = 10; x < 18; ++x) {
+      EXPECT_EQ(clipped.get_pixel(x, y), unclipped.get_pixel(x, y));
+    }
+  }
+
+  auto check_large_time = [&](AnimationElement& anim) {
+    anim.set_color_scheme(&kScheme);
+    TestCanvas c(16, 16);
+    anim.draw(c, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f}, kLargeTime, make_ctx());
+    EXPECT_GT(c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+  };
+  {
+    CausticsAnimationElement a(nullptr, nullptr);
+    check_large_time(a);
+  }
+  {
+    KaleidoscopeAnimationElement a(nullptr, nullptr);
+    a.set_count(6);
+    check_large_time(a);
+  }
+  {
+    MorphAnimationElement a(nullptr, nullptr);
+    check_large_time(a);
+  }
+  {
+    ClockworkAnimationElement a(nullptr, nullptr);
+    a.set_count(3);
+    check_large_time(a);
+  }
+}
+
 }  // namespace esphome::elements::test

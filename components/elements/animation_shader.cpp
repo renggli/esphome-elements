@@ -473,6 +473,8 @@ void CausticsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const int width = vp.width, height = vp.height;
   const float inv_w = 1.0f / (float)width;
   const float inv_h = 1.0f / (float)height;
+  const float phase_u = std::fmod(time * 2.5f, TWO_PI_F);
+  const float phase_v = std::fmod(time * 2.2f, TWO_PI_F);
   for (int y = vp.y0(); y < vp.y1(); ++y) {
     float ny = ((float)y - (float)height * 0.5f) * inv_h * 8.0f;
     RowView row = canvas.row_unchecked(vp.oy + y);
@@ -483,10 +485,8 @@ void CausticsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
       float sum = 0.0f;
       for (int i = 1; i <= 4; ++i) {
         float fi = (float)i;
-        float u_next =
-            u + (0.6f / fi) * fast_sin(fi * v + time * 2.5f + fi * 0.4f);
-        float v_next =
-            v + (0.6f / fi) * fast_cos(fi * u - time * 2.2f + fi * 0.6f);
+        float u_next = u + (0.6f / fi) * fast_sin(fi * v + phase_u + fi * 0.4f);
+        float v_next = v + (0.6f / fi) * fast_cos(fi * u - phase_v + fi * 0.6f);
         u = u_next;
         v = v_next;
         sum += std::abs(fast_sin(u) * fast_cos(v));
@@ -509,11 +509,13 @@ void ClockworkAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const int width = vp.width, height = vp.height;
   const int gear_count = std::clamp(count_, 1, 3);
   const float cx0 =
-      (float)width * (0.5f + 0.14f * std::sin(time * TWO_PI_F * 0.25f));
+      (float)width *
+      (0.5f + 0.14f * std::sin(std::fmod(time * TWO_PI_F * 0.25f, TWO_PI_F)));
   const float cy0 =
-      (float)height * (0.5f + 0.14f * std::cos(time * TWO_PI_F * 0.20f));
+      (float)height *
+      (0.5f + 0.14f * std::cos(std::fmod(time * TWO_PI_F * 0.20f, TWO_PI_F)));
   const float base_r = (float)std::min(width, height) * 0.28f;
-  const float omega0 = time * TWO_PI_F * 1.1f;
+  const float omega0 = std::fmod(time * TWO_PI_F * 1.1f, TWO_PI_F);
 
   struct Gear {
     float cx, cy;
@@ -530,7 +532,7 @@ void ClockworkAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   gears[0] = {cx0, cy0, base_r, max_r0 * max_r0, 12, omega0, 6, 0.35f};
 
   const float r1 = base_r * (8.0f / 12.0f);
-  const float ang1 = 0.45f + time * 0.4f;
+  const float ang1 = 0.45f + std::fmod(time * 0.4f, TWO_PI_F);
   const float d1 = base_r + r1;
   const float omega1 = -omega0 * (12.0f / 8.0f);
   const float max_r1 = r1 + kToothAmp + 0.5f;
@@ -544,7 +546,7 @@ void ClockworkAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
               0.65f};
 
   const float r2 = base_r * (10.0f / 12.0f);
-  const float ang2 = 0.45f + PI_F * 0.95f + time * 0.35f;
+  const float ang2 = 0.45f + PI_F * 0.95f + std::fmod(time * 0.35f, TWO_PI_F);
   const float d2 = base_r + r2;
   const float omega2 = -omega0 * (12.0f / 10.0f);
   const float max_r2 = r2 + kToothAmp + 0.5f;

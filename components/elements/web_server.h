@@ -21,10 +21,10 @@ inline constexpr uint8_t FRAME_MAGIC = 0x45;
 inline constexpr uint8_t FRAME_FORMAT_KEEPALIVE = 0x00;
 inline constexpr uint8_t FRAME_FORMAT_RGB565_RAW = 0x01;
 inline constexpr uint8_t FRAME_FORMAT_RGB565_RLE = 0x02;
-inline constexpr size_t FRAME_HEADER_SIZE = 8;
+inline constexpr size_t FRAME_HEADER_SIZE = 10;
 
 /// Encodes an RGB565 pixel buffer (or all-black when `pixels == nullptr`)
-/// into `out` with an 8-byte header, picking PackBits RLE (`0x02`) when
+/// into `out` with a 10-byte header, picking PackBits RLE (`0x02`) when
 /// smaller than raw RGB565 (`0x01`). Returns total encoded byte count.
 size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
                            uint16_t height, std::vector<uint8_t>& out);

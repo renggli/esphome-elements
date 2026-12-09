@@ -78,6 +78,8 @@ jobs:
             esphome-version: stable
           - file: example_weather.yaml
             esphome-version: stable
+          - file: example_text.yaml
+            esphome-version: stable
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7

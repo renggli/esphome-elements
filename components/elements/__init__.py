@@ -1,3 +1,5 @@
+from esphome.components import font as esphome_font
+
 from . import component
 from . import (
     animation_3d,
@@ -5,6 +7,7 @@ from . import (
     clock_element,
     container_element,
     delegate_element,
+    font as elements_font,
     image_element,
     rectangle_element,
     select_element,
@@ -18,6 +21,18 @@ DEPENDENCIES = []
 MULTI_CONF = True
 
 CONFIG_SCHEMA = component.ELEMENT_COMPONENT_SCHEMA
+
+
+def PREFETCH_FILES(entries):
+    sdf_entries = []
+    for entry in entries:
+        if isinstance(entry, dict) and isinstance(
+            fonts := entry.get(component.CONF_SDF_FONTS), list
+        ):
+            sdf_entries.extend(f for f in fonts if isinstance(f, dict))
+    if not sdf_entries:
+        return
+    yield from esphome_font.PREFETCH_FILES(sdf_entries)
 
 
 async def to_code(config):

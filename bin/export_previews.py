@@ -54,6 +54,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "components"))
 from esphome.core import CORE  # noqa: E402
 from elements import animation_data  # noqa: E402
 from elements import color as color_mod  # noqa: E402
+from elements import font as font_mod  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -62,7 +63,7 @@ from elements import color as color_mod  # noqa: E402
 
 TEXT_GROUPS = [
     (
-        "",
+        "Bitmap Fonts",
         [
             ("text_static", "static_text"),
             ("text_dynamic", "dynamic_text"),
@@ -70,6 +71,16 @@ TEXT_GROUPS = [
             ("text_bg", "background"),
             ("text_align", "anchor & align"),
             ("text_scroll", "scrolling"),
+        ],
+    ),
+    (
+        "SDF & Stroke",
+        [
+            ("text_stroke", "stroke"),
+            ("text_sdf", "sdf roboto"),
+            ("text_sdf_gradient", "sdf gradient"),
+            ("text_sdf_outline", "sdf outline"),
+            ("text_sdf_glow", "sdf glow"),
         ],
     ),
 ]
@@ -473,6 +484,45 @@ def emit_bdf_font_cpp(font: BdfFontData) -> str:
     )
 
 
+def find_preview_ttf() -> Path | None:
+    """Locate cached Roboto Regular or a system sans TTF for SDF previews."""
+    candidates = [
+        PROJECT_ROOT / ".esphome" / "font" / "Roboto@400@False@v1.ttf",
+        Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def emit_sdf_font_cpp() -> str:
+    """Render an SDF atlas via FreeType for the preview sheet."""
+    import freetype
+
+    ttf = find_preview_ttf()
+    if ttf is None:
+        raise RuntimeError("No TTF font available for SDF preview generation")
+    codepoints = sorted(ord(c) for c in font_mod.DEFAULT_SDF_GLYPHS)
+    records, data_bytes, ascent, descent, line_height = font_mod.render_sdf_atlas(
+        freetype.Face(str(ttf)), codepoints, atlas_size=24, spread=4
+    )
+    bytes_str = ", ".join(str(b) for b in data_bytes)
+    glyphs_str = ", ".join(
+        f"{{{r['code_point']}u, {r['data_offset']}u, {r['advance_q6']}, "
+        f"{r['bearing_x']}, {r['bearing_y']}, {r['width']}, {r['height']}}}"
+        for r in records
+    )
+    return (
+        f"const uint8_t kSdfData_roboto[] = {{{bytes_str}}};\n"
+        f"const SdfGlyph kSdfGlyphs_roboto[] = {{{glyphs_str}}};\n"
+        f"const SdfFont kFont_roboto_sdf(kSdfGlyphs_roboto, {len(records)}, "
+        f"kSdfData_roboto, 24.0f, 4.0f, {ascent:.6f}f, {descent:.6f}f, "
+        f"{line_height:.6f}f);"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Color LUTs & config loading
 # ---------------------------------------------------------------------------
@@ -643,6 +693,7 @@ def generate_cpp_renderer(
     add_palette("rainbow_conic", {"type": "rainbow"})
 
     fonts_block = "\n\n".join(emit_bdf_font_cpp(font) for font in fonts)
+    fonts_block += "\n\n" + emit_sdf_font_cpp()
 
     # Register output keys for non-animation sheets
     for _, items in TEXT_GROUPS:
@@ -773,6 +824,8 @@ using esphome::elements::Rect;
 using esphome::elements::RectangleElement;
 using esphome::elements::RipplesAnimationElement;
 using esphome::elements::ScrollMode;
+using esphome::elements::SdfFont;
+using esphome::elements::SdfGlyph;
 using esphome::elements::SequenceElement;
 using esphome::elements::ShadowsAnimationElement;
 using esphome::elements::SolidAnimationElement;
@@ -782,6 +835,7 @@ using esphome::elements::SpiralAnimationElement;
 using esphome::elements::SplatterAnimationElement;
 using esphome::elements::StarsAnimationElement;
 using esphome::elements::StaticTextElement;
+using esphome::elements::StrokeFont;
 using esphome::elements::Surface;
 using esphome::elements::SurfacePool;
 using esphome::elements::TextFont;
@@ -1196,6 +1250,79 @@ void render_text_previews() {{
       el.draw(canvas, bounds, ctx);
     }}
     write_surface_rgb("{out_dir_str}/text_scroll.rgb", surf, kSize);
+  }}
+  // 7. stroke font
+  {{
+    StaticTextElement top(nullptr, nullptr);
+    top.set_font(&StrokeFont::instance());
+    top.set_font_size(11.0f);
+    top.set_color(Color(0, 229, 255));
+    top.set_anchor(Anchor{{.offset = {{0, 4}}, .fraction = {{0.5f, 0.0f}}}});
+    top.set_align(Align::TOP_CENTER);
+    top.set_text("ABC");
+
+    StaticTextElement btm(nullptr, nullptr);
+    btm.set_font(&StrokeFont::instance());
+    btm.set_font_size(9.0f);
+    btm.set_color(Color(255, 213, 79));
+    btm.set_anchor(Anchor{{.offset = {{0, -4}}, .fraction = {{0.5f, 1.0f}}}});
+    btm.set_align(Align::BOTTOM_CENTER);
+    btm.set_text("21.4°");
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&top);
+    ov.add_element(&btm);
+    render_element_once("{out_dir_str}/text_stroke.rgb", ov);
+  }}
+  // 8. sdf roboto
+  {{
+    StaticTextElement el(nullptr, nullptr);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(10.0f);
+    el.set_color(Color(230, 244, 255));
+    el.set_text("21.4°");
+    render_element_once("{out_dir_str}/text_sdf.rgb", el);
+  }}
+  // 9. sdf gradient
+  {{
+    StaticTextElement el(nullptr, nullptr);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(10.5f);
+    el.set_color_scheme(&kScheme_grad_sun);
+    el.set_color_direction(GradientDirection::HORIZONTAL);
+    el.set_text("21.4°");
+    render_element_once("{out_dir_str}/text_sdf_gradient.rgb", el);
+  }}
+  // 10. sdf outline over card
+  {{
+    RectangleElement card(nullptr, nullptr);
+    card.set_fill_scheme(&kScheme_grad_sky);
+    card.set_fill_direction(GradientDirection::VERTICAL);
+
+    StaticTextElement el(nullptr, nullptr);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(10.0f);
+    el.set_color(Color(255, 255, 255));
+    el.set_outline_color(Color(5, 10, 25));
+    el.set_outline_width(0.6f);
+    el.set_text("21.4°");
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&card);
+    ov.add_element(&el);
+    render_element_once("{out_dir_str}/text_sdf_outline.rgb", ov);
+  }}
+  // 11. sdf glow
+  {{
+    StaticTextElement el(nullptr, nullptr);
+    el.set_font(&StrokeFont::instance());
+    el.set_font_size(13.0f);
+    el.set_color(Color(180, 245, 255));
+    el.set_glow_color(Color(0, 140, 255));
+    el.set_glow_radius(3.0f);
+    el.set_glow_alpha(0.85f);
+    el.set_text("HI!");
+    render_element_once("{out_dir_str}/text_sdf_glow.rgb", el);
   }}
 }}
 

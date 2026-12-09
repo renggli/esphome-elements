@@ -1,4 +1,5 @@
 #include "delegate_element.h"
+#include "font.h"
 #include "mocks/test_helpers.h"
 #include "test_framework.h"
 #include "text_element.h"
@@ -538,6 +539,56 @@ TEST(TextElement, SiblingScrollLinesStayPhaseLockedAndStaticCacheRefreshes) {
   cached.update_visibility(true);
   cached.draw(canvas, top_bounds, make_ctx(3040));
   EXPECT_EQ(font.draw_calls.back().text, "THREE");
+}
+
+TEST(TextElement, StrokeFontStylingAndSubpixelScroll) {
+  static constexpr Color kStops[] = {Color(255, 0, 0), Color(0, 255, 0),
+                                     Color(0, 0, 255)};
+  const ColorScheme scheme(kStops, 3);
+
+  StaticTextElement el(nullptr, nullptr);
+  el.set_font(&StrokeFont::instance());
+  el.set_text("ABC");
+  el.set_font_size(10.0f);
+  el.set_color_scheme(&scheme);
+  el.set_color_direction(GradientDirection::HORIZONTAL);
+  el.set_outline_color(Color(10, 10, 10));
+  el.set_outline_width(0.8f);
+  el.set_glow_color(Color(0, 128, 255));
+  el.set_glow_radius(1.5f);
+  el.set_glow_alpha(0.5f);
+  el.set_weight(0.2f);
+  el.set_letter_spacing(0.5f);
+  el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  el.set_scroll_speed(10.0f);
+  el.update_visibility(true);
+
+  const Rect<float> bounds{0, 0, 32, 16};
+  TestCanvas prime(32, 16);
+  el.update_state(make_ctx(0));
+  el.draw(prime, bounds, make_ctx(0));
+
+  TestCanvas c0(32, 16);
+  el.update_state(make_ctx(1500));  // +15.0px scrolled into view
+  el.draw(c0, bounds, make_ctx(1500));
+
+  TestCanvas c1(32, 16);
+  el.update_state(make_ctx(1750));  // +17.5px (+2.5px subpixel shift)
+  el.draw(c1, bounds, make_ctx(1750));
+
+  EXPECT_GT(c0.pixel_count_in(Rect<int>{0, 0, 32, 16}), 10);
+  EXPECT_GT(c1.pixel_count_in(Rect<int>{0, 0, 32, 16}), 10);
+
+  bool differs = false;
+  for (int y = 0; y < 16 && !differs; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      if (c0.get_pixel(x, y) != c1.get_pixel(x, y)) {
+        differs = true;
+        break;
+      }
+    }
+  }
+  EXPECT_TRUE(differs);
 }
 
 }  // namespace esphome::elements::test

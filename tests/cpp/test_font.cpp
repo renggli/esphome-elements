@@ -1,4 +1,7 @@
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "canvas.h"
@@ -209,6 +212,158 @@ TEST(Canvas, DrawImageOpaqueAlphaFiltersAndCornerRadius) {
                       BlendMode::NORMAL, 3.0f);
   EXPECT_EQ(c_round.get_pixel(1, 1), Color::BLACK);
   EXPECT_EQ(c_round.get_pixel(3, 3), Color::WHITE);
+}
+
+namespace {
+
+// Builds an analytic signed-distance disk bitmap using FreeType's SDF encoding
+// (128 = contour, >128 = interior, <128 = exterior, +/-128 maps to -/+spread).
+std::vector<uint8_t> make_disk_sdf_bitmap(int size, float radius,
+                                          float spread) {
+  std::vector<uint8_t> out(static_cast<size_t>(size * size), 0);
+  const float center = (static_cast<float>(size) - 1.0f) * 0.5f;
+  for (int y = 0; y < size; ++y) {
+    for (int x = 0; x < size; ++x) {
+      const float dx = static_cast<float>(x) - center;
+      const float dy = static_cast<float>(y) - center;
+      const float sd = std::sqrt(dx * dx + dy * dy) - radius;
+      const float raw = 128.0f - (sd / spread) * 128.0f;
+      out[static_cast<size_t>(y * size + x)] =
+          static_cast<uint8_t>(std::lround(std::clamp(raw, 0.0f, 255.0f)));
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST(Font, SdfFontLookupScalingOutlineGlowGradientAndClip) {
+  constexpr float kAtlasSize = 20.0f;
+  constexpr float kSpread = 4.0f;
+  constexpr int kBmpSize = 20;
+  std::vector<uint8_t> disk_a = make_disk_sdf_bitmap(kBmpSize, 5.0f, kSpread);
+  std::vector<uint8_t> disk_b = make_disk_sdf_bitmap(kBmpSize, 5.0f, kSpread);
+  std::vector<uint8_t> atlas_bytes;
+  atlas_bytes.insert(atlas_bytes.end(), disk_a.begin(), disk_a.end());
+  const uint32_t offset_b = static_cast<uint32_t>(atlas_bytes.size());
+  atlas_bytes.insert(atlas_bytes.end(), disk_b.begin(), disk_b.end());
+
+  // Sorted glyphs: 'A' (65), 'B' (66), '°' (0x00B0 = 176).
+  const SdfGlyph glyphs[] = {
+      {'A', 0u, 16 << 6, -2, 16, kBmpSize, kBmpSize},
+      {'B', offset_b, 16 << 6, -2, 16, kBmpSize, kBmpSize},
+      {0x00B0u, 0u, 14 << 6, -2, 16, kBmpSize, kBmpSize},
+  };
+  SdfFont sdf(glyphs, 3, atlas_bytes.data(), kAtlasSize, kSpread, 16.0f, 4.0f,
+              20.0f);
+
+  // Binary search find_glyph.
+  EXPECT_EQ(sdf.find_glyph('A'), &glyphs[0]);
+  EXPECT_EQ(sdf.find_glyph('B'), &glyphs[1]);
+  EXPECT_EQ(sdf.find_glyph(0x00B0u), &glyphs[2]);
+  EXPECT_EQ(sdf.find_glyph('C'), nullptr);
+
+  // Measure: native vs scaled vs letter spacing.
+  const TextMetrics m_native = sdf.measure("AB");
+  EXPECT_GT(m_native.width, 20.0f);
+  EXPECT_NEAR(m_native.height, 20.0f, 0.01f);
+  const TextMetrics m_half = sdf.measure("AB", {.size = 10.0f});
+  EXPECT_NEAR(m_half.width, m_native.width * 0.5f, 0.05f);
+  EXPECT_NEAR(m_half.height, 10.0f, 0.01f);
+  const TextMetrics m_spaced = sdf.measure("AB", {.letter_spacing = 2.0f});
+  EXPECT_NEAR(m_spaced.width, m_native.width + 2.0f, 0.05f);
+
+  // Downscaled RGSS path (scale = 10/20 = 0.5 < 0.75) + UTF-8 '°'.
+  TestCanvas c_down(24, 16);
+  c_down->draw_text({2.0f, 2.0f}, "\xC2\xB0", sdf, Align::TOP_LEFT,
+                    {.fill = Paint::solid(Color::WHITE), .size = 10.0f});
+  EXPECT_GT(c_down.pixel_count_in(Rect<int>{2, 2, 10, 10}), 0);
+
+  // Upscaled 1-tap path + outline + glow + horizontal gradient fill + clip.
+  static constexpr Color kStops[] = {Color(255, 0, 0), Color(0, 0, 255)};
+  const ColorScheme scheme(kStops, 2);
+  TestCanvas c_fx(56, 36);
+  c_fx.fill(Color(0, 0, 0));
+  {
+    auto clip = c_fx->push_clip(Rect<float>{2, 2, 50, 32});
+    c_fx->draw_text(
+        {6.0f, 4.0f}, "AB", sdf, Align::TOP_LEFT,
+        {
+            .fill = Paint::gradient(&scheme, GradientDirection::HORIZONTAL,
+                                    Rect<float>{}),
+            .outline_paint = Paint::solid(Color(0, 255, 0)),
+            .outline_width = 1.5f,
+            .glow_color = Color(255, 255, 0),
+            .glow_radius = 2.0f,
+            .glow_alpha = 0.75f,
+            .size = 24.0f,
+        });
+  }
+  EXPECT_FALSE(c_fx.has_pixels_outside(Rect<int>{2, 2, 50, 32}));
+  // Left disk 'A' is red-dominant inside, right disk 'B' is blue-dominant
+  // inside.
+  const Color left_core = c_fx.get_pixel(15, 13);
+  const Color right_core = c_fx.get_pixel(35, 13);
+  EXPECT_GT(left_core.r, left_core.b);
+  EXPECT_GT(right_core.b, right_core.r);
+
+  // Missing glyph renders fallback box cleanly.
+  TestCanvas c_miss(16, 16);
+  c_miss->draw_text({2.0f, 2.0f}, "?", sdf, Align::TOP_LEFT,
+                    {.fill = Paint::solid(Color(0, 200, 255)), .size = 10.0f});
+  EXPECT_GT(c_miss.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+}
+
+TEST(Font, StrokeFontCoverageEffectsGradientAndClip) {
+  const StrokeFont& stroke = StrokeFont::instance();
+
+  // Every printable ASCII character (0x20..0x7E) + UTF-8 degree '°' has valid
+  // positive width, and all non-space glyphs draw visible pixels.
+  for (int cp = 0x20; cp <= 0x7E; ++cp) {
+    const std::string ch(1, static_cast<char>(cp));
+    const TextMetrics m = stroke.measure(ch, {.size = 8.0f});
+    EXPECT_GT(m.width, 0.0f);
+    EXPECT_GT(m.height, 0.0f);
+
+    TestCanvas c(16, 16);
+    c->draw_text({2.0f, 2.0f}, ch, stroke, Align::TOP_LEFT,
+                 {.fill = Paint::solid(Color::WHITE), .size = 8.0f});
+    if (cp == ' ') {
+      EXPECT_EQ(c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+    } else {
+      EXPECT_GT(c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+    }
+  }
+
+  // UTF-8 degree symbol U+00B0 renders cleanly.
+  TestCanvas c_deg(16, 16);
+  c_deg->draw_text({2.0f, 2.0f}, "\xC2\xB0", stroke, Align::TOP_LEFT,
+                   {.fill = Paint::solid(Color(255, 128, 0)), .size = 8.0f});
+  EXPECT_GT(c_deg.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+
+  // Scaling + weight + outline + glow + horizontal gradient + clipping.
+  static constexpr Color kStops[] = {Color(255, 0, 0), Color(0, 255, 0)};
+  const ColorScheme scheme(kStops, 2);
+  TestCanvas c_fx(40, 20);
+  {
+    auto clip = c_fx->push_clip(Rect<float>{2, 2, 34, 16});
+    c_fx->draw_text(
+        {4.0f, 4.0f}, "12:34", stroke, Align::TOP_LEFT,
+        {
+            .fill = Paint::gradient(&scheme, GradientDirection::HORIZONTAL,
+                                    Rect<float>{}),
+            .outline_paint = Paint::solid(Color(0, 0, 255)),
+            .outline_width = 1.0f,
+            .glow_color = Color(0, 128, 255),
+            .glow_radius = 1.5f,
+            .glow_alpha = 0.5f,
+            .size = 10.0f,
+            .weight = 0.25f,
+            .letter_spacing = 0.5f,
+        });
+  }
+  EXPECT_FALSE(c_fx.has_pixels_outside(Rect<int>{2, 2, 34, 16}));
+  EXPECT_GT(c_fx.pixel_count_in(Rect<int>{2, 2, 34, 16}), 20);
 }
 
 }  // namespace esphome::elements::test

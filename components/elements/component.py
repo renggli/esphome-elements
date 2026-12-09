@@ -6,10 +6,12 @@ from esphome.components import display
 
 from . import shared
 from . import element_registry
+from . import font as elements_font
 
 CONF_ELEMENT = "element"
 CONF_DISPLAY = "display"
 CONF_ENABLED = "enabled"
+CONF_SDF_FONTS = "sdf_fonts"
 
 # Element Component
 
@@ -20,6 +22,9 @@ ELEMENT_COMPONENT_SCHEMA = cv.COMPONENT_SCHEMA.extend(
         cv.GenerateID(): cv.declare_id(ElementComponent),
         cv.Optional(CONF_DISPLAY): cv.use_id(display.Display),
         cv.Optional(CONF_ENABLED, default=True): cv.boolean,
+        cv.Optional(CONF_SDF_FONTS, default=[]): cv.ensure_list(
+            elements_font.SDF_FONT_SCHEMA
+        ),
         cv.Required(CONF_ELEMENT): element_registry.TYPED_ELEMENT_SCHEMA,
     }
 )
@@ -29,6 +34,8 @@ async def element_component_to_code(config):
     var = cg.new_Pvariable(config.get(CONF_ID))
     await cg.register_component(var, config)
 
+    for sdf_cfg in config.get(CONF_SDF_FONTS, []):
+        await elements_font.sdf_font_to_code(sdf_cfg)
     if conf := config.get(CONF_DISPLAY):
         value = await cg.get_variable(conf)
         cg.add(var.set_display(value))

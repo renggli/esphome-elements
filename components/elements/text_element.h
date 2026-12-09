@@ -48,6 +48,14 @@ class TextElement : public Element {
     auto guard = lock_component_();
     color_ = color;
   }
+  void set_color_scheme(const ColorScheme* scheme) {
+    auto guard = lock_component_();
+    color_scheme_ = scheme;
+  }
+  void set_color_direction(GradientDirection dir) {
+    auto guard = lock_component_();
+    color_direction_ = dir;
+  }
   void set_background_color(Color color) {
     auto guard = lock_component_();
     background_color_ = color;
@@ -55,6 +63,44 @@ class TextElement : public Element {
   void clear_background_color() {
     auto guard = lock_component_();
     background_color_.reset();
+  }
+  void set_font_size(float size) {
+    auto guard = lock_component_();
+    font_size_ = size;
+    has_measured_extent_ = false;
+    has_measured_overflow_ = false;
+    request_measurement_ = true;
+  }
+  void set_weight(float weight) {
+    auto guard = lock_component_();
+    weight_ = weight;
+  }
+  void set_letter_spacing(float spacing) {
+    auto guard = lock_component_();
+    letter_spacing_ = spacing;
+    has_measured_extent_ = false;
+    has_measured_overflow_ = false;
+    request_measurement_ = true;
+  }
+  void set_outline_color(Color color) {
+    auto guard = lock_component_();
+    outline_color_ = color;
+  }
+  void set_outline_width(float width) {
+    auto guard = lock_component_();
+    outline_width_ = width;
+  }
+  void set_glow_color(Color color) {
+    auto guard = lock_component_();
+    glow_color_ = color;
+  }
+  void set_glow_radius(float radius) {
+    auto guard = lock_component_();
+    glow_radius_ = radius;
+  }
+  void set_glow_alpha(float alpha) {
+    auto guard = lock_component_();
+    glow_alpha_ = alpha;
   }
   void set_anchor(Anchor anchor) {
     auto guard = lock_component_();
@@ -111,7 +157,17 @@ class TextElement : public Element {
   BitmapFont bitmap_font_;
   const TextFont* font_ = nullptr;
   Color color_ = Color::WHITE;
+  const ColorScheme* color_scheme_ = nullptr;
+  GradientDirection color_direction_ = GradientDirection::HORIZONTAL;
   std::optional<Color> background_color_{};
+  float font_size_ = 0.0f;
+  float weight_ = 0.0f;
+  float letter_spacing_ = 0.0f;
+  Color outline_color_ = Color::BLACK;
+  float outline_width_ = 0.0f;
+  Color glow_color_ = Color::BLACK;
+  float glow_radius_ = 0.0f;
+  float glow_alpha_ = 0.0f;
   Anchor anchor_ = {};
   Align align_ = Align::CENTER;
 

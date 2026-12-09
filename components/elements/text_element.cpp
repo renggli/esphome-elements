@@ -93,8 +93,18 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   TextStyle style;
-  style.fill = color_;
+  style.fill = color_scheme_ != nullptr
+                   ? Paint::gradient(color_scheme_, color_direction_, {})
+                   : Paint::solid(color_);
   style.background = background_color_;
+  style.outline_paint = Paint::solid(outline_color_);
+  style.outline_width = outline_width_;
+  style.glow_color = glow_color_;
+  style.glow_radius = glow_radius_;
+  style.glow_alpha = glow_alpha_;
+  style.size = font_size_;
+  style.weight = weight_;
+  style.letter_spacing = letter_spacing_;
 
   Vec2 extent = measured_extent_;
   const bool have_cached_extent =

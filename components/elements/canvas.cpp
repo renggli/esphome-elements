@@ -1447,8 +1447,23 @@ void Canvas::draw_text(Vec2 pos, std::string_view text, const TextFont& font,
   if (style.background.has_value()) {
     fill_rect(Rect<float>{tx, ty, m.width, m.height}, *style.background);
   }
-  if (!style.fill.is_invisible()) {
-    font.draw(*this, tx, ty, text, style);
+  const bool need_fill_bounds =
+      style.fill.scheme != nullptr && style.fill.gradient_bounds.empty();
+  const bool need_outline_bounds = style.outline_paint.scheme != nullptr &&
+                                   style.outline_paint.gradient_bounds.empty();
+  if (!style.fill.is_invisible() || style.outline_width > 0.0f ||
+      (style.glow_alpha > 0.0f && style.glow_radius > 0.0f)) {
+    if (need_fill_bounds || need_outline_bounds) {
+      TextStyle resolved = style;
+      const Rect<float> text_bounds{tx, ty, m.width, m.height};
+      if (need_fill_bounds) resolved.fill.gradient_bounds = text_bounds;
+      if (need_outline_bounds) {
+        resolved.outline_paint.gradient_bounds = text_bounds;
+      }
+      font.draw(*this, tx, ty, text, resolved);
+    } else {
+      font.draw(*this, tx, ty, text, style);
+    }
   }
 }
 

@@ -92,11 +92,21 @@ There are three text elements with the following specific configuration variable
    - **time** (Required, ID): The ID of a [time component](https://esphome.io/components/time/index.html). This specifies the source of the time for the clock.
    - **format** (Required, string): A format string that defines how the date and time should be displayed. This string uses format specifiers (e.g., `%Y` for year, `%m` for month, `%H` for hour) as defined by the C `strftime` function.
 
-All text elements support the following configuration variables:
+All text elements support ESPHome bitmap fonts, bundled `sdf_fonts:` FreeType atlases, or the built-in analytic vector `stroke` font (`font: stroke`), with the following configuration variables:
 
-- **font** (Required, ID): The ID of the font to use for rendering the text. This links to a font definition within your ESPHome configuration, allowing you to customize the text's appearance.
-- **color** (Optional, ID or #rrggbb): The color of the text specified either as an ID reference or as a hexadecimal color code. Defaults to white if not specified.
-- **background_color** (Optional, ID or #rrggbb): The background color of the text. Similar to color, this can be an ID reference or a hexadecimal color code. If not specified, the background is transparent.
+- **font** (Required, ID or `stroke`): The font ID (an ESPHome `font` component ID, an `sdf_fonts` ID declared on `elements`, or `"stroke"` for the built-in zero-atlas vector SDF font).
+- **font_size** (Optional, float): Target em height in pixels (`>= 1.0`, scaling SDF/stroke fonts cleanly across display resolutions).
+- **weight** (Optional, float): Stroke/contour weight adjustment in pixels (`-4.0..4.0`).
+- **letter_spacing** (Optional, float): Extra horizontal tracking between glyphs in pixels (`-8.0..16.0`).
+- **color** (Optional, ID or #rrggbb): Solid text color (used when `color_scheme` is omitted). Defaults to white.
+- **color_scheme** (Optional, ColorScheme): Gradient or animated palette mapped across the text bounds.
+- **color_direction** (Optional, enum): Gradient direction (`HORIZONTAL` default, `VERTICAL`, `DIAGONAL`, `RADIAL`, `CONIC`).
+- **background_color** (Optional, ID or #rrggbb): Optional rectangular background fill behind the text box.
+- **outline_color** (Optional, ID or #rrggbb): Outline color for SDF and stroke fonts (defaults to black).
+- **outline_width** (Optional, float): Outline thickness in pixels (`0.0..8.0`).
+- **glow_color** (Optional, ID or #rrggbb): Outer glow tint for SDF and stroke fonts.
+- **glow_radius** (Optional, float): Glow falloff radius in pixels (`0.0..16.0`).
+- **glow_alpha** (Optional, float): Glow peak alpha in `0.0..1.0`.
 - **anchor** (Optional, Anchor): Specifies the reference point of the text box with an absolute `offset` and/or a relative `fraction`. This is used in conjunction with align to position the text.
 - **align** (Optional, enum): Specifies how the text is aligned at the point defined by the anchor. Possible values are
   `TOP`, `CENTER_VERTICAL`, `BASELINE`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER` (default), `CENTER_RIGHT`, `BASELINE_LEFT`, `BASELINE_CENTER`, `BASELINE_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, and `BOTTOM_RIGHT`.
@@ -114,7 +124,39 @@ scroll_mode: LEFT_TO_RIGHT
 text: "Hello World"
 ```
 
-The following example displays a sensor value:
+### SDF Fonts (`sdf_fonts`)
+
+Configure scalable FreeType signed-distance-field fonts directly on the `elements:` component using any TTF/OTF file, web URL, or Google Fonts shorthand (such as `"gfonts://Roboto"`):
+
+```yaml
+elements:
+  display: led_display
+  sdf_fonts:
+    - id: font_roboto_sdf
+      file: "gfonts://Roboto"
+      atlas_size: 24
+      spread: 4
+  element:
+    type: static_text
+    font: font_roboto_sdf
+    font_size: 11
+    color_scheme:
+      type: gradient
+      from: "#ffe066"
+      to: "#ff6b6b"
+    outline_color: "#050a19"
+    outline_width: 0.55
+    text: "21.4°C"
+```
+
+- **id** (Required, ID): ID of the generated `SdfFont`.
+- **file** (Required, FontFile): Local `.ttf`/`.otf` path, `gfonts://Family`, or `http(s)://` URL.
+- **atlas_size** (Optional, int): Rasterized SDF atlas em size in pixels (`8..64`, default `24`).
+- **spread** (Optional, int): SDF distance field padding/range in atlas pixels (`2..16`, default `4`).
+- **glyphs** (Optional, list of string): Explicit glyph characters (defaults to printable ASCII + `°`).
+- **glyphsets** (Optional, list of glyphset names): Named glyph sets from `esphome_glyphsets`.
+
+The following example displays a dynamic sensor value:
 
 ```yaml
 type: dynamic_text

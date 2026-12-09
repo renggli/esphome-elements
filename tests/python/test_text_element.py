@@ -7,6 +7,7 @@ from esphome.core import Lambda
 
 import test_helpers
 from elements import element_registry
+from elements import font as elements_font
 
 
 class TextElementTests(unittest.TestCase):
@@ -135,3 +136,75 @@ class TextElementTests(unittest.TestCase):
         _, time_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(time_cfg, comp, parent))
         self.assertIn("tt1->set_time(rtc)", time_cpp)
         self.assertIn('tt1->set_format("%H:%M")', time_cpp)
+
+    def test_stroke_font_and_sdf_styling_options_to_code(self):
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "static_text",
+                "id": "st_styled",
+                "font": "stroke",
+                "text": "21.5°C",
+                "font_size": 10.5,
+                "weight": -0.25,
+                "letter_spacing": 1.25,
+                "color_scheme": {"type": "gradient", "from": "#ff0000", "to": "#00ff00"},
+                "color_direction": "vertical",
+                "outline_color": "#000000",
+                "outline_width": 1.5,
+                "glow_color": "#0088ff",
+                "glow_radius": 2.5,
+                "glow_alpha": 0.6,
+            }
+        )
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, parent)
+        )
+        self.assertIn("&esphome::elements::StrokeFont::instance()", cpp)
+        self.assertIn("st_styled->set_font_size(10.5f)", cpp)
+        self.assertIn("st_styled->set_weight(-0.25f)", cpp)
+        self.assertIn("st_styled->set_letter_spacing(1.25f)", cpp)
+        self.assertIn("st_styled->set_color_scheme(", cpp)
+        self.assertIn("GradientDirection::VERTICAL", cpp)
+        self.assertIn("st_styled->set_outline_color({0, 0, 0, 0})", cpp)
+        self.assertIn("st_styled->set_outline_width(1.5f)", cpp)
+        self.assertIn("st_styled->set_glow_color({0, 136, 255, 0})", cpp)
+        self.assertIn("st_styled->set_glow_radius(2.5f)", cpp)
+        self.assertIn("st_styled->set_glow_alpha(0.6f)", cpp)
+
+        test_helpers.reset_core()
+        sdf_id = test_helpers.register_var("roboto_sdf", elements_font.SdfFont)
+        cfg_sdf = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "static_text",
+                "id": "st_sdf",
+                "font": str(sdf_id),
+                "text": "Hi",
+            }
+        )
+        _, cpp_sdf, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg_sdf, comp, parent)
+        )
+        self.assertIn("st_sdf->set_font(roboto_sdf)", cpp_sdf)
+
+        for bad_kwargs in (
+            {"font_size": 0.5},
+            {"weight": 5.0},
+            {"weight": -5.0},
+            {"letter_spacing": -9.0},
+            {"outline_width": -0.5},
+            {"outline_width": 9.0},
+            {"glow_radius": -1.0},
+            {"glow_alpha": 1.5},
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(
+                    {
+                        "type": "static_text",
+                        "id": "bad_style",
+                        "font": "stroke",
+                        **bad_kwargs,
+                    }
+                )

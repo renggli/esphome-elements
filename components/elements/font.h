@@ -73,4 +73,70 @@ class BitmapFont final : public TextFont {
   uint8_t bpp_ = 1;
 };
 
+/// Binary SDF glyph descriptor referencing `SdfFont::data_`.
+struct SdfGlyph {
+  uint32_t code_point = 0;
+  uint32_t data_offset = 0;
+  int16_t advance_q6 = 0;  ///< Horizontal advance in 26.6 fixed-point atlas px.
+  int16_t bearing_x = 0;   ///< Left bitmap offset from pen in atlas px.
+  int16_t bearing_y = 0;   ///< Top bitmap offset above baseline in atlas px.
+  uint8_t width = 0;
+  uint8_t height = 0;
+};
+
+/// Scalable FreeType `FT_RENDER_MODE_SDF` font backed by a Flash SDF atlas.
+class SdfFont final : public TextFont {
+ public:
+  SdfFont(const SdfGlyph* glyphs, size_t glyph_count, const uint8_t* data,
+          float atlas_size, float spread, float ascent, float descent,
+          float line_height)
+      : glyphs_(glyphs),
+        glyph_count_(glyph_count),
+        data_(data),
+        atlas_size_(atlas_size),
+        spread_(spread),
+        ascent_(ascent),
+        descent_(descent),
+        line_height_(line_height) {}
+
+  const SdfGlyph* find_glyph(uint32_t code_point) const;
+
+  float atlas_size() const { return atlas_size_; }
+  float spread() const { return spread_; }
+  float ascent() const { return ascent_; }
+  float descent() const { return descent_; }
+  float line_height() const { return line_height_; }
+  size_t glyph_count() const { return glyph_count_; }
+
+  TextMetrics measure(std::string_view text,
+                      const TextStyle& style = {}) const override;
+  void draw(Canvas& canvas, float x, float y, std::string_view text,
+            const TextStyle& style) const override;
+
+ private:
+  const SdfGlyph* glyphs_ = nullptr;
+  size_t glyph_count_ = 0;
+  const uint8_t* data_ = nullptr;
+  float atlas_size_ = 24.0f;
+  float spread_ = 4.0f;
+  float ascent_ = 18.0f;
+  float descent_ = 5.0f;
+  float line_height_ = 24.0f;
+};
+
+/// Built-in analytic vector SDF font covering printable ASCII + `°` with zero
+/// Flash bitmap atlas overhead.
+class StrokeFont final : public TextFont {
+ public:
+  static const StrokeFont& instance();
+
+  TextMetrics measure(std::string_view text,
+                      const TextStyle& style = {}) const override;
+  void draw(Canvas& canvas, float x, float y, std::string_view text,
+            const TextStyle& style) const override;
+
+ private:
+  StrokeFont() = default;
+};
+
 }  // namespace esphome::elements

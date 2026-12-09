@@ -1,0 +1,99 @@
+external_components:
+  - source: github://renggli/esphome-clock
+  - source:
+      type: local
+      path: components
+
+packages:
+  hardware_config: !include common/hardware.yaml
+  display_config: !include common/display.yaml
+
+esphome:
+  merge_warnings: false
+
+time:
+  - platform: homeassistant
+    id: current_time
+
+elements:
+  id: elements_display
+  display: led_display
+  sdf_fonts:
+    - id: font_roboto_sdf
+      file: "gfonts://Roboto"
+      atlas_size: 24
+      spread: 4
+  element:
+    type: sequence
+    id: primary_elements
+    transition: fade
+    transition_duration: 500ms
+    elements:
+      # Gradient SDF hero text with subtle dark outline over animated wave card
+      - type: timeout
+        duration: 6s
+        element:
+          type: overlay
+          elements:
+            - type: wave_animation
+              speed: 0.4
+              color_scheme:
+                type: gradient
+                from: "#06142e"
+                to: "#114b7a"
+            - type: padding
+              all: 1
+              element:
+                type: vertical
+                gap: 1
+                elements:
+                  - type: static_text
+                    font: font_roboto_sdf
+                    font_size: 11
+                    color_scheme:
+                      type: gradient
+                      from: "#ffe066"
+                      to: "#ff6b6b"
+                    outline_color: "#040a18"
+                    outline_width: 0.55
+                    text: "21.4°"
+                  - type: time_text
+                    time: current_time
+                    font: font_roboto_sdf
+                    font_size: 8.5
+                    color: "#e6f4ff"
+                    outline_color: "#040a18"
+                    outline_width: 0.45
+                    format: "%H:%M"
+
+      # Built-in analytic StrokeFont showcase (zero Flash atlas)
+      - type: timeout
+        duration: 6s
+        element:
+          type: vertical
+          elements:
+            - type: static_text
+              font: stroke
+              font_size: 10
+              color: "#00e5ff"
+              glow_color: "#0050aa"
+              glow_radius: 2.5
+              glow_alpha: 0.7
+              text: "HI!"
+            - type: static_text
+              font: stroke
+              font_size: 8
+              color: "#ffd54f"
+              scroll_mode: LEFT_TO_RIGHT
+              scroll_speed: 14
+              text: "VECTOR STROKE FONT"
+
+      # Sub-pixel smooth SDF scrolling ticker
+      - type: static_text
+        font: font_roboto_sdf
+        font_size: 10
+        color_scheme:
+          type: rainbow
+        scroll_mode: LEFT_TO_RIGHT
+        scroll_speed: 16
+        text: "SMOOTH SDF TEXT RENDERING"

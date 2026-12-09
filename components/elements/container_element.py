@@ -68,31 +68,26 @@ FlexItem = shared.elements_ns.class_("FlexItem")
 
 ContainerElement = shared.elements_ns.class_("ContainerElement", element.Element)
 
-CONTAINER_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
-    {
+def _container_schema(cls, child_validator, extra_fields=None):
+    fields = {
+        cv.GenerateID(CONF_ID): cv.declare_id(cls),
         cv.Required(CONF_ELEMENTS): cv.All(
-            cv.ensure_list(element_registry.TYPED_ELEMENT_SCHEMA),
+            cv.ensure_list(child_validator),
             cv.Length(min=1),
         ),
         cv.Optional(CONF_ACTIVE_MODE): cv.enum(ACTIVE_MODE, upper=True, space="_"),
         cv.Optional(CONF_COMPLETE_MODE): cv.enum(COMPLETE_MODE, upper=True, space="_"),
     }
-)
+    if extra_fields:
+        fields.update(extra_fields)
+    return element.ELEMENT_SCHEMA.extend(fields)
 
 
-async def container_element_to_code(config, component, parent):
-    var = await element.element_to_code(config, component, parent)
-    if elements_configs := config.get(CONF_ELEMENTS):
-        for conf in elements_configs:
-            element_var = await element_registry.typed_element_to_code(
-                conf, component, var
-            )
-            cg.add(var.add_element(element_var))
+def _apply_container_modes(config, var):
     if conf := config.get(CONF_ACTIVE_MODE):
         cg.add(var.set_active_mode(conf))
     if CONF_COMPLETE_MODE in config:
         cg.add(var.set_complete_mode(config[CONF_COMPLETE_MODE]))
-    return var
 
 
 # Overlay Element
@@ -132,17 +127,7 @@ def _validate_overlay_child(value):
 
 OverlayElement = shared.elements_ns.class_("OverlayElement", ContainerElement)
 
-OVERLAY_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
-    {
-        cv.GenerateID(CONF_ID): cv.declare_id(OverlayElement),
-        cv.Required(CONF_ELEMENTS): cv.All(
-            cv.ensure_list(_validate_overlay_child),
-            cv.Length(min=1),
-        ),
-        cv.Optional(CONF_ACTIVE_MODE): cv.enum(ACTIVE_MODE, upper=True, space="_"),
-        cv.Optional(CONF_COMPLETE_MODE): cv.enum(COMPLETE_MODE, upper=True, space="_"),
-    }
-)
+OVERLAY_ELEMENT_SCHEMA = _container_schema(OverlayElement, _validate_overlay_child)
 
 
 async def overlay_element_to_code(config, component, parent):
@@ -162,10 +147,7 @@ async def overlay_element_to_code(config, component, parent):
                 ("alpha", alpha),
             )
             cg.add(var.add_element(element_var, item))
-    if conf := config.get(CONF_ACTIVE_MODE):
-        cg.add(var.set_active_mode(conf))
-    if CONF_COMPLETE_MODE in config:
-        cg.add(var.set_complete_mode(config[CONF_COMPLETE_MODE]))
+    _apply_container_modes(config, var)
     return var
 
 
@@ -222,21 +204,16 @@ def _validate_flex_child(value):
     }
 
 
-FLEX_BASE_SCHEMA = element.ELEMENT_SCHEMA.extend(
+FLEX_BASE_SCHEMA = _container_schema(
+    FlexElement,
+    _validate_flex_child,
     {
-        cv.GenerateID(CONF_ID): cv.declare_id(FlexElement),
-        cv.Required(CONF_ELEMENTS): cv.All(
-            cv.ensure_list(_validate_flex_child),
-            cv.Length(min=1),
-        ),
-        cv.Optional(CONF_ACTIVE_MODE): cv.enum(ACTIVE_MODE, upper=True, space="_"),
-        cv.Optional(CONF_COMPLETE_MODE): cv.enum(COMPLETE_MODE, upper=True, space="_"),
         cv.Optional(CONF_GAP, default=0): cv.int_range(min=0),
         cv.Optional(CONF_JUSTIFY_CONTENT, default="START"): cv.enum(
             JUSTIFY_CONTENT, upper=True, space="_"
         ),
         cv.Optional(CONF_COLLAPSE_INACTIVE, default=True): cv.boolean,
-    }
+    },
 )
 
 FLEX_ELEMENT_SCHEMA = FLEX_BASE_SCHEMA.extend(
@@ -261,10 +238,7 @@ async def _flex_element_to_code(config, component, parent, direction):
             ("basis", conf[CONF_FLEX_BASIS]),
         )
         cg.add(var.add_element(element_var, item))
-    if conf := config.get(CONF_ACTIVE_MODE):
-        cg.add(var.set_active_mode(conf))
-    if CONF_COMPLETE_MODE in config:
-        cg.add(var.set_complete_mode(config[CONF_COMPLETE_MODE]))
+    _apply_container_modes(config, var)
     cg.add(var.set_direction(direction))
     if (gap := config.get(CONF_GAP, 0)) > 0:
         cg.add(var.set_gap(gap))

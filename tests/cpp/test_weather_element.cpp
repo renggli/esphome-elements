@@ -6,7 +6,6 @@
 
 #include "../../common/weather_day_night.h"
 #include "mocks/test_helpers.h"
-#include "sdf.h"
 #include "test_framework.h"
 #include "weather_element.h"
 
@@ -270,8 +269,8 @@ TEST(WeatherElement, ClearNightStarsOutsideMoonDisk) {
     for (int px = 0; px < kSize; ++px) {
       const float sx = (static_cast<float>(px) + 0.5f) * scale;
       const float disk_d = sd_circle(sx, sy, 8.263f, 8.551f, 5.954f);
-      const float crescent_d = sd_crescent(sx, sy, 8.263f, 8.551f, 5.954f,
-                                           2.408f, -2.409f, 5.954f, 0.0f);
+      const float crescent_d = std::max(
+          disk_d, -sd_circle(sx, sy, 8.263f + 2.408f, 8.551f - 2.409f, 5.954f));
       const Color& c = pixels[static_cast<size_t>(py) * kSize + px];
 
       // Dark unlit side of the lunar sphere must remain strictly black.

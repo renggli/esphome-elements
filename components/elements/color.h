@@ -64,6 +64,13 @@ enum class FilterMode : uint8_t {
   BOX,       ///< Area-averaged box filter for artifact-free downscaling.
 };
 
+/// Clamps finite `v` into `[0, 1]` and rounds to an 8-bit channel byte
+/// (returns 0 cleanly for NaN or `v <= 0`).
+inline uint8_t float_to_u8(float v) {
+  if (!(v > 0.0f)) return 0;
+  return static_cast<uint8_t>(std::min(v, 1.0f) * 255.0f + 0.5f);
+}
+
 /// Straight-alpha normalized floating-point color in `[0, 1]` per channel.
 /// Remains an aggregate so both `{r, g, b}` and `{r, g, b, a}` work in C++20.
 struct ColorF {
@@ -83,15 +90,33 @@ struct ColorF {
   }
 
   Color to_color() const {
-    auto to_u8 = [](float v) -> uint8_t {
-      return static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
-    };
-    return Color(to_u8(r), to_u8(g), to_u8(b), 0);
+    return Color(float_to_u8(r), float_to_u8(g), float_to_u8(b), 0);
   }
 };
 
-/// Alias preserving compatibility with existing SDF helpers (`sdf.h`).
-using RgbF = ColorF;
+/// Linearly interpolates RGB channels between `a` and `b` using `factor`
+/// clamped to `[0, 1]`.
+inline ColorF mix_color(ColorF a, ColorF b, float factor) {
+  const float k = std::clamp(factor, 0.0f, 1.0f);
+  return {
+      .r = a.r + (b.r - a.r) * k,
+      .g = a.g + (b.g - a.g) * k,
+      .b = a.b + (b.b - a.b) * k,
+      .a = a.a + (b.a - a.a) * k,
+  };
+}
+
+/// Source-over composites straight-RGB `src` with `alpha` onto premultiplied
+/// accumulator `dst`.
+inline void blend_over(ColorF& dst, ColorF src, float alpha) {
+  if (!(alpha > 0.0f)) return;
+  alpha = std::min(alpha, 1.0f);
+  const float inv = 1.0f - alpha;
+  dst.r = src.r * alpha + dst.r * inv;
+  dst.g = src.g * alpha + dst.g * inv;
+  dst.b = src.b * alpha + dst.b * inv;
+  dst.a = alpha + dst.a * inv;
+}
 
 /// Compact premultiplied 8-bit RGBA pixel used by RGBA8888_PREMUL surfaces.
 struct Rgba8 {

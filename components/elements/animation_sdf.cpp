@@ -4,7 +4,6 @@
 #include <cmath>
 
 #include "fast_math.h"
-#include "sdf.h"
 
 namespace esphome::elements {
 

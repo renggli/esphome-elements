@@ -5,8 +5,6 @@
 #include <limits>
 #include <new>
 
-#include "color.h"
-
 namespace esphome::elements {
 
 static const char* const SELECT_ELEMENT_TAG = "elements.select";
@@ -529,16 +527,24 @@ void PriorityElement::on_child_complete(Element* child) {
 }
 
 // ---------------------------------------------------------------------------
-// RandomElement
+// SelectElement helpers
 // ---------------------------------------------------------------------------
 
-void RandomElement::update_state(const FrameContext& ctx) {
-  SelectElement::update_state(ctx);
+void SelectElement::advance_if_inactive_(const FrameContext& ctx) {
   if (index_ == -1 || !elements_[index_]->is_active()) {
     int prev_index = index_;
     next();
     update_new_active_child_(prev_index, ctx);
   }
+}
+
+// ---------------------------------------------------------------------------
+// RandomElement
+// ---------------------------------------------------------------------------
+
+void RandomElement::update_state(const FrameContext& ctx) {
+  SelectElement::update_state(ctx);
+  advance_if_inactive_(ctx);
 }
 
 void RandomElement::update_history_() {
@@ -627,45 +633,37 @@ void RandomElement::next(std::optional<TransitionType> transition) {
 
 void SequenceElement::update_state(const FrameContext& ctx) {
   SelectElement::update_state(ctx);
-  if (index_ == -1 || !elements_[index_]->is_active()) {
-    int prev_index = index_;
-    next();
-    update_new_active_child_(prev_index, ctx);
+  advance_if_inactive_(ctx);
+}
+
+void SequenceElement::step_(int delta, bool reversed,
+                            std::optional<TransitionType> transition) {
+  auto guard = lock_component_();
+  int count = elements_.size();
+  if (count == 0) return;
+  int start = index_ == -1 ? (delta < 0 ? count - 1 : 0) : (index_ + delta);
+  for (int offset = 0; offset < count; offset++) {
+    int new_index = ((start + offset * delta) % count + count) % count;
+    if (new_index != index_ && elements_[new_index]->is_active()) {
+      if (reversed) {
+        go_to_reversed_(new_index, transition);
+      } else {
+        go_to(new_index, transition);
+      }
+      return;
+    }
+  }
+  if (index_ != -1 && !elements_[index_]->is_active()) {
+    go_to(-1, transition);
   }
 }
 
 void SequenceElement::prev(std::optional<TransitionType> transition) {
-  auto guard = lock_component_();
-  int count = elements_.size();
-  if (count == 0) return;
-  int start = index_ == -1 ? count - 1 : index_ - 1;
-  for (int offset = 0; offset < count; offset++) {
-    int new_index = (start - offset + count) % count;
-    if (new_index != index_ && elements_[new_index]->is_active()) {
-      go_to_reversed_(new_index, transition);
-      return;
-    }
-  }
-  if (index_ != -1 && !elements_[index_]->is_active()) {
-    go_to(-1, transition);
-  }
+  step_(-1, true, transition);
 }
 
 void SequenceElement::next(std::optional<TransitionType> transition) {
-  auto guard = lock_component_();
-  int count = elements_.size();
-  if (count == 0) return;
-  int start = index_ == -1 ? 0 : index_ + 1;
-  for (int offset = 0; offset < count; offset++) {
-    int new_index = (start + offset) % count;
-    if (new_index != index_ && elements_[new_index]->is_active()) {
-      go_to(new_index, transition);
-      return;
-    }
-  }
-  if (index_ != -1 && !elements_[index_]->is_active()) {
-    go_to(-1, transition);
-  }
+  step_(1, false, transition);
 }
 
 }  // namespace esphome::elements

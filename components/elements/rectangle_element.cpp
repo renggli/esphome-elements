@@ -2,8 +2,6 @@
 
 #include <algorithm>
 
-#include "sdf.h"
-
 namespace esphome::elements {
 
 void RectangleElement::draw(Canvas& canvas, const Rect<float>& bounds,

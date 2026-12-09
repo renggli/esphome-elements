@@ -2,7 +2,6 @@
 
 #include <vector>
 
-#include "color.h"
 #include "element.h"
 
 namespace esphome::elements {

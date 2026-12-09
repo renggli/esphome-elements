@@ -2,7 +2,6 @@
 
 #include "element.h"
 #include "esphome/components/image/image.h"
-#include "geometry.h"
 
 namespace esphome::elements {
 

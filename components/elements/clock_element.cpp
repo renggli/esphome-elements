@@ -7,8 +7,6 @@
 #include <cmath>
 #include <numbers>
 
-#include "sdf.h"
-
 namespace esphome::elements {
 
 namespace {
@@ -17,12 +15,35 @@ inline constexpr float kPi = std::numbers::pi_v<float>;
 inline constexpr float kHalfPi = 0.5f * kPi;
 inline constexpr float kTwoPi = 2.0f * kPi;
 
-inline RgbF rgb_from_color(Color c) {
-  return {
-      static_cast<float>(c.r) / 255.0f,
-      static_cast<float>(c.g) / 255.0f,
-      static_cast<float>(c.b) / 255.0f,
-  };
+/// Signed distance in bar-local coordinates (`along` axis, `perp >= 0`
+/// perpendicular distance from axis) to a symmetric trapezoid over
+/// `[start, end]` tapering linearly from `half_w0` to `half_w1`.
+inline float sd_tapered_bar(float along, float perp, float start, float end,
+                            float half_w0, float half_w1) {
+  if (start > end) {
+    std::swap(start, end);
+    std::swap(half_w0, half_w1);
+  }
+  const float len = end - start;
+  if (len < 1e-6f) {
+    return sd_segment(along, perp, start, 0.0f, start,
+                      std::max(half_w0, half_w1));
+  }
+  if (std::abs(half_w0 - half_w1) < 1e-5f) {
+    return sd_box(along, perp, 0.5f * (start + end), 0.0f, 0.5f * len, half_w0);
+  }
+  const float dx0 = along - start;
+  const float dy0 = perp - std::clamp(perp, 0.0f, std::max(0.0f, half_w0));
+  const float d0_sq = dx0 * dx0 + dy0 * dy0;
+  const float d1_sq = sd_segment_sq(along, perp, start, half_w0, end, half_w1);
+  const float dx2 = along - end;
+  const float dy2 = perp - std::clamp(perp, 0.0f, std::max(0.0f, half_w1));
+  const float d2_sq = dx2 * dx2 + dy2 * dy2;
+  const float d = std::sqrt(std::min({d0_sq, d1_sq, d2_sq}));
+  const float u = (along - start) / len;
+  const float hw_at = half_w0 + (half_w1 - half_w0) * u;
+  const bool inside = (along >= start && along <= end && perp <= hw_at);
+  return inside ? -d : d;
 }
 
 float resolve_smooth_seconds(const ESPTime& time, const timeval& tv) {
@@ -103,7 +124,7 @@ struct PreparedMarker {
   float min_along = 0.0f;
   float max_along = 0.0f;
   float max_perp = 0.0f;
-  RgbF color{};
+  ColorF color{};
 };
 
 PreparedMarker prepare_marker(const ClockOptions& opt, float min_hw, float aa) {
@@ -120,14 +141,14 @@ PreparedMarker prepare_marker(const ClockOptions& opt, float min_hw, float aa) {
   m.min_along = std::min(m.start, m.end) - pad;
   m.max_along = std::max(m.start, m.end) + pad;
   m.max_perp = pad;
-  m.color = rgb_from_color(opt.color);
+  m.color = ColorF::from_color(opt.color);
   return m;
 }
 
 inline void eval_marker_sector(float nx, float ny, int idx60,
                                const MarkerDir* dirs,
                                const PreparedMarker& marker, float aa,
-                               float& cr, float& cg, float& cb, float& ca) {
+                               ColorF& acc) {
   const MarkerDir& dir = dirs[idx60];
   const float along = nx * dir.x + ny * dir.y;
   if (along < marker.min_along || along > marker.max_along) return;
@@ -139,7 +160,7 @@ inline void eval_marker_sector(float nx, float ny, int idx60,
     d = std::min(d,
                  sd_circle(along, perp, marker.end, 0.0f, marker.tip_radius));
   }
-  blend_over(cr, cg, cb, ca, marker.color, sdf_aa_coverage(d, aa));
+  blend_over(acc, marker.color, sdf_aa_coverage(d, aa));
 }
 
 struct PreparedDial {
@@ -152,8 +173,8 @@ struct PreparedDial {
   bool has_bg = false;
   bool has_border = false;
   float border_width = 0.0f;
-  RgbF bg_col{};
-  RgbF border_col{};
+  ColorF bg_col{};
+  ColorF border_col{};
   const MarkerDir* dirs = nullptr;
 };
 
@@ -175,22 +196,23 @@ PreparedDial prepare_dial(const ClockOptions& min_opt,
   d.has_bg = has_bg;
   d.has_border = has_border && border_width > 0.0f;
   d.border_width = border_width;
-  d.bg_col = rgb_from_color(bg_color);
-  d.border_col = rgb_from_color(border_color);
+  d.bg_col = ColorF::from_color(bg_color);
+  d.border_col = ColorF::from_color(border_color);
   d.dirs = d.has_markers ? get_marker_dirs_60() : nullptr;
   return d;
 }
 
-inline void eval_dial_pixel(float nx, float ny, float dist,
-                            const PreparedDial& dial, float aa, float& cr,
-                            float& cg, float& cb, float& ca) {
+inline ColorF eval_dial_at(float nx, float ny, const PreparedDial& dial,
+                           float aa) {
+  ColorF acc{0.0f, 0.0f, 0.0f, 0.0f};
+  const float dist = std::sqrt(nx * nx + ny * ny);
   if (dial.has_bg) {
-    blend_over(cr, cg, cb, ca, dial.bg_col, sdf_aa_coverage(dist - 1.0f, aa));
+    blend_over(acc, dial.bg_col, sdf_aa_coverage(dist - 1.0f, aa));
   }
   if (dial.has_border) {
     const float half_bw = 0.5f * dial.border_width;
     const float d_border = std::abs(dist - (1.0f - half_bw)) - half_bw;
-    blend_over(cr, cg, cb, ca, dial.border_col, sdf_aa_coverage(d_border, aa));
+    blend_over(acc, dial.border_col, sdf_aa_coverage(d_border, aa));
   }
   if (dial.has_markers && dist >= dial.min_marker_r &&
       dist <= dial.max_marker_r) {
@@ -202,25 +224,23 @@ inline void eval_dial_pixel(float nx, float ny, float dist,
       const bool shadowed = (dial.qtr_m.visible && m_idx % 15 == 0) ||
                             (dial.hour_m.visible && m_idx % 5 == 0);
       if (!shadowed) {
-        eval_marker_sector(nx, ny, m_idx, dial.dirs, dial.min_m, aa, cr, cg, cb,
-                           ca);
+        eval_marker_sector(nx, ny, m_idx, dial.dirs, dial.min_m, aa, acc);
       }
     }
     if (dial.hour_m.visible) {
       const int h_idx =
           static_cast<int>(std::lround(theta * (12.0f / kTwoPi))) % 12;
       if (!dial.qtr_m.visible || h_idx % 3 != 0) {
-        eval_marker_sector(nx, ny, h_idx * 5, dial.dirs, dial.hour_m, aa, cr,
-                           cg, cb, ca);
+        eval_marker_sector(nx, ny, h_idx * 5, dial.dirs, dial.hour_m, aa, acc);
       }
     }
     if (dial.qtr_m.visible) {
       const int q_idx =
           static_cast<int>(std::lround(theta * (4.0f / kTwoPi))) % 4;
-      eval_marker_sector(nx, ny, q_idx * 15, dial.dirs, dial.qtr_m, aa, cr, cg,
-                         cb, ca);
+      eval_marker_sector(nx, ny, q_idx * 15, dial.dirs, dial.qtr_m, aa, acc);
     }
   }
+  return acc;
 }
 
 inline Rect<float> compute_hand_aabb(const PreparedHand& h, float cx, float cy,
@@ -384,18 +404,12 @@ void ClockElement::draw(Canvas& canvas, const Rect<float>& bounds,
           const float nx =
               (static_cast<float>(lx_min + bx) + 0.5f - bounds.w * 0.5f) *
               inv_radius;
-          const float dist = std::sqrt(nx * nx + ny * ny);
-          float cr = 0.0f;
-          float cg = 0.0f;
-          float cb = 0.0f;
-          float ca = 0.0f;
-          eval_dial_pixel(nx, ny, dist, dial, aa, cr, cg, cb, ca);
-
+          const ColorF acc = eval_dial_at(nx, ny, dial, aa);
           uint8_t* dst = row + static_cast<size_t>(bx) * 4u;
-          dst[0] = sdf_to_u8(cr);
-          dst[1] = sdf_to_u8(cg);
-          dst[2] = sdf_to_u8(cb);
-          dst[3] = sdf_to_u8(ca);
+          dst[0] = float_to_u8(acc.r);
+          dst[1] = float_to_u8(acc.g);
+          dst[2] = float_to_u8(acc.b);
+          dst[3] = float_to_u8(acc.a);
         }
       }
       use_dial_cache = true;
@@ -422,21 +436,7 @@ void ClockElement::draw(Canvas& canvas, const Rect<float>& bounds,
         for (int px = vis.x; px < vis.x2(); ++px) {
           const float nx =
               (static_cast<float>(px) + 0.5f - world_cx) * inv_radius;
-          const float dist = std::sqrt(nx * nx + ny * ny);
-
-          float cr = 0.0f;
-          float cg = 0.0f;
-          float cb = 0.0f;
-          float ca = 0.0f;
-          eval_dial_pixel(nx, ny, dist, dial, aa, cr, cg, cb, ca);
-
-          if (ca > 0.004f) {
-            const float inv_a = ca < 0.999f ? 1.0f / ca : 1.0f;
-            row.blend(px,
-                      Color(sdf_to_u8(cr * inv_a), sdf_to_u8(cg * inv_a),
-                            sdf_to_u8(cb * inv_a), 0),
-                      ca);
-          }
+          row.blend_premul(px, eval_dial_at(nx, ny, dial, aa));
         }
       }
     }

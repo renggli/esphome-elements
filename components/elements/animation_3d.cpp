@@ -9,6 +9,23 @@
 
 namespace esphome::elements {
 
+namespace {
+
+inline void bresenham_step(int& x, int& y, int& err, int dx, int dy, int sx,
+                           int sy) {
+  const int e2 = 2 * err;
+  if (e2 > -dy) {
+    err -= dy;
+    x += sx;
+  }
+  if (e2 < dx) {
+    err += dx;
+    y += sy;
+  }
+}
+
+}  // namespace
+
 // ---------------------------------------------------------------------------
 // SolidAnimationElement
 // ---------------------------------------------------------------------------
@@ -94,32 +111,19 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     }
     auto clip = canvas.push_clip(bounds);
     if (clip.is_empty()) return;
-    // Draw background lines first
-    for (size_t i = 0; i < num_edges_; i++) {
-      const Edge& edge = edges_[i];
-      if (edge.a >= num_points_ || edge.b >= num_points_) {
-        continue;
-      }
-      const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
-      if (depth < 0.5f) {
+    auto draw_edges = [&](bool foreground) {
+      for (size_t i = 0; i < num_edges_; i++) {
+        const Edge& edge = edges_[i];
+        if (edge.a >= num_points_ || edge.b >= num_points_) continue;
+        const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
+        if ((depth >= 0.5f) != foreground) continue;
         canvas.stroke_line(Vec2{fx[edge.a], fy[edge.a]},
                            Vec2{fx[edge.b], fy[edge.b]}, Stroke(1.0f),
                            get_color_(std::clamp(depth, 0.0f, 1.0f)));
       }
-    }
-    // Draw foreground lines on top
-    for (size_t i = 0; i < num_edges_; i++) {
-      const Edge& edge = edges_[i];
-      if (edge.a >= num_points_ || edge.b >= num_points_) {
-        continue;
-      }
-      const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
-      if (depth >= 0.5f) {
-        canvas.stroke_line(Vec2{fx[edge.a], fy[edge.a]},
-                           Vec2{fx[edge.b], fy[edge.b]}, Stroke(1.0f),
-                           get_color_(std::clamp(depth, 0.0f, 1.0f)));
-      }
-    }
+    };
+    draw_edges(false);
+    draw_edges(true);
     return;
   }
 
@@ -376,28 +380,17 @@ void SolidAnimationElement::rasterize_triangle_(
     float z_curr = z0_f + static_cast<float>(xs - x0) * dz_dx +
                    static_cast<float>(y - y0) * dz_dy;
 
-    if (write_color) {
-      const bool row_vis = y >= vp.y0() && y < vp.y1();
-      RowView row = row_vis ? canvas.row_unchecked(vp.oy + y)
-                            : canvas.row_unchecked(vp.vis.y);
-      for (int x = xs; x <= xe; ++x, z_curr += dz_dx, ++dptr) {
-        const float z_write = z_curr - poly_offset;
-        const uint16_t z_val = static_cast<uint16_t>(
-            std::clamp(z_write, z_min_limit, z_max_limit));
-        if (z_val > *dptr) {
-          *dptr = z_val;
-          if (row_vis && x >= vp.x0() && x < vp.x1()) {
-            row.set(vp.ox + x, color);
-          }
-        }
-      }
-    } else {
-      for (int x = xs; x <= xe; ++x, z_curr += dz_dx, ++dptr) {
-        const float z_write = z_curr - poly_offset;
-        const uint16_t z_val = static_cast<uint16_t>(
-            std::clamp(z_write, z_min_limit, z_max_limit));
-        if (z_val > *dptr) {
-          *dptr = z_val;
+    const bool row_vis = write_color && y >= vp.y0() && y < vp.y1();
+    RowView row = row_vis ? canvas.row_unchecked(vp.oy + y)
+                          : canvas.row_unchecked(vp.vis.y);
+    for (int x = xs; x <= xe; ++x, z_curr += dz_dx, ++dptr) {
+      const float z_write = z_curr - poly_offset;
+      const uint16_t z_val =
+          static_cast<uint16_t>(std::clamp(z_write, z_min_limit, z_max_limit));
+      if (z_val > *dptr) {
+        *dptr = z_val;
+        if (row_vis && x >= vp.x0() && x < vp.x1()) {
+          row.set(vp.ox + x, color);
         }
       }
     }
@@ -461,15 +454,7 @@ void SolidAnimationElement::draw_line_depth_(
         canvas.row_unchecked(vp.oy + cur_y).set(vp.ox + cur_x, color);
       }
       if (i < steps) {
-        const int e2 = 2 * err;
-        if (e2 > -dy) {
-          err -= dy;
-          cur_x += sx;
-        }
-        if (e2 < dx) {
-          err += dx;
-          cur_y += sy;
-        }
+        bresenham_step(cur_x, cur_y, err, dx, dy, sx, sy);
       }
     }
     return;
@@ -503,15 +488,7 @@ void SolidAnimationElement::draw_line_depth_(
     }
 
     if (i < static_cast<size_t>(steps)) {
-      const int e2 = 2 * err;
-      if (e2 > -dy) {
-        err -= dy;
-        cur_x += sx;
-      }
-      if (e2 < dx) {
-        err += dx;
-        cur_y += sy;
-      }
+      bresenham_step(cur_x, cur_y, err, dx, dy, sx, sy);
       z_curr += dz;
     }
   }

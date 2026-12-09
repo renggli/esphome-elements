@@ -2,11 +2,9 @@
 
 #include <algorithm>
 #include <cstdint>
-#ifdef USE_WEBSERVER
-#include <cstring>
-#endif
 
 #include "element.h"
+#include "esphome/components/display/display.h"
 
 #ifdef USE_WEBSERVER
 #include "web_server.h"

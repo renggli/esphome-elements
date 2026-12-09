@@ -8,8 +8,6 @@
 
 #include "element.h"
 #include "esphome/components/time/real_time_clock.h"
-#include "font.h"
-#include "geometry.h"
 
 namespace esphome::elements {
 

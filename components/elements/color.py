@@ -259,6 +259,14 @@ def _hue_segment_sampler(from_h, s, from_v, to_h, to_v):
 # ---------------------------------------------------------------------------
 
 
+_HARMONY_OFFSETS = {
+    "complementary": (0.0, 180.0),
+    "split_complementary": (0.0, 150.0, 210.0),
+    "triadic": (0.0, 120.0, 240.0),
+    "square": (0.0, 90.0, 180.0, 270.0),
+}
+
+
 def _scheme_config_to_sampler(config):
     scheme_type = config.get("type")
 
@@ -301,7 +309,7 @@ def _scheme_config_to_sampler(config):
         sweep = config[CONF_CS_SWEEP]
         return _hue_segment_sampler(h - sweep, s, v, h + sweep, v)
 
-    if scheme_type == "complementary":
+    if offsets := _HARMONY_OFFSETS.get(scheme_type):
         sweep = config[CONF_CS_SWEEP]
         return _sampler_sequence(
             [
@@ -311,49 +319,7 @@ def _scheme_config_to_sampler(config):
                         h + offset - sweep, s, v, h + offset + sweep, v
                     ),
                 )
-                for offset in (0.0, 180.0)
-            ]
-        )
-
-    if scheme_type == "split_complementary":
-        sweep = config[CONF_CS_SWEEP]
-        return _sampler_sequence(
-            [
-                (
-                    1.0,
-                    _hue_segment_sampler(
-                        h + offset - sweep, s, v, h + offset + sweep, v
-                    ),
-                )
-                for offset in (0.0, 150.0, 210.0)
-            ]
-        )
-
-    if scheme_type == "triadic":
-        sweep = config[CONF_CS_SWEEP]
-        return _sampler_sequence(
-            [
-                (
-                    1.0,
-                    _hue_segment_sampler(
-                        h + offset - sweep, s, v, h + offset + sweep, v
-                    ),
-                )
-                for offset in (0.0, 120.0, 240.0)
-            ]
-        )
-
-    if scheme_type == "square":
-        sweep = config[CONF_CS_SWEEP]
-        return _sampler_sequence(
-            [
-                (
-                    1.0,
-                    _hue_segment_sampler(
-                        h + offset - sweep, s, v, h + offset + sweep, v
-                    ),
-                )
-                for offset in (0.0, 90.0, 180.0, 270.0)
+                for offset in offsets
             ]
         )
 
@@ -429,40 +395,22 @@ MONOCHROMATIC_CS_SCHEMA = CS_BASE_SCHEMA.extend(
     }
 )
 
-ANALOGOUS_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=30.0): cv.float_range(min=0.0, max=180.0),
-    }
-)
+def _sweep_cs_schema(default_sweep: float, max_sweep: float):
+    return CS_BASE_SCHEMA.extend(
+        {
+            cv.Required(CONF_COLOR): COLOR_SCHEMA,
+            cv.Optional(CONF_CS_SWEEP, default=default_sweep): cv.float_range(
+                min=0.0, max=max_sweep
+            ),
+        }
+    )
 
-COMPLEMENTARY_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=20.0): cv.float_range(min=0.0, max=90.0),
-    }
-)
 
-SPLIT_COMPLEMENTARY_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=20.0): cv.float_range(min=0.0, max=45.0),
-    }
-)
-
-TRIADIC_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=20.0): cv.float_range(min=0.0, max=45.0),
-    }
-)
-
-SQUARE_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=15.0): cv.float_range(min=0.0, max=45.0),
-    }
-)
+ANALOGOUS_CS_SCHEMA = _sweep_cs_schema(30.0, 180.0)
+COMPLEMENTARY_CS_SCHEMA = _sweep_cs_schema(20.0, 90.0)
+SPLIT_COMPLEMENTARY_CS_SCHEMA = _sweep_cs_schema(20.0, 45.0)
+TRIADIC_CS_SCHEMA = _sweep_cs_schema(20.0, 45.0)
+SQUARE_CS_SCHEMA = _sweep_cs_schema(15.0, 45.0)
 
 RAINBOW_CS_SCHEMA = CS_BASE_SCHEMA.extend(
     {

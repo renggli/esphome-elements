@@ -1,7 +1,6 @@
 #pragma once
 
 #include "element.h"
-#include "geometry.h"
 
 namespace esphome::elements {
 

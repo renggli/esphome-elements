@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <numbers>
 
-#include "color.h"
 #include "geometry.h"
 
 namespace esphome::elements {
@@ -20,40 +19,11 @@ inline float sdf_smoothstep(float edge0, float edge1, float x) {
   return u * u * (3.0f - 2.0f * u);
 }
 
-/// Clamps `v` into `[0, 1]` and converts to an 8-bit rounded channel byte.
-inline uint8_t sdf_to_u8(float v) {
-  return static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
-}
-
 /// Converts signed distance `dist` (`<= 0` inside) to anti-aliased coverage
 /// in `[0, 1]` over transition width `aa` (hard step when `aa <= 0`).
 inline float sdf_aa_coverage(float dist, float aa) {
   return aa > 0.0f ? sdf_clamp01(0.5f - dist / aa)
                    : (dist <= 0.0f ? 1.0f : 0.0f);
-}
-
-/// Linearly interpolates between linear RGB colors `a` and `b` using `factor`
-/// clamped to `[0, 1]`.
-inline RgbF mix_rgb(RgbF a, RgbF b, float factor) {
-  float k = sdf_clamp01(factor);
-  return {
-      a.r + (b.r - a.r) * k,
-      a.g + (b.g - a.g) * k,
-      a.b + (b.b - a.b) * k,
-  };
-}
-
-/// Source-over composites straight-RGB `color` with opacity `alpha` onto
-/// accumulated `(cr, cg, cb, ca)`.
-inline void blend_over(float& cr, float& cg, float& cb, float& ca, RgbF color,
-                       float alpha) {
-  if (alpha <= 0.0f) return;
-  alpha = std::min(alpha, 1.0f);
-  float inv = 1.0f - alpha;
-  cr = color.r * alpha + cr * inv;
-  cg = color.g * alpha + cg * inv;
-  cb = color.b * alpha + cb * inv;
-  ca = alpha + ca * inv;
 }
 
 /// Signed distance from `(px, py)` to a circle centered at `(cx, cy)` with
@@ -166,14 +136,6 @@ inline float sd_prepared_uneven_capsule(float px, float py,
   return (std::sqrt(x2 * cap.a2 * cap.il2) + y * cap.rr) * cap.il2 - cap.ra;
 }
 
-/// Signed distance to a tapered capsule connecting disks `(ax, ay, ra)` and
-/// `(bx, by, rb)` (falls back to the larger disk if endpoints coincide).
-inline float sd_uneven_capsule(float px, float py, float ax, float ay, float bx,
-                               float by, float ra, float rb) {
-  return sd_prepared_uneven_capsule(
-      px, py, prepare_uneven_capsule(ax, ay, bx, by, ra, rb));
-}
-
 /// Precomputed triangle for fast repeated SDF queries.
 struct PreparedTriangle {
   Vec2 a, b, c;
@@ -230,12 +192,6 @@ inline float sd_prepared_triangle(float px, float py,
                              tri.s * (v1.x * tri.e1.y - v1.y * tri.e1.x),
                              tri.s * (v2.x * tri.e2.y - v2.y * tri.e2.x)});
   return -std::sqrt(dx) * std::copysign(1.0f, dy);
-}
-
-/// Exact signed distance from `(px, py)` to triangle `(a, b, c)`
-/// independent of vertex winding order.
-inline float sd_triangle(float px, float py, Vec2 a, Vec2 b, Vec2 c) {
-  return sd_prepared_triangle(px, py, prepare_triangle(a, b, c));
 }
 
 /// Precomputed closed simple polygon (up to 12 vertices) for fast SDF queries.
@@ -333,145 +289,6 @@ inline float sd_polygon(float px, float py, const Vec2* verts, int count) {
   return inside ? -d : d;
 }
 
-/// CSG signed distance (`max(outer, -inner)`) to a circle of radius `r` at
-/// `(cx, cy)` using precomputed `(cos_t, sin_t)` rotation and a circular
-/// cutout of radius `cut_r` at local offset `(cut_dx, cut_dy)`.
-inline float sd_crescent_trig(float px, float py, float cx, float cy, float r,
-                              float cut_dx, float cut_dy, float cut_r,
-                              float cos_t, float sin_t) {
-  const float lx = px - cx;
-  const float ly = py - cy;
-  float rx = lx;
-  float ry = ly;
-  if (sin_t != 0.0f || cos_t != 1.0f) {
-    rx = lx * cos_t + ly * sin_t;
-    ry = -lx * sin_t + ly * cos_t;
-  }
-  const float outer = sd_circle(rx, ry, 0.0f, 0.0f, r);
-  const float inner = sd_circle(rx, ry, cut_dx, cut_dy, cut_r);
-  return std::max(outer, -inner);
-}
-
-/// CSG signed distance (`max(outer, -inner)`) to a circle of radius `r` at
-/// `(cx, cy)` rotated by `tilt_rad` with a circular cutout of radius `cut_r` at
-/// local offset `(cut_dx, cut_dy)`.
-inline float sd_crescent(float px, float py, float cx, float cy, float r,
-                         float cut_dx, float cut_dy, float cut_r,
-                         float tilt_rad) {
-  const float cos_t = tilt_rad == 0.0f ? 1.0f : std::cos(tilt_rad);
-  const float sin_t = tilt_rad == 0.0f ? 0.0f : std::sin(tilt_rad);
-  return sd_crescent_trig(px, py, cx, cy, r, cut_dx, cut_dy, cut_r, cos_t,
-                          sin_t);
-}
-
-/// Signed distance to a 45-degree rotated square (diamond) centered at
-/// `(cx, cy)` with vertex half-diagonal `r`.
-inline float sd_diamond(float px, float py, float cx, float cy, float r) {
-  constexpr float kInvSqrt2 = 0.70710678f;
-  float dx = std::abs(px - cx);
-  float dy = std::abs(py - cy);
-  return (dx + dy - r) * kInvSqrt2;
-}
-
-/// Precomputed stroked single-cycle polyline sine wave for fast repeated
-/// queries.
-struct PreparedSineWave {
-  static constexpr int kSamples = 14;
-  float x0 = 0.0f;
-  float inv_span = 1.0f;
-  float half_width = 0.0f;
-  bool taper_end = true;
-  float px[kSamples + 1]{};
-  float py[kSamples + 1]{};
-  float dx[kSamples]{};
-  float dy[kSamples]{};
-  float inv_len_sq[kSamples]{};
-  float min_x = 0.0f, max_x = 0.0f, min_y = 0.0f, max_y = 0.0f;
-};
-
-/// Precomputes polyline vertices, segment inverse lengths, and AABB for a
-/// stroked sine wave across `[x0, x1]`.
-inline PreparedSineWave prepare_sine_wave(float x0, float x1, float y_mid,
-                                          float amp, float phase,
-                                          float half_width,
-                                          bool taper_end = true) {
-  constexpr float kCosStep = 0.90096887f;  // cos(2*pi/14)
-  constexpr float kSinStep = 0.43388374f;  // sin(2*pi/14)
-  PreparedSineWave wave{};
-  const float span = std::max(0.001f, x1 - x0);
-  const float dx_step = span / static_cast<float>(PreparedSineWave::kSamples);
-  wave.x0 = x0;
-  wave.inv_span = 1.0f / span;
-  wave.half_width = half_width;
-  wave.taper_end = taper_end;
-
-  float s = std::sin(phase);
-  float c = std::cos(phase);
-  wave.px[0] = x0;
-  wave.py[0] = y_mid + amp * s;
-  float min_y = wave.py[0];
-  float max_y = wave.py[0];
-  for (int i = 1; i <= PreparedSineWave::kSamples; ++i) {
-    const float s_next = s * kCosStep + c * kSinStep;
-    const float c_next = c * kCosStep - s * kSinStep;
-    s = s_next;
-    c = c_next;
-    const float nx = x0 + dx_step * static_cast<float>(i);
-    const float ny = y_mid + amp * s;
-    wave.px[i] = nx;
-    wave.py[i] = ny;
-    min_y = std::min(min_y, ny);
-    max_y = std::max(max_y, ny);
-    const int seg = i - 1;
-    const float bx = nx - wave.px[seg];
-    const float by = ny - wave.py[seg];
-    wave.dx[seg] = bx;
-    wave.dy[seg] = by;
-    const float denom = bx * bx + by * by;
-    wave.inv_len_sq[seg] = denom > 1e-6f ? (1.0f / denom) : 0.0f;
-  }
-  wave.min_x = x0 - half_width;
-  wave.max_x = x0 + span + half_width;
-  wave.min_y = min_y - half_width;
-  wave.max_y = max_y + half_width;
-  return wave;
-}
-
-/// Evaluates signed distance from `(px, py)` to a `PreparedSineWave`.
-inline float sd_prepared_sine_wave(float px, float py,
-                                   const PreparedSineWave& wave) {
-  float best_sq = 1e18f;
-  for (int i = 0; i < PreparedSineWave::kSamples; ++i) {
-    const float pax = px - wave.px[i];
-    const float pay = py - wave.py[i];
-    const float bax = wave.dx[i];
-    const float bay = wave.dy[i];
-    const float h =
-        std::clamp((pax * bax + pay * bay) * wave.inv_len_sq[i], 0.0f, 1.0f);
-    const float rx = pax - bax * h;
-    const float ry = pay - bay * h;
-    best_sq = std::min(best_sq, rx * rx + ry * ry);
-  }
-  const float u_px = sdf_clamp01((px - wave.x0) * wave.inv_span);
-  const float end_taper =
-      wave.taper_end ? sdf_smoothstep(1.0f, 0.82f, u_px) : 1.0f;
-  const float taper = sdf_smoothstep(0.0f, 0.18f, u_px) * end_taper;
-  const float w = wave.half_width * (0.35f + 0.65f * taper);
-  return std::sqrt(best_sq) - w;
-}
-
-/// Approximate signed distance to a stroked single-cycle polyline sine wave
-/// across `[x0, x1]` centered at `y_mid` with amplitude `amp`, phase `phase`,
-/// and `half_width` (tapered at the start and optionally at the end via
-/// `taper_end`).
-inline float sd_sine_wave(float px, float py, float x0, float x1, float y_mid,
-                          float amp, float phase, float half_width,
-                          bool taper_end = true) {
-  return sd_prepared_sine_wave(
-      px, py,
-      prepare_sine_wave(x0, x1, y_mid, amp, phase, half_width, taper_end));
-}
-
 /// Precomputed circular arc for fast repeated SDF queries.
 struct PreparedArc {
   float cx, cy, r, half_width;
@@ -525,45 +342,6 @@ inline float sd_prepared_arc(float px, float py, const PreparedArc& arc) {
   return std::sqrt(ex * ex + ey * ey) - arc.half_width;
 }
 
-/// Signed distance to a stroked circular arc of radius `r` and `half_width`
-/// centered at `(cx, cy)` spanning `[a0, a1]` radians (`a1 >= a0`) with round
-/// end caps.
-inline float sd_arc(float px, float py, float cx, float cy, float r, float a0,
-                    float a1, float half_width) {
-  return sd_prepared_arc(px, py, prepare_arc(cx, cy, r, a0, a1, half_width));
-}
-
-/// Signed distance in bar-local coordinates (`along` axis, `perp >= 0`
-/// perpendicular distance from axis) to a symmetric trapezoid over
-/// `[start, end]` tapering linearly from `half_w0` to `half_w1`.
-inline float sd_tapered_bar(float along, float perp, float start, float end,
-                            float half_w0, float half_w1) {
-  if (start > end) {
-    std::swap(start, end);
-    std::swap(half_w0, half_w1);
-  }
-  const float len = end - start;
-  if (len < 1e-6f) {
-    return sd_segment(along, perp, start, 0.0f, start,
-                      std::max(half_w0, half_w1));
-  }
-  if (std::abs(half_w0 - half_w1) < 1e-5f) {
-    return sd_box(along, perp, 0.5f * (start + end), 0.0f, 0.5f * len, half_w0);
-  }
-  const float dx0 = along - start;
-  const float dy0 = perp - std::clamp(perp, 0.0f, std::max(0.0f, half_w0));
-  const float d0_sq = dx0 * dx0 + dy0 * dy0;
-  const float d1_sq = sd_segment_sq(along, perp, start, half_w0, end, half_w1);
-  const float dx2 = along - end;
-  const float dy2 = perp - std::clamp(perp, 0.0f, std::max(0.0f, half_w1));
-  const float d2_sq = dx2 * dx2 + dy2 * dy2;
-  const float d = std::sqrt(std::min({d0_sq, d1_sq, d2_sq}));
-  const float u = (along - start) / len;
-  const float hw_at = half_w0 + (half_w1 - half_w0) * u;
-  const bool inside = (along >= start && along <= end && perp <= hw_at);
-  return inside ? -d : d;
-}
-
 /// Polynomial smooth minimum of two signed distances (blend radius `k`).
 inline float sdf_smin(float a, float b, float k) {
   const float m = std::min(a, b);
@@ -571,12 +349,6 @@ inline float sdf_smin(float a, float b, float k) {
   const float h = k - std::abs(a - b);
   if (h <= 0.0f) return m;
   return m - h * h * (0.25f / k);
-}
-
-/// Polynomial smooth maximum of two signed distances (blend radius `k`).
-inline float sdf_smax(float a, float b, float k) {
-  if (k <= 0.0f) return std::max(a, b);
-  return -sdf_smin(-a, -b, k);
 }
 
 /// Signed distance to a regular `sides`-gon with inradius (apothem) `r`,

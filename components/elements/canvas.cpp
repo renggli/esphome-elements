@@ -5,8 +5,6 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
-#include <limits>
-#include <numbers>
 #include <string>
 
 #include "esphome/components/display/display.h"
@@ -22,11 +20,6 @@ static const char* const CANVAS_TAG = "elements.canvas";
 inline uint8_t mul_u8(uint8_t a, uint8_t b) {
   return static_cast<uint8_t>(
       (static_cast<uint16_t>(a) * static_cast<uint16_t>(b) + 127u) / 255u);
-}
-
-inline uint8_t cov_to_u8(float cov) {
-  if (!(cov > 0.0f)) return 0;
-  return static_cast<uint8_t>(std::min(cov, 1.0f) * 255.0f + 0.5f);
 }
 
 inline uint8_t unpremul_channel(uint8_t premul, uint8_t a) {
@@ -240,6 +233,24 @@ void fill_span_raw(uint8_t* dst, Surface::Format fmt, size_t count, Rgba8 c) {
   }
 }
 
+template <typename RasterAaFn>
+void rasterize_span_with_solid_interior(uint8_t* row, Surface::Format fmt,
+                                        size_t bpp, int vis_x0, int vis_x1,
+                                        int in_x0, int in_x1,
+                                        const PreparedPaint& pp,
+                                        RasterAaFn&& raster_aa) {
+  if (in_x1 > in_x0) {
+    raster_aa(vis_x0, in_x0);
+    fill_span_raw(
+        row + static_cast<size_t>(in_x0) * bpp, fmt,
+        static_cast<size_t>(in_x1 - in_x0),
+        Rgba8{pp.solid_color.r, pp.solid_color.g, pp.solid_color.b, 255});
+    raster_aa(in_x1, vis_x1);
+  } else {
+    raster_aa(vis_x0, vis_x1);
+  }
+}
+
 inline bool is_near_int(float v, int& out) {
   const float r = std::round(v);
   if (std::abs(v - r) <= 1e-4f) {
@@ -380,7 +391,7 @@ void draw_sampled_rgba(Surface& target, const Rect<int>& vis,
 
       if (acc_a == 0) continue;
       const uint8_t sa = static_cast<uint8_t>(std::min<uint32_t>(255u, acc_a));
-      const uint8_t mask_u8 = cov_to_u8(mask_cov);
+      const uint8_t mask_u8 = float_to_u8(mask_cov);
       const uint8_t eff_a = mul_u8(mul_u8(sa, alpha_u8), mask_u8);
       if (eff_a == 0) continue;
       const Color sc(
@@ -568,11 +579,11 @@ void RowView::set(int x, Color color) {
 }
 
 void RowView::blend(int x, Color color, float alpha) {
-  blend_u8(x, color, cov_to_u8(alpha));
+  blend_u8(x, color, float_to_u8(alpha));
 }
 
 void RowView::blend(int x, ColorF color) {
-  blend_u8(x, color.to_color(), cov_to_u8(color.a));
+  blend_u8(x, color.to_color(), float_to_u8(color.a));
 }
 
 void RowView::blend_u8(int x, Color color, uint8_t alpha) {
@@ -777,7 +788,7 @@ void Canvas::fill_span_surface_(int sy, int sx0, int sx1, Color c) {
 void Canvas::rasterize_prepared_row_(uint8_t* row, Surface::Format fmt, int sy,
                                      int sx, const PreparedPaint& pp,
                                      float cov) {
-  const uint8_t a = cov_to_u8(cov * pp.alpha);
+  const uint8_t a = float_to_u8(cov * pp.alpha);
   if (a == 0) return;
   const Color c = pp.is_solid
                       ? pp.solid_color
@@ -813,7 +824,7 @@ void Canvas::blend_pixel(int x, int y, Color color, float alpha) {
   const int sx = x + static_cast<int>(std::lround(origin_.x));
   const int sy = y + static_cast<int>(std::lround(origin_.y));
   if (!clip_.contains(sx, sy)) return;
-  blend_surface_pixel_(sx, sy, color, cov_to_u8(alpha), BlendMode::NORMAL);
+  blend_surface_pixel_(sx, sy, color, float_to_u8(alpha), BlendMode::NORMAL);
 }
 
 void Canvas::blend_pixel(int x, int y, ColorF color) {
@@ -840,7 +851,7 @@ void Canvas::blend_surface_paint(int sx, int sy, const PreparedPaint& pp,
 void Canvas::blit(const Surface& src, int x, int y, float alpha,
                   BlendMode mode) {
   if (is_empty() || !src.valid() || alpha <= 0.0f) return;
-  const uint8_t alpha_u8 = cov_to_u8(alpha);
+  const uint8_t alpha_u8 = float_to_u8(alpha);
   if (alpha_u8 == 0) return;
 
   const int dx = x + static_cast<int>(std::lround(origin_.x));
@@ -1014,26 +1025,17 @@ void Canvas::fill_rounded_rect(const Rect<float>& rect, float radius,
       }
     }
 
-    auto raster_aa = [&](int x_start, int x_end) {
-      for (int sx = x_start; sx < x_end; ++sx) {
-        const float cov =
-            sdf_aa_coverage(sd_rounded_box(static_cast<float>(sx) + 0.5f, py,
-                                           cx, cy, hx, hy, r),
-                            1.0f);
-        if (cov > 0.0f) rasterize_prepared_row_(row, fmt, sy, sx, pp, cov);
-      }
-    };
-
-    if (in_x1 > in_x0) {
-      raster_aa(vis.x, in_x0);
-      fill_span_raw(
-          row + static_cast<size_t>(in_x0) * bpp, fmt,
-          static_cast<size_t>(in_x1 - in_x0),
-          Rgba8{pp.solid_color.r, pp.solid_color.g, pp.solid_color.b, 255});
-      raster_aa(in_x1, vis.x2());
-    } else {
-      raster_aa(vis.x, vis.x2());
-    }
+    rasterize_span_with_solid_interior(
+        row, fmt, bpp, vis.x, vis.x2(), in_x0, in_x1, pp,
+        [&](int x_start, int x_end) {
+          for (int sx = x_start; sx < x_end; ++sx) {
+            const float cov =
+                sdf_aa_coverage(sd_rounded_box(static_cast<float>(sx) + 0.5f,
+                                               py, cx, cy, hx, hy, r),
+                                1.0f);
+            if (cov > 0.0f) rasterize_prepared_row_(row, fmt, sy, sx, pp, cov);
+          }
+        });
   }
 }
 
@@ -1090,25 +1092,16 @@ void Canvas::fill_circle(Vec2 center, float radius, const Paint& paint) {
                        static_cast<int>(std::floor(scx + dx_in - 0.5f)) + 1);
     }
 
-    auto raster_aa = [&](int x_start, int x_end) {
-      for (int sx = x_start; sx < x_end; ++sx) {
-        const float dx = static_cast<float>(sx) + 0.5f - scx;
-        const float cov =
-            sdf_aa_coverage(std::sqrt(dx * dx + dy_sq) - radius, 1.0f);
-        if (cov > 0.0f) rasterize_prepared_row_(row, fmt, sy, sx, pp, cov);
-      }
-    };
-
-    if (in_x1 > in_x0) {
-      raster_aa(vis.x, in_x0);
-      fill_span_raw(
-          row + static_cast<size_t>(in_x0) * bpp, fmt,
-          static_cast<size_t>(in_x1 - in_x0),
-          Rgba8{pp.solid_color.r, pp.solid_color.g, pp.solid_color.b, 255});
-      raster_aa(in_x1, vis.x2());
-    } else {
-      raster_aa(vis.x, vis.x2());
-    }
+    rasterize_span_with_solid_interior(
+        row, fmt, bpp, vis.x, vis.x2(), in_x0, in_x1, pp,
+        [&](int x_start, int x_end) {
+          for (int sx = x_start; sx < x_end; ++sx) {
+            const float dx = static_cast<float>(sx) + 0.5f - scx;
+            const float cov =
+                sdf_aa_coverage(std::sqrt(dx * dx + dy_sq) - radius, 1.0f);
+            if (cov > 0.0f) rasterize_prepared_row_(row, fmt, sy, sx, pp, cov);
+          }
+        });
   }
 }
 
@@ -1358,7 +1351,7 @@ void Canvas::draw_surface(const Surface& src, const Rect<float>& dst,
       !std::isfinite(alpha)) {
     return;
   }
-  const uint8_t alpha_u8 = cov_to_u8(alpha);
+  const uint8_t alpha_u8 = float_to_u8(alpha);
   if (alpha_u8 == 0) return;
 
   // Fast-path: 1:1 integer-aligned blit without corner masking.
@@ -1392,7 +1385,7 @@ void Canvas::draw_image(const image::Image& img, const Rect<float>& dst,
       !std::isfinite(alpha)) {
     return;
   }
-  const uint8_t alpha_u8 = cov_to_u8(alpha);
+  const uint8_t alpha_u8 = float_to_u8(alpha);
   if (alpha_u8 == 0) return;
   const bool has_trans = img.has_transparency();
 

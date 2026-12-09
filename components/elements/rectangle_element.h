@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstdint>
 
-#include "color.h"
 #include "element.h"
 
 namespace esphome::elements {

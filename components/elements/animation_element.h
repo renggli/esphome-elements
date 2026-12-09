@@ -5,7 +5,6 @@
 #include <functional>
 #include <numbers>
 
-#include "color.h"
 #include "element.h"
 
 namespace esphome::elements {

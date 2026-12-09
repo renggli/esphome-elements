@@ -3,16 +3,11 @@
 #include <atomic>
 
 #include "canvas.h"
-#include "esphome/components/display/display.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
-
-#if !(defined(USE_ESP8266) || defined(USE_RP2) || defined(USE_ESP32) || \
-      defined(USE_LIBRETINY))
-#include <mutex>
-#endif
+#include "mutex.h"
 
 #ifdef USE_WEBSERVER
 #include <vector>
@@ -25,60 +20,6 @@ struct FrameContext;
 #ifdef USE_WEBSERVER
 class ElementComponentHandler;
 #endif
-
-/// Recursive mutex protecting ElementComponent tree state across tasks.
-class ElementMutex {
- public:
-#if defined(USE_ESP8266) || defined(USE_RP2)
-  ElementMutex() = default;
-  ~ElementMutex() = default;
-  void lock() {}
-  void unlock() {}
-#elif defined(USE_ESP32) || defined(USE_LIBRETINY)
-  ElementMutex() : handle_(xSemaphoreCreateRecursiveMutex()) {}
-  ~ElementMutex() {
-    if (handle_ != nullptr) vSemaphoreDelete(handle_);
-  }
-  void lock() {
-    if (handle_ != nullptr) xSemaphoreTakeRecursive(handle_, portMAX_DELAY);
-  }
-  void unlock() {
-    if (handle_ != nullptr) xSemaphoreGiveRecursive(handle_);
-  }
-
- private:
-  SemaphoreHandle_t handle_ = nullptr;
-#else
-  ElementMutex() = default;
-  ~ElementMutex() = default;
-  void lock() { mutex_.lock(); }
-  void unlock() { mutex_.unlock(); }
-
- private:
-  std::recursive_mutex mutex_;
-#endif
-
- public:
-  ElementMutex(const ElementMutex&) = delete;
-  ElementMutex& operator=(const ElementMutex&) = delete;
-};
-
-/// RAII lock guard for ElementMutex (no-op when `mutex` is nullptr).
-class ElementLockGuard {
- public:
-  explicit ElementLockGuard(ElementMutex* mutex) : mutex_(mutex) {
-    if (mutex_ != nullptr) mutex_->lock();
-  }
-  ~ElementLockGuard() {
-    if (mutex_ != nullptr) mutex_->unlock();
-  }
-
-  ElementLockGuard(const ElementLockGuard&) = delete;
-  ElementLockGuard& operator=(const ElementLockGuard&) = delete;
-
- private:
-  ElementMutex* mutex_;
-};
 
 /// The ESPHome component that displays elements.
 class ElementComponent : public Component {

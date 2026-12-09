@@ -128,6 +128,14 @@ SELECT_STEP_ACTION_SCHEMA = automation.maybe_simple_id(
 )
 
 
+async def _select_step_action_to_code(config, action_id, template_arg):
+    paren = await cg.get_variable(config[CONF_ID])
+    var = cg.new_Pvariable(action_id, template_arg, paren)
+    if CONF_TRANSITION in config:
+        cg.add(var.set_transition(config[CONF_TRANSITION]))
+    return var
+
+
 @automation.register_action(
     "elements.next",
     shared.elements_ns.class_("SelectNextAction", automation.Action),
@@ -135,11 +143,7 @@ SELECT_STEP_ACTION_SCHEMA = automation.maybe_simple_id(
     synchronous=True,
 )
 async def elements_next_to_code(config, action_id, template_arg, args):
-    paren = await cg.get_variable(config[CONF_ID])
-    var = cg.new_Pvariable(action_id, template_arg, paren)
-    if CONF_TRANSITION in config:
-        cg.add(var.set_transition(config[CONF_TRANSITION]))
-    return var
+    return await _select_step_action_to_code(config, action_id, template_arg)
 
 
 @automation.register_action(
@@ -149,11 +153,7 @@ async def elements_next_to_code(config, action_id, template_arg, args):
     synchronous=True,
 )
 async def elements_prev_to_code(config, action_id, template_arg, args):
-    paren = await cg.get_variable(config[CONF_ID])
-    var = cg.new_Pvariable(action_id, template_arg, paren)
-    if CONF_TRANSITION in config:
-        cg.add(var.set_transition(config[CONF_TRANSITION]))
-    return var
+    return await _select_step_action_to_code(config, action_id, template_arg)
 
 
 SELECT_GO_TO_ACTION_SCHEMA = cv.All(

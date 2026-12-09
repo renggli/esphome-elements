@@ -14,8 +14,8 @@
 #include <sys/socket.h>
 #endif
 
-#include "component.h"
 #include "element.h"
+#include "esphome/components/display/display.h"
 
 namespace esphome::elements {
 
@@ -45,6 +45,20 @@ void write_bytes(Stream* stream, const uint8_t* data, size_t len) {
       stream->write(data[i]);
     }
   }
+}
+
+template <typename Request>
+bool parse_fps_param(Request* request, uint32_t& fps_out) {
+  if (!request->hasParam("fps")) return true;
+  auto parsed =
+      parse_number<uint32_t>(request->getParam("fps")->value().c_str());
+  if (!parsed.has_value() || *parsed == 0 ||
+      *parsed > ElementComponentHandler::MAX_STREAM_FPS) {
+    request->send(400, "text/plain", "Invalid fps parameter.");
+    return false;
+  }
+  fps_out = *parsed;
+  return true;
 }
 
 void write_frame_header(uint8_t* dst, uint8_t format, uint16_t width,
@@ -715,15 +729,7 @@ void ElementComponentHandler::drain_pending_(StreamSession* session,
 void ElementComponentHandler::handle_stream_request_(
     AsyncWebServerRequest* request) {
   uint32_t fps = DEFAULT_STREAM_FPS;
-  if (request->hasParam("fps")) {
-    auto parsed =
-        parse_number<uint32_t>(request->getParam("fps")->value().c_str());
-    if (!parsed.has_value() || *parsed == 0 || *parsed > MAX_STREAM_FPS) {
-      request->send(400, "text/plain", "Invalid fps parameter.");
-      return;
-    }
-    fps = *parsed;
-  }
+  if (!parse_fps_param(request, fps)) return;
 
   // Reap dead pending sessions here too in case ElementComponent::loop() is
   // disabled while the display is off.
@@ -810,14 +816,8 @@ void ElementComponentHandler::handle_stream_request_(
 #else
 void ElementComponentHandler::handle_stream_request_(
     AsyncWebServerRequest* request) {
-  if (request->hasParam("fps")) {
-    auto parsed =
-        parse_number<uint32_t>(request->getParam("fps")->value().c_str());
-    if (!parsed.has_value() || *parsed == 0 || *parsed > MAX_STREAM_FPS) {
-      request->send(400, "text/plain", "Invalid fps parameter.");
-      return;
-    }
-  }
+  uint32_t fps = DEFAULT_STREAM_FPS;
+  if (!parse_fps_param(request, fps)) return;
 
   display::Display* display_component = component_->get_display();
   const int width =

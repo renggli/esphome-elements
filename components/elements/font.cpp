@@ -1,12 +1,10 @@
 #include "font.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 #include "canvas.h"
 #include "esphome/core/helpers.h"
-#include "sdf.h"
 
 #if __has_include("esphome/components/font/font.h")
 #define ELEMENTS_HAS_FONT 1
@@ -155,34 +153,39 @@ inline float sample_sdf_bilinear(const uint8_t* bmp, int w, int h, float u,
   const float tx = u - static_cast<float>(x0);
   const float ty = v - static_cast<float>(y0);
 
+  float c00, c10, c01, c11;
   if (x0 >= 0 && x0 + 1 < w && y0 >= 0 && y0 + 1 < h) {
     const uint8_t* row0 = bmp +
                           static_cast<size_t>(y0) * static_cast<size_t>(w) +
                           static_cast<size_t>(x0);
     const uint8_t* row1 = row0 + w;
-    const float c00 = static_cast<float>(progmem_read_byte(row0));
-    const float c10 = static_cast<float>(progmem_read_byte(row0 + 1));
-    const float c01 = static_cast<float>(progmem_read_byte(row1));
-    const float c11 = static_cast<float>(progmem_read_byte(row1 + 1));
-    const float top = c00 + (c10 - c00) * tx;
-    const float bot = c01 + (c11 - c01) * tx;
-    return top + (bot - top) * ty;
+    c00 = static_cast<float>(progmem_read_byte(row0));
+    c10 = static_cast<float>(progmem_read_byte(row0 + 1));
+    c01 = static_cast<float>(progmem_read_byte(row1));
+    c11 = static_cast<float>(progmem_read_byte(row1 + 1));
+  } else {
+    auto fetch = [bmp, w, h](int x, int y) -> float {
+      if (x < 0 || x >= w || y < 0 || y >= h) return 0.0f;
+      return static_cast<float>(progmem_read_byte(
+          bmp + static_cast<size_t>(y) * static_cast<size_t>(w) +
+          static_cast<size_t>(x)));
+    };
+    c00 = fetch(x0, y0);
+    c10 = fetch(x0 + 1, y0);
+    c01 = fetch(x0, y0 + 1);
+    c11 = fetch(x0 + 1, y0 + 1);
   }
-
-  auto fetch = [bmp, w, h](int x, int y) -> float {
-    if (x < 0 || x >= w || y < 0 || y >= h) return 0.0f;
-    return static_cast<float>(progmem_read_byte(
-        bmp + static_cast<size_t>(y) * static_cast<size_t>(w) +
-        static_cast<size_t>(x)));
-  };
-
-  const float c00 = fetch(x0, y0);
-  const float c10 = fetch(x0 + 1, y0);
-  const float c01 = fetch(x0, y0 + 1);
-  const float c11 = fetch(x0 + 1, y0 + 1);
   const float top = c00 + (c10 - c00) * tx;
   const float bot = c01 + (c11 - c01) * tx;
   return top + (bot - top) * ty;
+}
+
+inline float apply_letter_spacing(float pen_x, int glyph_count,
+                                  float letter_spacing) {
+  const float spacing =
+      glyph_count > 1 ? letter_spacing * static_cast<float>(glyph_count - 1)
+                      : 0.0f;
+  return std::max(0.0f, pen_x + spacing);
 }
 
 // ---------------------------------------------------------------------------
@@ -696,11 +699,7 @@ TextMetrics SdfFont::measure(std::string_view text,
     glyph_count++;
   }
 
-  const float spacing =
-      glyph_count > 1
-          ? style.letter_spacing * static_cast<float>(glyph_count - 1)
-          : 0.0f;
-  m.width = std::max(0.0f, pen_x + spacing);
+  m.width = apply_letter_spacing(pen_x, glyph_count, style.letter_spacing);
   return m;
 }
 
@@ -855,11 +854,7 @@ TextMetrics StrokeFont::measure(std::string_view text,
     glyph_count++;
   }
 
-  const float spacing =
-      glyph_count > 1
-          ? style.letter_spacing * static_cast<float>(glyph_count - 1)
-          : 0.0f;
-  m.width = std::max(0.0f, pen_x + spacing);
+  m.width = apply_letter_spacing(pen_x, glyph_count, style.letter_spacing);
   return m;
 }
 

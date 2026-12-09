@@ -1,11 +1,5 @@
 #include "animation_element.h"
 
-#include <cmath>
-
-#include "color.h"
-#include "esphome/core/color.h"
-#include "esphome/core/helpers.h"
-
 namespace esphome::elements {
 
 namespace {

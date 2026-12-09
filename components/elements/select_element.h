@@ -104,6 +104,7 @@ class SelectElement : public Element {
   void go_to_reversed_(int index,
                        std::optional<TransitionType> transition = std::nullopt);
   void update_new_active_child_(int prev_index, const FrameContext& ctx);
+  void advance_if_inactive_(const FrameContext& ctx);
 
   std::vector<Element*> elements_;
   int index_ = -1;
@@ -282,6 +283,10 @@ class SequenceElement : public SelectElement {
 
   void prev(std::optional<TransitionType> transition = std::nullopt) override;
   void next(std::optional<TransitionType> transition = std::nullopt) override;
+
+ protected:
+  void step_(int delta, bool reversed,
+             std::optional<TransitionType> transition);
 };
 
 }  // namespace esphome::elements

@@ -270,3 +270,43 @@ class SdfFontTests(unittest.TestCase):
                 self.assertRaises(ValueError),
             ):
                 elements_font.render_sdf_atlas(fake_face, [65], atlas_size=24, spread=4)
+
+    def test_resolve_codepoints_handles_glyphsets_glyphs_and_default(self):
+        default_cfg = elements_font.SDF_FONT_SCHEMA(
+            {"id": "sdf_default", "file": "test.ttf"}
+        )
+        default_cps = elements_font._resolve_codepoints(default_cfg)
+        self.assertEqual(
+            default_cps,
+            sorted({ord(ch) for ch in elements_font.DEFAULT_SDF_GLYPHS}),
+        )
+        self.assertIn(ord(" "), default_cps)
+        self.assertIn(ord("~"), default_cps)
+        self.assertIn(ord("°"), default_cps)
+
+        gs_cfg = elements_font.SDF_FONT_SCHEMA(
+            {
+                "id": "sdf_gs",
+                "file": "test.ttf",
+                "glyphsets": ["GF_Latin_Core"],
+            }
+        )
+        gs_cps = elements_font._resolve_codepoints(gs_cfg)
+        self.assertTrue(all(isinstance(cp, int) for cp in gs_cps))
+        self.assertEqual(gs_cps, sorted(set(gs_cps)))
+        for ch in ("A", "°", "ä", "é"):
+            self.assertIn(ord(ch), gs_cps)
+
+        combined_cfg = elements_font.SDF_FONT_SCHEMA(
+            {
+                "id": "sdf_combined",
+                "file": "test.ttf",
+                "glyphsets": ["GF_Latin_Core"],
+                "glyphs": ["€Ω"],
+            }
+        )
+        combined_cps = elements_font._resolve_codepoints(combined_cfg)
+        self.assertEqual(combined_cps, sorted(set(combined_cps)))
+        self.assertIn(ord("€"), combined_cps)
+        self.assertIn(ord("Ω"), combined_cps)
+        self.assertTrue(set(gs_cps).issubset(combined_cps))

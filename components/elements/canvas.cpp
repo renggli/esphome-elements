@@ -1124,47 +1124,97 @@ void Canvas::stroke_circle(Vec2 center, float radius, const Stroke& stroke,
 
 void Canvas::stroke_line(Vec2 a, Vec2 b, const Stroke& stroke,
                          const Paint& paint) {
-  if (!std::isfinite(a.x) || !std::isfinite(a.y) || !std::isfinite(b.x) ||
-      !std::isfinite(b.y) || !(stroke.width > 0.0f) ||
-      !std::isfinite(stroke.width) || paint.is_invisible()) {
+  if (is_empty() || paint.is_invisible() || !std::isfinite(a.x) ||
+      !std::isfinite(a.y) || !std::isfinite(b.x) || !std::isfinite(b.y) ||
+      !(stroke.width > 0.0f) || !std::isfinite(stroke.width)) {
     return;
   }
+  const PreparedPaint pp = PreparedPaint::prepare(paint, origin_.x, origin_.y);
+  if (pp.is_invisible) return;
+
   const float hw = 0.5f * stroke.width;
-  const float min_x = std::min(a.x, b.x) - hw;
-  const float min_y = std::min(a.y, b.y) - hw;
-  const float max_x = std::max(a.x, b.x) + hw;
-  const float max_y = std::max(a.y, b.y) + hw;
-  const Rect<float> aabb{min_x, min_y, max_x - min_x, max_y - min_y};
+  const float safe_aa =
+      std::isfinite(stroke.aa) ? std::max(0.0f, stroke.aa) : 0.0f;
+  const float pad = 0.5f * safe_aa;
+  const float support_r = hw + pad + 1e-4f;
+  const Rect<float> padded{
+      .x = std::min(a.x, b.x) - hw - pad,
+      .y = std::min(a.y, b.y) - hw - pad,
+      .w = std::abs(b.x - a.x) + stroke.width + safe_aa,
+      .h = std::abs(b.y - a.y) + stroke.width + safe_aa,
+  };
+  const Rect<int> vis = visible_rect(padded);
+  if (vis.empty()) return;
 
-  if (stroke.cap == LineCap::ROUND) {
-    fill_sdf(
-        aabb,
-        [a, b, hw](float px, float py) {
-          return sd_segment(px, py, a.x, a.y, b.x, b.y) - hw;
-        },
-        paint, stroke.aa);
+  const float ax = a.x + origin_.x;
+  const float ay = a.y + origin_.y;
+  const float bx = b.x + origin_.x;
+  const float by = b.y + origin_.y;
+  const float dx = bx - ax;
+  const float dy = by - ay;
+  const float len_sq = dx * dx + dy * dy;
+  const float len = std::sqrt(len_sq);
+  const Surface::Format fmt = target_->format();
+
+  if (len < 1e-5f) {
+    if (stroke.cap != LineCap::ROUND) return;
+    for (int sy = vis.y; sy < vis.y2(); ++sy) {
+      const float py = static_cast<float>(sy) + 0.5f;
+      uint8_t* row = target_->row_ptr(sy);
+      for (int sx = vis.x; sx < vis.x2(); ++sx) {
+        const float px = static_cast<float>(sx) + 0.5f;
+        const float cov =
+            sdf_aa_coverage(sd_circle(px, py, ax, ay, hw), safe_aa);
+        if (cov > 0.0f) rasterize_prepared_row_(row, fmt, sy, sx, pp, cov);
+      }
+    }
     return;
   }
 
-  const float dx = b.x - a.x;
-  const float dy = b.y - a.y;
-  const float len = std::sqrt(dx * dx + dy * dy);
-  if (len < 1e-5f) return;
-  const float tx = dx / len;
-  const float ty = dy / len;
-  const float cx = 0.5f * (a.x + b.x);
-  const float cy = 0.5f * (a.y + b.y);
+  const bool use_band = std::abs(dy) > 1e-4f;
+  const float dx_per_dy = use_band ? (dx / dy) : 0.0f;
+  const float x_margin = use_band ? (support_r * len / std::abs(dy)) : 0.0f;
+  const float inv_len_sq = 1.0f / len_sq;
+  const float inv_len = 1.0f / len;
+  const float tx = dx * inv_len;
+  const float ty = dy * inv_len;
+  const float cx = 0.5f * (ax + bx);
+  const float cy = 0.5f * (ay + by);
   const float half_len = 0.5f * len;
-  fill_sdf(
-      aabb,
-      [cx, cy, tx, ty, half_len, hw](float px, float py) {
+
+  for (int sy = vis.y; sy < vis.y2(); ++sy) {
+    const float py = static_cast<float>(sy) + 0.5f;
+    int sx0 = vis.x;
+    int sx1 = vis.x2();
+    if (use_band) {
+      const float x_mid = ax + (py - ay) * dx_per_dy;
+      sx0 = std::max(vis.x, static_cast<int>(std::floor(x_mid - x_margin)));
+      sx1 = std::min(vis.x2(), static_cast<int>(std::ceil(x_mid + x_margin)));
+    }
+    if (sx0 >= sx1) continue;
+    uint8_t* row = target_->row_ptr(sy);
+    for (int sx = sx0; sx < sx1; ++sx) {
+      const float px = static_cast<float>(sx) + 0.5f;
+      float d;
+      if (stroke.cap == LineCap::ROUND) {
+        const float pax = px - ax;
+        const float pay = py - ay;
+        const float h =
+            std::clamp((pax * dx + pay * dy) * inv_len_sq, 0.0f, 1.0f);
+        const float rx = pax - dx * h;
+        const float ry = pay - dy * h;
+        d = std::sqrt(rx * rx + ry * ry) - hw;
+      } else {
         const float lx = px - cx;
         const float ly = py - cy;
         const float along = lx * tx + ly * ty;
         const float perp = -lx * ty + ly * tx;
-        return sd_box(along, perp, 0.0f, 0.0f, half_len, hw);
-      },
-      paint, stroke.aa);
+        d = sd_box(along, perp, 0.0f, 0.0f, half_len, hw);
+      }
+      const float cov = sdf_aa_coverage(d, safe_aa);
+      if (cov > 0.0f) rasterize_prepared_row_(row, fmt, sy, sx, pp, cov);
+    }
+  }
 }
 
 void Canvas::stroke_polyline(const Vec2* pts, size_t count,

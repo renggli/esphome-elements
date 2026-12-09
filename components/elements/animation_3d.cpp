@@ -11,18 +11,8 @@ namespace esphome::elements {
 
 namespace {
 
-inline void bresenham_step(int& x, int& y, int& err, int dx, int dy, int sx,
-                           int sy) {
-  const int e2 = 2 * err;
-  if (e2 > -dy) {
-    err -= dy;
-    x += sx;
-  }
-  if (e2 < dx) {
-    err += dx;
-    y += sy;
-  }
-}
+inline constexpr float kSolidEdgeWidth = 0.60f;
+inline constexpr float kSolidEdgeAa = 0.60f;
 
 }  // namespace
 
@@ -117,9 +107,10 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
         if (edge.a >= num_points_ || edge.b >= num_points_) continue;
         const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
         if ((depth >= 0.5f) != foreground) continue;
-        canvas.stroke_line(Vec2{fx[edge.a], fy[edge.a]},
-                           Vec2{fx[edge.b], fy[edge.b]}, Stroke(1.0f),
-                           get_color_(std::clamp(depth, 0.0f, 1.0f)));
+        canvas.stroke_line(
+            Vec2{fx[edge.a], fy[edge.a]}, Vec2{fx[edge.b], fy[edge.b]},
+            Stroke(kSolidEdgeWidth, LineCap::ROUND, kSolidEdgeAa),
+            get_color_(std::clamp(depth, 0.0f, 1.0f)));
       }
     };
     draw_edges(false);
@@ -264,6 +255,8 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
         visible_edges.data(), visible_edges.data() + visible_edge_count,
         [](const SolidScratch::EdgeDrawItem& a,
            const SolidScratch::EdgeDrawItem& b) { return a.depth < b.depth; });
+    const float to_vp_x = canvas.origin().x - static_cast<float>(vp.ox);
+    const float to_vp_y = canvas.origin().y - static_cast<float>(vp.oy);
     for (size_t i = 0; i < visible_edge_count; i++) {
       const auto& item = visible_edges[i];
       const Edge& edge = edges_[item.index];
@@ -272,9 +265,9 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
               ? get_color_(std::clamp(item.depth, 0.0f, 1.0f))
               : get_color_(std::clamp(edge_intensity[item.index] + 0.15f, 0.15f,
                                       1.0f));
-      draw_line_depth_(scratch, canvas, depth_buffer.data(), vp, px[edge.a],
-                       py[edge.a], pz[edge.a], px[edge.b], py[edge.b],
-                       pz[edge.b], BIAS, color);
+      draw_line_depth_(canvas, depth_buffer.data(), vp, fx[edge.a] + to_vp_x,
+                       fy[edge.a] + to_vp_y, pz[edge.a], fx[edge.b] + to_vp_x,
+                       fy[edge.b] + to_vp_y, pz[edge.b], BIAS, color);
     }
   }
 
@@ -397,129 +390,88 @@ void SolidAnimationElement::rasterize_triangle_(
   }
 }
 
-void SolidAnimationElement::draw_line_depth_(
-    SolidScratch& scratch, Canvas& canvas, const uint16_t* depth_buffer,
-    const AnimationViewport& vp, int x0, int y0, uint16_t z0, int x1, int y1,
-    uint16_t z1, uint16_t bias, Color color) {
-  const int width = vp.width, height = vp.height;
-  if (width <= 0 || height <= 0) {
-    return;
-  }
-  const int dx = std::abs(x1 - x0);
-  const int dy = std::abs(y1 - y0);
-  const int steps = std::max(dx, dy);
-
-  if (steps == 0) {
-    if (x0 >= 0 && x0 < width && y0 >= 0 && y0 < height) {
-      const size_t idx = static_cast<size_t>(y0) * width + x0;
-      if (static_cast<uint32_t>(z0) + bias >= depth_buffer[idx] &&
-          x0 >= vp.x0() && x0 < vp.x1() && y0 >= vp.y0() && y0 < vp.y1()) {
-        canvas.row_unchecked(vp.oy + y0).set(vp.ox + x0, color);
-      }
-    }
+void SolidAnimationElement::draw_line_depth_(Canvas& canvas,
+                                             const uint16_t* depth_buffer,
+                                             const AnimationViewport& vp,
+                                             float x0, float y0, uint16_t z0,
+                                             float x1, float y1, uint16_t z1,
+                                             uint16_t bias, Color color) {
+  const int width = vp.width;
+  if (width <= 0 || vp.height <= 0) {
     return;
   }
 
-  // Re-usable scratch vectors avoiding static retention when hidden
-  auto& line_x = scratch.line_x;
-  auto& line_y = scratch.line_y;
-  auto& line_pass = scratch.line_pass;
-  const size_t total_points = static_cast<size_t>(steps + 1);
-  if (line_x.size() < total_points) {
-    if (!line_x.resize(total_points) || !line_y.resize(total_points) ||
-        !line_pass.resize(total_points)) {
-      return;
-    }
-  }
+  constexpr float kHw = 0.5f * kSolidEdgeWidth;
+  constexpr float kPad = 0.5f * kSolidEdgeAa;
+  constexpr float kSupportR = kHw + kPad + 1e-4f;
+  constexpr float kSupportRSq = kSupportR * kSupportR;
 
-  // Fast path: if both endpoints pass depth test, line connects visible
-  // vertices. The algorithm renders an unbroken continuous line to prevent
-  // gaps.
-  const bool pass0 = (x0 >= 0 && x0 < width && y0 >= 0 && y0 < height) &&
-                     (static_cast<uint32_t>(z0) + bias >=
-                      depth_buffer[static_cast<size_t>(y0) * width + x0]);
-  const bool pass1 = (x1 >= 0 && x1 < width && y1 >= 0 && y1 < height) &&
-                     (static_cast<uint32_t>(z1) + bias >=
-                      depth_buffer[static_cast<size_t>(y1) * width + x1]);
-
-  if (pass0 && pass1) {
-    int cur_x = x0;
-    int cur_y = y0;
-    const int sx = (x0 < x1) ? 1 : -1;
-    const int sy = (y0 < y1) ? 1 : -1;
-    int err = dx - dy;
-    for (int i = 0; i <= steps; ++i) {
-      if (cur_x >= vp.x0() && cur_x < vp.x1() && cur_y >= vp.y0() &&
-          cur_y < vp.y1()) {
-        canvas.row_unchecked(vp.oy + cur_y).set(vp.ox + cur_x, color);
-      }
-      if (i < steps) {
-        bresenham_step(cur_x, cur_y, err, dx, dy, sx, sy);
-      }
-    }
+  const int y_start = std::max(
+      vp.y0(), static_cast<int>(std::floor(std::min(y0, y1) - kSupportR)));
+  const int y_end = std::min(
+      vp.y1(), static_cast<int>(std::ceil(std::max(y0, y1) + kSupportR)));
+  const int aabb_x0 = std::max(
+      vp.x0(), static_cast<int>(std::floor(std::min(x0, x1) - kSupportR)));
+  const int aabb_x1 = std::min(
+      vp.x1(), static_cast<int>(std::ceil(std::max(x0, x1) + kSupportR)));
+  if (y_start >= y_end || aabb_x0 >= aabb_x1) {
     return;
   }
 
-  const int sx = (x0 < x1) ? 1 : -1;
-  const int sy = (y0 < y1) ? 1 : -1;
-  int err = dx - dy;
-  float z_curr = static_cast<float>(z0);
-  const float dz = (static_cast<float>(z1) - static_cast<float>(z0)) /
-                   static_cast<float>(steps);
+  const PreparedPaint pp = PreparedPaint::prepare(Paint::solid(color));
+  if (pp.is_invisible) {
+    return;
+  }
 
-  int cur_x = x0;
-  int cur_y = y0;
-  bool any_pass = false;
+  const float dx = x1 - x0;
+  const float dy = y1 - y0;
+  const float len_sq = dx * dx + dy * dy;
+  const float len = std::sqrt(len_sq);
+  const float inv_len_sq = len_sq > 1e-6f ? (1.0f / len_sq) : 0.0f;
+  const bool use_band = std::abs(dy) > 1e-4f && len > 1e-5f;
+  const float dx_per_dy = use_band ? (dx / dy) : 0.0f;
+  const float x_margin = use_band ? (kSupportR * len / std::abs(dy)) : 0.0f;
+  const float dz = static_cast<float>(z1) - static_cast<float>(z0);
 
-  for (size_t i = 0; i < total_points; ++i) {
-    line_x[i] = cur_x;
-    line_y[i] = cur_y;
+  for (int y = y_start; y < y_end; ++y) {
+    const float py = static_cast<float>(y) + 0.5f;
+    int x_start = aabb_x0;
+    int x_end = aabb_x1;
+    if (use_band) {
+      const float x_mid = x0 + (py - y0) * dx_per_dy;
+      x_start =
+          std::max(aabb_x0, static_cast<int>(std::floor(x_mid - x_margin)));
+      x_end = std::min(aabb_x1, static_cast<int>(std::ceil(x_mid + x_margin)));
+    }
+    if (x_start >= x_end) {
+      continue;
+    }
 
-    if (cur_x >= 0 && cur_x < width && cur_y >= 0 && cur_y < height) {
-      const size_t idx = static_cast<size_t>(cur_y) * width + cur_x;
+    const uint16_t* depth_row = &depth_buffer[static_cast<size_t>(y) * width];
+    for (int x = x_start; x < x_end; ++x) {
+      const float px = static_cast<float>(x) + 0.5f;
+      const float h =
+          len_sq > 1e-6f
+              ? std::clamp(((px - x0) * dx + (py - y0) * dy) * inv_len_sq, 0.0f,
+                           1.0f)
+              : 0.0f;
+      const float rx = px - (x0 + h * dx);
+      const float ry = py - (y0 + h * dy);
+      const float d_sq = rx * rx + ry * ry;
+      if (d_sq >= kSupportRSq) {
+        continue;
+      }
+      const float cov = sdf_aa_coverage(std::sqrt(d_sq) - kHw, kSolidEdgeAa);
+      if (cov <= 0.0f) {
+        continue;
+      }
+      const float z_edge = static_cast<float>(z0) + h * dz;
       const uint16_t z_val =
-          static_cast<uint16_t>(std::clamp(z_curr, 0.0f, 65535.0f));
-      const bool pass =
-          (static_cast<uint32_t>(z_val) + bias >= depth_buffer[idx]);
-      line_pass[i] = pass;
-      any_pass |= pass;
-    } else {
-      line_pass[i] = 0;
-    }
-
-    if (i < static_cast<size_t>(steps)) {
-      bresenham_step(cur_x, cur_y, err, dx, dy, sx, sy);
-      z_curr += dz;
-    }
-  }
-
-  if (!any_pass) {
-    return;
-  }
-
-  // Fill up to 2-pixel gaps caused by rasterization/slope depth fighting
-  for (size_t i = 1; i + 1 < total_points; ++i) {
-    if (!line_pass[i] && line_pass[i - 1] && line_pass[i + 1]) {
-      line_pass[i] = 1;
-    }
-  }
-  for (size_t i = 1; i + 2 < total_points; ++i) {
-    if (!line_pass[i] && !line_pass[i + 1] && line_pass[i - 1] &&
-        line_pass[i + 2]) {
-      line_pass[i] = 1;
-      line_pass[i + 1] = 1;
-    }
-  }
-
-  // Otherwise draw all visible pixels (including stubs and runs on partially
-  // occluded edges)
-  for (size_t i = 0; i < total_points; ++i) {
-    if (line_pass[i]) {
-      const int lx = line_x[i];
-      const int ly = line_y[i];
-      if (lx >= vp.x0() && lx < vp.x1() && ly >= vp.y0() && ly < vp.y1()) {
-        canvas.row_unchecked(vp.oy + ly).set(vp.ox + lx, color);
+          static_cast<uint16_t>(std::clamp(z_edge, 0.0f, 65535.0f));
+      if (static_cast<uint32_t>(z_val) + bias < depth_row[x]) {
+        continue;
       }
+      canvas.blend_surface_paint(vp.ox + x, vp.oy + y, pp, cov);
     }
   }
 }

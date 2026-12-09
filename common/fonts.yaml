@@ -1,0 +1,7 @@
+# Shared SDF font configuration.
+- id: font_roboto_sdf
+  file: "gfonts://Roboto"
+  atlas_size: 24
+  spread: 4
+  glyphsets:
+    - GF_Latin_Core

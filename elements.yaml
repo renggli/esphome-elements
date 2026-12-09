@@ -7,8 +7,6 @@ external_components:
       path: components
 
 packages:
-  matrix_fonts: !include assets/fonts/matrix.yaml
-  spleen_fonts: !include assets/fonts/spleen.yaml
   material_colors: !include assets/colors/material.yaml
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
@@ -369,6 +367,7 @@ text_sensor:
 elements:
   id: elements_display
   display: led_display
+  sdf_fonts: !include common/fonts.yaml
   element:
     type: priority
     elements:
@@ -381,23 +380,30 @@ elements:
           Color bg = invert ? id(red_600) : id(black);
           Color fg = invert ? id(white) : id(red_500);
           canvas.fill_rect(bounds, bg);
+          canvas.stroke_rounded_rect(
+              {bounds.x + 1.0f, bounds.y + 1.0f, bounds.w - 2.0f, bounds.h - 2.0f},
+              3.0f, 1.0f, fg);
           canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 5.0f},
-                           "SMOKE", id(font_matrix_chunky_8),
-                           elements::Align::TOP_CENTER, {.fill = fg});
-          canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 19.0f},
-                           "ALARM", id(font_matrix_chunky_6),
-                           elements::Align::TOP_CENTER, {.fill = fg});
+                           "SMOKE", *id(font_roboto_sdf),
+                           elements::Align::TOP_CENTER,
+                           {.fill = fg, .size = 9.0f});
+          canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 18.0f},
+                           "ALARM", *id(font_roboto_sdf),
+                           elements::Align::TOP_CENTER,
+                           {.fill = fg, .size = 8.5f});
       # Hardware & Electrical Faults
       - type: vertical
         id: hardware_fault_element
         elements:
           - type: static_text
             id: hardware_fault_header_text_element
-            font: font_matrix_chunky_6
+            font: font_roboto_sdf
+            font_size: 8.5
             color: red_500
           - type: static_text
             id: hardware_faults_text_element
-            font: font_spleen_5x8
+            font: font_roboto_sdf
+            font_size: 9
             color: orange_400
             scroll_mode: LEFT_TO_RIGHT
             scroll_speed: 20
@@ -420,11 +426,13 @@ elements:
               elements:
                 - type: static_text
                   id: weather_warning_header_text_element
-                  font: font_matrix_chunky_6
+                  font: font_roboto_sdf
+                  font_size: 8.5
                   color: yellow_500
                 - type: static_text
                   id: weather_warning_text_element
-                  font: font_spleen_5x8
+                  font: font_roboto_sdf
+                  font_size: 9
                   color: yellow_400
                   scroll_mode: LEFT_TO_RIGHT
                   scroll_speed: 20
@@ -433,7 +441,8 @@ elements:
           # Message
           - type: static_text
             id: message_text_element
-            font: font_spleen_5x8
+            font: font_roboto_sdf
+            font_size: 10
             scroll_mode: LEFT_TO_RIGHT
             scroll_speed: 24 # pixel per second
             color: deep_purple_400
@@ -446,17 +455,20 @@ elements:
               elements:
                 - type: time_text
                   time: current_time
-                  font: font_matrix_chunky_6
+                  font: font_roboto_sdf
+                  font_size: 8.5
                   color: light_blue_400
                   format: "%a %e" # abbr weekday name, day of month
                 - type: time_text
                   time: current_time
-                  font: font_matrix_chunky_6
+                  font: font_roboto_sdf
+                  font_size: 8
                   color: cyan_400
                   format: "%b %Y" # abbr month name, year
                 - type: time_text
                   time: current_time
-                  font: font_matrix_chunky_6
+                  font: font_roboto_sdf
+                  font_size: 8.5
                   color: teal_300
                   format: "%H:%M:%S"
           # Weather
@@ -515,12 +527,14 @@ elements:
               elements:
                 - type: static_text
                   id: calendar_current_event_text_element
-                  font: font_spleen_5x8
+                  font: font_roboto_sdf
+                  font_size: 10
                   color: red_400
                   scroll_mode: LEFT_TO_RIGHT
                 - type: static_text
                   id: calendar_next_event_text_element
-                  font: font_spleen_5x8
+                  font: font_roboto_sdf
+                  font_size: 10
                   color: amber_700
                   scroll_mode: LEFT_TO_RIGHT
           # Dishwasher
@@ -535,12 +549,14 @@ elements:
                 elements:
                   - type: static_text
                     id: dishwasher_status_text_element
-                    font: font_spleen_5x8
+                    font: font_roboto_sdf
+                    font_size: 10
                     color: light_green_400
                     scroll_mode: LEFT_TO_RIGHT
                   - type: static_text
                     id: dishwasher_notification_text_element
-                    font: font_spleen_5x8
+                    font: font_roboto_sdf
+                    font_size: 10
                     color: cyan_300
                     scroll_mode: LEFT_TO_RIGHT
           # Flight
@@ -552,26 +568,31 @@ elements:
               elements:
                 - type: static_text
                   id: flight_current_flight_number_text_element
-                  font: font_spleen_5x8
+                  font: font_roboto_sdf
+                  font_size: 7.5
                   color: amber_500
                 - type: static_text
                   id: flight_current_origin_text_element
-                  font: font_spleen_5x8
+                  font: font_roboto_sdf
+                  font_size: 7.5
                   color: orange_300
                 - type: static_text
                   id: flight_current_destination_text_element
-                  font: font_spleen_5x8
+                  font: font_roboto_sdf
+                  font_size: 7.5
                   color: orange_300
                 - type: static_text
                   id: flight_current_aircraft_code_text_element
-                  font: font_spleen_5x8
+                  font: font_roboto_sdf
+                  font_size: 7.5
                   color: blue_gray_300
           # Timer
           - type: timeout
             duration: 10s
             element:
               type: dynamic_text
-              font: font_matrix_chunky_6
+              font: font_roboto_sdf
+              font_size: 11
               lambda: |-
                 const std::string state = id(default_timer).get_state();
                 if (state == "Stopped") return "";
@@ -593,10 +614,16 @@ elements:
               elements:
                 - type: static_text
                   id: outside_temperature_text_element
-                  font: font_matrix_chunky_8
+                  font: font_roboto_sdf
+                  font_size: 10
+                  scroll_mode: LEFT_TO_RIGHT
+                  scroll_overflow_only: true
                 - type: static_text
                   id: inside_temperature_text_element
-                  font: font_matrix_chunky_8
+                  font: font_roboto_sdf
+                  font_size: 10
+                  scroll_mode: LEFT_TO_RIGHT
+                  scroll_overflow_only: true
           # Air Quality
           - type: timeout
             duration: 10s
@@ -605,11 +632,13 @@ elements:
               elements:
                 - type: static_text
                   id: air_quality_label_text_element
-                  font: font_matrix_chunky_6
+                  font: font_roboto_sdf
+                  font_size: 8.5
                   color: orange_400
                 - type: static_text
                   id: air_quality_value_text_element
-                  font: font_matrix_chunky_8
+                  font: font_roboto_sdf
+                  font_size: 10.5
                   color: white
           # Pollen
           - type: timeout
@@ -619,11 +648,15 @@ elements:
               elements:
                 - type: static_text
                   id: pollen_type_text_element
-                  font: font_spleen_5x8
+                  font: font_roboto_sdf
+                  font_size: 8.5
                   color: yellow_500
+                  scroll_mode: LEFT_TO_RIGHT
+                  scroll_overflow_only: true
                 - type: static_text
                   id: pollen_value_text_element
-                  font: font_matrix_chunky_8
+                  font: font_roboto_sdf
+                  font_size: 10.5
                   color: amber_300
           # Sun, Moon, and Wind
           - type: timeout
@@ -652,8 +685,10 @@ elements:
                   float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
                   float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
                   canvas.fill_circle({pos_x, pos_y}, offset, id(yellow_500));
-                  canvas.printf({center_x, center_y + 1.0f}, id(font_matrix_chunky_6),
-                    elements::Align::TOP_CENTER, {.fill = id(yellow_500)}, "%.0f°", elevation);
+                  canvas.printf({center_x, center_y + 1.0f}, *id(font_roboto_sdf),
+                    elements::Align::TOP_CENTER,
+                    {.fill = id(yellow_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 8.0f},
+                    "%.0f°", elevation);
                 }
                 // Moon
                 if (has_moon) {
@@ -668,8 +703,10 @@ elements:
                   }
                   canvas.stroke_circle({pos_x, pos_y}, offset, 1.0f, id(gray_500));
                   if (!has_sun) {
-                    canvas.printf({center_x, center_y - 1.0f}, id(font_matrix_chunky_6),
-                      elements::Align::TOP_CENTER, {.fill = id(gray_500)}, "%.0f°", elevation);
+                    canvas.printf({center_x, center_y - 1.0f}, *id(font_roboto_sdf),
+                      elements::Align::TOP_CENTER,
+                      {.fill = id(gray_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 8.0f},
+                      "%.0f°", elevation);
                   }
                 }
                 // Wind
@@ -683,8 +720,10 @@ elements:
                         {center_x + (radius + offset) * ca, center_y + (radius + offset) * sa},
                         1.0f, id(light_blue_500));
                   }
-                  canvas.printf({center_x, center_y - offset}, id(font_matrix_chunky_6),
-                      elements::Align::BOTTOM_CENTER, {.fill = id(light_blue_500)}, "%.0f", id(wind_speed).state);
+                  canvas.printf({center_x, center_y - offset}, *id(font_roboto_sdf),
+                      elements::Align::BOTTOM_CENTER,
+                      {.fill = id(light_blue_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 8.0f},
+                      "%.0f", id(wind_speed).state);
                 }
           # Analog Clock
           - type: timeout

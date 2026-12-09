@@ -646,9 +646,11 @@ TEST(SolidAnimationElement, HiddenEdgeSortingSolidSilhouetteAndBackHemisphere) {
   hidden_cross.set_faces(kCrossFaces, kCrossNormals, 2);
   hidden_cross.set_mode(SolidMode::HIDDEN);
 
+  TestCanvas cross_canvas(31, 31);
+  hidden_cross.draw(cross_canvas, Rect<float>{0, 0, 31, 31}, 0.0f, make_ctx());
+  EXPECT_GT(cross_canvas.get_pixel(15, 15).r, 200);
+
   TestCanvas canvas(32, 32);
-  hidden_cross.draw(canvas, Rect<float>{0, 0, 32, 32}, 0.0f, make_ctx());
-  EXPECT_GT(canvas.get_pixel(16, 16).r, 200);
 
   // 2. SOLID mode: silhouette grazing face edge uses darkened intensity rather
   // than constant get_color_(1.0f).
@@ -970,6 +972,52 @@ TEST(AnimationElement, BlackholeClippedMatchesUnclippedAndLargeTimeIsStable) {
     a.set_count(3);
     check_large_time(a);
   }
+}
+
+TEST(SolidAnimationElement, HiddenSdfEdgeOccludedByNearerTriangle) {
+  static constexpr Color kRamp[] = {
+      {0, 0, 0},
+      {60, 120, 240},
+      {255, 255, 255},
+  };
+  const ColorScheme scheme(kRamp, 3);
+
+  // Vertex layout:
+  // - Front-facing occluder triangle (0, 1, 2) covers the center band around
+  //   x in [12..19], y in [8..23] at high depth (z = 0.90), with NO edges.
+  // - Farther face (3, 4, 5) has edge (3, 4) spanning left-to-right across the
+  //   occluder at lower depth (z = 0.10), so its center (x=15..16, y=15) must
+  //   be strictly occluded (zero white edge contribution) while its unoccluded
+  //   ends render cleanly.
+  static constexpr Vec3 kVerts[6] = {
+      {-0.28f, -0.60f, 0.90f}, {0.28f, -0.60f, 0.90f}, {0.0f, 0.60f, 0.90f},
+      {-0.90f, 0.0f, 0.10f},   {0.90f, 0.0f, 0.10f},   {0.0f, -0.45f, 0.10f},
+  };
+  static constexpr Edge kEdges[1] = {{3, 4}};
+  static constexpr Face kFaces[2] = {{0, 1, 2}, {3, 4, 5}};
+  static constexpr Vec3 kNormals[2] = {
+      {0.0f, 0.0f, 1.0f},
+      {0.0f, 0.0f, 1.0f},
+  };
+
+  SolidAnimationElement solid(nullptr, nullptr);
+  solid.set_color_scheme(&scheme);
+  solid.set_points(kVerts, 6);
+  solid.set_edges(kEdges, 1);
+  solid.set_faces(kFaces, kNormals, 2);
+  solid.set_mode(SolidMode::HIDDEN);
+
+  TestCanvas c(31, 31);
+  solid.draw(c, Rect<float>{0.0f, 0.0f, 31.0f, 31.0f}, 0.0f, make_ctx());
+
+  // Unoccluded left and right segments of edge (3, 4) render along row y = 15.
+  EXPECT_GT(c.get_pixel(5, 15).b, 150u);
+  EXPECT_GT(c.get_pixel(25, 15).b, 150u);
+  // Center region inside the front occluder triangle remains completely clear
+  // (HIDDEN leaves faces unfilled and must suppress the farther SDF edge).
+  EXPECT_EQ(c.get_pixel(15, 15), Color::BLACK);
+  EXPECT_EQ(c.get_pixel(15, 14), Color::BLACK);
+  EXPECT_EQ(c.get_pixel(15, 16), Color::BLACK);
 }
 
 }  // namespace esphome::elements::test

@@ -1,0 +1,239 @@
+# Composition & Canvas primitive showcase covering rectangle (all 5 GradientDirection values),
+# flex (row/column & all 6 JustifyContent modes), padding, overlay, clock, custom SDF Canvas
+# drawing, repeat, and priority elements.
+
+external_components:
+  - source: github://renggli/esphome-clock
+  - source:
+      type: local
+      path: components
+
+packages:
+  hardware_config: !include common/hardware.yaml
+  display_config: !include common/display.yaml
+
+esphome:
+  merge_warnings: false
+
+time:
+  - platform: homeassistant
+    id: current_time
+
+elements:
+  id: elements_display
+  display: led_display
+  sdf_fonts: !include common/fonts.yaml
+  element:
+    type: priority
+    elements:
+      - type: sequence
+        id: primary_elements
+        transition: fade
+        transition_duration: 400ms
+        reverse_on_prev: true
+        elements:
+          # 1. Rectangle GradientDirections (horizontal, vertical, diagonal, radial, conic)
+          - type: timeout
+            duration: 6s
+            element:
+              type: padding
+              all: 1
+              element:
+                type: vertical
+                gap: 1
+                elements:
+                  - type: horizontal
+                    flex: 1
+                    gap: 1
+                    elements:
+                      - type: rectangle
+                        fill_direction: horizontal
+                        fill: &rect_grad
+                          type: gradient
+                          from: "#0d47a1"
+                          to: "#00e5ff"
+                      - type: rectangle
+                        fill_direction: vertical
+                        fill: *rect_grad
+                      - type: rectangle
+                        fill_direction: diagonal
+                        fill: *rect_grad
+                  - type: horizontal
+                    flex: 1
+                    gap: 1
+                    elements:
+                      - type: rectangle
+                        border_radius: 3
+                        border_direction: diagonal
+                        border:
+                          type: static
+                          color: "#ffffff"
+                        fill_direction: radial
+                        fill: *rect_grad
+                      - type: rectangle
+                        border_radius: 3
+                        fill_direction: conic
+                        fill:
+                          type: rainbow
+
+          # 2. Flex row/column sizing (flex, flex_basis, flex_grow, flex_shrink)
+          - type: timeout
+            duration: 6s
+            element:
+              type: flex
+              direction: column
+              gap: 1
+              elements:
+                - type: overlay
+                  flex_basis: 9
+                  elements:
+                    - type: rectangle
+                      fill: "#1565c0"
+                    - type: static_text
+                      font: font_roboto_sdf
+                      font_size: 7.5
+                      color: "#ffffff"
+                      text: "FLEX"
+                - type: flex
+                  direction: row
+                  flex: 1
+                  gap: 1
+                  elements:
+                    - type: rectangle
+                      flex_basis: 8
+                      flex_shrink: 1
+                      fill: "#ef5350"
+                    - type: rectangle
+                      flex_grow: 2
+                      fill: "#26c6da"
+                    - type: rectangle
+                      flex_grow: 1
+                      fill: "#ffa726"
+
+          # 3. All 6 JustifyContent values (start, center, end, space_between, space_around, space_evenly)
+          - type: timeout
+            duration: 6s
+            element:
+              type: flex
+              direction: column
+              gap: 1
+              elements:
+                - &justify_row
+                  type: flex
+                  direction: row
+                  justify_content: start
+                  gap: 1
+                  elements:
+                    - type: rectangle
+                      flex_basis: 5
+                      fill: "#ef5350"
+                    - type: rectangle
+                      flex_basis: 5
+                      fill: "#ffca28"
+                    - type: rectangle
+                      flex_basis: 5
+                      fill: "#66bb6a"
+                - { <<: *justify_row, justify_content: center }
+                - { <<: *justify_row, justify_content: end }
+                - { <<: *justify_row, justify_content: space_between, gap: 0 }
+                - { <<: *justify_row, justify_content: space_around, gap: 0 }
+                - { <<: *justify_row, justify_content: space_evenly, gap: 0 }
+
+          # 4. Padded overlay card with animated wave background
+          - type: timeout
+            duration: 6s
+            element:
+              type: overlay
+              elements:
+                - type: wave_animation
+                  speed: 0.4
+                  color_scheme:
+                    type: gradient
+                    from: "#3e1000"
+                    to: "#ff8f00"
+                - type: padding
+                  horizontal: 5
+                  vertical: 6
+                  element:
+                    type: rectangle
+                    border_radius: 4
+                    border_width: 1
+                    border: "#00e5ff"
+                    fill: "#0d1b2a"
+                - type: static_text
+                  font: font_roboto_sdf
+                  font_size: 7.5
+                  color: "#ffffff"
+                  text: "CARD"
+
+          # 5. Analog ClockElement with smooth hand & pause
+          - type: timeout
+            duration: 6s
+            element:
+              type: clock
+              time: current_time
+              background_color: "#040814"
+              border_color: "#1e3a5f"
+              border_width: 0.04
+              center_color: "#ffffff"
+              center_radius: 0.06
+              minute_markers:
+                visible: true
+                color: "#455a64"
+              hour_markers:
+                color: "#b0bec5"
+              quarter_markers:
+                color: "#ffffff"
+              second_hand:
+                color: "#ff5252"
+                smooth: true
+                pause: 1500ms
+              minute_hand:
+                color: "#e0f7fa"
+                smooth: true
+              hour_hand:
+                color: "#80d8ff"
+
+          # 6. Custom Canvas SDF vector primitives
+          - type: timeout
+            duration: 6s
+            element:
+              type: custom
+              draw: |-
+                canvas.fill_rounded_rect({1.0f, 1.0f, 30.0f, 30.0f}, 4.0f,
+                                         Color(10, 22, 42));
+                canvas.stroke_rounded_rect({1.0f, 1.0f, 30.0f, 30.0f}, 4.0f,
+                                           1.0f, Color(0, 180, 255));
+                canvas.fill_circle({9.0f, 9.0f}, 3.5f,
+                                   Color(255, 213, 79));
+                canvas.stroke_arc({22.0f, 9.0f}, 4.0f, -1.5f, 1.5f,
+                                  1.2f, Color(105, 240, 174));
+                canvas.fill_capsule({5.0f, 18.0f}, {16.0f, 21.0f}, 1.8f, 0.8f,
+                                    Color(255, 112, 67));
+                const elements::Vec2 tri[] = {{21.0f, 26.0f}, {27.0f, 26.0f}, {24.0f, 19.0f}};
+                canvas.fill_polygon(tri, 3, Color(179, 136, 255));
+                canvas.stroke_line({5.0f, 26.0f}, {16.0f, 26.0f},
+                                   elements::Stroke(0.6f, elements::LineCap::ROUND, 0.6f),
+                                   Color::WHITE);
+
+          # 7. Repeat delegate cycling 2x with color gradient
+          - type: repeat
+            count: 2
+            element:
+              type: timeout
+              duration: 2s
+              element:
+                type: vertical
+                elements:
+                  - type: morph_animation
+                    flex: 1
+                    color_scheme:
+                      type: gradient
+                      from: "#1a237e"
+                      to: "#00e5ff"
+                  - type: static_text
+                    flex_basis: 9
+                    font: font_roboto_sdf
+                    font_size: 7.5
+                    color: "#ffffff"
+                    text: "REPEAT"

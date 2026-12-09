@@ -645,4 +645,96 @@ TEST(Canvas, StrokePolylineMatchesExactSegmentUnion) {
   }
 }
 
+TEST(Canvas, StrokeLineRowSpanMatchesReferenceSdfAndNarrowDiagonal) {
+  struct SegmentCase {
+    Vec2 a;
+    Vec2 b;
+    Stroke stroke;
+  };
+  const SegmentCase cases[] = {
+      {{1.5f, 3.5f}, {14.5f, 3.5f}, Stroke(1.0f, LineCap::ROUND, 1.0f)},
+      {{8.5f, 1.5f}, {8.5f, 14.5f}, Stroke(1.2f, LineCap::BUTT, 1.0f)},
+      {{1.5f, 1.5f}, {13.5f, 13.5f}, Stroke(0.60f, LineCap::ROUND, 0.60f)},
+      {{1.2f, 4.3f}, {15.1f, 6.8f}, Stroke(1.4f, LineCap::BUTT, 1.0f)},
+      {{6.4f, 1.1f}, {9.2f, 14.9f}, Stroke(1.8f, LineCap::ROUND, 0.8f)},
+      {{-2.0f, 5.5f}, {18.0f, 11.5f}, Stroke(1.5f, LineCap::ROUND, 1.0f)},
+      {{7.5f, 7.5f}, {7.5f, 7.5f}, Stroke(2.2f, LineCap::ROUND, 1.0f)},
+      {{7.5f, 7.5f}, {7.5f, 7.5f}, Stroke(2.2f, LineCap::BUTT, 1.0f)},
+  };
+
+  for (const auto& sc : cases) {
+    for (const Vec2 origin : {Vec2{0.0f, 0.0f}, Vec2{1.25f, -0.75f}}) {
+      Surface fast_s, ref_s;
+      EXPECT_TRUE(fast_s.resize(16, 16, Surface::Format::RGB888));
+      EXPECT_TRUE(ref_s.resize(16, 16, Surface::Format::RGB888));
+      fast_s.clear({0, 0, 0, 255});
+      ref_s.clear({0, 0, 0, 255});
+
+      Canvas cf(fast_s), cr(ref_s);
+      auto clip_f = cf.push_clip(Rect<float>{1.0f, 1.0f, 14.0f, 14.0f});
+      auto clip_r = cr.push_clip(Rect<float>{1.0f, 1.0f, 14.0f, 14.0f});
+      auto xf_f = cf.push_translate(origin);
+      auto xf_r = cr.push_translate(origin);
+
+      const Color col(180, 220, 90);
+      cf.stroke_line(sc.a, sc.b, sc.stroke, col);
+
+      const float hw = 0.5f * sc.stroke.width;
+      const Rect<float> aabb{
+          std::min(sc.a.x, sc.b.x) - hw,
+          std::min(sc.a.y, sc.b.y) - hw,
+          std::abs(sc.b.x - sc.a.x) + sc.stroke.width,
+          std::abs(sc.b.y - sc.a.y) + sc.stroke.width,
+      };
+      const float dx = sc.b.x - sc.a.x;
+      const float dy = sc.b.y - sc.a.y;
+      const float len = std::sqrt(dx * dx + dy * dy);
+      if (sc.stroke.cap == LineCap::ROUND) {
+        cr.fill_sdf(
+            aabb,
+            [&](float px, float py) {
+              return sd_segment(px, py, sc.a.x, sc.a.y, sc.b.x, sc.b.y) - hw;
+            },
+            col, sc.stroke.aa);
+      } else if (len >= 1e-5f) {
+        const float tx = dx / len;
+        const float ty = dy / len;
+        const float cx = 0.5f * (sc.a.x + sc.b.x);
+        const float cy = 0.5f * (sc.a.y + sc.b.y);
+        const float half_len = 0.5f * len;
+        cr.fill_sdf(
+            aabb,
+            [=](float px, float py) {
+              const float lx = px - cx;
+              const float ly = py - cy;
+              return sd_box(lx * tx + ly * ty, -lx * ty + ly * tx, 0.0f, 0.0f,
+                            half_len, hw);
+            },
+            col, sc.stroke.aa);
+      }
+
+      for (int y = 0; y < 16; ++y) {
+        for (int x = 0; x < 16; ++x) {
+          EXPECT_EQ(read_surface_rgb(fast_s, x, y),
+                    read_surface_rgb(ref_s, x, y));
+        }
+      }
+    }
+  }
+
+  // Narrow ~1px 45-degree diagonal lights pixels on (k, k) at full brightness
+  // without bleeding into perpendicular neighbor pixels (k + 1, k).
+  Surface diag_s;
+  EXPECT_TRUE(diag_s.resize(16, 16, Surface::Format::RGB888));
+  diag_s.clear({0, 0, 0, 255});
+  Canvas cd(diag_s);
+  cd.stroke_line(Vec2{2.5f, 2.5f}, Vec2{13.5f, 13.5f},
+                 Stroke(0.60f, LineCap::ROUND, 0.60f), Color::WHITE);
+  for (int k = 3; k <= 12; ++k) {
+    EXPECT_EQ(read_surface_rgb(diag_s, k, k), Color::WHITE);
+    EXPECT_EQ(read_surface_rgb(diag_s, k + 1, k), Color::BLACK);
+    EXPECT_EQ(read_surface_rgb(diag_s, k - 1, k), Color::BLACK);
+  }
+}
+
 }  // namespace esphome::elements::test

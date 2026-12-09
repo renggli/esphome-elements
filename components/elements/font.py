@@ -65,14 +65,14 @@ def _set_freetype_sdf_spread(spread: int) -> None:
 
 
 def _resolve_codepoints(config) -> list[int]:
-    chars: set[str] = set()
+    codepoints: set[int] = set()
     for glyph_str in config.get(CONF_GLYPHS, []):
-        chars.update(glyph_str)
+        codepoints.update(ord(ch) for ch in glyph_str)
     for gs_name in config.get(esphome_font.CONF_GLYPHSETS, []):
-        chars.update(glyphsets.unicodes_per_glyphset(gs_name))
-    if not chars:
-        chars.update(DEFAULT_SDF_GLYPHS)
-    return sorted(ord(ch) for ch in chars)
+        codepoints.update(glyphsets.unicodes_per_glyphset(gs_name))
+    if not codepoints:
+        codepoints.update(ord(ch) for ch in DEFAULT_SDF_GLYPHS)
+    return sorted(codepoints)
 
 
 def render_sdf_atlas(face: Face, codepoints: list[int], atlas_size: int, spread: int):

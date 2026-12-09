@@ -13,7 +13,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -63,7 +62,7 @@ from elements import font as font_mod  # noqa: E402
 
 TEXT_GROUPS = [
     (
-        "Bitmap Fonts",
+        "Text Elements",
         [
             ("text_static", "static_text"),
             ("text_dynamic", "dynamic_text"),
@@ -375,115 +374,6 @@ ANIMATION_SPECS = {
 SOLID_FRAMES = 40  # ~1.3s -> time = 0.165 (clean 3/4 view: ax~24 deg, ay~60 deg)
 
 
-# ---------------------------------------------------------------------------
-# BDF font parser -> C++ glyph tables
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class BdfGlyph:
-    codepoint: int
-    dwidth: int
-    bw: int
-    bh: int
-    xoff: int
-    yoff: int
-    rows: list[int]
-
-
-@dataclass
-class BdfFontData:
-    name: str
-    ascent: int
-    descent: int
-    glyphs: dict[int, BdfGlyph]
-
-
-def load_bdf_font(path: Path, name: str) -> BdfFontData:
-    """Parse ASCII + degree codepoints from a BDF pixel font file."""
-    wanted = set(range(32, 127)) | {176}
-    ascent = 6
-    descent = 0
-    glyphs: dict[int, BdfGlyph] = {}
-
-    encoding: int | None = None
-    dwidth = 4
-    bbx = (0, 0, 0, 0)
-    in_bitmap = False
-    bitmap_rows: list[int] = []
-
-    with open(path, encoding="utf-8", errors="ignore") as f:
-        for raw_line in f:
-            line = raw_line.strip()
-            if not line:
-                continue
-            if line.startswith("FONT_ASCENT "):
-                ascent = int(line.split()[1])
-            elif line.startswith("FONT_DESCENT "):
-                descent = int(line.split()[1])
-            elif line.startswith("STARTCHAR "):
-                encoding = None
-                dwidth = 4
-                bbx = (0, 0, 0, 0)
-                in_bitmap = False
-                bitmap_rows = []
-            elif line.startswith("ENCODING "):
-                encoding = int(line.split()[1])
-            elif line.startswith("DWIDTH "):
-                dwidth = int(line.split()[1])
-            elif line.startswith("BBX "):
-                parts = line.split()
-                bbx = (int(parts[1]), int(parts[2]), int(parts[3]), int(parts[4]))
-            elif line == "BITMAP":
-                in_bitmap = True
-            elif line == "ENDCHAR":
-                if encoding is not None and encoding in wanted:
-                    bw, bh, xoff, yoff = bbx
-                    glyphs[encoding] = BdfGlyph(
-                        codepoint=encoding,
-                        dwidth=dwidth,
-                        bw=bw,
-                        bh=bh,
-                        xoff=xoff,
-                        yoff=yoff,
-                        rows=list(bitmap_rows),
-                    )
-                in_bitmap = False
-            elif in_bitmap:
-                # BDF hex rows are padded to whole bytes on the right (MSB = leftmost pixel).
-                val = int(line, 16)
-                bit_shift = len(line) * 4 - 8
-                if bit_shift > 0:
-                    val >>= bit_shift
-                elif bit_shift < 0:
-                    val <<= -bit_shift
-                bitmap_rows.append(val & 0xFF)
-
-    return BdfFontData(name=name, ascent=ascent, descent=descent, glyphs=glyphs)
-
-
-def emit_bdf_font_cpp(font: BdfFontData) -> str:
-    """Emit static C++ glyph arrays and BdfFont instance for a parsed BDF font."""
-    bitmap_bytes: list[int] = []
-    glyph_entries: list[str] = []
-    sorted_cps = sorted(font.glyphs)
-    for cp in sorted_cps:
-        g = font.glyphs[cp]
-        offset = len(bitmap_bytes)
-        bitmap_bytes.extend(g.rows)
-        glyph_entries.append(
-            f"{{{g.codepoint}, {g.dwidth}, {g.bw}, {g.bh}, {g.xoff}, {g.yoff}, {offset}}}"
-        )
-    bytes_str = ", ".join(f"0x{b:02x}" for b in bitmap_bytes) or "0x00"
-    glyphs_str = ", ".join(glyph_entries)
-    return (
-        f"const uint8_t kFontBitmap_{font.name}[] = {{{bytes_str}}};\n"
-        f"const BdfGlyph kFontGlyphs_{font.name}[] = {{{glyphs_str}}};\n"
-        f"BdfFont kFont_{font.name}({font.ascent}, {font.descent}, "
-        f"kFontGlyphs_{font.name}, {len(sorted_cps)}, kFontBitmap_{font.name});"
-    )
-
-
 def find_preview_ttf() -> Path | None:
     """Locate cached Roboto Regular or a system sans TTF for SDF previews."""
     candidates = [
@@ -555,6 +445,8 @@ def load_configs() -> (
             mode = str(entry.get("mode", "hidden")).upper()
             if shape_name not in shape_configs:
                 shape_configs[shape_name] = (mode, _sample_lut(entry["color_scheme"]))
+        elif anim_type == "custom_animation":
+            continue
         elif anim_type.endswith("_animation"):
             short_name = anim_type.removesuffix("_animation")
             if short_name not in anim_palettes:
@@ -583,7 +475,6 @@ def load_configs() -> (
 def generate_cpp_renderer(
     anim_palettes: dict[str, list[tuple[int, int, int]]],
     shape_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
-    fonts: list[BdfFontData],
     out_dir: Path,
     tile_px: int = 32,
 ) -> tuple[str, list[str]]:
@@ -692,8 +583,7 @@ def generate_cpp_renderer(
     )
     add_palette("rainbow_conic", {"type": "rainbow"})
 
-    fonts_block = "\n\n".join(emit_bdf_font_cpp(font) for font in fonts)
-    fonts_block += "\n\n" + emit_sdf_font_cpp()
+    fonts_block = emit_sdf_font_cpp()
 
     # Register output keys for non-animation sheets
     for _, items in TEXT_GROUPS:
@@ -819,7 +709,6 @@ using esphome::elements::OverlayElement;
 using esphome::elements::OverlayItem;
 using esphome::elements::PaddingElement;
 using esphome::elements::PlasmaAnimationElement;
-using esphome::elements::PreparedPaint;
 using esphome::elements::Rect;
 using esphome::elements::RectangleElement;
 using esphome::elements::RipplesAnimationElement;
@@ -838,9 +727,6 @@ using esphome::elements::StaticTextElement;
 using esphome::elements::StrokeFont;
 using esphome::elements::Surface;
 using esphome::elements::SurfacePool;
-using esphome::elements::TextFont;
-using esphome::elements::TextMetrics;
-using esphome::elements::TextStyle;
 using esphome::elements::TimeTextElement;
 using esphome::elements::TopoAnimationElement;
 using esphome::elements::TransitionEasing;
@@ -853,127 +739,6 @@ using esphome::elements::WaveAnimationElement;
 using esphome::elements::WeatherElement;
 using esphome::image::Image;
 using esphome::time::RealTimeClock;
-
-// ---------------------------------------------------------------------------
-// BDF pixel font renderer for Canvas
-// ---------------------------------------------------------------------------
-
-struct BdfGlyph {{
-  int codepoint;
-  int dwidth;
-  int bw;
-  int bh;
-  int xoff;
-  int yoff;
-  int offset;
-}};
-
-std::vector<int> decode_utf8(std::string_view text) {{
-  std::vector<int> cps;
-  size_t i = 0;
-  while (i < text.size()) {{
-    const uint8_t b0 = static_cast<uint8_t>(text[i]);
-    if ((b0 & 0x80u) == 0u) {{
-      cps.push_back(b0);
-      ++i;
-    }} else if ((b0 & 0xE0u) == 0xC0u && i + 1 < text.size()) {{
-      cps.push_back(((b0 & 0x1Fu) << 6) | (static_cast<uint8_t>(text[i + 1]) & 0x3Fu));
-      i += 2;
-    }} else if ((b0 & 0xF0u) == 0xE0u && i + 2 < text.size()) {{
-      cps.push_back(((b0 & 0x0Fu) << 12) |
-                    ((static_cast<uint8_t>(text[i + 1]) & 0x3Fu) << 6) |
-                    (static_cast<uint8_t>(text[i + 2]) & 0x3Fu));
-      i += 3;
-    }} else {{
-      ++i;
-    }}
-  }}
-  return cps;
-}}
-
-class BdfFont : public TextFont {{
- public:
-  BdfFont(int ascent, int descent, const BdfGlyph* glyphs, size_t count,
-          const uint8_t* bitmap)
-      : ascent_(ascent),
-        descent_(descent),
-        glyphs_(glyphs),
-        count_(count),
-        bitmap_(bitmap) {{}}
-
-  int ascent() const {{ return ascent_; }}
-  int descent() const {{ return descent_; }}
-  int line_height() const {{ return ascent_ + descent_; }}
-
-  const BdfGlyph* find_glyph(int cp) const {{
-    for (size_t i = 0; i < count_; ++i) {{
-      if (glyphs_[i].codepoint == cp) return &glyphs_[i];
-    }}
-    return nullptr;
-  }}
-
-  TextMetrics measure(std::string_view text, const TextStyle&) const override {{
-    int pen_x = 0;
-    int max_x = 0;
-    for (int cp : decode_utf8(text)) {{
-      const BdfGlyph* g = find_glyph(cp);
-      if (!g) continue;
-      max_x = std::max(max_x, pen_x + g->xoff + g->bw);
-      pen_x += g->dwidth;
-    }}
-    const int w = max_x > 0 ? max_x : pen_x;
-    return TextMetrics{{
-        .width = static_cast<float>(w),
-        .height = static_cast<float>(line_height()),
-        .ascent = static_cast<float>(ascent_),
-        .descent = static_cast<float>(descent_),
-        .x_offset = 0.0f,
-    }};
-  }}
-
-  void draw(Canvas& canvas, float x, float y, std::string_view text,
-            const TextStyle& style) const override {{
-    const PreparedPaint pp = PreparedPaint::prepare(
-        style.fill, canvas.origin().x, canvas.origin().y);
-    if (pp.is_invisible) return;
-    const int ox = static_cast<int>(std::lround(canvas.origin().x));
-    const int oy = static_cast<int>(std::lround(canvas.origin().y));
-    const int baseline_y = static_cast<int>(std::lround(y)) + ascent_;
-    const float pen_start_f = x;
-    int pen_x = static_cast<int>(std::floor(pen_start_f));
-    const float fx = pen_start_f - static_cast<float>(pen_x);
-    const bool subpx = fx > 1e-3f && fx < 1.0f - 1e-3f;
-    const int x_shift = fx >= 1.0f - 1e-3f ? 1 : 0;
-
-    for (int cp : decode_utf8(text)) {{
-      const BdfGlyph* g = find_glyph(cp);
-      if (!g) continue;
-      const int gx0 = pen_x + g->xoff + ox;
-      const int gy0 = baseline_y - (g->yoff + g->bh) + oy;
-      for (int row = 0; row < g->bh; ++row) {{
-        const uint8_t bits = bitmap_[g->offset + row];
-        for (int col = 0; col < g->bw; ++col) {{
-          if (bits & (0x80 >> col)) {{
-            if (subpx) {{
-              canvas.blend_surface_paint(gx0 + col, gy0 + row, pp, 1.0f - fx);
-              canvas.blend_surface_paint(gx0 + col + 1, gy0 + row, pp, fx);
-            }} else {{
-              canvas.blend_surface_paint(gx0 + col + x_shift, gy0 + row, pp, 1.0f);
-            }}
-          }}
-        }}
-      }}
-      pen_x += g->dwidth;
-    }}
-  }}
-
- private:
-  int ascent_;
-  int descent_;
-  const BdfGlyph* glyphs_;
-  size_t count_;
-  const uint8_t* bitmap_;
-}};
 
 {fonts_block}
 
@@ -1172,7 +937,8 @@ void render_text_previews() {{
   // 1. static_text
   {{
     StaticTextElement el(nullptr, nullptr);
-    el.set_font(&kFont_matrix_light_6);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(8.5f);
     el.set_color(Color(0, 229, 255));
     el.set_text("HELLO");
     render_element_once("{out_dir_str}/text_static.rgb", el);
@@ -1180,7 +946,8 @@ void render_text_previews() {{
   // 2. dynamic_text
   {{
     DynamicTextElement el(nullptr, nullptr);
-    el.set_font(&kFont_matrix_light_6);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(8.5f);
     el.set_color(Color(255, 152, 0));
     el.set_lambda([](DynamicTextElement&) -> std::string {{ return "21.5°C"; }});
     render_element_once("{out_dir_str}/text_dynamic.rgb", el);
@@ -1188,7 +955,8 @@ void render_text_previews() {{
   // 3. time_text
   {{
     TimeTextElement el(nullptr, nullptr);
-    el.set_font(&kFont_matrix_light_6);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(10.0f);
     el.set_color(Color(144, 202, 249));
     el.set_time(&rtc);
     el.set_format("%H:%M");
@@ -1197,7 +965,8 @@ void render_text_previews() {{
   // 4. background_color
   {{
     StaticTextElement el(nullptr, nullptr);
-    el.set_font(&kFont_matrix_light_6);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(9.0f);
     el.set_color(Color::WHITE);
     el.set_background_color(Color(21, 101, 192));
     el.set_text("LIVE");
@@ -1206,14 +975,16 @@ void render_text_previews() {{
   // 5. anchor & align
   {{
     StaticTextElement top(nullptr, nullptr);
-    top.set_font(&kFont_matrix_light_6);
+    top.set_font(&kFont_roboto_sdf);
+    top.set_font_size(8.5f);
     top.set_color(Color(128, 203, 196));
     top.set_anchor(Anchor{{.offset = {{2, 3}}, .fraction = {{0.0f, 0.0f}}}});
     top.set_align(Align::TOP_LEFT);
     top.set_text("TOP");
 
     StaticTextElement btm(nullptr, nullptr);
-    btm.set_font(&kFont_matrix_light_6);
+    btm.set_font(&kFont_roboto_sdf);
+    btm.set_font_size(8.5f);
     btm.set_color(Color(255, 204, 128));
     btm.set_anchor(Anchor{{.offset = {{-2, -3}}, .fraction = {{1.0f, 1.0f}}}});
     btm.set_align(Align::BOTTOM_RIGHT);
@@ -1227,7 +998,8 @@ void render_text_previews() {{
   // 6. scrolling
   {{
     StaticTextElement el(nullptr, nullptr);
-    el.set_font(&kFont_matrix_light_6);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(9.0f);
     el.set_color(Color(206, 147, 216));
     el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
     el.set_scroll_speed(14.0f);
@@ -1641,7 +1413,8 @@ void render_composition_previews() {{
     RectangleElement hdr_bg(nullptr, nullptr);
     hdr_bg.set_fill_scheme(&kScheme_header_blue);
     StaticTextElement hdr_txt(nullptr, nullptr);
-    hdr_txt.set_font(&kFont_matrix_light_6);
+    hdr_txt.set_font(&kFont_roboto_sdf);
+    hdr_txt.set_font_size(7.5f);
     hdr_txt.set_color(Color::WHITE);
     hdr_txt.set_text("TIME");
     OverlayElement hdr(nullptr, nullptr);
@@ -1651,7 +1424,8 @@ void render_composition_previews() {{
     RectangleElement body_bg(nullptr, nullptr);
     body_bg.set_fill_scheme(&kScheme_navy_fill);
     TimeTextElement body_txt(nullptr, nullptr);
-    body_txt.set_font(&kFont_matrix_light_6);
+    body_txt.set_font(&kFont_roboto_sdf);
+    body_txt.set_font_size(9.5f);
     body_txt.set_color(Color(0, 229, 255));
     body_txt.set_time(&rtc);
     body_txt.set_format("%H:%M");
@@ -1710,7 +1484,8 @@ void render_composition_previews() {{
     padded_card.set_element(&card);
 
     StaticTextElement label(nullptr, nullptr);
-    label.set_font(&kFont_matrix_light_6);
+    label.set_font(&kFont_roboto_sdf);
+    label.set_font_size(7.0f);
     label.set_color(Color::WHITE);
     label.set_text("OVRL");
 
@@ -1910,7 +1685,6 @@ int main() {{
 def render_all_via_cpp(
     anim_palettes: dict[str, list[tuple[int, int, int]]],
     shape_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
-    fonts: list[BdfFontData],
     out_dir: Path,
     tile_px: int = 32,
 ) -> dict[str, Image.Image]:
@@ -1918,7 +1692,7 @@ def render_all_via_cpp(
     cpp_path = out_dir / "render_previews.cpp"
     bin_path = out_dir / "render_previews"
     cpp_src, output_keys = generate_cpp_renderer(
-        anim_palettes, shape_configs, fonts, out_dir, tile_px
+        anim_palettes, shape_configs, out_dir, tile_px
     )
     cpp_path.write_text(cpp_src, encoding="utf-8")
 
@@ -2135,12 +1909,9 @@ def compose_sheet(
 
 def main() -> None:
     anim_palettes, shape_configs = load_configs()
-    fonts = [
-        load_bdf_font(PROJECT_ROOT / "assets" / "fonts" / "matrix-light-6x.bdf", "matrix_light_6"),
-    ]
     with tempfile.TemporaryDirectory() as tmp_dir:
         frames = render_all_via_cpp(
-            anim_palettes, shape_configs, fonts, Path(tmp_dir), tile_px=32
+            anim_palettes, shape_configs, Path(tmp_dir), tile_px=32
         )
 
     shape_groups = [

@@ -58,6 +58,7 @@ void CustomAnimationElement::test_draw_(CustomAnimationElement& /*element*/,
   const float half_w = bounds.w * 0.5f;
   const float half_h = bounds.h * 0.5f;
   const float delta = std::fmod(time / 2.0f, TWO_PI_F);
+  const Stroke kCurveStroke(0.60f, LineCap::ROUND, 0.60f);
   float x1 = center_x;
   float y1 = half_h * std::sin(delta) + center_y;
   for (int i = 1; i <= 0xff; i++) {
@@ -68,7 +69,12 @@ void CustomAnimationElement::test_draw_(CustomAnimationElement& /*element*/,
     hsv_to_rgb(360 * i / 0xff, 1.0f, 1.0f, r, g, b);
     const float x2 = half_w * std::sin(2.0f * t) + center_x;
     const float y2 = half_h * std::sin((3.0f * t) + delta) + center_y;
-    canvas.stroke_line(Vec2{x1, y1}, Vec2{x2, y2}, Stroke(1.0f),
+    const float dx = x2 - x1;
+    const float dy = y2 - y1;
+    if (i < 0xff && (dx * dx + dy * dy) < 1.0f) {
+      continue;
+    }
+    canvas.stroke_line(Vec2{x1, y1}, Vec2{x2, y2}, kCurveStroke,
                        Color(0xff * r, 0xff * g, 0xff * b));
     x1 = x2;
     y1 = y2;

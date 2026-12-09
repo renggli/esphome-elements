@@ -82,44 +82,71 @@ display:
     invert_colors: false
     update_interval: 100ms
 
-font:
-  - file:
-      type: gfonts
-      family: Montserrat
-      weight: 500
-    id: montserrat
-    size: 50
-
 elements:
   id: elements_display
   display: lcd_display
+  sdf_fonts: !include common/fonts.yaml
   element:
     type: random
+    transition: fade
+    transition_duration: 500ms
     elements:
       # Time and Date
       - type: timeout
         duration: 10s
         element:
-          type: vertical
-          elements:
-            - type: time_text
-              time: current_time
-              font: montserrat
-              color: orange_bright
-              format: "%a %e" # abbr weekday name, day of month
-            - type: time_text
-              time: current_time
-              font: montserrat
-              color: aluminum_bright
-              format: "%b %Y" # abbr month name, year
-            - type: time_text
-              time: current_time
-              font: montserrat
-              color: violet_bright
-              format: "%H:%M:%S"
+          type: padding
+          all: 16
+          element:
+            type: vertical
+            gap: 12
+            elements:
+              - type: time_text
+                time: current_time
+                font: font_roboto_sdf
+                font_size: 52
+                weight: 0.5
+                color: orange_bright
+                format: "%a %e" # abbr weekday name, day of month
+              - type: time_text
+                time: current_time
+                font: font_roboto_sdf
+                font_size: 46
+                color: aluminum_bright
+                format: "%b %Y" # abbr month name, year
+              - type: time_text
+                time: current_time
+                font: font_roboto_sdf
+                font_size: 68
+                weight: 0.8
+                color_scheme:
+                  type: gradient
+                  from: "#729fcf"
+                  to: "#ad7fa8"
+                outline_color: "#000000"
+                outline_width: 1.5
+                format: "%H:%M:%S"
       # Analog Clock
       - type: timeout
         duration: 10s
         element:
           type: clock
           time: current_time
+          background_color: "#0c1018"
+          border_color: "#3465a4"
+          border_width: 0.03
+      # Procedural SDF Weather
+      - type: timeout
+        duration: 10s
+        element:
+          type: weather
+          condition: partlycloudy
+      # Procedural SDF Morph Animation
+      - type: timeout
+        duration: 10s
+        element:
+          type: morph_animation
+          color_scheme:
+            type: gradient
+            from: "#0c1830"
+            to: "#00e5ff"

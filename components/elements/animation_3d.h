@@ -85,20 +85,16 @@ class SolidAnimationElement : public AnimationElement {
     RAMBuffer<uint8_t> edge_front;
     RAMBuffer<float> edge_intensity;
     RAMBuffer<EdgeDrawItem> visible_edges;
-    RAMBuffer<int> line_x;
-    RAMBuffer<int> line_y;
-    RAMBuffer<uint8_t> line_pass;
   };
 
   void rasterize_triangle_(Canvas& canvas, uint16_t* depth_buffer,
                            const AnimationViewport& vp, int x0, int y0,
                            uint16_t z0, int x1, int y1, uint16_t z1, int x2,
                            int y2, uint16_t z2, bool write_color, Color color);
-  void draw_line_depth_(SolidScratch& scratch, Canvas& canvas,
-                        const uint16_t* depth_buffer,
-                        const AnimationViewport& vp, int x0, int y0,
-                        uint16_t z0, int x1, int y1, uint16_t z1, uint16_t bias,
-                        Color color);
+  void draw_line_depth_(Canvas& canvas, const uint16_t* depth_buffer,
+                        const AnimationViewport& vp, float x0, float y0,
+                        uint16_t z0, float x1, float y1, uint16_t z1,
+                        uint16_t bias, Color color);
 
   const Vec3* points_{nullptr};
   size_t num_points_{0};

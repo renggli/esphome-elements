@@ -445,4 +445,43 @@ TEST(Font, BitmapFontHonorsFractionalVerticalOrigin) {
   EXPECT_TRUE(differs);
 }
 
+TEST(Font, SdfFontSmallSizeOpticalThinningKeepsCoreBrightAndReducesSpread) {
+  constexpr int kBmpSize = 20;
+  const std::vector<uint8_t> disk = make_disk_sdf_bitmap(kBmpSize, 5.0f, 4.0f);
+  const SdfGlyph glyphs[] = {{'A', 0u, 16 << 6, 0, 18, kBmpSize, kBmpSize}};
+  SdfFont sdf(glyphs, 1, disk.data(), 20.0f, 4.0f, 18.0f, 2.0f, 20.0f);
+
+  auto total_luma = [](const TestCanvas& tc, int w, int h) {
+    uint32_t sum = 0;
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        sum += tc.get_pixel(x, y).r;
+      }
+    }
+    return sum;
+  };
+  auto max_luma = [](const TestCanvas& tc, int w, int h) {
+    uint8_t mx = 0;
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        mx = std::max(mx, tc.get_pixel(x, y).r);
+      }
+    }
+    return mx;
+  };
+
+  TestCanvas small_default(16, 16), small_bold(16, 16), large_default(24, 24);
+  small_default->draw_text({2.0f, 2.0f}, "A", sdf, Align::TOP_LEFT,
+                           {.fill = Paint::solid(Color::WHITE), .size = 8.0f});
+  small_bold->draw_text(
+      {2.0f, 2.0f}, "A", sdf, Align::TOP_LEFT,
+      {.fill = Paint::solid(Color::WHITE), .size = 8.0f, .weight = 0.15f});
+  large_default->draw_text({2.0f, 2.0f}, "A", sdf, Align::TOP_LEFT,
+                           {.fill = Paint::solid(Color::WHITE), .size = 16.0f});
+
+  EXPECT_EQ(max_luma(small_default, 16, 16), 255u);
+  EXPECT_LT(total_luma(small_default, 16, 16), total_luma(small_bold, 16, 16));
+  EXPECT_EQ(max_luma(large_default, 24, 24), 255u);
+}
+
 }  // namespace esphome::elements::test

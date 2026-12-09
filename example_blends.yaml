@@ -1,3 +1,5 @@
+# BlendMode & layer alpha showcase covering all 6 BlendMode values (normal, add, screen, multiply, lighten, darken).
+
 external_components:
   - source: github://renggli/esphome-clock
   - source:
@@ -5,7 +7,6 @@ external_components:
       path: components
 
 packages:
-  matrix_fonts: !include assets/fonts/matrix.yaml
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
 
@@ -21,6 +22,7 @@ globals:
 elements:
   id: elements_display
   display: led_display
+  sdf_fonts: !include common/fonts.yaml
   element:
     # Full-screen 2x2 blend showcase over animated wave background
     type: overlay
@@ -56,6 +58,10 @@ elements:
               all: 2
               element:
                 type: rectangle
+                border_radius: 3
+                border:
+                  type: static
+                  color: "#ffffff"
                 fill_direction: diagonal
                 fill:
                   type: sequence
@@ -67,11 +73,11 @@ elements:
                       from: "#00e5ff"
                       to: "#ffffff"
 
-      # Layer 2 (bottom half, unblended): blend mode label (bottom-left) and alpha (bottom-right)
+      # Layer 2 (bottom half, unblended): canonical BlendMode name (row 1) and live alpha (row 2)
       - type: padding
         top: 16
         element:
-          type: horizontal
+          type: vertical
           elements:
             - type: sequence
               flex: 1
@@ -95,46 +101,48 @@ elements:
                   duration: 10s
                   element: &hud_label
                     type: static_text
-                    font: font_matrix_light_6
-                    anchor:
-                      fraction: { x: 0.5, y: 0.5 }
-                    align: CENTER
+                    font: font_roboto_sdf
+                    font_size: 7.5
+                    outline_color: "#000000"
+                    outline_width: 0.6
+                    scroll_mode: LEFT_TO_RIGHT
+                    scroll_overflow_only: true
                     color: "#ffffff"
-                    text: "NORM"
+                    text: "NORMAL"
                 - type: timeout
                   duration: 10s
                   element: { <<: *hud_label, text: "ADD" }
                 - type: timeout
                   duration: 10s
-                  element: { <<: *hud_label, text: "SCRN" }
+                  element: { <<: *hud_label, text: "SCREEN" }
                 - type: timeout
                   duration: 10s
-                  element: { <<: *hud_label, text: "MULT" }
+                  element: { <<: *hud_label, text: "MULTIPLY" }
                 - type: timeout
                   duration: 10s
-                  element: { <<: *hud_label, text: "LGHT" }
+                  element: { <<: *hud_label, text: "LIGHTEN" }
                 - type: timeout
                   duration: 10s
-                  element: { <<: *hud_label, text: "DARK" }
+                  element: { <<: *hud_label, text: "DARKEN" }
 
             - type: dynamic_text
               flex: 1
-              font: font_matrix_light_6
-              anchor:
-                fraction: { x: 0.5, y: 0.5 }
-              align: CENTER
+              font: font_roboto_sdf
+              font_size: 7.5
+              outline_color: "#000000"
+              outline_width: 0.6
               color: "#ffffff"
               lambda: |-
                 uint32_t elapsed = (millis() - id(blend_start_ms)) % 10000;
-                float op = 0.0f;
+                float alpha = 0.0f;
                 if (elapsed < 1000) {
-                  op = 0.0f;
+                  alpha = 0.0f;
                 } else if (elapsed < 4000) {
-                  op = (elapsed - 1000) / 3000.0f;
+                  alpha = (elapsed - 1000) / 3000.0f;
                 } else if (elapsed < 6000) {
-                  op = 1.0f;
+                  alpha = 1.0f;
                 } else if (elapsed < 9000) {
-                  op = 1.0f - (elapsed - 6000) / 3000.0f;
+                  alpha = 1.0f - (elapsed - 6000) / 3000.0f;
                 }
-                id(blend_stage).set_alpha(1, op);
-                return str_snprintf("%.1f", 6, op);
+                id(blend_stage).set_alpha(1, alpha);
+                return str_snprintf("ALPHA %.1f", 12, alpha);

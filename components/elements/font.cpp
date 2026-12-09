@@ -719,9 +719,11 @@ void SdfFont::draw(Canvas& canvas, float x, float y, std::string_view text,
   const float inv_scale = 1.0f / scale;
   const float dist_scale = (spread_ / 128.0f) * scale;
   const float aa_px =
-      std::clamp(0.45f + (target_size - 10.0f) * 0.02f, 0.45f, 0.75f);
-  const float stem_bias = target_size <= 14.0f ? -0.03f : 0.0f;
-  const float weight_px = style.weight - stem_bias;
+      std::clamp(0.35f + (target_size - 10.0f) * 0.025f, 0.35f, 0.75f);
+  // Compensate for light-on-dark linear-light gamma thickening at small sizes
+  // (<= 14px) where RGSS fringes inflate perceived stem width.
+  const float small_t = std::clamp((14.0f - target_size) / 6.0f, 0.0f, 1.0f);
+  const float weight_px = style.weight - 0.08f * small_t;
   const bool use_rgss = scale < 0.75f;
   const float edge_pad = 0.5f;
 
@@ -870,9 +872,9 @@ void StrokeFont::draw(Canvas& canvas, float x, float y, std::string_view text,
   const float scale = target_size / kStrokeEmUnits;
   const float inv_scale = 1.0f / scale;
   const float stroke_half_w =
-      std::max(0.42f, 0.085f * target_size) + style.weight;
+      std::max(0.32f, 0.06f * target_size) + style.weight;
   const float aa_px =
-      std::clamp(0.45f + (target_size - 10.0f) * 0.02f, 0.45f, 0.75f);
+      std::clamp(0.35f + (target_size - 10.0f) * 0.025f, 0.35f, 0.75f);
   const float pad = stroke_half_w + fx.max_pad(aa_px) + 0.5f;
 
   const float raw_top = y + canvas.origin().y;

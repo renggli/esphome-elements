@@ -1,3 +1,5 @@
+# Animations showcase covering all 27 animation types, 37 3D shapes, and all 3 SolidMode values.
+
 external_components:
   - source: github://renggli/esphome-clock
   - source:
@@ -8,10 +10,16 @@ packages:
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
 
+esphome:
+  merge_warnings: false
+
 elements:
   id: elements_display
   display: led_display
   element:
     type: sequence
     id: primary_elements
+    transition: fade
+    transition_duration: 500ms
+    reverse_on_prev: true
     elements: !include common/animations.yaml

@@ -11,7 +11,7 @@ Authoritative guide for coding agents working in this repository. Keep documenta
 - **Verify zero `double` usage**: `rg -n '\bdouble\b' components/elements/*.h components/elements/*.cpp` (must return 0 matches).
 - **Check code duplication**: `npx --yes jscpd components/elements --ignore "**/animation_data.py" --min-lines 6 --min-tokens 40`.
 - **Regenerate element preview sheets**: `./bin/export_previews.py` (renders `assets/text.png`, `assets/image.png`, `assets/weather.png`, `assets/clock.png`, `assets/animations.png`, `assets/shapes.png`, `assets/rectangles.png`, `assets/custom.png`, `assets/composition.png`, `assets/transitions.png`, and `assets/delegates.png`). Re-run after visual/rendering changes and verify whether `git diff assets/` matches intent.
-- **Compile firmware configs**: `esphome compile <config.yaml>` (`elements.yaml`, `example_text.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_weather.yaml`, `screen.yaml`).
+- **Compile firmware configs**: `esphome compile <config.yaml>` (`elements.yaml`, `screen.yaml`, `example_text.yaml`, `example_fonts.yaml`, `example_composition.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_weather.yaml`).
 - **Blender mesh inspection export**: `./bin/export_blender.py` (writes `build/shapes.blend`).
 - **CI**: `.github/workflows/ci.yml` runs `./bin/test.sh python`, `./bin/test.sh cpp`, and the firmware matrix build.
 
@@ -93,8 +93,8 @@ When implementing or modifying elements, animations, typography, or transitions,
   - Animations: `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, `animation_3d.*`, `animation_data.py`
 - `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`
 - `tests/` — Parallel `tests/python/test_*.py`, `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`
-- `common/` — Shared YAML configs (`animations.yaml`, `display.yaml`, `hardware.yaml`), `weather_day_night.h`, `compatibility.h`
-- `assets/` — Fonts, color assets, and generated element preview PNGs (`assets/*.png`)
+- `common/` — Shared YAML configs (`animations.yaml`, `display.yaml`, `fonts.yaml`, `hardware.yaml`), `weather_day_night.h`, `compatibility.h`
+- `assets/` — Color assets and generated element preview PNGs (`assets/*.png`)
 - `*.yaml` — `elements.yaml` (`32x32` primary), `screen.yaml` (`320x480` LCD), and `example_*.yaml` showcases
 
 ## Local Development

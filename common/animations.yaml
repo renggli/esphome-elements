@@ -509,3 +509,18 @@
         from: "#FFAB00" # warm gold
         to: "#FFF9C4" # ivory peak
         fraction: 0.28
+- type: solid_animation
+  shape: icosahedron
+  mode: wire
+  color_scheme:
+    type: gradient
+    from: "#280000"
+    to: "#ff1744"
+- type: solid_animation
+  shape: icosahedron
+  mode: solid
+  color_scheme:
+    type: gradient
+    from: "#280000"
+    to: "#ff1744"
+- type: custom_animation

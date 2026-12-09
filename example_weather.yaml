@@ -1,3 +1,5 @@
+# Weather showcase covering all 14 WeatherCondition enum values across day and night modes.
+
 external_components:
   - source: github://renggli/esphome-clock
   - source:
@@ -8,12 +10,18 @@ packages:
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
 
+esphome:
+  merge_warnings: false
+
 elements:
   id: elements_display
   display: led_display
   element:
     type: sequence
     id: primary_elements
+    transition: fade
+    transition_duration: 400ms
+    reverse_on_prev: true
     elements:
       - type: timeout
         duration: 4s
@@ -24,17 +32,17 @@ elements:
         duration: 4s
         element:
           type: weather
-          condition: clear-night
+          condition: clear_night
       - type: timeout
         duration: 4s
         element:
           type: weather
-          condition: partlycloudy
+          condition: partly_cloudy
       - type: timeout
         duration: 4s
         element:
           type: weather
-          condition: partlycloudy
+          condition: partly_cloudy
           night: true
       - type: timeout
         duration: 4s
@@ -106,12 +114,12 @@ elements:
         duration: 4s
         element:
           type: weather
-          condition: snowy-rainy
+          condition: snowy_rainy
       - type: timeout
         duration: 4s
         element:
           type: weather
-          condition: snowy-rainy
+          condition: snowy_rainy
           night: true
       - type: timeout
         duration: 4s
@@ -128,12 +136,12 @@ elements:
         duration: 4s
         element:
           type: weather
-          condition: lightning-rainy
+          condition: lightning_rainy
       - type: timeout
         duration: 4s
         element:
           type: weather
-          condition: lightning-rainy
+          condition: lightning_rainy
           night: true
       - type: timeout
         duration: 4s
@@ -150,12 +158,12 @@ elements:
         duration: 4s
         element:
           type: weather
-          condition: windy-variant
+          condition: windy_variant
       - type: timeout
         duration: 4s
         element:
           type: weather
-          condition: windy-variant
+          condition: windy_variant
           night: true
       - type: timeout
         duration: 4s

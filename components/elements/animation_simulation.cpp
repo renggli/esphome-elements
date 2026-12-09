@@ -250,11 +250,17 @@ void LorenzAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     const float x2 = pt.x * cy_r + z1 * sy_r;
     return {ox + x2 * scale, oy - y1 * scale};
   };
+  const Stroke kLorenzStroke(0.60f, LineCap::ROUND, 0.60f);
   Vec2 prev_p = project(points_[0]);
   const float inv_count = 1.0f / static_cast<float>(points_.size());
   for (size_t i = 1; i < points_.size(); i++) {
     const Vec2 cur_p = project(points_[i]);
-    canvas.stroke_line(prev_p, cur_p, Stroke(1.0f),
+    const float dx = cur_p.x - prev_p.x;
+    const float dy = cur_p.y - prev_p.y;
+    if (i + 1 < points_.size() && (dx * dx + dy * dy) < 2.25f) {
+      continue;
+    }
+    canvas.stroke_line(prev_p, cur_p, kLorenzStroke,
                        get_color_(static_cast<float>(i) * inv_count));
     prev_p = cur_p;
   }
@@ -307,7 +313,8 @@ void FrizzleAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
         next_y += jitter_y;
       }
       float brightness = 1.0f - (t_seg * 0.4f);
-      canvas.stroke_line(Vec2{x0, y0}, Vec2{next_x, next_y}, Stroke(1.0f),
+      canvas.stroke_line(Vec2{x0, y0}, Vec2{next_x, next_y},
+                         Stroke(0.60f, LineCap::ROUND, 0.60f),
                          get_color_(brightness));
       if (s == 2 && (animation_hash(seed + 77u) % 100u) < 60u) {
         float br_x =
@@ -318,7 +325,8 @@ void FrizzleAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
             next_y +
             (((float)(animation_hash(seed + 89u) % 1000u) / 1000.0f) - 0.5f) *
                 8.0f;
-        canvas.stroke_line(Vec2{next_x, next_y}, Vec2{br_x, br_y}, Stroke(1.0f),
+        canvas.stroke_line(Vec2{next_x, next_y}, Vec2{br_x, br_y},
+                           Stroke(0.50f, LineCap::ROUND, 0.55f),
                            get_color_(0.55f));
       }
       x0 = next_x;

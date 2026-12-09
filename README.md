@@ -58,11 +58,11 @@ When ESPHome's `web_server:` component is enabled, `elements` exposes a live, si
   - `fps`: Stream frame rate (`1..50`, default `25`).
   - `pad`: Gap ratio between LEDs (`0..0.5`, default `0.2`; set `0` for seamless pixels).
   - `shape`: `circle` (default) or `square`.
-- **`/stream`**: Streams framed little-endian RGB565 frames (`application/octet-stream`, `Cache-Control: no-store`) captured in a single pass during display rendering (`CaptureDisplay`), using PackBits RLE compression when smaller than raw RGB565 and deduplicating identical frames. Supports optional `?fps=1..50` (default `25`).
+- **`/stream`**: Streams framed little-endian RGB565 frames (`application/octet-stream`, `Cache-Control: no-store`) captured directly from the rendered `Surface` in a single pass, using PackBits RLE compression when smaller than raw RGB565 and deduplicating identical frames. Supports optional `?fps=1..50` (default `25`).
 
 [![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
 
-For a complete configuration example demonstrating various features, refer to [elements.yaml](elements.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), [example_blends.yaml](example_blends.yaml), and [example_weather.yaml](example_weather.yaml).
+For a complete configuration example demonstrating various features, refer to [elements.yaml](elements.yaml), [screen.yaml](screen.yaml), [example_text.yaml](example_text.yaml), [example_fonts.yaml](example_fonts.yaml), [example_composition.yaml](example_composition.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), [example_blends.yaml](example_blends.yaml), and [example_weather.yaml](example_weather.yaml).
 
 ## Elements
 
@@ -119,7 +119,8 @@ The following example scrolls the string "Hello World" over the display:
 
 ```yaml
 type: static_text
-font: font_matrix_chunky_8
+font: font_roboto_sdf
+font_size: 10
 scroll_mode: LEFT_TO_RIGHT
 text: "Hello World"
 ```
@@ -160,7 +161,8 @@ The following example displays a dynamic sensor value:
 
 ```yaml
 type: dynamic_text
-font: font_matrix_chunky_8
+font: font_roboto_sdf
+font_size: 10
 lambda: |-
   if (id(outside_temperature).has_state()) {
     float temp = id(outside_temperature).state;
@@ -174,7 +176,8 @@ The following example displays the current time:
 ```yaml
 type: time_text
 time: current_time
-font: font_matrix_chunky_8
+font: font_roboto_sdf
+font_size: 10
 format: "%H:%M:%S"
 ```
 
@@ -438,12 +441,14 @@ gap: 1
 elements:
   - type: static_text
     flex_basis: 8
-    font: font_matrix_chunky_8
+    font: font_roboto_sdf
+    font_size: 8
     text: "Time"
   - type: time_text
     flex: 2
     time: current_time
-    font: font_matrix_chunky_8
+    font: font_roboto_sdf
+    font_size: 10
     format: "%H:%M:%S"
 ```
 

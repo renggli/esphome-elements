@@ -1,3 +1,6 @@
+# Text Element showcase covering static_text, dynamic_text, time_text, all 5 ScrollMode values,
+# overflow pause, anchor/align, all 5 GradientDirection values, StrokeFont, outlines, and glows.
+
 external_components:
   - source: github://renggli/esphome-clock
   - source:
@@ -18,18 +21,15 @@ time:
 elements:
   id: elements_display
   display: led_display
-  sdf_fonts:
-    - id: font_roboto_sdf
-      file: "gfonts://Roboto"
-      atlas_size: 24
-      spread: 4
+  sdf_fonts: !include common/fonts.yaml
   element:
     type: sequence
     id: primary_elements
     transition: fade
     transition_duration: 500ms
+    reverse_on_prev: true
     elements:
-      # Gradient SDF hero text with subtle dark outline over animated wave card
+      # 1. Static + Dynamic + Time with gradient, outline, and ScrollMode NONE
       - type: timeout
         duration: 6s
         element:
@@ -49,24 +49,33 @@ elements:
                 elements:
                   - type: static_text
                     font: font_roboto_sdf
-                    font_size: 11
+                    font_size: 10
+                    scroll_mode: NONE
                     color_scheme:
                       type: gradient
                       from: "#ffe066"
                       to: "#ff6b6b"
+                    color_direction: horizontal
                     outline_color: "#040a18"
                     outline_width: 0.55
                     text: "21.4°"
                   - type: time_text
                     time: current_time
                     font: font_roboto_sdf
-                    font_size: 8.5
+                    font_size: 8
                     color: "#e6f4ff"
                     outline_color: "#040a18"
                     outline_width: 0.45
                     format: "%H:%M"
+                  - type: dynamic_text
+                    font: font_roboto_sdf
+                    font_size: 7.5
+                    color: "#80d8ff"
+                    lambda: |-
+                      return str_snprintf("UP %lus", 12,
+                                          static_cast<unsigned long>(millis() / 1000));
 
-      # Built-in analytic StrokeFont showcase (zero Flash atlas)
+      # 2. Built-in analytic StrokeFont showcase (zero Flash atlas + glow)
       - type: timeout
         duration: 6s
         element:
@@ -88,12 +97,128 @@ elements:
               scroll_speed: 14
               text: "VECTOR STROKE FONT"
 
-      # Sub-pixel smooth SDF scrolling ticker
-      - type: static_text
-        font: font_roboto_sdf
-        font_size: 10
-        color_scheme:
-          type: rainbow
-        scroll_mode: LEFT_TO_RIGHT
-        scroll_speed: 16
-        text: "SMOOTH SDF TEXT RENDERING"
+      # 3. Anchor & Align across corners + center
+      - type: timeout
+        duration: 6s
+        element:
+          type: overlay
+          elements:
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 7.5
+              anchor: { offset: { x: 1, y: 1 }, fraction: { x: 0.0, y: 0.0 } }
+              align: TOP_LEFT
+              color: "#80cbc4"
+              text: "TL"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 7.5
+              anchor: { offset: { x: -1, y: 1 }, fraction: { x: 1.0, y: 0.0 } }
+              align: TOP_RIGHT
+              color: "#ffcc80"
+              text: "TR"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 8.5
+              anchor: { fraction: { x: 0.5, y: 0.5 } }
+              align: CENTER
+              color: "#ffffff"
+              text: "CTR"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 7.5
+              anchor: { offset: { x: 1, y: -1 }, fraction: { x: 0.0, y: 1.0 } }
+              align: BOTTOM_LEFT
+              color: "#90caf9"
+              text: "BL"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 7.5
+              anchor: { offset: { x: -1, y: -1 }, fraction: { x: 1.0, y: 1.0 } }
+              align: BOTTOM_RIGHT
+              color: "#ce93d8"
+              text: "BR"
+
+      # 4. Horizontal ScrollModes (LEFT_TO_RIGHT & RIGHT_TO_LEFT)
+      - type: timeout
+        duration: 7s
+        element:
+          type: vertical
+          gap: 2
+          elements:
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 9.5
+              color_scheme:
+                type: rainbow
+              color_direction: horizontal
+              scroll_mode: LEFT_TO_RIGHT
+              scroll_speed: 16
+              text: "LEFT TO RIGHT"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 9.5
+              color_scheme:
+                type: gradient
+                from: "#69f0ae"
+                to: "#00b0ff"
+              color_direction: vertical
+              scroll_mode: RIGHT_TO_LEFT
+              scroll_speed: 16
+              text: "RIGHT TO LEFT"
+
+      # 5. Vertical ScrollModes (BOTTOM_TO_TOP & TOP_TO_BOTTOM)
+      - type: timeout
+        duration: 7s
+        element:
+          type: horizontal
+          gap: 1
+          elements:
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 8.5
+              color_scheme:
+                type: gradient
+                from: "#ff8a65"
+                to: "#ffd54f"
+              color_direction: radial
+              scroll_mode: BOTTOM_TO_TOP
+              scroll_speed: 12
+              text: "UP"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 8.5
+              color_scheme:
+                type: rainbow
+              color_direction: conic
+              scroll_mode: TOP_TO_BOTTOM
+              scroll_speed: 12
+              text: "DN"
+
+      # 6. Overflow-only pause, tracking, weight, background, and diagonal gradient badge
+      - type: vertical
+        gap: 2
+        elements:
+          - type: static_text
+            font: font_roboto_sdf
+            font_size: 9
+            weight: 0.12
+            letter_spacing: 1.0
+            background_color: "#0b192c"
+            color_scheme:
+              type: gradient
+              from: "#80d8ff"
+              to: "#ffffff"
+            color_direction: diagonal
+            scroll_mode: LEFT_TO_RIGHT
+            scroll_overflow_only: true
+            scroll_overflow_pause: 4s
+            text: "SDF"
+          - type: static_text
+            font: font_roboto_sdf
+            font_size: 8.5
+            color: "#b0bec5"
+            scroll_mode: LEFT_TO_RIGHT
+            scroll_overflow_only: true
+            scroll_overflow_pause: 4s
+            text: "OVERFLOW PAUSE DEMO"

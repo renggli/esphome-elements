@@ -74,11 +74,15 @@ jobs:
             esphome-version: stable
           - file: example_blends.yaml
             esphome-version: stable
+          - file: example_composition.yaml
+            esphome-version: stable
+          - file: example_fonts.yaml
+            esphome-version: stable
+          - file: example_text.yaml
+            esphome-version: stable
           - file: example_transitions.yaml
             esphome-version: stable
           - file: example_weather.yaml
-            esphome-version: stable
-          - file: example_text.yaml
             esphome-version: stable
     steps:
       - name: Checkout source code

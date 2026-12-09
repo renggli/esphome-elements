@@ -1,0 +1,196 @@
+# Multi-font showcase comparing Google Fonts SDF atlases (Roboto, Roboto Mono, Roboto Condensed)
+# alongside the built-in zero-atlas analytic StrokeFont.
+
+external_components:
+  - source: github://renggli/esphome-clock
+  - source:
+      type: local
+      path: components
+
+packages:
+  hardware_config: !include common/hardware.yaml
+  display_config: !include common/display.yaml
+
+esphome:
+  merge_warnings: false
+
+time:
+  - platform: homeassistant
+    id: current_time
+
+elements:
+  id: elements_display
+  display: led_display
+  sdf_fonts:
+    - id: font_roboto_sdf
+      file: "gfonts://Roboto"
+      atlas_size: 24
+      spread: 4
+      glyphsets:
+        - GF_Latin_Core
+    - id: font_roboto_mono_sdf
+      file: "gfonts://Roboto Mono"
+      atlas_size: 24
+      spread: 4
+      glyphsets:
+        - GF_Latin_Core
+    - id: font_roboto_condensed_sdf
+      file: "gfonts://Roboto Condensed"
+      atlas_size: 24
+      spread: 4
+      glyphsets:
+        - GF_Latin_Core
+  element:
+    type: sequence
+    id: primary_elements
+    transition: fade
+    transition_duration: 400ms
+    reverse_on_prev: true
+    elements:
+      # 1. Roboto (balanced proportional sans)
+      - type: timeout
+        duration: 6s
+        element:
+          type: vertical
+          gap: 1
+          elements:
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 8.5
+              color: "#80d8ff"
+              text: "Roboto"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 10
+              color: "#ffd54f"
+              text: "21.4°C"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 8.5
+              color: "#b0bec5"
+              text: "Zürich"
+
+      # 2. Roboto Mono (fixed-width tabular digits)
+      - type: timeout
+        duration: 6s
+        element:
+          type: vertical
+          gap: 1
+          elements:
+            - type: static_text
+              font: font_roboto_mono_sdf
+              font_size: 8.5
+              color: "#69f0ae"
+              text: "Mono"
+            - type: time_text
+              time: current_time
+              font: font_roboto_mono_sdf
+              font_size: 7.5
+              color: "#e6f4ff"
+              format: "%H:%M:%S"
+            - type: static_text
+              font: font_roboto_mono_sdf
+              font_size: 7.5
+              color: "#90caf9"
+              text: "012345"
+
+      # 3. Roboto Condensed (high information density on 32x32)
+      - type: timeout
+        duration: 6s
+        element:
+          type: vertical
+          gap: 1
+          elements:
+            - type: static_text
+              font: font_roboto_condensed_sdf
+              font_size: 8.5
+              color: "#ff8a65"
+              text: "Cond"
+            - type: static_text
+              font: font_roboto_condensed_sdf
+              font_size: 9
+              color: "#ffffff"
+              text: "Dec 2026"
+            - type: static_text
+              font: font_roboto_condensed_sdf
+              font_size: 7.5
+              color: "#ce93d8"
+              text: "ÄÖÜäöüß"
+
+      # 4. Built-in StrokeFont (zero Flash atlas)
+      - type: timeout
+        duration: 6s
+        element:
+          type: vertical
+          gap: 1
+          elements:
+            - type: static_text
+              font: stroke
+              font_size: 8
+              color: "#00e5ff"
+              glow_color: "#0050aa"
+              glow_radius: 2.0
+              glow_alpha: 0.65
+              text: "STROKE"
+            - type: static_text
+              font: stroke
+              font_size: 9.5
+              color: "#ffe066"
+              text: "21.4°"
+
+      # 5. Scale, Weight & Tracking comparison
+      - type: timeout
+        duration: 6s
+        element:
+          type: vertical
+          gap: 1
+          elements:
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 7.5
+              color: "#b0bec5"
+              text: "7.5px"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 9
+              weight: 0.15
+              letter_spacing: 1.0
+              color: "#ffffff"
+              text: "BOLD+"
+            - type: static_text
+              font: font_roboto_sdf
+              font_size: 11
+              color: "#ffab40"
+              text: "11px"
+
+      # 6. Outline & Glow contrast over gradient background
+      - type: timeout
+        duration: 6s
+        element:
+          type: overlay
+          elements:
+            - type: rectangle
+              border_radius: 4
+              fill_direction: vertical
+              fill:
+                type: gradient
+                from: "#1a237e"
+                to: "#0288d1"
+            - type: vertical
+              gap: 1
+              elements:
+                - type: static_text
+                  font: font_roboto_condensed_sdf
+                  font_size: 9
+                  color: "#ffffff"
+                  outline_color: "#040a18"
+                  outline_width: 0.55
+                  text: "OUTLINE"
+                - type: static_text
+                  font: font_roboto_mono_sdf
+                  font_size: 8.5
+                  color: "#80d8ff"
+                  glow_color: "#00e5ff"
+                  glow_radius: 2.0
+                  glow_alpha: 0.5
+                  text: "GLOW"

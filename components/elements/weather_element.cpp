@@ -362,6 +362,12 @@ void WeatherElement::draw(display::Display& display,
   if (effective_cond == WeatherCondition::FOG) {
     cloud_back_dy -= 1.15f;
     cloud_front_dy -= 1.15f;
+  } else if (effective_cond == WeatherCondition::CLOUDY) {
+    cloud_back_dy += 1.65f;
+    cloud_front_dy += 1.65f;
+  } else if (effective_cond == WeatherCondition::PARTLYCLOUDY) {
+    cloud_back_dy += 2.7f;
+    cloud_front_dy += 2.7f;
   }
 
   const float flash = (effective_cond == WeatherCondition::LIGHTNING ||
@@ -381,12 +387,17 @@ void WeatherElement::draw(display::Display& display,
   const int py_max = std::min<int>(
       bounds.y2(), static_cast<int>(std::ceil(origin_y + size)) + 1);
 
-  const float cloud_back_min_x = cloud_back_dx + 1.429f - aa;
-  const float cloud_back_max_x = cloud_back_dx + 15.405f + aa;
+  const bool mirror_clouds = (effective_cond == WeatherCondition::PARTLYCLOUDY);
+  const float cloud_back_min_x =
+      cloud_back_dx + (mirror_clouds ? (kSvgSize - 15.405f) : 1.429f) - aa;
+  const float cloud_back_max_x =
+      cloud_back_dx + (mirror_clouds ? (kSvgSize - 1.429f) : 15.405f) + aa;
   const float cloud_back_min_y = cloud_back_dy + 1.870f - aa;
   const float cloud_back_max_y = cloud_back_dy + 11.837f + aa;
-  const float cloud_front_min_x = cloud_front_dx + 2.680f - aa;
-  const float cloud_front_max_x = cloud_front_dx + 11.318f + aa;
+  const float cloud_front_min_x =
+      cloud_front_dx + (mirror_clouds ? (kSvgSize - 11.318f) : 2.680f) - aa;
+  const float cloud_front_max_x =
+      cloud_front_dx + (mirror_clouds ? (kSvgSize - 2.680f) : 11.318f) + aa;
   const float cloud_front_min_y = cloud_front_dy + 5.740f - aa;
   const float cloud_front_max_y = cloud_front_dy + 11.904f + aa;
 
@@ -426,11 +437,11 @@ void WeatherElement::draw(display::Display& display,
   const float partly_star_tw =
       t > 0.0f ? 0.45f + 0.45f * std::sin(t * 2.0f + 1.0f) : 0.65f;
   const float partly_sun_r =
-      3.484f + (t > 0.0f ? 0.12f * std::sin(t * 1.4f) : 0.0f);
+      4.0f + (t > 0.0f ? 0.12f * std::sin(t * 1.4f) : 0.0f);
 
   constexpr float kCloudStars[2][3] = {
-      {12.9f, 2.6f, 0.4f},
-      {3.5f, 2.9f, 2.7f},
+      {13.0f, 2.7f, 0.4f},
+      {3.4f, 3.0f, 2.7f},
   };
   float cloudy_star_tw[2]{};
   if (effective_cond == WeatherCondition::CLOUDY && night) {
@@ -713,46 +724,45 @@ void WeatherElement::draw(display::Display& display,
 
         case WeatherCondition::PARTLYCLOUDY: {
           if (night) {
-            const float moon_cy = 4.45f + partly_cel_bob;
-            if (std::abs(sx - 11.75f) <= 3.55f + aa &&
-                std::abs(sy - moon_cy) <= 3.55f + aa) {
+            const float moon_cy = 5.5f + partly_cel_bob;
+            if (std::abs(sx - 5.5f) <= 4.2f + aa &&
+                std::abs(sy - moon_cy) <= 4.2f + aa) {
               const float dm =
-                  sd_crescent_trig(sx, sy, 11.75f, moon_cy, 3.55f, -1.65f,
-                                   1.15f, 3.05f, 1.0f, 0.0f);
+                  sd_crescent_trig(sx, sy, 5.5f, moon_cy, 4.2f, 1.70f, -1.70f,
+                                   4.05f, 1.0f, 0.0f);
               blend_over(cr, cg, cb, ca, pal.moon, sdf_aa_coverage(dm, aa));
             }
             const float star_pad = 0.48f + aa * 1.5f;
-            if (std::abs(sx - 3.0f) <= star_pad &&
-                std::abs(sy - 2.9f) <= star_pad) {
-              const float moon_disk_d =
-                  sd_circle(sx, sy, 11.75f, moon_cy, 3.55f);
+            if (std::abs(sx - 14.2f) <= star_pad &&
+                std::abs(sy - 2.8f) <= star_pad) {
+              const float moon_disk_d = sd_circle(sx, sy, 5.5f, moon_cy, 4.2f);
               const float sky_vis = 1.0f - sdf_aa_coverage(moon_disk_d, aa);
               if (sky_vis > 0.0f) {
-                const float ds = sd_diamond(sx, sy, 3.0f, 2.9f, 0.48f);
+                const float ds = sd_diamond(sx, sy, 14.2f, 2.8f, 0.48f);
                 blend_over(cr, cg, cb, ca, pal.star,
                            sdf_aa_coverage(ds, aa) * partly_star_tw * sky_vis);
               }
             }
           } else {
-            const float sun_cy = 4.211f + partly_cel_bob;
+            const float sun_cy = 5.4f + partly_cel_bob;
             const float sun_reach = partly_sun_r + aa;
-            if (std::abs(sx - 11.497f) <= sun_reach &&
+            if (std::abs(sx - 5.5f) <= sun_reach &&
                 std::abs(sy - sun_cy) <= sun_reach) {
-              const float d_sun =
-                  sd_circle(sx, sy, 11.497f, sun_cy, partly_sun_r);
+              const float d_sun = sd_circle(sx, sy, 5.5f, sun_cy, partly_sun_r);
               blend_over(cr, cg, cb, ca, pal.sun, sdf_aa_coverage(d_sun, aa));
             }
           }
+          const float msx = kSvgSize - sx;
           if (in_cloud_back_y && sx >= cloud_back_min_x &&
               sx <= cloud_back_max_x) {
             const float db =
-                sd_cloud_back(sx, sy, cloud_back_dx, cloud_back_dy);
+                sd_cloud_back(msx, sy, -cloud_back_dx, cloud_back_dy);
             blend_over(cr, cg, cb, ca, pal.cloud_back, sdf_aa_coverage(db, aa));
           }
           if (in_cloud_front_y && sx >= cloud_front_min_x &&
               sx <= cloud_front_max_x) {
             const float df =
-                sd_cloud_front(sx, sy, cloud_front_dx, cloud_front_dy);
+                sd_cloud_front(msx, sy, -cloud_front_dx, cloud_front_dy);
             blend_over(cr, cg, cb, ca, pal.cloud_front,
                        sdf_aa_coverage(df, aa));
           }

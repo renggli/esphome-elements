@@ -290,4 +290,31 @@ TEST(WeatherElement, ClearNightStarsOutsideMoonDisk) {
   EXPECT_GT(sky_star_pixels, 6);
 }
 
+TEST(WeatherElement, PartlyCloudyUpperLeftCelestials) {
+  constexpr int kSize = 32;
+  const auto day_px = render_snapshot(WeatherCondition::PARTLYCLOUDY, false,
+                                      0.0f, 0, kSize, kSize);
+  const auto night_px = render_snapshot(WeatherCondition::PARTLYCLOUDY, true,
+                                        0.0f, 0, kSize, kSize);
+
+  int day_sun_ul = 0;
+  int night_moon_ul = 0;
+  int night_star_ur = 0;
+  for (int y = 0; y < kSize / 2; ++y) {
+    for (int x = 0; x < kSize; ++x) {
+      const Color& dc = day_px[static_cast<size_t>(y) * kSize + x];
+      const Color& nc = night_px[static_cast<size_t>(y) * kSize + x];
+      if (x < kSize / 2) {
+        if (dc.r > 200 && dc.g > 180 && dc.b < 100) ++day_sun_ul;
+        if (nc.r > 200 && nc.g > 200 && nc.b < 180) ++night_moon_ul;
+      } else {
+        if (nc.b > nc.r && nc.b > 100 && nc.r > 100) ++night_star_ur;
+      }
+    }
+  }
+  EXPECT_GT(day_sun_ul, 15);
+  EXPECT_GT(night_moon_ul, 10);
+  EXPECT_GT(night_star_ur, 0);
+}
+
 }  // namespace esphome::elements::test

@@ -1,0 +1,447 @@
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <vector>
+
+#include "canvas.h"
+#include "mocks/test_helpers.h"
+#include "test_framework.h"
+
+namespace esphome::elements::test {
+
+namespace {
+
+Color read_surface_rgb(const Surface& s, int x, int y) {
+  const uint8_t* row = s.row_ptr(y);
+  switch (s.format()) {
+    case Surface::Format::RGB888: {
+      const uint8_t* p = row + static_cast<size_t>(x) * 3u;
+      return Color(p[0], p[1], p[2], 0);
+    }
+    case Surface::Format::RGBA8888_PREMUL: {
+      const uint8_t* p = row + static_cast<size_t>(x) * 4u;
+      return Color(p[0], p[1], p[2], p[3]);
+    }
+    case Surface::Format::RGB565: {
+      const uint8_t* p = row + static_cast<size_t>(x) * 2u;
+      const uint16_t v =
+          static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
+      return rgb565_to_color(v);
+    }
+  }
+  return Color::BLACK;
+}
+
+}  // namespace
+
+TEST(Canvas, SurfaceFormatsFlushAndRgb565Readout) {
+  for (auto fmt : {Surface::Format::RGB888, Surface::Format::RGBA8888_PREMUL,
+                   Surface::Format::RGB565}) {
+    Surface s;
+    EXPECT_TRUE(s.resize(8, 6, fmt));
+    EXPECT_TRUE(s.valid());
+    EXPECT_EQ(s.width(), 8);
+    EXPECT_EQ(s.height(), 6);
+    s.clear({16, 32, 64, 255});
+
+    Canvas c(s);
+    c.set_pixel(3, 2, Color(248, 0, 0));
+    c.set_pixel(7, 5, Color(0, 252, 0));
+
+    MockDisplay disp(8, 6);
+    s.flush_to(disp);
+    const Color expected_r =
+        fmt == Surface::Format::RGB565 ? Color(255, 0, 0) : Color(248, 0, 0);
+    const Color expected_g =
+        fmt == Surface::Format::RGB565 ? Color(0, 255, 0) : Color(0, 252, 0);
+    EXPECT_EQ(disp.get_pixel(3, 2), expected_r);
+    EXPECT_EQ(disp.get_pixel(7, 5), expected_g);
+
+    std::vector<uint16_t> rgb565(48, 0);
+    s.copy_rgb565_to(rgb565.data());
+    EXPECT_EQ(rgb565[2 * 8 + 3], color_to_rgb565(Color(248, 0, 0)));
+    EXPECT_EQ(rgb565[5 * 8 + 7], color_to_rgb565(Color(0, 252, 0)));
+  }
+}
+
+TEST(Canvas, SurfacePoolLifecycleAndZeroChurn) {
+  SurfacePool pool;
+  Surface* a = pool.acquire(10, 10);
+  EXPECT_TRUE(a != nullptr);
+  EXPECT_EQ(a->format(), Surface::Format::RGBA8888_PREMUL);
+  const uint8_t* ptr_a = a->row_ptr(0);
+
+  Surface* b = pool.acquire(6, 6);
+  EXPECT_TRUE(b != nullptr);
+  EXPECT_NE(a, b);
+
+  pool.release(a);
+  Surface* reused = pool.acquire(8, 8);
+  EXPECT_EQ(reused, a);
+  EXPECT_EQ(reused->row_ptr(0), ptr_a);
+
+  pool.release(reused);
+  pool.release(b);
+  pool.shrink();
+  EXPECT_FALSE(reused->valid());
+  EXPECT_FALSE(b->valid());
+}
+
+TEST(Canvas, CullingClippingAndTransforms) {
+  Surface s;
+  EXPECT_TRUE(s.resize(16, 16, Surface::Format::RGB888));
+  s.clear({0, 0, 0, 255});
+  Canvas c(s);
+
+  EXPECT_FALSE(c.is_empty());
+  EXPECT_TRUE(c.is_visible(Rect<float>{15.5f, 15.5f, 2.0f, 2.0f}));
+  EXPECT_FALSE(c.is_visible(Rect<float>{16.0f, 0.0f, 4.0f, 4.0f}));
+  EXPECT_FALSE(c.is_visible(Rect<int>{-4, -4, 4, 4}));
+
+  {
+    auto tr = c.push_translate(4.0f, 5.0f);
+    EXPECT_EQ(c.visible_rect(Rect<float>{-2.0f, -1.0f, 5.0f, 4.0f}),
+              (Rect<int>{2, 4, 5, 4}));
+    {
+      auto cl = c.push_clip(Rect<int>{0, 0, 4, 4});
+      EXPECT_FALSE(cl.is_empty());
+      EXPECT_EQ(c.clip_rect(), (Rect<int>{4, 5, 4, 4}));
+      c.clear(Color(10, 20, 30));
+    }
+    EXPECT_EQ(c.clip_rect(), (Rect<int>{0, 0, 16, 16}));
+    {
+      auto empty_cl = c.push_clip(Rect<int>{20, 20, 4, 4});
+      EXPECT_TRUE(empty_cl.is_empty());
+      EXPECT_TRUE(c.is_empty());
+      c.set_pixel(0, 0, Color::WHITE);
+    }
+  }
+  EXPECT_EQ(c.origin().x, 0.0f);
+  EXPECT_EQ(c.origin().y, 0.0f);
+  EXPECT_EQ(read_surface_rgb(s, 3, 5), Color::BLACK);
+  EXPECT_EQ(read_surface_rgb(s, 4, 5), Color(10, 20, 30));
+  EXPECT_EQ(read_surface_rgb(s, 7, 8), Color(10, 20, 30));
+  EXPECT_EQ(read_surface_rgb(s, 8, 8), Color::BLACK);
+}
+
+TEST(Canvas, ScopedLayerElisionAndPooledCompositing) {
+  Surface s;
+  EXPECT_TRUE(s.resize(12, 12, Surface::Format::RGB888));
+  s.clear({20, 40, 60, 255});
+  SurfacePool pool;
+  Canvas c(s, &pool);
+
+  // alpha <= 0 culls entire subtree
+  {
+    auto layer = c.push_layer(Rect<float>{0, 0, 12, 12}, 0.0f);
+    EXPECT_TRUE(layer.is_empty());
+    EXPECT_TRUE(c.is_empty());
+    c.clear(Color::WHITE);
+  }
+  EXPECT_EQ(read_surface_rgb(s, 2, 2), Color(20, 40, 60));
+
+  // alpha == 1 && NORMAL clips in place (no pool acquisition)
+  {
+    auto layer = c.push_layer(Rect<float>{2, 2, 4, 4}, 1.0f, BlendMode::NORMAL);
+    EXPECT_FALSE(layer.is_empty());
+    c.set_pixel(2, 2, Color(200, 100, 50));
+    c.set_pixel(0, 0, Color::WHITE);  // clipped out
+  }
+  EXPECT_EQ(read_surface_rgb(s, 2, 2), Color(200, 100, 50));
+  EXPECT_EQ(read_surface_rgb(s, 0, 0), Color(20, 40, 60));
+
+  // Additive layer composites cleanly over destination
+  s.clear({100, 100, 100, 255});
+  {
+    auto layer = c.push_layer(Rect<float>{3, 3, 4, 4}, 1.0f, BlendMode::ADD);
+    c.set_pixel(4, 4, Color(50, 80, 120));
+  }
+  EXPECT_EQ(read_surface_rgb(s, 4, 4), Color(150, 180, 220));
+  EXPECT_EQ(read_surface_rgb(s, 3, 3), Color(100, 100, 100));  // untouched
+
+  // Semi-transparent layer blends anti-aliased edge without black halo
+  s.clear({0, 0, 0, 255});
+  {
+    auto layer =
+        c.push_layer(Rect<float>{0, 0, 12, 12}, 0.5f, BlendMode::NORMAL);
+    c.fill_rect(Rect<float>{2.0f, 2.0f, 4.0f, 4.0f}, Color(255, 255, 255));
+  }
+  const Color mid = read_surface_rgb(s, 3, 3);
+  EXPECT_GT(mid.r, 175);
+  EXPECT_LT(mid.r, 195);
+
+  // Non-NORMAL blend modes (ADD / MULTIPLY) inside a semi-transparent
+  // RGBA8888_PREMUL layer follow exact Porter-Duff separable compositing.
+  Surface premul;
+  EXPECT_TRUE(premul.resize(8, 8, Surface::Format::RGBA8888_PREMUL));
+  premul.clear({0, 0, 0, 0});
+  {
+    Canvas pc(premul);
+    pc.fill_rect(Rect<float>{1.0f, 1.0f, 3.0f, 3.0f},
+                 Paint::solid(Color(100, 160, 200), 153.0f / 255.0f));
+    pc.fill_rect(
+        Rect<float>{1.0f, 1.0f, 3.0f, 3.0f},
+        Paint::solid(Color(80, 100, 150), 128.0f / 255.0f, BlendMode::ADD));
+
+    pc.fill_rect(Rect<float>{4.0f, 4.0f, 2.0f, 2.0f},
+                 Paint::solid(Color(200, 100, 100), 153.0f / 255.0f));
+    pc.fill_rect(
+        Rect<float>{4.0f, 4.0f, 2.0f, 2.0f},
+        Paint::solid(Color(128, 255, 0), 128.0f / 255.0f, BlendMode::MULTIPLY));
+  }
+  const Color add_px = read_surface_rgb(premul, 2, 2);
+  EXPECT_EQ(add_px.r, 100);
+  EXPECT_EQ(add_px.g, 145);
+  EXPECT_EQ(add_px.b, 167);
+  EXPECT_EQ(add_px.w, 204);
+
+  const Color mul_px = read_surface_rgb(premul, 4, 4);
+  EXPECT_EQ(mul_px.r, 116);
+  EXPECT_EQ(mul_px.g, 111);
+  EXPECT_EQ(mul_px.b, 30);
+  EXPECT_EQ(mul_px.w, 204);
+
+  s.clear({20, 40, 60, 255});
+  {
+    auto layer =
+        c.push_layer(Rect<float>{0, 0, 12, 12}, 0.8f, BlendMode::NORMAL);
+    c.fill_rect(Rect<float>{2.0f, 2.0f, 4.0f, 4.0f},
+                Paint::solid(Color(100, 160, 200), 153.0f / 255.0f));
+    c.fill_rect(
+        Rect<float>{2.0f, 2.0f, 4.0f, 4.0f},
+        Paint::solid(Color(80, 100, 150), 128.0f / 255.0f, BlendMode::ADD));
+  }
+  const Color layer_px = read_surface_rgb(s, 3, 3);
+  EXPECT_GT(layer_px.r, 80);
+  EXPECT_GT(layer_px.g, 120);
+  EXPECT_GT(layer_px.b, 140);
+}
+
+TEST(Canvas, PixelGridBlitAndRowView) {
+  Surface dst;
+  EXPECT_TRUE(dst.resize(10, 10, Surface::Format::RGB888));
+  dst.clear({10, 20, 30, 255});
+
+  Surface src;
+  EXPECT_TRUE(src.resize(4, 4, Surface::Format::RGBA8888_PREMUL));
+  src.clear({0, 0, 0, 0});
+  {
+    Canvas sc(src);
+    sc.set_pixel(1, 1, Color(200, 100, 50));
+    sc.blend_pixel(2, 1, Color(255, 255, 255), 0.5f);
+  }
+
+  Canvas dc(dst);
+  dc.blit(src, 3, 4);
+  EXPECT_EQ(read_surface_rgb(dst, 3, 4), Color(10, 20, 30));  // transparent src
+  EXPECT_EQ(read_surface_rgb(dst, 4, 5), Color(200, 100, 50));
+  EXPECT_GT(read_surface_rgb(dst, 5, 5).r, 170);
+
+  // RowView unchecked write + fill_span
+  dc.fill_span(0, 2, 6, Color(1, 2, 3));
+  EXPECT_EQ(read_surface_rgb(dst, 2, 0), Color(1, 2, 3));
+  EXPECT_EQ(read_surface_rgb(dst, 5, 0), Color(1, 2, 3));
+  EXPECT_EQ(read_surface_rgb(dst, 6, 0), Color(10, 20, 30));
+
+  RowView rv = dc.row_unchecked(9);
+  rv.set(0, Color(77, 88, 99));
+  rv.blend(1, Color(255, 255, 255), 1.0f);
+  EXPECT_EQ(read_surface_rgb(dst, 0, 9), Color(77, 88, 99));
+  EXPECT_EQ(read_surface_rgb(dst, 1, 9), Color(255, 255, 255));
+}
+
+TEST(Canvas, RoundedRectAndCircleFastPathMatchesFillSdf) {
+  Surface fast_s, sdf_s;
+  EXPECT_TRUE(fast_s.resize(24, 24, Surface::Format::RGB888));
+  EXPECT_TRUE(sdf_s.resize(24, 24, Surface::Format::RGB888));
+  fast_s.clear({0, 0, 0, 255});
+  sdf_s.clear({0, 0, 0, 255});
+
+  const Rect<float> rbox{2.25f, 3.5f, 18.0f, 15.0f};
+  const float rad = 4.0f;
+  const Color c1(220, 140, 40);
+
+  Canvas c_fast(fast_s);
+  Canvas c_sdf(sdf_s);
+  c_fast.fill_rounded_rect(rbox, rad, c1);
+  c_sdf.fill_sdf(
+      rbox,
+      [rbox, rad](float px, float py) {
+        return sd_rounded_box(px, py, rbox.center().x, rbox.center().y,
+                              0.5f * rbox.w, 0.5f * rbox.h, rad);
+      },
+      c1);
+
+  for (int y = 0; y < 24; ++y) {
+    for (int x = 0; x < 24; ++x) {
+      EXPECT_EQ(read_surface_rgb(fast_s, x, y), read_surface_rgb(sdf_s, x, y));
+    }
+  }
+
+  // Same equivalence check for fill_circle
+  fast_s.clear({0, 0, 0, 255});
+  sdf_s.clear({0, 0, 0, 255});
+  const Vec2 ctr{12.3f, 11.7f};
+  const float cr = 7.25f;
+  const Color c2(40, 190, 240);
+
+  c_fast.fill_circle(ctr, cr, c2);
+  c_sdf.fill_sdf(
+      Rect<float>{ctr.x - cr, ctr.y - cr, 2.0f * cr, 2.0f * cr},
+      [ctr, cr](float px, float py) {
+        return sd_circle(px, py, ctr.x, ctr.y, cr);
+      },
+      c2);
+
+  for (int y = 0; y < 24; ++y) {
+    for (int x = 0; x < 24; ++x) {
+      EXPECT_EQ(read_surface_rgb(fast_s, x, y), read_surface_rgb(sdf_s, x, y));
+    }
+  }
+
+  // Same equivalence check for fractional fill_rect
+  fast_s.clear({0, 0, 0, 255});
+  sdf_s.clear({0, 0, 0, 255});
+  const Rect<float> fbox{3.5f, 4.25f, 11.0f, 9.5f};
+  c_fast.fill_rect(fbox, c1);
+  c_sdf.fill_sdf(
+      fbox,
+      [fbox](float px, float py) {
+        return sd_box(px, py, fbox.center().x, fbox.center().y, 0.5f * fbox.w,
+                      0.5f * fbox.h);
+      },
+      c1);
+  for (int y = 0; y < 24; ++y) {
+    for (int x = 0; x < 24; ++x) {
+      EXPECT_EQ(read_surface_rgb(fast_s, x, y), read_surface_rgb(sdf_s, x, y));
+    }
+  }
+}
+
+TEST(Canvas, VectorPrimitivesLineArcCapsuleTrianglePolygon) {
+  Surface s;
+  EXPECT_TRUE(s.resize(32, 32, Surface::Format::RGB888));
+  s.clear({0, 0, 0, 255});
+  Canvas c(s);
+
+  // Butt vs Round line caps
+  c.stroke_line(Vec2{4.0f, 4.0f}, Vec2{12.0f, 4.0f},
+                Stroke(2.0f, LineCap::BUTT), Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(s, 3, 4), Color::BLACK);
+  EXPECT_EQ(read_surface_rgb(s, 8, 4), Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(s, 12, 4), Color::BLACK);
+
+  c.stroke_line(Vec2{4.0f, 10.0f}, Vec2{12.0f, 10.0f},
+                Stroke(2.0f, LineCap::ROUND), Color(255, 0, 0));
+  EXPECT_GT(read_surface_rgb(s, 3, 10).r, 100);  // round cap extends left
+
+  // Polyline & Triangle & Polygon & Capsule & Arc
+  const Vec2 poly[] = {{2.0f, 20.0f}, {8.0f, 16.0f}, {14.0f, 20.0f}};
+  c.stroke_polyline(poly, 3, 1.5f, Color(0, 255, 0));
+  EXPECT_GT(read_surface_rgb(s, 8, 16).g, 150);
+
+  c.fill_triangle(Vec2{20.0f, 2.0f}, Vec2{30.0f, 2.0f}, Vec2{25.0f, 10.0f},
+                  Color(0, 128, 255));
+  EXPECT_EQ(read_surface_rgb(s, 25, 5), Color(0, 128, 255));
+
+  const Vec2 diamond[] = {
+      {25.0f, 14.0f}, {30.0f, 19.0f}, {25.0f, 24.0f}, {20.0f, 19.0f}};
+  c.fill_polygon(diamond, 4, Color(255, 200, 0));
+  EXPECT_EQ(read_surface_rgb(s, 25, 19), Color(255, 200, 0));
+
+  c.fill_capsule(Vec2{6.0f, 26.0f}, Vec2{16.0f, 26.0f}, 2.0f, 1.0f,
+                 Color(200, 80, 220));
+  EXPECT_EQ(read_surface_rgb(s, 6, 26), Color(200, 80, 220));
+
+  c.stroke_arc(Vec2{24.0f, 27.0f}, 4.0f, 0.0f, std::numbers::pi_v<float>,
+               Stroke(1.5f, LineCap::BUTT), Color(255, 255, 255));
+  EXPECT_GT(read_surface_rgb(s, 24, 30).r, 150);
+
+  // Thick butt-capped arc (stroke.width > 2 * radius) clamps inner cap at 0
+  // and never pokes into the opposite half-plane.
+  Surface arc_s;
+  EXPECT_TRUE(arc_s.resize(20, 20, Surface::Format::RGB888));
+  arc_s.clear({0, 0, 0, 255});
+  Canvas arc_c(arc_s);
+  arc_c.stroke_arc(Vec2{10.0f, 10.0f}, 2.0f, 0.0f, std::numbers::pi_v<float>,
+                   Stroke(8.0f, LineCap::BUTT), Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(arc_s, 10, 10), Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(arc_s, 10, 4), Color::BLACK);
+  EXPECT_EQ(read_surface_rgb(arc_s, 10, 14), Color::WHITE);
+  EXPECT_GT(read_surface_rgb(arc_s, 10, 15).r, 200);
+
+  // Stroke rounded rect & stroke circle
+  c.stroke_rounded_rect(Rect<float>{1.0f, 1.0f, 10.0f, 8.0f}, 2.0f, 1.5f,
+                        Color(100, 200, 100));
+  c.stroke_circle(Vec2{16.0f, 16.0f}, 5.0f, 1.5f, Color(200, 100, 100));
+  EXPECT_GT(read_surface_rgb(s, 16, 11).r, 100);
+}
+
+TEST(Canvas, DrawSurfaceFiltersAndCornerMask) {
+  Surface src;
+  EXPECT_TRUE(src.resize(4, 4, Surface::Format::RGB888));
+  src.clear({0, 0, 0, 255});
+  {
+    Canvas sc(src);
+    sc.fill_rect(Rect<float>{0, 0, 2, 2}, Color(200, 0, 0));
+    sc.fill_rect(Rect<float>{2, 0, 2, 2}, Color(0, 200, 0));
+    sc.fill_rect(Rect<float>{0, 2, 2, 2}, Color(0, 0, 200));
+    sc.fill_rect(Rect<float>{2, 2, 2, 2}, Color(200, 200, 0));
+  }
+
+  Surface dst;
+  EXPECT_TRUE(dst.resize(12, 12, Surface::Format::RGB888));
+  dst.clear({0, 0, 0, 255});
+  Canvas dc(dst);
+
+  // 1:1 integer-aligned blit fast-path
+  dc.draw_surface(src, Rect<float>{1.0f, 1.0f, 4.0f, 4.0f});
+  EXPECT_EQ(read_surface_rgb(dst, 1, 1), Color(200, 0, 0));
+  EXPECT_EQ(read_surface_rgb(dst, 3, 3), Color(200, 200, 0));
+
+  // Box-filtered downscale (4x4 -> 2x2) averages quadrants
+  dst.clear({0, 0, 0, 255});
+  dc.draw_surface(src, Rect<float>{0.0f, 0.0f, 2.0f, 2.0f}, FilterMode::BOX);
+  EXPECT_EQ(read_surface_rgb(dst, 0, 0), Color(200, 0, 0));
+  EXPECT_EQ(read_surface_rgb(dst, 1, 1), Color(200, 200, 0));
+
+  // Bilinear upscale with corner_radius clips outer corner
+  dst.clear({0, 0, 0, 255});
+  dc.draw_surface(src, Rect<float>{0.0f, 0.0f, 8.0f, 8.0f},
+                  FilterMode::BILINEAR, 1.0f, BlendMode::NORMAL, 3.5f);
+  EXPECT_EQ(read_surface_rgb(dst, 0, 0), Color::BLACK);
+  EXPECT_GT(read_surface_rgb(dst, 2, 2).r, 150);
+}
+
+TEST(Canvas, LinearBlendEliminatesSubpixelBrightnessPump) {
+  Surface s;
+  EXPECT_TRUE(s.resize(16, 8, Surface::Format::RGB888));
+  Canvas c(s);
+
+  auto total_linear = [&]() {
+    const LinearLut& lut = LinearLut::srgb_2_2();
+    uint32_t sum = 0;
+    for (int y = 0; y < 8; ++y) {
+      for (int x = 0; x < 16; ++x) {
+        sum += lut.to_linear[read_surface_rgb(s, x, y).r];
+      }
+    }
+    return sum;
+  };
+
+  s.clear({0, 0, 0, 255});
+  c.fill_rect(Rect<float>{4.0f, 2.0f, 2.0f, 4.0f}, Color::WHITE);
+  const uint32_t aligned = total_linear();
+
+  s.clear({0, 0, 0, 255});
+  c.fill_rect(Rect<float>{4.5f, 2.0f, 2.0f, 4.0f}, Color::WHITE);
+  const uint32_t half_shifted = total_linear();
+
+  // Physical linear energy must stay within 2% across sub-pixel shifts.
+  const float diff_pct =
+      std::abs(static_cast<float>(half_shifted) - static_cast<float>(aligned)) /
+      static_cast<float>(aligned);
+  EXPECT_LT(diff_pct, 0.02f);
+}
+
+}  // namespace esphome::elements::test

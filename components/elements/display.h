@@ -66,12 +66,6 @@ class BlendDisplay : public display::Display {
   int get_height_internal() override { return target_.get_height(); }
 };
 
-/// Converts an 8-bit Color to little-endian RGB565.
-inline uint16_t color_to_rgb565(Color color) {
-  return static_cast<uint16_t>(((color.r & 0xF8) << 8) |
-                               ((color.g & 0xFC) << 3) | (color.b >> 3));
-}
-
 /// Stack-allocated display proxy that forwards pixel writes to `target` while
 /// capturing an RGB565 frame buffer in a single pass.
 class CaptureDisplay : public display::Display {

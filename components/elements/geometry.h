@@ -1,16 +1,101 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
 #include "esphome/components/display/rect.h"
 
 namespace esphome::elements {
 
-/// A point in the x-y-plane.
+/// A 2D point or vector parameterized over scalar type (`int`, `float`, ...).
 template <typename T>
 struct Point {
-  T x = 0;
-  T y = 0;
+  T x = T(0);
+  T y = T(0);
 
   bool operator==(const Point& other) const = default;
+};
+
+/// 2D floating-point point or vector in logical canvas coordinates.
+using Vec2 = Point<float>;
+
+/// 2D axis-aligned rectangle `[x, x + w) x [y, y + h)`.
+template <typename T>
+struct Rect {
+  T x = T(0);
+  T y = T(0);
+  T w = T(0);
+  T h = T(0);
+
+  T x2() const { return x + w; }
+  T y2() const { return y + h; }
+  bool empty() const { return w <= T(0) || h <= T(0); }
+
+  bool contains(T px, T py) const {
+    return !empty() && px >= x && px < x2() && py >= y && py < y2();
+  }
+
+  Point<float> center() const {
+    return {
+        .x = static_cast<float>(x) + 0.5f * static_cast<float>(w),
+        .y = static_cast<float>(y) + 0.5f * static_cast<float>(h),
+    };
+  }
+
+  /// Returns the intersection of `this` and `other` (empty if disjoint).
+  Rect intersect(const Rect& other) const {
+    if (empty() || other.empty()) return {};
+    const T nx = std::max(x, other.x);
+    const T ny = std::max(y, other.y);
+    const T nx2 = std::min(x2(), other.x2());
+    const T ny2 = std::min(y2(), other.y2());
+    if (nx2 <= nx || ny2 <= ny) return {};
+    return {.x = nx, .y = ny, .w = nx2 - nx, .h = ny2 - ny};
+  }
+
+  /// Returns the smallest integer pixel rectangle covering this rectangle.
+  Rect<int> round_out() const {
+    if (empty()) return {};
+    const int ix0 = static_cast<int>(std::floor(static_cast<float>(x)));
+    const int iy0 = static_cast<int>(std::floor(static_cast<float>(y)));
+    const int ix1 = static_cast<int>(std::ceil(static_cast<float>(x2())));
+    const int iy1 = static_cast<int>(std::ceil(static_cast<float>(y2())));
+    if (ix1 <= ix0 || iy1 <= iy0) return {};
+    return {.x = ix0, .y = iy0, .w = ix1 - ix0, .h = iy1 - iy0};
+  }
+
+  bool operator==(const Rect& other) const = default;
+};
+
+/// Horizontal and vertical alignment flags for text and images.
+enum class Align : uint8_t {
+  TOP = 0x00,
+  CENTER_VERTICAL = 0x01,
+  BASELINE = 0x02,
+  BOTTOM = 0x04,
+  VERTICAL_MASK = TOP | CENTER_VERTICAL | BASELINE | BOTTOM,
+
+  LEFT = 0x00,
+  CENTER_HORIZONTAL = 0x08,
+  RIGHT = 0x10,
+  HORIZONTAL_MASK = LEFT | CENTER_HORIZONTAL | RIGHT,
+
+  TOP_LEFT = TOP | LEFT,
+  TOP_CENTER = TOP | CENTER_HORIZONTAL,
+  TOP_RIGHT = TOP | RIGHT,
+
+  CENTER_LEFT = CENTER_VERTICAL | LEFT,
+  CENTER = CENTER_VERTICAL | CENTER_HORIZONTAL,
+  CENTER_RIGHT = CENTER_VERTICAL | RIGHT,
+
+  BASELINE_LEFT = BASELINE | LEFT,
+  BASELINE_CENTER = BASELINE | CENTER_HORIZONTAL,
+  BASELINE_RIGHT = BASELINE | RIGHT,
+
+  BOTTOM_LEFT = BOTTOM | LEFT,
+  BOTTOM_CENTER = BOTTOM | CENTER_HORIZONTAL,
+  BOTTOM_RIGHT = BOTTOM | RIGHT,
 };
 
 /// Edge insets in CSS box-model order.
@@ -25,6 +110,26 @@ struct Insets {
 struct Anchor {
   Point<int> offset = {.x = 0, .y = 0};
   Point<float> fraction = {.x = 0.5f, .y = 0.5f};
+
+  template <typename T>
+  Point<float> get_float(const Rect<T>& bounds) const {
+    return {
+        .x = static_cast<float>(bounds.x) + static_cast<float>(offset.x) +
+             fraction.x * static_cast<float>(bounds.w),
+        .y = static_cast<float>(bounds.y) + static_cast<float>(offset.y) +
+             fraction.y * static_cast<float>(bounds.h),
+    };
+  }
+
+  template <typename T>
+  Point<int> get(const Rect<T>& bounds) const {
+    return {
+        .x = static_cast<int>(bounds.x) + offset.x +
+             static_cast<int>(fraction.x * static_cast<float>(bounds.w)),
+        .y = static_cast<int>(bounds.y) + offset.y +
+             static_cast<int>(fraction.y * static_cast<float>(bounds.h)),
+    };
+  }
 
   Point<int> get(const display::Rect& bounds) const {
     return {

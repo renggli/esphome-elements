@@ -8,15 +8,6 @@
 
 namespace esphome::elements {
 
-/// Gradient axis used when a RectangleElement renders a ColorScheme.
-enum class GradientDirection : std::uint8_t {
-  HORIZONTAL,
-  VERTICAL,
-  DIAGONAL,
-  RADIAL,
-  CONIC,
-};
-
 /// Element that draws a rectangle with optional solid or gradient fill,
 /// optional solid or gradient inset border, and optional rounded corners.
 class RectangleElement : public Element {

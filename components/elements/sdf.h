@@ -5,20 +5,10 @@
 #include <cstdint>
 #include <numbers>
 
+#include "color.h"
+#include "geometry.h"
+
 namespace esphome::elements {
-
-/// 2D floating-point point/vector for signed-distance evaluation.
-struct Vec2 {
-  float x;
-  float y;
-};
-
-/// Normalized linear RGB color in [0, 1] per channel.
-struct RgbF {
-  float r;
-  float g;
-  float b;
-};
 
 /// Clamps `v` into `[0, 1]`.
 inline float sdf_clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }

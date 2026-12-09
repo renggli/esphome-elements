@@ -57,6 +57,8 @@ light:
     num_leds: 512
     chipset: WS2812
     rmt_symbols: 256
+    max_refresh_rate: 18ms
+    use_psram: false
   - platform: esp32_rmt_led_strip
     channel_colors: GRB
     id: led_grid_2
@@ -64,6 +66,8 @@ light:
     num_leds: 512
     chipset: WS2812
     rmt_symbols: 256
+    max_refresh_rate: 18ms
+    use_psram: false
   # Combined LED grid.
   - platform: partition
     id: led_grid

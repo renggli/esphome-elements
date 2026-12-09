@@ -1,49 +1,103 @@
 # ESPHome Elements Development
 
-## Build & Test
+Authoritative guide for coding agents working in this repository. Keep documentation, code, tests, and host previews aligned with the `Canvas` / `Surface` / SDF architecture.
 
-- Build command: `esphome compile <config.yaml>` (`elements.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_weather.yaml`, `screen.yaml`)
-- Run all unit tests: `./bin/test.sh` (or `./bin/test.sh python` / `./bin/test.sh cpp`)
-- Python tests (`tests/python/`): parallel `unittest` modules (`test_<module>.py`) covering schemas, code generation, color schemes, and 3D mesh topology; executed against the Python environment providing `esphome`
-- C++ tests (`tests/cpp/`): parallel host C++20 test suites (`test_<module>.cpp`) compiled with `-std=c++20 -fsanitize=address,undefined` against lightweight ESPHome header mocks in `tests/cpp/mocks/` (`MockDisplay`, `MockFont`, `MockElement`)
-- GitHub Actions CI: `.github/workflows/ci.yml` runs `./bin/test.sh python` (`test-python` job) and `./bin/test.sh cpp` (`test-cpp` job) in parallel alongside the firmware matrix build (`ci` job)
-- Element previews: `./bin/export_previews.py` (generates `assets/text.png`, `assets/image.png`, `assets/weather.png`, `assets/clock.png`, `assets/animations.png`, `assets/shapes.png`, `assets/rectangles.png`, `assets/custom.png`, `assets/composition.png`, `assets/transitions.png`, and `assets/delegates.png`)
-- Blender export: `./bin/export_blender.py` (generates `build/shapes.blend`)
+## Build, Test & Verification Commands
 
-## Code Style
+- **Run all unit tests**: `./bin/test.sh` (or `./bin/test.sh python` / `./bin/test.sh cpp`)
+  - Python tests (`tests/python/test_*.py`): `unittest` modules covering YAML schemas, finite-float validation, Flash codegen, `ColorScheme` LUTs, `SdfFont` atlas generation, and 3D mesh topology; run against the Python environment with `esphome` installed.
+  - C++ host tests (`tests/cpp/test_*.cpp`): C++20 suites compiled with `-std=c++20 -Wall -Wextra -fsanitize=address,undefined -DUSE_WEBSERVER` against lightweight ESPHome header mocks in `tests/cpp/mocks/` (`test_helpers.h` provides `TestCanvas`, `MockFont`, `MockElement`, `MockDisplay`).
+- **Format C++ code**: `./bin/format.sh` (runs `clang-format -i` across `components/` and `tests/cpp/`).
+- **Verify zero `double` usage**: `rg -n '\bdouble\b' components/elements/*.h components/elements/*.cpp` (must return 0 matches).
+- **Check code duplication**: `npx --yes jscpd components/elements --ignore "**/animation_data.py" --min-lines 6 --min-tokens 40`.
+- **Regenerate element preview sheets**: `./bin/export_previews.py` (renders `assets/text.png`, `assets/image.png`, `assets/weather.png`, `assets/clock.png`, `assets/animations.png`, `assets/shapes.png`, `assets/rectangles.png`, `assets/custom.png`, `assets/composition.png`, `assets/transitions.png`, and `assets/delegates.png`). Re-run after visual/rendering changes and verify whether `git diff assets/` matches intent.
+- **Compile firmware configs**: `esphome compile <config.yaml>` (`elements.yaml`, `example_text.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_weather.yaml`, `screen.yaml`).
+- **Blender mesh inspection export**: `./bin/export_blender.py` (writes `build/shapes.blend`).
+- **CI**: `.github/workflows/ci.yml` runs `./bin/test.sh python`, `./bin/test.sh cpp`, and the firmware matrix build.
 
-- C++: Google style, C++20 (`-std=c++20`)
-- Format: `./bin/format.sh` runs `clang-format -i`
-- clang-tidy configuration in `.clang-tidy`
-- only `float` (hardware, fast), no `double` (emulated, slow)
+## Code Style & Header Layering
+
+- **C++20, Google style** (2-space indent via `./bin/format.sh`, linted with `.clang-tidy`).
+- **Strictly `float` only**: never use `double` in runtime C++ (`double` is software-emulated on ESP32). Use `float` literals (`0.5f`, `PI_F`, `TWO_PI_F`, `std::numbers::pi_v<float>`).
+- **Maintain strict header layering**:
+  1. `mutex.h` (standalone; ESPHome HAL / FreeRTOS or host `<mutex>`)
+  2. `geometry.h` (`Point<T>`, `Vec2`, `Rect<T>`, `Insets`, `Anchor`, `Align`)
+  3. `ram_buffer.h` (`RAMBuffer<T>`)
+  4. `color.h` (`ColorF`, `Rgba8`, `Paint`, `PreparedPaint`, `Stroke`, `LinearLut`, `ColorScheme`, `float_to_u8`, `mix_color`, `blend_over`)
+  5. `fast_math.h` (`fast_sin`, `fast_cos`, `fast_atan2`, `fast_exp_neg`, `fast_rsqrt`)
+  6. `sdf.h` (depends ONLY on `geometry.h`; pure stateless analytic SDFs and `prepare_*` / `sd_prepared_*` primitives)
+  7. `font.h` (`TextFont`, `BitmapFont`, `SdfFont`, `StrokeFont`)
+  8. `canvas.h` (`Surface`, `SurfacePool`, `RowView`, `Canvas`, `ScopedClip`, `ScopedTransform`, `ScopedLayer`)
+  9. `component.h` → `element.h` → concrete elements (`*_element.h`, `animation_*.h`)
+- **Include & import hygiene**:
+  - Do not add redundant transitive `#include`s (elements inheriting `element.h` already get `canvas.h`, `font.h`, `sdf.h`, `color.h`, `geometry.h`, and `mutex.h`).
+  - Keep `esphome/components/display/display.h` out of headers when forward declarations suffice (include it only in `.cpp` files like `component.cpp`, `canvas.cpp`, `web_server.cpp`).
+  - Keep single-element SDF shapes inside that element's `.cpp` anonymous namespace rather than `sdf.h`.
+  - Remove unused Python imports cleanly.
+
+## Using the Display & Rendering Framework
+
+When implementing or modifying elements, animations, typography, or transitions, follow these patterns strictly:
+
+### 1. Never Access `display::Display` Inside Elements
+
+- Elements override `void draw(Canvas& canvas, const Rect<float>& bounds, const FrameContext& ctx)` (`animation_element` subclasses override `draw(Canvas&, const Rect<float>&, float time, const FrameContext&)`).
+- Never call `display::Display` methods or `esphome::font::Font::print` inside elements. `ElementComponent` owns the single target `Surface` (`RGB888` for `<= 4096` px, `RGB565` for larger LCDs) and calls `Surface::flush_to(display)` once per frame.
+
+### 2. Coordinates, Visibility, Clipping & Transforms
+
+- Respect the dual coordinate model:
+  - **Float methods** (`fill_*`, `stroke_*`, `draw_surface`, `draw_image`, `draw_text`, `printf`): pixel `(x, y)` has center `(x + 0.5f, y + 0.5f)`.
+  - **Integer methods** (`set_pixel`, `blend_pixel`, `fill_span`, `blit`, `RowView`): exact 1:1 pixel grid.
+- Always early-out when invisible: `if (bounds.empty() || !canvas.is_visible(bounds)) return;`.
+- Constrain child/effect drawing with RAII guards:
+  - `auto clip = canvas.push_clip(bounds); if (clip.is_empty()) return;` (`push_clip(Rect<int>)` delegates to `Rect<float>` so both match under fractional origins).
+  - `auto xf = canvas.push_transform(offset);` for zero-buffer translation (scrolling, slide transitions, sub-layouts).
+  - `auto layer = canvas.push_layer(bounds, alpha, blend_mode);` (`RGBA8888_PREMUL` pooled via `SurfacePool`) for group opacity or blend modes (`NORMAL`, `ADD`, `SCREEN`, `MULTIPLY`, `LIGHTEN`, `DARKEN`). Never allocate ad-hoc offscreen `Surface`s when `push_layer` works.
+
+### 3. Choosing the Right Drawing Path
+
+- **Standard vector shapes**: Prefer `Canvas` primitives (`fill_rect`, `fill_rounded_rect`, `stroke_rounded_rect`, `fill_circle`, `stroke_circle`, `stroke_line`, `stroke_polyline`, `stroke_arc`, `fill_capsule`, `fill_triangle`, `fill_polygon`) with `Paint` (solid or `ColorScheme` + `GradientDirection`) and `Stroke`. `fill_rect`, `fill_rounded_rect`, and `fill_circle` automatically take fast solid-interior span paths.
+- **Custom analytic shapes**: Compose functions from `sdf.h` (`sd_circle`, `sd_box`, `sd_rounded_box`, `sdf_smin`, `prepare_triangle`, `prepare_polygon`, `prepare_arc`, `prepare_uneven_capsule`) and pass them to `canvas.fill_sdf(aabb, dist_fn, paint, aa)` or `canvas.stroke_sdf(...)`. Hoist `prepare_*` outside pixel loops.
+- **Pixel shaders & animations**: Use `const AnimationViewport vp = animation_viewport(canvas, bounds); if (vp.empty()) return;` and write directly with `RowView row = canvas.row_unchecked(vp.oy + y);` over `[vp.y0(), vp.y1())` × `[vp.x0(), vp.x1())`. Use `fast_math.h` in hot loops and wrap elapsed cyclic phases with `std::fmod(..., TWO_PI_F)` so long uptimes do not lose `float` precision.
+- **Multi-layer float-RGBA compositing** (such as `ClockElement` or `WeatherElement`): Accumulate into `ColorF acc{0.0f, 0.0f, 0.0f, 0.0f}` using `blend_over(acc, color, cov)` and `mix_color(a, b, t)` (`color.h`), then emit to the canvas row via `row.blend_premul(px, acc)` (or `float_to_u8` into `RGBA8888_PREMUL` cache surfaces).
+
+### 4. Typography (`TextFont`)
+
+- Draw text through `Canvas::draw_text` / `Canvas::measure_text` using `TextFont` (`SdfFont`, `StrokeFont::instance()`, or `BitmapFont`) and `TextStyle` (`fill`, `background`, `outline_paint`, `outline_width`, `glow_color`, `glow_radius`, `glow_alpha`, `size`, `weight`, `letter_spacing`).
+- When you already called `measure_text`, pass the `TextMetrics` to `canvas.draw_text(pos, text, font, metrics, align, style)` so fonts (especially `BitmapFont` and multi-glyph `SdfFont`) do not re-measure.
+
+### 5. Images (`FilterMode`)
+
+- Use `FilterMode::NEAREST` for 1:1 unscaled blits, `FilterMode::BILINEAR` for upscaling and sub-pixel offsets (drawn directly without allocating an upscaled cache), and `FilterMode::BOX` for high-quality area-weighted downscaling (cached in `ImageElement` when `scale < 1.0f`).
+
+### 6. Memory, `ctx.read_only`, Concurrency & `NaN` Safety
+
+- Allocate frame-sized dynamic buffers via `RAMBuffer<T>` (`ram_buffer.h`) so large allocations prefer PSRAM and fail safely on OOM; release scratch/caches in `on_hide()`.
+- When `ctx.read_only` is `true` (e.g., snapshot web requests), never mutate animations, caches, scroll state, timers, or completion flags.
+- Guard all runtime setters on `Element` subclasses with `auto guard = lock_component_();` (`mutex.h`). Keep `set_enabled` / `is_enabled` atomic-safe.
+- Guard public C++ drawing, geometry, and style inputs against `NaN` / `Inf` (`std::isfinite(...)`, `!(v > 0.0f)`), because `custom` / `custom_animation` lambdas and unavailable sensors routinely pass `NAN` at runtime.
+
+### 7. Python Schema & Codegen Rules
+
+- Register every element in `element_registry.py` and import its Python module in `components/elements/__init__.py`.
+- Use `shared.finite_float` / `shared.finite_float_range` instead of raw `cv.float_` / `cv.positive_float` / unbounded `cv.float_range` so `.inf` / `.nan` YAML inputs fail at compile time.
+- Validate fixed-width Flash struct bounds in Python during codegen (for example `uint8_t`/`int16_t` glyph limits in `font.py` and `uint8_t`/`uint16_t` mesh counts in `animation_3d.py`).
+- Build triggers/automations in deferred `CORE.add_job(..., CoroPriority.AUTOMATION)` jobs so sibling/forward element IDs resolve regardless of YAML declaration order.
 
 ## Key Files
 
-- `components/elements/` - Custom ESPHome component (Python config, C++ implementation; animations split across `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, and `animation_3d.*`)
-- `components/elements/animation_data.py` - Pre-computed vertex, edge, face, and normal data for 3D meshes
-- `bin/export_previews.py` - Host C++ render tool generating all `assets/*.png` element overview previews
-- `bin/export_blender.py` - Blender Python export tool for mesh inspection (`build/shapes.blend`)
-- `tests/` - Parallel Python (`tests/python/`) and C++ (`tests/cpp/`) unit test suites and host mocks (`tests/cpp/mocks/`)
-- `common/` - Shared YAML configs (animations, display, hardware)
-- `assets/` - Shared assets (fonts, colors)
-- `elements.yaml` - Primary config for 32x32 LED matrix
-- `example_animations.yaml` - Animation showcase config
-- `example_blends.yaml` - Layer blend mode showcase config
-- `example_transitions.yaml` - Screen transition showcase config
-- `example_weather.yaml` - Weather condition showcase config
-- `screen.yaml` - Alternate config for 320x480 LCD display
-- `common/compatibility.h` - C++ compatibility header (`PI`, `radians`)
-
-## Architecture
-
-- `elements` component manages a tree of `Element` objects
-- Elements: text (static/dynamic/time), image, rectangle, custom, clock, weather, animations, composition (flex/horizontal/vertical/overlay), selection (priority/sequence/random), delegate (timeout/repeat/padding)
-- Animations include blackhole, caustics, clockwork, fire, frizzle, interference, julia, kaleidoscope, lavalamp, lorenz, matrix, meatballs, morph, plasma, ripples, shadows, solid (3D shapes), spectral, spiral, splatter, stars, topo, truchet, tunnel, voronoi, wave
-- `solid_animation` renders 3D polyhedra via depth buffer with modes: `wire`, `hidden`, `solid`
-- Element components auto-load: `display`, `image`, `time`
+- `components/elements/` — Component Python schemas/codegen (`*.py`) and C++ runtime:
+  - Core infra: `mutex.h`, `geometry.h`, `ram_buffer.h`, `color.*`, `fast_math.h`, `sdf.h`, `font.*`, `canvas.*`, `component.*`, `element.*`, `web_server.*`
+  - Elements: `text_element.*`, `image_element.*`, `rectangle_element.*`, `clock_element.*`, `weather_element.*`, `container_element.*`, `select_element.*`, `delegate_element.*`
+  - Animations: `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, `animation_3d.*`, `animation_data.py`
+- `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`
+- `tests/` — Parallel `tests/python/test_*.py`, `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`
+- `common/` — Shared YAML configs (`animations.yaml`, `display.yaml`, `hardware.yaml`), `weather_day_night.h`, `compatibility.h`
+- `assets/` — Fonts, color assets, and generated element preview PNGs (`assets/*.png`)
+- `*.yaml` — `elements.yaml` (`32x32` primary), `screen.yaml` (`320x480` LCD), and `example_*.yaml` showcases
 
 ## Local Development
 
-- `.esphome/` is generated by ESPHome
-- VS Code `.vscode/settings.json` configures clangd to find generated headers in `.esphome/build/`
-- Run `esphome compile elements.yaml` once to generate `.esphome/build/` for clangd to work
+- `.esphome/` holds generated ESPHome build artifacts and IDF build directories.
+- `.vscode/settings.json` configures `clangd` against `.esphome/build/`. Run `esphome compile elements.yaml` once so generated headers exist for IDE indexing.

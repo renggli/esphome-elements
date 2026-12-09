@@ -1,53 +1,122 @@
 # Architecture
 
-ESPHome Elements is a display engine for ESPHome. It lets you describe multi-screen interfaces and procedural animations in YAML for LED matrices and color LCD panels. Instead of writing custom drawing code for every screen, you assemble small building blocks into a tree and let the engine handle layout, timing, scrolling, and screen switching.
+ESPHome Elements is a display and procedural graphics engine for ESPHome. It lets you describe multi-screen interfaces, typography, custom vector graphics, and procedural animations in YAML for both small LED matrices (for example `32x32` or `64x64`) and larger color LCD panels (for example `320x480`). Instead of writing display-specific drawing glue per screen, you compose modular elements into a tree and let the engine handle layout, layout-free clipping and compositing, linear-light anti-aliasing, scrolling, timing, and screen transitions.
 
 ## How It All Fits Together
 
-The component (under `components/elements/`) splits its work between build time on your computer and runtime on the microcontroller. Doing heavy math once during compilation keeps startup instant and saves memory on small ESP32 boards.
+The component (under `components/elements/`) splits work between build time in Python and runtime in C++. Performing heavy validation and precomputation on the host keeps startup instant and minimizes SRAM usage on constrained ESP32 microcontrollers.
 
-At build time, Python validates the recursive YAML configuration, bakes color palettes and 3D shape meshes into constant flash tables, creates the runtime object tree, and wires up automations. At runtime, the root component connects that tree to ESPHome's main loop, the physical display refresh, and an optional live web preview.
+At build time, Python validates the recursive YAML schema, enforces finite bounds and Flash table limits, bakes color palettes and FreeType SDF glyph atlases into constant Flash tables, exports 3D polyhedral meshes, emits the C++ element tree, and wires up deferred automations. At runtime, `ElementComponent` drives that tree, renders the active branch into an internal offscreen `Surface` through `Canvas`, flushes the completed frame once to ESPHome's `display::Display`, and optionally streams changed RGB565 frames to a live browser preview.
 
 ```mermaid
 flowchart LR
     YAML["YAML Config"] --> Build["Build-Time Validation & Codegen"]
-    Build --> Flash["Precomputed Color & Mesh Tables"]
+    Build --> Flash["Flash Tables (ColorScheme, SdfFont, 3D Meshes)"]
     Build --> Tree["Runtime Element Tree"]
     Flash --> Tree
     Loop["ESPHome Main Loop"] --> Tree
-    Display["Display Refresh"] --> Tree
-    Web["Web Preview (/preview, /stream)"] --> Tree
+    Render["Canvas + Surface + SurfacePool"] --> Flush["Display::flush_to()"]
+    Render --> Web["Web Preview (/preview, /stream)"]
+    Tree --> Render
 ```
 
-Four core ideas guide the design:
+Five principles guide the design:
 
-1. **One uniform abstraction**: Text blocks, images, animations, layout containers, screen selectors, and timers all share the same element interface. Any container or wrapper can hold any other element.
-2. **Layout-free children**: Leaf elements do not need to know where they appear on screen. Layout containers and padding wrappers pass down a bounding rectangle, so a clock, text line, or shader behaves the same full-screen or inside a split pane.
-3. **Two-way control flow**: State updates, visibility changes, and drawing flow down from the root to the leaves. Completion events bubble back up from leaves to their parents so multi-part screens can coordinate transitions on their own.
-4. **Flash over heap**: Color gradients and 3D geometry are precomputed at compile time rather than calculated on the device.
+1. **Uniform element tree**: Text, images, shapes, analog clock, weather icons, 26 animations, containers, selectors, and delegates all implement the same `Element` interface and compose arbitrarily.
+2. **Layout-free children**: Containers and padding delegates pass a continuous bounding rectangle (`Rect<float>`) down to children via `Canvas`, so any element behaves identically full-screen or nested inside a split pane.
+3. **Single offscreen render target (`Surface` + `Canvas`)**: Elements never talk directly to `display::Display` (or `esphome::font::Font::print`). Everything renders through `Canvas` into an adaptive offscreen `Surface`, then flushes once per frame.
+4. **Analytic SDF & linear-light blending**: Vector shapes, outlines, strokes, and scalable typography evaluate signed distance fields paired with 16-bit linear-light gamma correction so curved edges and thin strokes stay crisp and free of dark fringes even at `32x32`.
+5. **Flash over heap & zero idle cost**: Color LUTs, 3D geometry, stroke fonts, and FreeType SDF atlases reside in Flash. Optional compositing layers and screen transitions allocate zero heap memory until configured and active, releasing scratch buffers in `on_hide()`.
+
+## The Display and Rendering Framework
+
+The rendering engine under `components/elements/` is organized as a strict header stack with single-responsibility boundaries:
+
+| Layer | Files | Responsibility |
+| :--- | :--- | :--- |
+| Concurrency | `mutex.h` | Standalone recursive `ElementMutex` and RAII `ElementLockGuard` (`std::recursive_mutex` on host, FreeRTOS recursive semaphore on ESP32/LibreTiny) |
+| Geometry | `geometry.h` | Templated `Point<T>`, `Vec2`, `Rect<T>` (`Rect<int>`, `Rect<float>`), `Insets`, `Anchor`, and `Align` |
+| Allocation | `ram_buffer.h` | `RAMBuffer<T>` capacity-retaining buffer backed by ESPHome's PSRAM-aware `RAMAllocator<T>` |
+| Color & LUT | `color.h`, `color.cpp` | `ColorF`, `Rgba8`, `BlendMode`, `Paint`, `PreparedPaint`, `LinearLut`, `ColorScheme`, `float_to_u8`, `mix_color`, `blend_over` |
+| Math & SDF | `fast_math.h`, `sdf.h` | Fast `float`-only trig/exp/rsqrt approximations; pure stateless SDF evaluators, `prepare_*` / `sd_prepared_*` primitives, and `sdf_smin` / `sdf_aa_coverage` |
+| Typography | `font.h`, `font.cpp` | `TextFont` interface with `SdfFont`, `StrokeFont`, and `BitmapFont` adapters |
+| Canvas & Surface | `canvas.h`, `canvas.cpp` | `Surface`, `SurfacePool`, `RowView`, `Canvas`, `ScopedClip`, `ScopedTransform`, `ScopedLayer`, vector rasterizers, and image resamplers |
+| Component & Tree | `component.h/.cpp`, `element.h/.cpp`, `*_element.*`, `animation_*.*`, `web_server.*` | Lifecycle, thread safety, element implementations, and HTTP binary streaming |
+
+### Adaptive `Surface`, `RAMBuffer<T>`, and `SurfacePool`
+
+`ElementComponent` renders into a target `Surface` whose pixel format scales with display size:
+
+- **`RGB888`** for displays up to 4096 pixels (`<= 64x64`, e.g. LED matrices): 24-bit per pixel in fast SRAM with direct byte-wise blending and zero quantization loss.
+- **`RGB565`** for larger displays (`> 4096` pixels, e.g. `320x480` LCDs): compact 2-byte pixels allocated via `RAMBuffer<uint8_t>` in PSRAM when available.
+- **`RGBA8888_PREMUL`** for offscreen compositing layers (`ScopedLayer`), fade/dissolve transitions, `ClockElement` static dial caching, and `ImageElement` downscale caches. Premultiplied alpha (`cr, cg, cb, ca`) avoids background fringe artifacts when partially transparent layers composite over dark LEDs, and opaque readouts (`get_pixel()`, `flush_to()`, `copy_rgb565_to()`) flatten premultiplied pixels directly over black.
+
+To avoid heap fragmentation during animations and transitions, `SurfacePool` maintains up to four reusable `Surface` slots whose backing buffers keep capacity across frames (`SurfacePool::shrink()` releases them when `ElementComponent` is disabled).
+
+### Dual Coordinate Model & RAII Canvas State
+
+`Canvas` separates integer-grid operations from continuous anti-aliased geometry:
+
+- **Integer pixel-grid API** (`set_pixel`, `blend_pixel`, `fill_span`, `blit`, `RowView`): operates 1:1 on the discrete pixel grid when integer alignment is desired.
+- **Continuous float API** (`fill_rect`, `fill_rounded_rect`, `stroke_rounded_rect`, `fill_circle`, `stroke_circle`, `stroke_line`, `stroke_polyline`, `stroke_arc`, `fill_capsule`, `fill_triangle`, `fill_polygon`, `fill_sdf`, `stroke_sdf`, `draw_surface`, `draw_image`, `draw_text`, `printf`): operates in continuous pixel space where pixel `(x, y)` has center `(x + 0.5f, y + 0.5f)`.
+
+Every draw honors stacked RAII guards:
+
+- **`ScopedTransform`** (`push_transform(Vec2)`): shifts the local drawing origin by fractional pixel offsets without allocating intermediate buffers (used for sub-pixel scrolling, slide transitions, and nested layout placement).
+- **`ScopedClip`** (`push_clip(Rect<float>)` / `push_clip(Rect<int>)`): intersects the active clip rectangle in world pixels and restores it automatically on scope exit. `push_clip(Rect<int>)` delegates directly to `push_clip(Rect<float>)` so `round_out()` rounding matches under fractional transforms.
+- **`ScopedLayer`** (`push_layer(Rect<float>, alpha, BlendMode)`): borrows a tight-fitted `RGBA8888_PREMUL` `Surface` from `SurfacePool`, redirects drawing into the offscreen buffer, and composites back into the parent target on scope exit using `BlendMode::NORMAL`, `ADD`, `SCREEN`, `MULTIPLY`, `LIGHTEN`, or `DARKEN`. Nested transforms/clips outside the layer bounds skip allocation cleanly (`is_empty() == true`).
+
+### Linear-Light Compositing (`LinearLut`)
+
+Blending sRGB colors directly in 8-bit integer space darkens anti-aliased edges and skews hue gradients. `LinearLut::srgb_2_2()` stores a 256-entry 16-bit forward sRGB-to-linear table (`[0..65535]`) in Flash paired with a compact two-level inverse Flash LUT and exact `0`/`255` and `identity_alpha` fast paths. Maintaining 16 bits in linear space prevents near-black values (common on dimmed LED matrices) from collapsing to zero after rounding.
+
+### Analytic SDF Vector Rendering & Fast Paths
+
+Custom and built-in vector primitives go through `Canvas::fill_sdf` / `Canvas::stroke_sdf`, which evaluate `dist_fn(px, py)` at pixel centers `(x + 0.5f, y + 0.5f)` inside `visible_rect(padded_aabb)`, convert distance to coverage via `sdf_aa_coverage(dist, aa)`, and apply `PreparedPaint` (solid color or `HORIZONTAL`, `VERTICAL`, `DIAGONAL`, `RADIAL`, or `CONIC` `ColorScheme` gradients).
+
+Key optimizations keep SDF rendering fast on ESP32 and ESP32-S3:
+
+- **Solid-interior span fast paths**: `fill_rect`, `fill_rounded_rect`, and `fill_circle` split each scanline around the opaque inner span (`rasterize_span_with_solid_interior`), filling the interior with `memset`/word writes and evaluating SDF coverage only on anti-aliased border pixels.
+- **Precomputed geometry (`prepare_*`)**: `prepare_triangle`, `prepare_polygon`, `prepare_arc`, and `prepare_uneven_capsule` hoist invariants, reciprocals, and tight AABBs out of pixel loops (`sd_prepared_*`).
+- **Segment AABB culling**: `stroke_polyline` tests per-segment bounding boxes against the tightest distance squared so multi-segment paths skip distant segments on every pixel.
+- **Pixel shader viewports & phase wrapping**: `animation_viewport(canvas, bounds)` pre-clips pixel loops to `vp.vis`, `row_unchecked` writes directly into `Surface` memory without per-pixel clip checks, `fast_math.h` provides fast polynomial `float` approximations (`fast_sin`, `fast_cos`, `fast_atan2`, `fast_exp_neg`, `fast_rsqrt`), and long-running animations wrap cyclic phases with `std::fmod` to avoid `float` precision loss after long uptimes.
+- **Floating-point robustness**: Geometry predicates (`Rect<float>::empty()`, `Paint::is_invisible()`, `float_to_u8()`) and `Canvas` entry points reject `NaN` and non-finite coordinates without triggering signed conversion UB.
+
+### Image Resampling (`FilterMode`)
+
+`Canvas::draw_surface` and `Canvas::draw_image` support three `FilterMode` strategies (plus optional SDF `corner_radius` masking):
+
+- **`FilterMode::NEAREST`**: Fast 1:1 integer-aligned copy (`blit_surface_` / fast row copy) when unscaled and unmasked.
+- **`FilterMode::BILINEAR`**: 2×2 bilinear interpolation in linear light used for smooth upscaling (`ImageElement` when `scale > 1.0f`) and sub-pixel offsets without allocating an upscaled cache surface.
+- **`FilterMode::BOX`**: Exact fractional edge-weighted 2D box integration over each destination pixel's source footprint `[u0, u1) x [v0, v1)` for alias-free non-integer downscaling (`ImageElement` caches downscaled results into an internal `RGBA8888_PREMUL` `Surface` until image/scale/visibility changes).
+
+### Unified Typography Pipeline (`TextFont`)
+
+All text rendering goes through `TextFont` (`measure`, `draw`, and `draw_measured` to avoid double measurement when computing bounds and scroll offsets):
+
+- **`SdfFont`** (`sdf_fonts:`): Python pre-renders FreeType `FT_RENDER_MODE_SDF` glyph bitmaps into Flash with `advance_q6`, bearings, and metrics validated against `uint8_t` / `int16_t` bounds. At runtime, `SdfFont::draw` samples glyphs with bilinear interpolation across arbitrary `font_size` scales, supporting `weight`, `letter_spacing`, `outline`, `glow`, and gradient `color_scheme` paints in linear light.
+- **`StrokeFont`** (`font: stroke`): Built-in zero-atlas analytic polyline vector font covering printable ASCII + `°`, giving scalable vector typography with `weight`, `outline`, and `glow` at zero glyph-atlas Flash cost.
+- **`BitmapFont`**: Adapter around ESPHome's compiled `font::Font` (`1/2/4/8` bpp) supporting linear-light compositing and 2D sub-pixel horizontal and vertical (`x` + `y`) blending during sub-pixel scrolling or centered placement.
 
 ## The Element Tree
 
-Every node in the tree participates in four behaviors. It can report whether it currently has content to show (activeness), track whether it sits on the active display path (visibility), notify its parent when a display cycle finishes (completion), and draw into whatever region its parent gives it. A shared `FrameContext` (`frame_time`, `dt`, `read_only`) is passed into `update_state()` and `draw()` so all visible elements align to a single frame timestamp and non-live renders do not advance scrolling text or stateful simulations.
+Every node in the tree participates in four behaviors: activeness (`is_active()`), visibility tracking (`update_visibility()` + `on_show()`/`on_hide()`), completion (`can_complete()` + `on_complete()` / `on_child_complete()`), and drawing (`draw(Canvas&, const Rect<float>&, const FrameContext&)`). A shared `FrameContext` (`frame_time`, `dt`, `read_only`) aligns all visible elements to a single frame clock and ensures non-live snapshot renders never mutate scroll offsets or simulation state.
 
 The elements fall into four roles:
 
 | Role | Types | What They Do |
 | :--- | :--- | :--- |
-| Content | Text, images, rectangles, analog clock, weather, 26 animations, custom lambdas | Draw the actual pixels on screen |
-| Composition | Flex (horizontal, vertical), overlay | Show multiple elements together and combine their activeness and completion |
-| Selection | Priority, sequence, random | Show one active element at a time and skip inactive ones |
-| Delegates | Timeout, repeat, padding | Wrap one element to constrain its timing, completions, or drawing bounds |
+| Content | `static_text`, `dynamic_text`, `time_text`, `image`, `rectangle`, `clock`, `weather`, `custom`, 26 procedural animations | Render content onto `Canvas` within parent bounds |
+| Composition | `flex` (`horizontal`, `vertical`), `overlay` | Arrange or stack multiple children and roll up activeness and completions |
+| Selection | `priority`, `sequence`, `random` | Show one active child at a time and skip inactive ones |
+| Delegates | `timeout`, `repeat`, `padding` | Wrap one child to constrain timing, repeat counts, or drawing bounds |
 
-Content elements cover static strings, sensor-driven dynamic strings, clock-formatted strings, scaled images, solid or gradient rectangles, an analog clock face, procedural animated weather icons, and 26 procedural animations organized across base/custom (`animation_element`), 2D pixel shaders (`animation_shader`), stateful/particle simulations (`animation_simulation`), 2D SDF animations (`animation_sdf`), and 3D renderers (`animation_3d`). A custom element lets YAML configurations supply their own drawing and activeness logic when a built-in element is not enough. Text elements automatically report themselves inactive when empty, and scrolling text reports completion at the end of each pass across the screen.
+- **Content elements**: Text elements (`TextElement`) cache measured `TextMetrics` to avoid redundant passes, report inactive when empty, pad scroll exit bounds by `weight` / `outline_width` / active `glow_radius`, and fire `on_complete` after each scroll pass (or after `scroll_overflow_pause`). `ClockElement` caches its static dial into a tight `RGBA8888_PREMUL` `Surface` (on small displays) and renders tapered SDF hands over it. `WeatherElement` evaluates procedural 17×17 SDF weather scenes with nocturnal palettes, motion, and localized geometry. Procedural animations are grouped into base/custom (`animation_element`), 2D shaders (`animation_shader`), stateful simulations (`animation_simulation`), 2D SDF effects (`animation_sdf`), and 3D polyhedra/blackhole raymarching (`animation_3d`).
+- **Composition containers**: `FlexElement` allocates space along row/column axes according to `flex_basis`, `flex_grow`, `flex_shrink`, `gap`, `justify_content`, and `collapse_inactive`. `OverlayElement` draws direct layers immediately or composites blended layers (`blend_mode`, `alpha`) through `Canvas::push_layer`.
+- **Selection containers**: `PriorityElement` picks the first active child; `SequenceElement` and `RandomElement` track history/queues and support optional `SelectTransition` animations (`slide_*` / `wipe_*` live-rendering via `ScopedTransform` + `ScopedClip`, and `fade` / `dissolve` compositing two temporary `SurfacePool` buffers with linear alpha or 4×4 Bayer ordered dithering).
+- **Delegates**: `TimeoutElement`, `RepeatElement`, and `PaddingElement` decorate a single child without modifying its implementation.
 
-Composition containers arrange several elements on screen at once, either stacked as an overlay or laid out along a row or column (`flex`, with `horizontal` and `vertical` shorthands). Flex containers can collapse inactive children so active ones expand, add gaps between siblings, align leftover space, and size children by fixed pixels or flex weights. Overlay containers draw layers directly when unblended or lazily allocate a single off-screen `ImageDisplay` canvas paired with `BlendDisplay` (a lightweight proxy that blends only drawn pixels using integer channel math for `normal`, `add`, `screen`, `multiply`, `lighten`, and `darken` modes with per-layer opacity). Each container also decides when it counts as active based on its children and how child completions roll up. By default, a container waits until every active, completable child finishes at least once before reporting completion itself, ignoring static or empty siblings.
-
-Selection containers hold multiple screens and show one at a time. A priority selector always picks the first active child in its list. Sequence and random selectors step through active screens, keep a short history to avoid repeating recent random picks, and support a queue for interrupting the normal rotation with urgent screens. By default, both advance automatically when the active screen finishes or becomes inactive. Any selector can also animate screen switches with an optional lazily allocated `SelectTransition`: `slide_*` and `wipe_*` keep both screens live-animating via shifted bounds and `ScopedDisplayClip` with zero heap buffers, while `fade` and `dissolve` render both live screens into temporary `ImageDisplay` buffers and composite them with alpha blending or 4x4 Bayer ordered dithering.
-
-Delegates wrap a single child to shape its timing or bounds without changing the child itself. A timeout wrapper sets a fixed duration, a minimum display time before a child's completion is accepted, or a hard maximum time limit. A repeat wrapper waits until its child completes a set number of times before reporting completion upward. A padding wrapper insets the child's drawing area by configurable margins on any side.
-
-The Dishwasher screen in `elements.yaml` shows how these roles compose without extra automation scripts:
+The Dishwasher screen in `elements.yaml` illustrates how roles compose without custom scripts:
 
 ```mermaid
 flowchart TD
@@ -58,44 +127,30 @@ flowchart TD
     Vert --> Line2["Scrolling Notification Line"]
 ```
 
-If both dishwasher sensors are empty, the vertical container reports inactive and the random selector skips the screen altogether. When one or both lines have text, the vertical container waits for every active line to finish scrolling, letting shorter lines loop while longer ones finish. The repeat wrapper waits for two full cycles, the timeout ensures the screen never stays up past 30 seconds, and the selector moves on to another screen automatically.
+If both dishwasher sensors are empty, the vertical container reports inactive and the random selector skips the screen altogether. When one or both lines have text, the vertical container waits for every active line to finish scrolling, `repeat` counts two cycles, `timeout` caps display time at 30 seconds, and the selector advances automatically.
 
 ## From YAML to Flash
 
-At compile time, a central registry maps each element type name to its YAML schema and code generator. Container and delegate schemas reference the registry recursively, so elements can nest to any depth while each type remains self-contained.
+At compile time, `element_registry.py` maps each element type name to its schema and async code generator:
 
-Automations attached to elements (such as showing, hiding, completing, or changing screens) are built in a deferred pass after the entire element tree exists. Because every element is already registered before any action is resolved, a trigger can safely target an ancestor, a child, or a sibling defined later in the YAML file without circular dependency issues.
+- **Finite validation & Flash safety**: `shared.finite_float_range` rejects `NaN` and `Inf` on unbounded float YAML options (`scale`, `speed`, `font_size`, `scroll_speed`, `length`, `flex_grow`, `fraction`). `font.py` rejects `SdfGlyph` bitmaps exceeding `uint8_t` (`255`) or metrics exceeding `int16_t` (`-32768..32767`). `animation_3d.py` validates mesh index bounds (`<= 256` vertices, `<= 65534` edges).
+- **Deduplicated Flash tables**: `color.py` converts declarative palettes and harmony modifiers into deduplicated Flash `ColorScheme` LUTs (`hue_offset`, `sweep`, `gradient`, `mirror`, `sequence`). `animation_data.py` + `animation_3d.py` emit deduplicated `PROGMEM` vertex, edge, face, normal, and face-edge adjacency tables.
+- **Deferred automations**: Triggers (`on_show`, `on_hide`, `on_change`, `on_complete`) are built in a deferred pass (`CoroPriority.AUTOMATION`) once every element ID in the tree is declared, avoiding forward-reference ordering restrictions.
 
-Visual lookup tables are computed in Python during compilation as well. Color schemes convert palettes and gradient modifiers into smooth HSV gradients and emit deduplicated lookup tables into flash. Similarly, 3D polyhedral meshes are exported with deduplicated faces, edges, normals, and precomputed face-edge adjacency tables so the device renders 3D shapes with zero runtime mesh construction.
+## Runtime Loops, Concurrency & Live Web Preview
 
-## How the Engine Runs
+Two runtime loops drive `ElementComponent`:
 
-Two separate loops drive the tree at runtime:
+1. **Control loop (`ElementComponent::loop`)**: Runs on ESPHome's main loop, maintains `web_handler_->poll(now)`, reconciles prior visibility changes, runs `update_state(ctx)` across selectors and timers, and propagates new visibility (`on_show` / `on_hide`) before the next draw.
+2. **Render loop (`draw_locked_`)**: Triggered by ESPHome's `DisplayPage` writer (`display_writer_t`), clears `Surface`, draws the visible tree via `Canvas`, and calls `Surface::flush_to(display)` once.
 
-1. **Control loop**: Runs continuously on ESPHome's main loop to reconcile visibility, evaluate selectors and timeouts, and fire lifecycle transitions.
-2. **Render loop**: Runs whenever the physical display refreshes, clearing the frame and walking down only the active, visible branch.
+**Thread safety**: A recursive `ElementMutex` (`mutex.h`, accessible via `ElementComponent::lock()` and `Element::lock_component_()`) synchronizes the control loop, display refresh, runtime YAML setters across `Element` subclasses, and HTTP web preview handlers. `ElementComponent::enabled_` uses atomic acquire/release ordering so callers can short-circuit cleanly.
 
-Inside each control loop tick, visibility is updated both before and after element state updates:
-
-1. **Reconcile prior changes**: Update visibility first so any screen switch triggered externally or during the previous frame hides the old screen before timers check elapsed time.
-2. **Update state**: Let priority selectors pick the highest-priority active child, let sequence or random selectors move off screens that became inactive, and let timeout wrappers check if their timer expired.
-3. **Propagate new visibility**: Update visibility again so any screen switch made during state updates triggers hide and show transitions before the next frame draws.
-
-When an element transitions into view, its show hook resets timers, scroll positions, repeat counters, and animation clocks. When it leaves view, its hide hook lets stateful effects release temporary memory.
-
-## Rendering and Bounds
-
-Layout containers and padding delegates pass a bounding rectangle directly to their children along with the target display, avoiding intermediate wrapper objects. When a flex container draws, it allocates space along its main axis according to each child's flex basis, grow/shrink weights, gaps, and justification, then passes each active child's sub-rectangle downward. Padding delegates shrink that rectangle by their configured edge insets. Leaf elements draw directly onto the display within their given bounds and activate native display clipping only when needed. Both `OverlayBlender` and `SelectTransition` remain null pointers unless configured in YAML, adding zero heap allocations and zero inner-loop overhead when unused.
-
-Text and images position themselves using an anchor (a relative fraction of the bounding rectangle plus a pixel offset) combined with alignment. Text elements cache their measured bounds until their string or origin changes and scroll smoothly across their bounds based on elapsed time. Images either draw at native resolution or downsample on the fly using box filtering. Animations advance relative to the moment they became visible, scaled by their speed setting.
-
-If ESPHome's web server is enabled, `ElementComponent` also exposes a live `/preview` `<canvas>` page backed by a `/stream` binary feed. When a viewer connects, live display rendering routes through a lightweight `CaptureDisplay` proxy to capture RGB565 pixels in a single pass, compresses each changed frame with PackBits RLE (falling back to raw RGB565 if smaller), and streams it non-blockingly over HTTP without re-rendering on the web server task.
+**Live Web Preview (`/preview` & `/stream`)**: When `USE_WEBSERVER` is enabled, `ElementComponentHandler` captures changed frames straight from the rendered `Surface` via `copy_rgb565_to` without re-rendering the tree, deduplicates unchanged frames, encodes packets with a 10-byte header (`0x45`, format, `uint16_t width`, `uint16_t height`, `uint32_t payload_len` supporting `320x480`+ frames) choosing PackBits RLE when smaller than raw RGB565, and streams non-blockingly over HTTP (refreshing ESP32 socket stall timers on every partial `send()`). Non-ESP32 HTTP requests acquire `component_->lock()` before reading shared encoded buffers or rendering a `read_only` snapshot.
 
 ## Events and Completion Bubbling
 
-Control and drawing flow top-down, while completion flows bottom-up from children to parents. Whenever an element completes, it runs any user automations attached to it and then notifies its parent.
-
-Each parent decides what to do with that notification. A vertical or horizontal container tracks which active, completable children have finished and fires completion once all of them are done. A repeat wrapper counts those completions until its target count is met. A timeout wrapper lets the completion through only once its minimum duration has passed. Finally, a sequence or random selector checks that the completing screen is still the active one, and if auto-advance is enabled, switches to the next active screen.
+Control and drawing flow top-down, while completion bubbles bottom-up from leaves to parents. Whenever an element completes, it executes its `on_complete` automations and notifies its parent via `on_child_complete()`: containers wait until all active completable children finish, `RepeatElement` counts cycles, `TimeoutElement` enforces minimum duration, and auto-advancing `SequenceElement` / `RandomElement` containers transition to the next active screen.
 
 ```mermaid
 sequenceDiagram

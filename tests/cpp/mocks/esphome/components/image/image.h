@@ -51,8 +51,8 @@ class Image : public display::BaseImage {
   mutable int pixel_reads = 0;
 
  protected:
-  int get_width_internal() override { return width_; }
-  int get_height_internal() override { return height_; }
+  int get_width_internal() const override { return width_; }
+  int get_height_internal() const override { return height_; }
 
   int width_;
   int height_;

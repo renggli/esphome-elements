@@ -4,7 +4,6 @@
 #include <cstdint>
 
 #include "element.h"
-#include "esphome/components/display/display.h"
 #include "esphome/components/time/real_time_clock.h"
 
 namespace esphome::elements {
@@ -76,7 +75,7 @@ class ClockElement : public Element {
   /// Returns true when the backing clock has a valid synced time.
   bool is_active() override;
   void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
  protected:
@@ -97,7 +96,7 @@ class ClockElement : public Element {
   float center_radius_ = 0.055f;
 
   uint32_t dial_version_ = 1;
-  RAMBuffer<uint8_t> dial_cache_;
+  Surface dial_cache_;
   int dial_cache_bounds_w_ = 0;
   int dial_cache_bounds_h_ = 0;
   int dial_cache_box_w_ = 0;

@@ -12,7 +12,7 @@ TEST(Geometry, PointEquality) {
 }
 
 TEST(Geometry, AnchorGetWithOriginOffsetsAndFractions) {
-  display::Rect bounds(10, 20, 100, 50);
+  Rect<int> bounds{10, 20, 100, 50};
 
   Anchor center;
   EXPECT_EQ(center.get(bounds), (Point<int>{.x = 60, .y = 45}));

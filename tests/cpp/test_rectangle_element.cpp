@@ -43,44 +43,44 @@ TEST(RectangleElement, TypeNameAndSolidFill) {
   RectangleElement rect(nullptr, nullptr);
   EXPECT_EQ(std::string(rect.get_type_name()), "rectangle");
 
-  MockDisplay disp(16, 16);
-  display::Rect bounds(3, 4, 5, 6);
+  TestCanvas canvas(16, 16);
+  Rect<float> bounds{3, 4, 5, 6};
 
   // Default rectangle without explicit fill or border draws nothing.
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.pixel_count_in(bounds), 0);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(bounds), 0);
 
-  disp.clear_records();
+  canvas.clear();
   rect.set_fill_scheme(&kFillScheme);
-  rect.draw(disp, bounds, make_ctx());
+  rect.draw(canvas, bounds, make_ctx());
 
-  EXPECT_EQ(disp.pixel_count_in(bounds), 30);
-  EXPECT_FALSE(disp.has_pixels_outside(bounds));
-  EXPECT_EQ(disp.get_pixel(3, 4), kFillColor);
-  EXPECT_EQ(disp.get_pixel(7, 9), kFillColor);
+  EXPECT_EQ(canvas.pixel_count_in(bounds), 30);
+  EXPECT_FALSE(canvas.has_pixels_outside(bounds));
+  EXPECT_EQ(canvas.get_pixel(3, 4), kFillColor);
+  EXPECT_EQ(canvas.get_pixel(7, 9), kFillColor);
 
-  disp.clear_records();
+  canvas.clear();
   rect.set_fill_scheme(nullptr);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.pixel_count_in(bounds), 0);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(bounds), 0);
 }
 
 TEST(RectangleElement, EmptyAndZeroBoundsAreNoOps) {
   RectangleElement rect(nullptr, nullptr);
   rect.set_fill_scheme(&kTestGradient);
 
-  MockDisplay disp(8, 8);
-  rect.draw(disp, display::Rect(0, 0, 0, 4), make_ctx());
-  rect.draw(disp, display::Rect(0, 0, 4, 0), make_ctx());
-  rect.draw(disp, display::Rect(0, 0, -2, 4), make_ctx());
-  rect.draw(disp, display::Rect(0, 0, 4, -2), make_ctx());
+  TestCanvas canvas(8, 8);
+  rect.draw(canvas, Rect<float>{0, 0, 0, 4}, make_ctx());
+  rect.draw(canvas, Rect<float>{0, 0, 4, 0}, make_ctx());
+  rect.draw(canvas, Rect<float>{0, 0, -2, 4}, make_ctx());
+  rect.draw(canvas, Rect<float>{0, 0, 4, -2}, make_ctx());
 
-  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 8, 8)), 0);
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
 }
 
 TEST(RectangleElement, GradientDirections) {
-  MockDisplay disp(16, 16);
-  display::Rect bounds(2, 3, 5, 5);
+  TestCanvas canvas(16, 16);
+  Rect<float> bounds{2, 3, 5, 5};
   const Color start = kGradientStops[0];
   const Color mid = kGradientStops[1];
   const Color end = kGradientStops[2];
@@ -90,72 +90,72 @@ TEST(RectangleElement, GradientDirections) {
 
   // Horizontal: left edge start, right edge end, constant vertically.
   rect.set_fill_direction(GradientDirection::HORIZONTAL);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.get_pixel(2, 3), start);
-  EXPECT_EQ(disp.get_pixel(2, 7), start);
-  EXPECT_EQ(disp.get_pixel(4, 5), mid);
-  EXPECT_EQ(disp.get_pixel(6, 3), end);
-  EXPECT_EQ(disp.get_pixel(6, 7), end);
-  EXPECT_FALSE(disp.has_pixels_outside(bounds));
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(2, 3), start);
+  EXPECT_EQ(canvas.get_pixel(2, 7), start);
+  EXPECT_EQ(canvas.get_pixel(4, 5), mid);
+  EXPECT_EQ(canvas.get_pixel(6, 3), end);
+  EXPECT_EQ(canvas.get_pixel(6, 7), end);
+  EXPECT_FALSE(canvas.has_pixels_outside(bounds));
 
   // Vertical: top edge start, bottom edge end, constant horizontally.
-  disp.clear_records();
+  canvas.clear();
   rect.set_fill_direction(GradientDirection::VERTICAL);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.get_pixel(2, 3), start);
-  EXPECT_EQ(disp.get_pixel(6, 3), start);
-  EXPECT_EQ(disp.get_pixel(4, 5), mid);
-  EXPECT_EQ(disp.get_pixel(2, 7), end);
-  EXPECT_EQ(disp.get_pixel(6, 7), end);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(2, 3), start);
+  EXPECT_EQ(canvas.get_pixel(6, 3), start);
+  EXPECT_EQ(canvas.get_pixel(4, 5), mid);
+  EXPECT_EQ(canvas.get_pixel(2, 7), end);
+  EXPECT_EQ(canvas.get_pixel(6, 7), end);
 
   // Diagonal: top-left start, center mid, bottom-right end.
-  disp.clear_records();
+  canvas.clear();
   rect.set_fill_direction(GradientDirection::DIAGONAL);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.get_pixel(2, 3), start);
-  EXPECT_EQ(disp.get_pixel(4, 5), mid);
-  EXPECT_EQ(disp.get_pixel(6, 7), end);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(2, 3), start);
+  EXPECT_EQ(canvas.get_pixel(4, 5), mid);
+  EXPECT_EQ(canvas.get_pixel(6, 7), end);
 
   // Radial: center start, corners end.
-  disp.clear_records();
+  canvas.clear();
   rect.set_fill_direction(GradientDirection::RADIAL);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.get_pixel(4, 5), start);
-  EXPECT_EQ(disp.get_pixel(2, 3), end);
-  EXPECT_EQ(disp.get_pixel(6, 7), end);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(4, 5), start);
+  EXPECT_EQ(canvas.get_pixel(2, 3), end);
+  EXPECT_EQ(canvas.get_pixel(6, 7), end);
 
   // Conic: clockwise from top-center (0.0 -> 0.25 -> 0.5 -> 0.75).
-  disp.clear_records();
+  canvas.clear();
   rect.set_fill_scheme(&kConicGradient);
   rect.set_fill_direction(GradientDirection::CONIC);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.get_pixel(4, 3), kConicStops[0]);
-  EXPECT_EQ(disp.get_pixel(6, 5), kConicStops[1]);
-  EXPECT_EQ(disp.get_pixel(4, 7), kConicStops[2]);
-  EXPECT_EQ(disp.get_pixel(2, 5), kConicStops[3]);
-  EXPECT_EQ(disp.get_pixel(4, 5), kConicStops[0]);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(4, 3), kConicStops[0]);
+  EXPECT_EQ(canvas.get_pixel(6, 5), kConicStops[1]);
+  EXPECT_EQ(canvas.get_pixel(4, 7), kConicStops[2]);
+  EXPECT_EQ(canvas.get_pixel(2, 5), kConicStops[3]);
+  EXPECT_EQ(canvas.get_pixel(4, 5), kConicStops[0]);
 }
 
 TEST(RectangleElement, SinglePixelDimensionsDoNotDivideByZero) {
   RectangleElement rect(nullptr, nullptr);
   rect.set_fill_scheme(&kTestGradient);
-  MockDisplay disp(8, 8);
+  TestCanvas canvas(8, 8);
 
   for (auto dir : {GradientDirection::HORIZONTAL, GradientDirection::VERTICAL,
                    GradientDirection::DIAGONAL, GradientDirection::RADIAL,
                    GradientDirection::CONIC}) {
-    disp.clear_records();
+    canvas.clear();
     rect.set_fill_direction(dir);
-    rect.draw(disp, display::Rect(1, 1, 1, 1), make_ctx());
-    EXPECT_EQ(disp.get_pixel(1, 1), kGradientStops[0]);
+    rect.draw(canvas, Rect<float>{1, 1, 1, 1}, make_ctx());
+    EXPECT_EQ(canvas.get_pixel(1, 1), kGradientStops[0]);
 
-    disp.clear_records();
-    rect.draw(disp, display::Rect(2, 1, 4, 1), make_ctx());
-    EXPECT_EQ(disp.pixel_count_in(display::Rect(2, 1, 4, 1)), 4);
+    canvas.clear();
+    rect.draw(canvas, Rect<float>{2, 1, 4, 1}, make_ctx());
+    EXPECT_EQ(canvas.pixel_count_in(Rect<int>{2, 1, 4, 1}), 4);
 
-    disp.clear_records();
-    rect.draw(disp, display::Rect(1, 2, 1, 4), make_ctx());
-    EXPECT_EQ(disp.pixel_count_in(display::Rect(1, 2, 1, 4)), 4);
+    canvas.clear();
+    rect.draw(canvas, Rect<float>{1, 2, 1, 4}, make_ctx());
+    EXPECT_EQ(canvas.pixel_count_in(Rect<int>{1, 2, 1, 4}), 4);
   }
 }
 
@@ -172,16 +172,16 @@ TEST(RectangleElement, OverlayBlendIntegration) {
 
   OverlayElement overlay(nullptr, nullptr);
   overlay.add_element(&bg);
-  overlay.add_element(&fg, OverlayItem{BlendMode::ADD, 128});
+  overlay.add_element(&fg, OverlayItem{BlendMode::ADD, 0.5f});
 
-  MockDisplay disp(3, 2);
-  overlay.draw(disp, display::Rect(0, 0, 3, 2), make_ctx());
+  TestCanvas canvas(3, 2);
+  overlay.draw(canvas, Rect<float>{0, 0, 3, 2}, make_ctx());
 
-  // ADD clamps dst+src before opacity lerp:
-  // x=0 (src.r=16): ADD(100,16)=116 -> lerp(100,116,128/255) ≈ 108.
-  // x=2 (src.r=255): ADD(100,255)=255 -> lerp(100,255,128/255) ≈ 178.
-  Color left = disp.get_pixel(0, 0);
-  Color right = disp.get_pixel(2, 0);
+  // ADD clamps dst+src before alpha lerp:
+  // x=0 (src.r=16): ADD(100,16)=116 -> lerp(100,116,0.5) ≈ 108.
+  // x=2 (src.r=255): ADD(100,255)=255 -> lerp(100,255,0.5) ≈ 178.
+  Color left = canvas.get_pixel(0, 0);
+  Color right = canvas.get_pixel(2, 0);
   EXPECT_GE(left.r, 106);
   EXPECT_LE(left.r, 110);
   EXPECT_GE(right.r, 175);
@@ -193,55 +193,56 @@ TEST(RectangleElement, DisjointParentClipDrawsZeroPixels) {
   RectangleElement rect(nullptr, nullptr);
   rect.set_fill_scheme(&kWhiteScheme);
 
-  MockDisplay disp(10, 10);
-  disp.start_clipping(display::Rect(0, 0, 4, 10));
-  rect.draw(disp, display::Rect(6, 0, 4, 10), make_ctx());
-  disp.end_clipping();
-  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 10, 10)), 0);
+  TestCanvas canvas(10, 10);
+  {
+    auto clip = canvas->push_clip(Rect<float>{0, 0, 4, 10});
+    rect.draw(canvas, Rect<float>{6, 0, 4, 10}, make_ctx());
+  }
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 10, 10}), 0);
 }
 
 TEST(RectangleElement, BorderOnlyAndWidths) {
-  const display::Rect bounds(2, 3, 6, 5);
-  MockDisplay disp(12, 12);
+  const Rect<float> bounds{2, 3, 6, 5};
+  TestCanvas canvas(12, 12);
 
   RectangleElement rect(nullptr, nullptr);
   rect.set_border_scheme(&kRedScheme);
 
   // Default border_width = 1 draws only the 1px perimeter (6*5 - 4*3 = 18).
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_FALSE(disp.has_pixels_outside(bounds));
-  EXPECT_EQ(disp.pixel_count_in(bounds), 18);
-  EXPECT_EQ(disp.pixel_count_in(display::Rect(3, 4, 4, 3)), 0);
-  EXPECT_EQ(disp.get_pixel(2, 3), kRedColor);
-  EXPECT_EQ(disp.get_pixel(7, 7), kRedColor);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_FALSE(canvas.has_pixels_outside(bounds));
+  EXPECT_EQ(canvas.pixel_count_in(bounds), 18);
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{3, 4, 4, 3}), 0);
+  EXPECT_EQ(canvas.get_pixel(2, 3), kRedColor);
+  EXPECT_EQ(canvas.get_pixel(7, 7), kRedColor);
 
   // border_width = 2 leaves a 2x1 interior untouched (6*5 - 2*1 = 28).
-  disp.clear_records();
+  canvas.clear();
   rect.set_border_width(2);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.pixel_count_in(bounds), 28);
-  EXPECT_EQ(disp.get_pixel(4, 5), Color::BLACK);
-  EXPECT_EQ(disp.get_pixel(5, 5), Color::BLACK);
-  EXPECT_EQ(disp.get_pixel(3, 4), kRedColor);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(bounds), 28);
+  EXPECT_EQ(canvas.get_pixel(4, 5), Color::BLACK);
+  EXPECT_EQ(canvas.get_pixel(5, 5), Color::BLACK);
+  EXPECT_EQ(canvas.get_pixel(3, 4), kRedColor);
 
   // border_width = 0 draws nothing.
-  disp.clear_records();
+  canvas.clear();
   rect.set_border_width(0);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.pixel_count_in(bounds), 0);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(bounds), 0);
 
   // border_width larger than half bounds fills the entire bounds.
-  disp.clear_records();
+  canvas.clear();
   rect.set_border_width(10);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.pixel_count_in(bounds), 30);
-  EXPECT_EQ(disp.get_pixel(4, 5), kRedColor);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(bounds), 30);
+  EXPECT_EQ(canvas.get_pixel(4, 5), kRedColor);
 
   // set_border_scheme(nullptr) disables border drawing.
-  disp.clear_records();
+  canvas.clear();
   rect.set_border_scheme(nullptr);
-  rect.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.pixel_count_in(bounds), 0);
+  rect.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(bounds), 0);
 }
 
 TEST(RectangleElement, FillAndBorderCombined) {
@@ -250,47 +251,47 @@ TEST(RectangleElement, FillAndBorderCombined) {
   static constexpr Color kSolidBorder(200, 100, 50);
   static const ColorScheme kSolidBorderScheme(&kSolidBorder, 1);
 
-  const display::Rect bounds(1, 1, 8, 6);
-  MockDisplay disp(12, 12);
+  const Rect<float> bounds{1, 1, 8, 6};
+  TestCanvas canvas(12, 12);
 
   RectangleElement rect(nullptr, nullptr);
   rect.set_fill_scheme(&kSolidFillScheme);
   rect.set_border_scheme(&kSolidBorderScheme);
   rect.set_border_width(2);
-  rect.draw(disp, bounds, make_ctx());
+  rect.draw(canvas, bounds, make_ctx());
 
-  EXPECT_FALSE(disp.has_pixels_outside(bounds));
-  EXPECT_EQ(disp.pixel_count_in(bounds), 48);
-  for (int ly = 0; ly < bounds.h; ++ly) {
-    for (int lx = 0; lx < bounds.w; ++lx) {
+  EXPECT_FALSE(canvas.has_pixels_outside(bounds));
+  EXPECT_EQ(canvas.pixel_count_in(bounds), 48);
+  for (int ly = 0; ly < 6; ++ly) {
+    for (int lx = 0; lx < 8; ++lx) {
       const bool is_border = lx < 2 || lx >= 6 || ly < 2 || ly >= 4;
-      EXPECT_EQ(disp.get_pixel(bounds.x + lx, bounds.y + ly),
+      EXPECT_EQ(canvas.get_pixel(1 + lx, 1 + ly),
                 is_border ? kSolidBorder : kSolidFill);
     }
   }
 
   // Gradient fill keeps full-bounds coordinates when masked by a border.
-  disp.clear_records();
-  const display::Rect grad_bounds(0, 0, 5, 5);
+  canvas.clear();
+  const Rect<float> grad_bounds{0, 0, 5, 5};
   rect.set_fill_scheme(&kTestGradient);
   rect.set_fill_direction(GradientDirection::HORIZONTAL);
   rect.set_border_width(1);
-  rect.draw(disp, grad_bounds, make_ctx());
+  rect.draw(canvas, grad_bounds, make_ctx());
 
-  EXPECT_EQ(disp.get_pixel(0, 2), kSolidBorder);
-  EXPECT_EQ(disp.get_pixel(4, 2), kSolidBorder);
-  EXPECT_EQ(disp.get_pixel(1, 2), kTestGradient.get_color(0.25f));
-  EXPECT_EQ(disp.get_pixel(2, 2), kTestGradient.get_color(0.50f));
-  EXPECT_EQ(disp.get_pixel(3, 2), kTestGradient.get_color(0.75f));
+  EXPECT_EQ(canvas.get_pixel(0, 2), kSolidBorder);
+  EXPECT_EQ(canvas.get_pixel(4, 2), kSolidBorder);
+  EXPECT_EQ(canvas.get_pixel(1, 2), kTestGradient.get_color(0.25f));
+  EXPECT_EQ(canvas.get_pixel(2, 2), kTestGradient.get_color(0.50f));
+  EXPECT_EQ(canvas.get_pixel(3, 2), kTestGradient.get_color(0.75f));
 
   // Border covering the entire rect omits the fill without leaking.
-  disp.clear_records();
+  canvas.clear();
   rect.set_fill_scheme(&kSolidFillScheme);
   rect.set_border_width(3);
-  rect.draw(disp, grad_bounds, make_ctx());
+  rect.draw(canvas, grad_bounds, make_ctx());
   for (int y = 0; y < 5; ++y) {
     for (int x = 0; x < 5; ++x) {
-      EXPECT_EQ(disp.get_pixel(x, y), kSolidBorder);
+      EXPECT_EQ(canvas.get_pixel(x, y), kSolidBorder);
     }
   }
 }
@@ -307,15 +308,15 @@ TEST(RectangleElement, GradientBordersSharpAndRounded) {
     rect.set_border_direction(GradientDirection::HORIZONTAL);
     rect.set_border_width(1);
 
-    MockDisplay disp(5, 5);
-    rect.draw(disp, display::Rect(0, 0, 5, 5), make_ctx());
+    TestCanvas canvas(5, 5);
+    rect.draw(canvas, Rect<float>{0, 0, 5, 5}, make_ctx());
 
-    EXPECT_EQ(disp.get_pixel(0, 0), kBorderGradient.get_color(0.0f));
-    EXPECT_EQ(disp.get_pixel(2, 0), kBorderGradient.get_color(0.5f));
-    EXPECT_EQ(disp.get_pixel(4, 0), kBorderGradient.get_color(1.0f));
-    EXPECT_EQ(disp.get_pixel(0, 2), kBorderGradient.get_color(0.0f));
-    EXPECT_EQ(disp.get_pixel(4, 2), kBorderGradient.get_color(1.0f));
-    EXPECT_EQ(disp.get_pixel(2, 2), kInnerCol);
+    EXPECT_EQ(canvas.get_pixel(0, 0), kBorderGradient.get_color(0.0f));
+    EXPECT_EQ(canvas.get_pixel(2, 0), kBorderGradient.get_color(0.5f));
+    EXPECT_EQ(canvas.get_pixel(4, 0), kBorderGradient.get_color(1.0f));
+    EXPECT_EQ(canvas.get_pixel(0, 2), kBorderGradient.get_color(0.0f));
+    EXPECT_EQ(canvas.get_pixel(4, 2), kBorderGradient.get_color(1.0f));
+    EXPECT_EQ(canvas.get_pixel(2, 2), kInnerCol);
   }
 
   // Rounded 11x11 independent fill (VERTICAL) and border (CONIC) gradients.
@@ -328,20 +329,20 @@ TEST(RectangleElement, GradientBordersSharpAndRounded) {
     rect.set_border_width(2);
     rect.set_border_radius(4);
 
-    MockDisplay disp(11, 11);
-    rect.draw(disp, display::Rect(0, 0, 11, 11), make_ctx());
-    EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(10, 10), Color::BLACK);
+    TestCanvas canvas(11, 11);
+    rect.draw(canvas, Rect<float>{0, 0, 11, 11}, make_ctx());
+    EXPECT_EQ(canvas.get_pixel(0, 0), Color::BLACK);
+    EXPECT_EQ(canvas.get_pixel(10, 10), Color::BLACK);
     // Border follows clockwise conic sweep independently of fill.
-    EXPECT_EQ(disp.get_pixel(5, 0), kConicStops[0]);
-    EXPECT_EQ(disp.get_pixel(10, 5), kConicStops[1]);
-    EXPECT_EQ(disp.get_pixel(5, 10), kConicStops[2]);
-    EXPECT_EQ(disp.get_pixel(0, 5), kConicStops[3]);
+    EXPECT_EQ(canvas.get_pixel(5, 0), kConicStops[0]);
+    EXPECT_EQ(canvas.get_pixel(10, 5), kConicStops[1]);
+    EXPECT_EQ(canvas.get_pixel(5, 10), kConicStops[2]);
+    EXPECT_EQ(canvas.get_pixel(0, 5), kConicStops[3]);
     // Interior follows vertical fill independently of conic border.
-    EXPECT_EQ(disp.get_pixel(3, 5), kTestGradient.get_color(0.5f));
-    EXPECT_EQ(disp.get_pixel(7, 5), kTestGradient.get_color(0.5f));
-    EXPECT_EQ(disp.get_pixel(5, 2), kTestGradient.get_color(0.2f));
-    EXPECT_EQ(disp.get_pixel(5, 8), kTestGradient.get_color(0.8f));
+    EXPECT_EQ(canvas.get_pixel(3, 5), kTestGradient.get_color(0.5f));
+    EXPECT_EQ(canvas.get_pixel(7, 5), kTestGradient.get_color(0.5f));
+    EXPECT_EQ(canvas.get_pixel(5, 2), kTestGradient.get_color(0.2f));
+    EXPECT_EQ(canvas.get_pixel(5, 8), kTestGradient.get_color(0.8f));
   }
 }
 
@@ -365,10 +366,10 @@ TEST(RectangleElement, ZeroOverdrawUnderOverlayBlend) {
 
     OverlayElement overlay(nullptr, nullptr);
     overlay.add_element(&bg);
-    overlay.add_element(&fg, OverlayItem{BlendMode::ADD, 128});
+    overlay.add_element(&fg, OverlayItem{BlendMode::ADD, 0.5f});
 
-    MockDisplay disp(12, 12);
-    overlay.draw(disp, display::Rect(0, 0, 12, 12), make_ctx());
+    TestCanvas canvas(12, 12);
+    overlay.draw(canvas, Rect<float>{0, 0, 12, 12}, make_ctx());
 
     const Color expected_border =
         blend_color(kBgCol, kBorderCol, BlendMode::ADD, 128);
@@ -376,18 +377,18 @@ TEST(RectangleElement, ZeroOverdrawUnderOverlayBlend) {
         blend_color(kBgCol, kFillCol, BlendMode::ADD, 128);
 
     if (radius == 0) {
-      EXPECT_EQ(disp.get_pixel(0, 0), expected_border);
-      EXPECT_EQ(disp.get_pixel(11, 0), expected_border);
-      EXPECT_EQ(disp.get_pixel(0, 11), expected_border);
-      EXPECT_EQ(disp.get_pixel(11, 11), expected_border);
-      EXPECT_EQ(disp.get_pixel(1, 1), expected_border);
-      EXPECT_EQ(disp.get_pixel(5, 5), expected_fill);
+      EXPECT_EQ(canvas.get_pixel(0, 0), expected_border);
+      EXPECT_EQ(canvas.get_pixel(11, 0), expected_border);
+      EXPECT_EQ(canvas.get_pixel(0, 11), expected_border);
+      EXPECT_EQ(canvas.get_pixel(11, 11), expected_border);
+      EXPECT_EQ(canvas.get_pixel(1, 1), expected_border);
+      EXPECT_EQ(canvas.get_pixel(5, 5), expected_fill);
     } else {
-      EXPECT_EQ(disp.get_pixel(0, 0), kBgCol);
-      EXPECT_EQ(disp.get_pixel(4, 0), expected_border);
-      EXPECT_EQ(disp.get_pixel(2, 1), expected_border);
-      EXPECT_EQ(disp.get_pixel(1, 2), expected_border);
-      EXPECT_EQ(disp.get_pixel(5, 5), expected_fill);
+      EXPECT_EQ(canvas.get_pixel(0, 0), kBgCol);
+      EXPECT_EQ(canvas.get_pixel(4, 0), expected_border);
+      EXPECT_EQ(canvas.get_pixel(2, 1), expected_border);
+      EXPECT_EQ(canvas.get_pixel(1, 2), expected_border);
+      EXPECT_EQ(canvas.get_pixel(5, 5), expected_fill);
     }
   }
 
@@ -401,14 +402,15 @@ TEST(RectangleElement, ZeroOverdrawUnderOverlayBlend) {
 
   OverlayElement overlay(nullptr, nullptr);
   overlay.add_element(&bg);
-  overlay.add_element(&border_only, OverlayItem{BlendMode::ADD, 128});
+  overlay.add_element(&border_only, OverlayItem{BlendMode::ADD, 0.5f});
 
-  MockDisplay disp(10, 10);
-  overlay.draw(disp, display::Rect(0, 0, 10, 10), make_ctx());
-  EXPECT_EQ(disp.get_pixel(0, 0), kBgCol);
-  EXPECT_EQ(disp.get_pixel(5, 5), kBgCol);
-  EXPECT_EQ(disp.get_pixel(4, 0),
-            blend_color(kBgCol, kBorderCol, BlendMode::ADD, 128));
+  TestCanvas canvas(10, 10);
+  overlay.draw(canvas, Rect<float>{0, 0, 10, 10}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(0, 0), kBgCol);
+  EXPECT_EQ(canvas.get_pixel(5, 5), kBgCol);
+  Color edge = canvas.get_pixel(4, 0);
+  EXPECT_GE(edge.r, 108);
+  EXPECT_LE(edge.r, 112);
 }
 
 TEST(RectangleElement, RoundedCornersFillAndBorder) {
@@ -424,19 +426,22 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
     rect.set_fill_scheme(&kRoundedFillScheme);
     rect.set_border_radius(2);
 
-    MockDisplay disp(10, 10);
-    rect.draw(disp, display::Rect(0, 0, 10, 10), make_ctx());
-    EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(9, 0), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(0, 9), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(9, 9), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(1, 0), kRoundedFill);
-    EXPECT_EQ(disp.get_pixel(0, 1), kRoundedFill);
-    EXPECT_EQ(disp.get_pixel(5, 5), kRoundedFill);
+    TestCanvas canvas(10, 10);
+    rect.draw(canvas, Rect<float>{0, 0, 10, 10}, make_ctx());
+    EXPECT_LT(canvas.get_pixel(0, 0).b, kRoundedFill.b);
+    EXPECT_LT(canvas.get_pixel(9, 0).b, kRoundedFill.b);
+    EXPECT_LT(canvas.get_pixel(0, 9).b, kRoundedFill.b);
+    EXPECT_LT(canvas.get_pixel(9, 9).b, kRoundedFill.b);
+    EXPECT_GE(canvas.get_pixel(1, 0).b, 80);
+    EXPECT_LE(canvas.get_pixel(1, 0).b, kRoundedFill.b);
+    EXPECT_GE(canvas.get_pixel(0, 1).b, 80);
+    EXPECT_LE(canvas.get_pixel(0, 1).b, kRoundedFill.b);
+    EXPECT_EQ(canvas.get_pixel(2, 0), kRoundedFill);
+    EXPECT_EQ(canvas.get_pixel(5, 5), kRoundedFill);
     for (int y = 0; y < 10; ++y) {
       for (int x = 0; x < 10; ++x) {
-        EXPECT_EQ(disp.get_pixel(x, y), disp.get_pixel(9 - x, y));
-        EXPECT_EQ(disp.get_pixel(x, y), disp.get_pixel(x, 9 - y));
+        EXPECT_EQ(canvas.get_pixel(x, y), canvas.get_pixel(9 - x, y));
+        EXPECT_EQ(canvas.get_pixel(x, y), canvas.get_pixel(x, 9 - y));
       }
     }
   }
@@ -448,30 +453,30 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
     rect.set_border_width(1);
     rect.set_border_radius(5);
 
-    MockDisplay disp(10, 10);
-    rect.draw(disp, display::Rect(0, 0, 10, 10), make_ctx());
-    EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(1, 0), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(4, 4), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(5, 5), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(3, 0), kRoundedBorder);
-    EXPECT_EQ(disp.get_pixel(4, 0), kRoundedBorder);
-    EXPECT_EQ(disp.get_pixel(0, 3), kRoundedBorder);
-    EXPECT_EQ(disp.get_pixel(1, 1), kRoundedBorder);
+    TestCanvas canvas(10, 10);
+    rect.draw(canvas, Rect<float>{0, 0, 10, 10}, make_ctx());
+    EXPECT_EQ(canvas.get_pixel(0, 0), Color::BLACK);
+    EXPECT_EQ(canvas.get_pixel(1, 0), Color::BLACK);
+    EXPECT_EQ(canvas.get_pixel(4, 4), Color::BLACK);
+    EXPECT_EQ(canvas.get_pixel(5, 5), Color::BLACK);
+    EXPECT_GT(canvas.get_pixel(3, 0).r, 150);
+    EXPECT_GT(canvas.get_pixel(4, 0).r, 150);
+    EXPECT_GT(canvas.get_pixel(0, 3).r, 150);
+    EXPECT_GT(canvas.get_pixel(1, 1).r, 100);
     for (int y = 0; y < 10; ++y) {
       for (int x = 0; x < 10; ++x) {
-        EXPECT_EQ(disp.get_pixel(x, y), disp.get_pixel(9 - x, y));
-        EXPECT_EQ(disp.get_pixel(x, y), disp.get_pixel(x, 9 - y));
+        EXPECT_EQ(canvas.get_pixel(x, y), canvas.get_pixel(9 - x, y));
+        EXPECT_EQ(canvas.get_pixel(x, y), canvas.get_pixel(x, 9 - y));
       }
     }
 
     // Excessive border_radius clamps to half the shorter side (5).
-    MockDisplay disp_clamped(10, 10);
+    TestCanvas canvas_clamped(10, 10);
     rect.set_border_radius(100);
-    rect.draw(disp_clamped, display::Rect(0, 0, 10, 10), make_ctx());
+    rect.draw(canvas_clamped, Rect<float>{0, 0, 10, 10}, make_ctx());
     for (int y = 0; y < 10; ++y) {
       for (int x = 0; x < 10; ++x) {
-        EXPECT_EQ(disp_clamped.get_pixel(x, y), disp.get_pixel(x, y));
+        EXPECT_EQ(canvas_clamped.get_pixel(x, y), canvas.get_pixel(x, y));
       }
     }
   }
@@ -484,18 +489,18 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
     rect.set_border_width(2);
     rect.set_border_radius(4);
 
-    MockDisplay disp(12, 12);
-    rect.draw(disp, display::Rect(0, 0, 12, 12), make_ctx());
-    EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
-    EXPECT_EQ(disp.get_pixel(1, 1), kRoundedBorder);
-    EXPECT_EQ(disp.get_pixel(5, 0), kRoundedBorder);
-    EXPECT_EQ(disp.get_pixel(5, 1), kRoundedBorder);
-    EXPECT_EQ(disp.get_pixel(3, 3), kRoundedFill);
-    EXPECT_EQ(disp.get_pixel(8, 8), kRoundedFill);
+    TestCanvas canvas(12, 12);
+    rect.draw(canvas, Rect<float>{0, 0, 12, 12}, make_ctx());
+    EXPECT_EQ(canvas.get_pixel(0, 0), Color::BLACK);
+    EXPECT_GT(canvas.get_pixel(1, 1).r, 100);
+    EXPECT_EQ(canvas.get_pixel(5, 0), kRoundedBorder);
+    EXPECT_EQ(canvas.get_pixel(5, 1), kRoundedBorder);
+    EXPECT_EQ(canvas.get_pixel(3, 3), kRoundedFill);
+    EXPECT_EQ(canvas.get_pixel(8, 8), kRoundedFill);
     for (int y = 0; y < 12; ++y) {
       for (int x = 0; x < 12; ++x) {
-        EXPECT_EQ(disp.get_pixel(x, y), disp.get_pixel(11 - x, y));
-        EXPECT_EQ(disp.get_pixel(x, y), disp.get_pixel(x, 11 - y));
+        EXPECT_EQ(canvas.get_pixel(x, y), canvas.get_pixel(11 - x, y));
+        EXPECT_EQ(canvas.get_pixel(x, y), canvas.get_pixel(x, 11 - y));
       }
     }
   }
@@ -509,16 +514,17 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
     rect.set_border_width(4);
     rect.set_border_radius(2);
 
-    MockDisplay disp(12, 12);
-    rect.draw(disp, display::Rect(0, 0, 12, 12), make_ctx());
-    EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
+    TestCanvas canvas(12, 12);
+    rect.draw(canvas, Rect<float>{0, 0, 12, 12}, make_ctx());
+    EXPECT_GT(canvas.get_pixel(0, 0).r, 0);
+    EXPECT_LT(canvas.get_pixel(0, 0).r, kRoundedBorder.r);
     for (int y = 4; y < 8; ++y) {
       for (int x = 4; x < 8; ++x) {
-        EXPECT_EQ(disp.get_pixel(x, y), kRoundedFill);
+        EXPECT_EQ(canvas.get_pixel(x, y), kRoundedFill);
       }
     }
-    EXPECT_EQ(disp.get_pixel(3, 4), kRoundedBorder);
-    EXPECT_EQ(disp.get_pixel(4, 3), kRoundedBorder);
+    EXPECT_EQ(canvas.get_pixel(3, 4), kRoundedBorder);
+    EXPECT_EQ(canvas.get_pixel(4, 3), kRoundedBorder);
   }
 
   // Gradient + rounded corners + border (including odd height).
@@ -529,30 +535,30 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
     rect.set_border_width(1);
     rect.set_border_radius(4);
     for (auto dir : {GradientDirection::DIAGONAL, GradientDirection::RADIAL}) {
-      MockDisplay disp(11, 11);
+      TestCanvas canvas(11, 11);
       rect.set_fill_direction(dir);
-      rect.draw(disp, display::Rect(0, 0, 11, 11), make_ctx());
-      EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
-      EXPECT_EQ(disp.get_pixel(5, 0), kRoundedBorder);
-      EXPECT_EQ(disp.get_pixel(5, 10), kRoundedBorder);
-      EXPECT_NE(disp.get_pixel(5, 5), Color::BLACK);
-      EXPECT_NE(disp.get_pixel(5, 5), kRoundedBorder);
+      rect.draw(canvas, Rect<float>{0, 0, 11, 11}, make_ctx());
+      EXPECT_EQ(canvas.get_pixel(0, 0), Color::BLACK);
+      EXPECT_EQ(canvas.get_pixel(5, 0), kRoundedBorder);
+      EXPECT_EQ(canvas.get_pixel(5, 10), kRoundedBorder);
+      EXPECT_NE(canvas.get_pixel(5, 5), Color::BLACK);
+      EXPECT_NE(canvas.get_pixel(5, 5), kRoundedBorder);
     }
   }
 
   // Small dimensions do not crash or overflow bounds.
-  for (auto bounds : {display::Rect(1, 1, 1, 1), display::Rect(1, 1, 2, 2),
-                      display::Rect(1, 1, 3, 3), display::Rect(1, 1, 1, 5),
-                      display::Rect(1, 1, 5, 1)}) {
+  for (auto bounds : {Rect<float>{1, 1, 1, 1}, Rect<float>{1, 1, 2, 2},
+                      Rect<float>{1, 1, 3, 3}, Rect<float>{1, 1, 1, 5},
+                      Rect<float>{1, 1, 5, 1}}) {
     RectangleElement rect(nullptr, nullptr);
     rect.set_fill_scheme(&kRoundedFillScheme);
     rect.set_border_scheme(&kRoundedBorderScheme);
     rect.set_border_width(1);
     rect.set_border_radius(5);
-    MockDisplay disp(8, 8);
-    rect.draw(disp, bounds, make_ctx());
-    EXPECT_FALSE(disp.has_pixels_outside(bounds));
-    EXPECT_GT(disp.pixel_count_in(bounds), 0);
+    TestCanvas canvas(8, 8);
+    rect.draw(canvas, bounds, make_ctx());
+    EXPECT_FALSE(canvas.has_pixels_outside(bounds));
+    EXPECT_GT(canvas.pixel_count_in(bounds), 0);
   }
 }
 

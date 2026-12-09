@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <vector>
 
 #include "color.h"
@@ -69,20 +68,7 @@ class ContainerElement : public Element {
 /// Per-child compositing options for overlay containers.
 struct OverlayItem {
   BlendMode blend_mode = BlendMode::NORMAL;
-  uint8_t opacity = 255;
-};
-
-/// Abstract helper allocated lazily by OverlayElement only when layer blending
-/// or partial opacity is configured.
-class OverlayBlender {
- public:
-  virtual ~OverlayBlender() = default;
-  virtual void set_item(size_t index, OverlayItem item) = 0;
-  virtual OverlayItem get_item(size_t index) const = 0;
-  virtual void draw(const std::vector<Element*>& elements,
-                    display::Display& display, const display::Rect& bounds,
-                    const FrameContext& ctx) = 0;
-  virtual void on_hide() = 0;
+  float alpha = 1.0f;
 };
 
 /// Draws multiple elements on top of each other (all visible simultaneously).
@@ -98,20 +84,18 @@ class OverlayElement : public ContainerElement {
 
   /// Update compositing options for a child layer at runtime.
   void set_item(size_t index, OverlayItem item);
-  /// Update the blend mode for a child layer, preserving its opacity.
+  /// Update the blend mode for a child layer, preserving its alpha.
   void set_blend_mode(size_t index, BlendMode mode);
-  /// Update the opacity [0.0, 1.0] for a child layer, preserving its blend
-  /// mode.
-  void set_opacity(size_t index, float opacity);
-  /// Return the normalized opacity [0.0, 1.0] of a child layer.
-  float get_opacity(size_t index) const;
+  /// Update the alpha [0.0, 1.0] for a child layer, preserving its blend mode.
+  void set_alpha(size_t index, float alpha);
+  /// Return the normalized alpha [0.0, 1.0] of a child layer.
+  float get_alpha(size_t index) const;
 
-  void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
  protected:
-  std::unique_ptr<OverlayBlender> blender_;
+  std::vector<OverlayItem> items_;
 };
 
 /// Main axis direction for flex containers.
@@ -157,7 +141,7 @@ class FlexElement : public ContainerElement {
   void add_element(Element* element, FlexItem item = {});
 
   void update_visibility(bool now_visible) override;
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
  protected:

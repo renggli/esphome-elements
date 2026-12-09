@@ -5,7 +5,6 @@
 #include "animation_3d.h"
 #include "component.h"
 #include "container_element.h"
-#include "display.h"
 #include "image_element.h"
 #include "mocks/test_helpers.h"
 #include "select_element.h"
@@ -37,10 +36,11 @@ TEST(ElementComponent, SetupLoopDrawWithoutWebServer) {
   EXPECT_TRUE(root.is_visible());
   EXPECT_EQ(root.update_state_count, 1);
 
+  disp.fill(Color::WHITE);
   disp.get_page()->show(disp);
-  EXPECT_EQ(disp.clear_calls, 1);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
   ASSERT_TRUE(root.draw_bounds.size() == 1);
-  EXPECT_EQ(root.draw_bounds[0], display::Rect(0, 0, 12, 8));
+  EXPECT_EQ(root.draw_bounds[0], (Rect<float>{0, 0, 12, 8}));
 
   comp.dump_config();
 }
@@ -49,15 +49,17 @@ TEST(ElementComponent, DrawBeforeFirstLoopInitializesAndDrawsRoot) {
   ElementComponent comp;
   MockDisplay disp(8, 8);
   MockElement root(&comp, nullptr);
-  root.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(50, 150, 200));
+  root.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(50, 150, 200));
   };
   comp.set_display(&disp);
   comp.set_root(&root);
   comp.setup();
 
   // Read-only snapshot before loop() does not mutate visibility.
-  ImageDisplay preview(8, 8);
+  Surface preview;
+  ASSERT_TRUE(preview.resize(8, 8, Surface::Format::RGB888));
+  preview.clear();
   comp.draw(preview, true);
   EXPECT_FALSE(root.is_visible());
 
@@ -71,7 +73,7 @@ TEST(ElementComponent, DrawBeforeFirstLoopInitializesAndDrawsRoot) {
 }
 
 TEST(ElementComponent, ReadOnlyDrawDoesNotMutateElementState) {
-  MockDisplay disp(16, 16);
+  TestCanvas canvas(16, 16);
   MockFont font(6, 8);
 
   // 1. DynamicTextElement: read_only skips cached lambda re-invocation and
@@ -88,21 +90,21 @@ TEST(ElementComponent, ReadOnlyDrawDoesNotMutateElementState) {
 
   // Uncached read_only evaluates once into a local string without caching.
   FrameContext ro_ctx{.frame_time = 100, .dt = 0.0f, .read_only = true};
-  dyn_text.draw(disp, display::Rect(0, 0, 16, 16), ro_ctx);
+  dyn_text.draw(canvas, Rect<float>{0, 0, 16, 16}, ro_ctx);
   EXPECT_EQ(lambda_calls, 1);
-  EXPECT_GT(disp.print_calls.size(), size_t(0));
-  EXPECT_EQ(disp.print_calls.back().text, "FIRST");
+  EXPECT_GT(font.draw_calls.size(), size_t(0));
+  EXPECT_EQ(font.draw_calls.back().text, "FIRST");
 
   // Live update populates the cache; a subsequent read_only draw reuses it
   // without invoking the lambda again.
   FrameContext rw_ctx{.frame_time = 200, .dt = 0.1f, .read_only = false};
   dyn_text.update_state(rw_ctx);
   EXPECT_EQ(lambda_calls, 2);
-  disp.clear_records();
+  font.draw_calls.clear();
   FrameContext ro_ctx_later{.frame_time = 999, .dt = 0.0f, .read_only = true};
-  dyn_text.draw(disp, display::Rect(0, 0, 16, 16), ro_ctx_later);
+  dyn_text.draw(canvas, Rect<float>{0, 0, 16, 16}, ro_ctx_later);
   EXPECT_EQ(lambda_calls, 2);
-  EXPECT_EQ(disp.print_calls.back().text, "SECOND");
+  EXPECT_EQ(font.draw_calls.back().text, "SECOND");
 
   // 2. Scaled ImageElement: read_only does not populate scaled_cache_.
   image::Image img(4, 4);
@@ -110,27 +112,27 @@ TEST(ElementComponent, ReadOnlyDrawDoesNotMutateElementState) {
   ImageElement scaled_img(nullptr, nullptr);
   scaled_img.set_image(&img);
   scaled_img.set_scale(0.5f);
-  disp.clear_records();
+  canvas.clear();
   img.pixel_reads = 0;
-  scaled_img.draw(disp, display::Rect(0, 0, 8, 8), ro_ctx);
+  scaled_img.draw(canvas, Rect<float>{0, 0, 8, 8}, ro_ctx);
   EXPECT_GT(img.pixel_reads, 0);
   // Because read_only did not populate scaled_cache_, live draw still samples.
   img.pixel_reads = 0;
-  scaled_img.draw(disp, display::Rect(0, 0, 8, 8), rw_ctx);
+  scaled_img.draw(canvas, Rect<float>{0, 0, 8, 8}, rw_ctx);
   EXPECT_GT(img.pixel_reads, 0);
   // Repeating live draw now hits the cache.
   img.pixel_reads = 0;
-  scaled_img.draw(disp, display::Rect(0, 0, 8, 8), ro_ctx);
+  scaled_img.draw(canvas, Rect<float>{0, 0, 8, 8}, ro_ctx);
   EXPECT_EQ(img.pixel_reads, 0);
 
   // 3. SelectElement FADE transition: read_only renders buffered transition
   // without mutating transition state or clearing buffers.
   MockElement a, b;
-  a.draw_callback = [](display::Display& d, const display::Rect& r) {
-    d.filled_rectangle(r.x, r.y, r.w, r.h, Color(200, 0, 0));
+  a.draw_callback = [](Canvas& c, const Rect<float>& r) {
+    c.fill_rect(r, Color(200, 0, 0));
   };
-  b.draw_callback = [](display::Display& d, const display::Rect& r) {
-    d.filled_rectangle(r.x, r.y, r.w, r.h, Color(0, 0, 200));
+  b.draw_callback = [](Canvas& c, const Rect<float>& r) {
+    c.fill_rect(r, Color(0, 0, 200));
   };
   SequenceElement seq(nullptr, nullptr);
   seq.add_element(&a);
@@ -139,8 +141,8 @@ TEST(ElementComponent, ReadOnlyDrawDoesNotMutateElementState) {
   seq.update_visibility(true);
   seq.update_state(rw_ctx);
   seq.next();
-  disp.clear_records();
-  seq.draw(disp, display::Rect(0, 0, 8, 8), ro_ctx);
+  canvas.clear();
+  seq.draw(canvas, Rect<float>{0, 0, 8, 8}, ro_ctx);
   EXPECT_TRUE(a.is_visible());
   EXPECT_TRUE(b.is_visible());
 }
@@ -207,9 +209,8 @@ TEST(ElementComponent, ConcurrentLoopMutationsAndHttpSnapshots) {
 
   flex.add_element(&label);
   flex.add_element(&icon);
-  screen1.add_element(&solid,
-                      {.blend_mode = BlendMode::NORMAL, .opacity = 255});
-  screen1.add_element(&flex, {.blend_mode = BlendMode::ADD, .opacity = 180});
+  screen1.add_element(&solid, {.blend_mode = BlendMode::NORMAL, .alpha = 1.0f});
+  screen1.add_element(&flex, {.blend_mode = BlendMode::ADD, .alpha = 0.7f});
 
   StaticTextElement screen2(&comp, &seq);
   screen2.set_font(&font);
@@ -255,11 +256,11 @@ TEST(ElementComponent, ConcurrentLoopMutationsAndHttpSnapshots) {
 TEST(ElementComponent, EnableDisablePausesLoopHidesRootAndSkipsDraw) {
   MockDisplay disp(8, 8);
   MockElement child0, child1;
-  child0.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(200, 0, 0));
+  child0.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(200, 0, 0));
   };
-  child1.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(0, 200, 0));
+  child1.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(0, 200, 0));
   };
 
   SequenceElement root(nullptr, nullptr);
@@ -305,7 +306,9 @@ TEST(ElementComponent, EnableDisablePausesLoopHidesRootAndSkipsDraw) {
   disp.clear_records();
   comp.draw(disp, false);
   EXPECT_EQ(disp.get_pixel(0, 0), Color(0, 0, 0));
-  ImageDisplay preview(8, 8);
+  Surface preview;
+  ASSERT_TRUE(preview.resize(8, 8, Surface::Format::RGB888));
+  preview.clear();
   comp.draw(preview, true);
   EXPECT_EQ(preview.get_pixel(0, 0), Color(0, 0, 0));
 

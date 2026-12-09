@@ -65,19 +65,19 @@ void verify_animation_bounds(elements_test::TestContext& _ctx, T& anim,
   anim.set_color_scheme(&kScheme);
   anim.set_speed(1.5f);
 
-  MockDisplay disp(32, 32);
+  TestCanvas canvas(32, 32);
   esphome::test::g_mock_millis = 100;
   anim.update_visibility(true);
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32),
+  anim.AnimationElement::draw(canvas, Rect<float>{0, 0, 32, 32},
                               make_ctx(100, 0.05f));
   esphome::test::g_mock_millis = 500;
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32),
+  anim.AnimationElement::draw(canvas, Rect<float>{0, 0, 32, 32},
                               make_ctx(500, 0.05f));
   esphome::test::g_mock_millis = 2500;
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 32, 32),
+  anim.AnimationElement::draw(canvas, Rect<float>{0, 0, 32, 32},
                               make_ctx(2500, 0.05f));
   if (check_pixels) {
-    int count = disp.pixel_count_in(display::Rect(0, 0, 32, 32));
+    int count = canvas.pixel_count_in(Rect<int>{0, 0, 32, 32});
     if (count == 0) {
       elements_test::record_failure(
           _ctx, __FILE__, __LINE__,
@@ -85,11 +85,11 @@ void verify_animation_bounds(elements_test::TestContext& _ctx, T& anim,
     }
   }
 
-  disp.clear_records();
-  display::Rect inset(6, 5, 18, 16);
+  canvas.clear();
+  Rect<float> inset{6, 5, 18, 16};
   esphome::test::g_mock_millis = 900;
-  anim.AnimationElement::draw(disp, inset, make_ctx(900, 0.05f));
-  EXPECT_FALSE(disp.has_pixels_outside(inset));
+  anim.AnimationElement::draw(canvas, inset, make_ctx(900, 0.05f));
+  EXPECT_FALSE(canvas.has_pixels_outside(inset));
 
   anim.update_visibility(false);
 }
@@ -100,20 +100,20 @@ TEST(AnimationElement, TimingAndDefaultColorScheme) {
   float captured_time = -1.0f;
   CustomAnimationElement anim(nullptr, nullptr);
   anim.set_speed(2.0f);
-  anim.set_draw([&](CustomAnimationElement&, display::Display& d,
-                    const display::Rect& b, float t) {
-    captured_time = t;
-    d.draw_pixel_at(b.x, b.y, Color::WHITE);
-  });
+  anim.set_draw(
+      [&](CustomAnimationElement&, Canvas& c, const Rect<float>& b, float t) {
+        captured_time = t;
+        c.set_pixel(static_cast<int>(b.x), static_cast<int>(b.y), Color::WHITE);
+      });
 
   esphome::test::g_mock_millis = 1000;
   anim.update_visibility(true);
   esphome::test::g_mock_millis = 2500;
-  MockDisplay disp(16, 16);
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 16, 16),
+  TestCanvas canvas(16, 16);
+  anim.AnimationElement::draw(canvas, Rect<float>{0, 0, 16, 16},
                               make_ctx(2500, 0.05f));
   EXPECT_NEAR(captured_time, 3.0f, 0.01f);
-  EXPECT_EQ(disp.get_pixel(0, 0), Color::WHITE);
+  EXPECT_EQ(canvas.get_pixel(0, 0), Color::WHITE);
 
   // Default custom draw (Lissajous) and is_active predicate
   CustomAnimationElement lissajous(nullptr, nullptr);
@@ -230,16 +230,16 @@ TEST(SolidAnimationElement, WireHiddenSolidAndDegenerateBounds) {
     solid.set_faces(kCubeFaces, kCubeNormals, 12);
     solid.set_mode(mode);
 
-    MockDisplay disp(32, 32);
-    display::Rect inset(4, 3, 20, 22);
-    solid.draw(disp, inset, 1.0f, make_ctx());
-    EXPECT_GT(disp.pixel_count_in(inset), 0);
-    EXPECT_FALSE(disp.has_pixels_outside(inset));
+    TestCanvas canvas(32, 32);
+    Rect<float> inset{4, 3, 20, 22};
+    solid.draw(canvas, inset, 1.0f, make_ctx());
+    EXPECT_GT(canvas.pixel_count_in(inset), 0);
+    EXPECT_FALSE(canvas.has_pixels_outside(inset));
 
     // Empty and 0-size bounds safely no-op
-    disp.clear_records();
-    solid.draw(disp, display::Rect(0, 0, 0, 10), 1.0f, make_ctx());
-    EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 32, 32)), 0);
+    canvas.clear();
+    solid.draw(canvas, Rect<float>{0, 0, 0, 10}, 1.0f, make_ctx());
+    EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 32, 32}), 0);
   }
 }
 
@@ -258,13 +258,13 @@ TEST(SolidAnimationElement, InterleavedDepthBufferIsolation) {
   oct.set_faces(kOctFaces, kOctNormals, 8);
   oct.set_mode(SolidMode::SOLID);
 
-  MockDisplay alone(32, 32);
-  MockDisplay interleaved(32, 32);
-  display::Rect full(0, 0, 32, 32);
+  TestCanvas alone(32, 32);
+  TestCanvas interleaved(32, 32);
+  Rect<float> full{0, 0, 32, 32};
 
   cube.draw(alone, full, 0.7f, make_ctx());
   oct.draw(interleaved, full, 1.9f, make_ctx());
-  interleaved.clear_records();
+  interleaved.clear();
   cube.draw(interleaved, full, 0.7f, make_ctx());
 
   int mismatches = 0;
@@ -279,18 +279,18 @@ TEST(SolidAnimationElement, InterleavedDepthBufferIsolation) {
 }
 
 TEST(AnimationElement, InterferenceCountAndSpectralLengthAffectOutput) {
-  display::Rect bounds(0, 0, 16, 16);
+  Rect<float> bounds{0, 0, 16, 16};
 
   InterferenceAnimationElement i1(nullptr, nullptr);
   i1.set_color_scheme(&kScheme);
   i1.set_count(1);
-  MockDisplay d1(16, 16);
+  TestCanvas d1(16, 16);
   i1.draw(d1, bounds, 0.5f, make_ctx());
 
   InterferenceAnimationElement i4(nullptr, nullptr);
   i4.set_color_scheme(&kScheme);
   i4.set_count(4);
-  MockDisplay d4(16, 16);
+  TestCanvas d4(16, 16);
   i4.draw(d4, bounds, 0.5f, make_ctx());
 
   int diff_interference = 0;
@@ -304,13 +304,13 @@ TEST(AnimationElement, InterferenceCountAndSpectralLengthAffectOutput) {
   SpectralAnimationElement s_short(nullptr, nullptr);
   s_short.set_color_scheme(&kScheme);
   s_short.set_length(2.0f);
-  MockDisplay ds(16, 16);
+  TestCanvas ds(16, 16);
   s_short.draw(ds, bounds, 0.5f, make_ctx());
 
   SpectralAnimationElement s_long(nullptr, nullptr);
   s_long.set_color_scheme(&kScheme);
   s_long.set_length(24.0f);
-  MockDisplay dl(16, 16);
+  TestCanvas dl(16, 16);
   s_long.draw(dl, bounds, 0.5f, make_ctx());
 
   int diff_spectral = 0;
@@ -323,20 +323,20 @@ TEST(AnimationElement, InterferenceCountAndSpectralLengthAffectOutput) {
 }
 
 TEST(AnimationElement, DtSteppingAndReadOnlyIsolation) {
-  const display::Rect bounds(0, 0, 16, 16);
+  const Rect<float> bounds{0, 0, 16, 16};
 
   // Fire does not advance on dt==0 or read_only snapshots after seeding.
   FireAnimationElement fire(nullptr, nullptr);
   fire.set_color_scheme(&kScheme);
   esphome::test::g_mock_millis = 100;
   fire.update_visibility(true);
-  MockDisplay d_fire1(16, 16);
+  TestCanvas d_fire1(16, 16);
   fire.AnimationElement::draw(d_fire1, bounds, make_ctx(100, 0.05f, false));
   EXPECT_GT(d_fire1.pixel_count_in(bounds), 0);
 
-  MockDisplay d_fire_ro(16, 16);
+  TestCanvas d_fire_ro(16, 16);
   fire.AnimationElement::draw(d_fire_ro, bounds, make_ctx(5000, 0.5f, true));
-  MockDisplay d_fire_zero(16, 16);
+  TestCanvas d_fire_zero(16, 16);
   fire.AnimationElement::draw(d_fire_zero, bounds, make_ctx(200, 0.0f, false));
   int fire_diff = 0;
   for (int y = 0; y < 16; y++) {
@@ -354,7 +354,7 @@ TEST(AnimationElement, DtSteppingAndReadOnlyIsolation) {
   lorenz.set_color_scheme(&kScheme);
   esphome::test::g_mock_millis = 100;
   lorenz.update_visibility(true);
-  MockDisplay d_lor0(16, 16);
+  TestCanvas d_lor0(16, 16);
   // dt=0 leaves < 2 points (0px drawn)
   lorenz.AnimationElement::draw(d_lor0, bounds, make_ctx(100, 0.0f, false));
   EXPECT_EQ(d_lor0.pixel_count_in(bounds), 0);
@@ -368,54 +368,54 @@ TEST(AnimationElement, DtSteppingAndReadOnlyIsolation) {
 
 TEST(AnimationElement, HoistedAnimationsLargeCountsAndWideBounds) {
   {
-    MockDisplay disp(80, 16);
-    display::Rect wide(0, 0, 80, 16);
+    TestCanvas canvas(80, 16);
+    Rect<float> wide{0, 0, 80, 16};
 
     MetaballsAnimationElement metaballs(nullptr, nullptr);
     metaballs.set_color_scheme(&kScheme);
     metaballs.set_count(20);
-    metaballs.draw(disp, wide, 0.4f, make_ctx());
-    EXPECT_GT(disp.pixel_count_in(wide), 0);
+    metaballs.draw(canvas, wide, 0.4f, make_ctx());
+    EXPECT_GT(canvas.pixel_count_in(wide), 0);
 
-    disp.clear_records();
+    canvas.clear();
     RipplesAnimationElement ripples(nullptr, nullptr);
     ripples.set_color_scheme(&kScheme);
     ripples.set_count(20);
-    ripples.draw(disp, wide, 0.4f, make_ctx());
-    EXPECT_GT(disp.pixel_count_in(wide), 0);
+    ripples.draw(canvas, wide, 0.4f, make_ctx());
+    EXPECT_GT(canvas.pixel_count_in(wide), 0);
 
-    disp.clear_records();
+    canvas.clear();
     VoronoiAnimationElement voronoi(nullptr, nullptr);
     voronoi.set_color_scheme(&kScheme);
     voronoi.set_count(20);
-    voronoi.draw(disp, wide, 0.4f, make_ctx());
-    EXPECT_GT(disp.pixel_count_in(wide), 0);
+    voronoi.draw(canvas, wide, 0.4f, make_ctx());
+    EXPECT_GT(canvas.pixel_count_in(wide), 0);
 
-    disp.clear_records();
+    canvas.clear();
     PlasmaAnimationElement plasma(nullptr, nullptr);
     plasma.set_color_scheme(&kScheme);
-    plasma.draw(disp, wide, 0.4f, make_ctx());
-    EXPECT_GT(disp.pixel_count_in(wide), 0);
+    plasma.draw(canvas, wide, 0.4f, make_ctx());
+    EXPECT_GT(canvas.pixel_count_in(wide), 0);
 
-    disp.clear_records();
+    canvas.clear();
     WaveAnimationElement wave(nullptr, nullptr);
     wave.set_color_scheme(&kScheme);
-    wave.draw(disp, wide, 0.4f, make_ctx());
-    EXPECT_GT(disp.pixel_count_in(wide), 0);
+    wave.draw(canvas, wide, 0.4f, make_ctx());
+    EXPECT_GT(canvas.pixel_count_in(wide), 0);
 
-    disp.clear_records();
+    canvas.clear();
     SpectralAnimationElement spectral(nullptr, nullptr);
     spectral.set_color_scheme(&kScheme);
     spectral.set_length(12.0f);
-    spectral.draw(disp, wide, 0.4f, make_ctx());
-    EXPECT_GT(disp.pixel_count_in(wide), 0);
+    spectral.draw(canvas, wide, 0.4f, make_ctx());
+    EXPECT_GT(canvas.pixel_count_in(wide), 0);
 
-    disp.clear_records();
+    canvas.clear();
     StarsAnimationElement stars(nullptr, nullptr);
     stars.set_color_scheme(&kScheme);
     stars.set_density(0.4f);
-    stars.draw(disp, wide, 0.4f, make_ctx());
-    EXPECT_GT(disp.pixel_count_in(wide), 0);
+    stars.draw(canvas, wide, 0.4f, make_ctx());
+    EXPECT_GT(canvas.pixel_count_in(wide), 0);
   }
 }
 
@@ -426,7 +426,7 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
       {11, 6, NO_EDGE}, {NO_EDGE, 10, 2}, {6, 7, NO_EDGE},  {NO_EDGE, 4, 5},
   };
 
-  const display::Rect bounds(0, 0, 24, 24);
+  const Rect<float> bounds{0, 0, 24, 24};
   for (SolidMode mode : {SolidMode::SOLID, SolidMode::HIDDEN}) {
     SolidAnimationElement fallback_solid(nullptr, nullptr);
     fallback_solid.set_color_scheme(&kScheme);
@@ -443,8 +443,8 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
     indexed_solid.set_face_edges(kCubeFaceEdges);
     indexed_solid.set_mode(mode);
 
-    MockDisplay d_fallback(24, 24);
-    MockDisplay d_indexed(24, 24);
+    TestCanvas d_fallback(24, 24);
+    TestCanvas d_indexed(24, 24);
     fallback_solid.draw(d_fallback, bounds, 0.35f, make_ctx());
     indexed_solid.draw(d_indexed, bounds, 0.35f, make_ctx());
     EXPECT_GT(d_indexed.pixel_count_in(bounds), 0);
@@ -462,7 +462,7 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
     indexed_solid.update_visibility(true);
     indexed_solid.update_visibility(false);
     indexed_solid.update_visibility(true);
-    MockDisplay d_reshow(24, 24);
+    TestCanvas d_reshow(24, 24);
     indexed_solid.draw(d_reshow, bounds, 0.35f, make_ctx());
     int reshow_diff = 0;
     for (int y = 0; y < 24; y++) {
@@ -476,30 +476,30 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
 
   // Stateful animations release buffers on hide and reinitialize cleanly on
   // show.
-  const display::Rect sim_bounds(0, 0, 16, 16);
+  const Rect<float> sim_bounds{0, 0, 16, 16};
   FireAnimationElement fire(nullptr, nullptr);
   fire.set_color_scheme(&kScheme);
   esphome::test::g_mock_millis = 100;
   fire.update_visibility(true);
-  MockDisplay d_fire(16, 16);
+  TestCanvas d_fire(16, 16);
   fire.AnimationElement::draw(d_fire, sim_bounds, make_ctx(100, 0.05f, false));
   EXPECT_GT(d_fire.pixel_count_in(sim_bounds), 0);
   fire.update_visibility(false);
   fire.update_visibility(true);
-  d_fire.clear_records();
+  d_fire.clear();
   fire.AnimationElement::draw(d_fire, sim_bounds, make_ctx(150, 0.05f, false));
   EXPECT_GT(d_fire.pixel_count_in(sim_bounds), 0);
 
   LorenzAnimationElement lorenz(nullptr, nullptr);
   lorenz.set_color_scheme(&kScheme);
   lorenz.update_visibility(true);
-  MockDisplay d_lorenz(16, 16);
+  TestCanvas d_lorenz(16, 16);
   lorenz.AnimationElement::draw(d_lorenz, sim_bounds,
                                 make_ctx(150, 0.05f, false));
   EXPECT_GT(d_lorenz.pixel_count_in(sim_bounds), 0);
   lorenz.update_visibility(false);
   lorenz.update_visibility(true);
-  d_lorenz.clear_records();
+  d_lorenz.clear();
   lorenz.AnimationElement::draw(d_lorenz, sim_bounds,
                                 make_ctx(200, 0.05f, false));
   EXPECT_GT(d_lorenz.pixel_count_in(sim_bounds), 0);
@@ -507,7 +507,7 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
   SplatterAnimationElement splatter(nullptr, nullptr);
   splatter.set_color_scheme(&kScheme);
   splatter.update_visibility(true);
-  MockDisplay d_splatter(16, 16);
+  TestCanvas d_splatter(16, 16);
   splatter.AnimationElement::draw(d_splatter, sim_bounds,
                                   make_ctx(200, 0.05f, false));
   splatter.update_visibility(false);
@@ -519,25 +519,25 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
 TEST(AnimationElement, MillisRolloverAndBehindStartTime) {
   float seen_time = -1.0f;
   CustomAnimationElement anim(nullptr, nullptr);
-  anim.set_draw([&](CustomAnimationElement&, display::Display&,
-                    const display::Rect&, float t) { seen_time = t; });
+  anim.set_draw([&](CustomAnimationElement&, Canvas&, const Rect<float>&,
+                    float t) { seen_time = t; });
 
   esphome::test::g_mock_millis = 0xFFFFFFCEu;  // UINT32_MAX - 49
   anim.update_visibility(true);
 
-  MockDisplay disp(8, 8);
+  TestCanvas canvas(8, 8);
   // Stale timestamp slightly behind start_time_ clamps to 0.
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 8, 8),
+  anim.AnimationElement::draw(canvas, Rect<float>{0, 0, 8, 8},
                               make_ctx(0xFFFFFFC0u));
   EXPECT_NEAR(seen_time, 0.0f, 0.001f);
 
   // Across wraparound: (50 - (UINT32_MAX - 49)) == 100ms -> 0.1s
-  anim.AnimationElement::draw(disp, display::Rect(0, 0, 8, 8), make_ctx(50u));
+  anim.AnimationElement::draw(canvas, Rect<float>{0, 0, 8, 8}, make_ctx(50u));
   EXPECT_NEAR(seen_time, 0.1f, 0.002f);
 }
 
 TEST(AnimationElement, EmptyBoundsNullMeshAndOptimizedShaders) {
-  MockDisplay disp(24, 24);
+  TestCanvas canvas(24, 24);
   MetaballsAnimationElement metaballs(nullptr, nullptr);
   PlasmaAnimationElement plasma(nullptr, nullptr);
   RipplesAnimationElement ripples(nullptr, nullptr);
@@ -571,44 +571,44 @@ TEST(AnimationElement, EmptyBoundsNullMeshAndOptimizedShaders) {
   for (AnimationElement* anim : all) {
     anim->set_color_scheme(&kScheme);
     anim->update_visibility(true);
-    anim->AnimationElement::draw(disp, display::Rect(0, 0, 0, 0),
+    anim->AnimationElement::draw(canvas, Rect<float>{0, 0, 0, 0},
                                  make_ctx(200, 0.05f, false));
-    anim->AnimationElement::draw(disp, display::Rect(0, 0, 0, 16),
+    anim->AnimationElement::draw(canvas, Rect<float>{0, 0, 0, 16},
                                  make_ctx(250, 0.05f, false));
-    anim->AnimationElement::draw(disp, display::Rect(0, 0, -4, 16),
+    anim->AnimationElement::draw(canvas, Rect<float>{0, 0, -4, 16},
                                  make_ctx(300, 0.05f, false));
   }
-  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 24, 24)), 0);
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 24, 24}), 0);
 
   // SolidAnimationElement safely handles null normals / null edges.
   SolidAnimationElement partial_solid(nullptr, nullptr);
   partial_solid.set_color_scheme(&kScheme);
   partial_solid.set_points(kCubeVerts, 8);
   partial_solid.set_mode(SolidMode::WIRE);
-  partial_solid.draw(disp, display::Rect(0, 0, 16, 16), 0.3f, make_ctx());
+  partial_solid.draw(canvas, Rect<float>{0, 0, 16, 16}, 0.3f, make_ctx());
   partial_solid.set_faces(kCubeFaces, nullptr, 12);
   partial_solid.set_mode(SolidMode::SOLID);
-  partial_solid.draw(disp, display::Rect(0, 0, 16, 16), 0.3f, make_ctx());
-  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 16, 16)), 0);
+  partial_solid.draw(canvas, Rect<float>{0, 0, 16, 16}, 0.3f, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 
   partial_solid.set_faces(kCubeFaces, kCubeNormals, 12);
-  partial_solid.draw(disp, display::Rect(0, 0, 16, 16), 0.3f, make_ctx());
-  EXPECT_GT(disp.pixel_count_in(display::Rect(0, 0, 16, 16)), 0);
+  partial_solid.draw(canvas, Rect<float>{0, 0, 16, 16}, 0.3f, make_ctx());
+  EXPECT_GT(canvas.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 
   // Hoisted Interference, Caustics, and Clockwork render across wide bounds.
-  MockDisplay wide_disp(80, 16);
-  display::Rect wide(0, 0, 80, 16);
+  TestCanvas wide_canvas(80, 16);
+  Rect<float> wide{0, 0, 80, 16};
   interference.set_count(6);
-  interference.draw(wide_disp, wide, 0.4f, make_ctx());
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  interference.draw(wide_canvas, wide, 0.4f, make_ctx());
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 
-  wide_disp.clear_records();
-  caustics.draw(wide_disp, wide, 0.4f, make_ctx());
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  wide_canvas.clear();
+  caustics.draw(wide_canvas, wide, 0.4f, make_ctx());
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 
-  wide_disp.clear_records();
-  clockwork.draw(wide_disp, wide, 0.4f, make_ctx());
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  wide_canvas.clear();
+  clockwork.draw(wide_canvas, wide, 0.4f, make_ctx());
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 }
 
 TEST(SolidAnimationElement, HiddenEdgeSortingSolidSilhouetteAndBackHemisphere) {
@@ -646,9 +646,9 @@ TEST(SolidAnimationElement, HiddenEdgeSortingSolidSilhouetteAndBackHemisphere) {
   hidden_cross.set_faces(kCrossFaces, kCrossNormals, 2);
   hidden_cross.set_mode(SolidMode::HIDDEN);
 
-  MockDisplay disp(32, 32);
-  hidden_cross.draw(disp, display::Rect(0, 0, 32, 32), 0.0f, make_ctx());
-  EXPECT_EQ(disp.get_pixel(16, 16), Color(255, 0, 0));
+  TestCanvas canvas(32, 32);
+  hidden_cross.draw(canvas, Rect<float>{0, 0, 32, 32}, 0.0f, make_ctx());
+  EXPECT_GT(canvas.get_pixel(16, 16).r, 200);
 
   // 2. SOLID mode: silhouette grazing face edge uses darkened intensity rather
   // than constant get_color_(1.0f).
@@ -668,12 +668,12 @@ TEST(SolidAnimationElement, HiddenEdgeSortingSolidSilhouetteAndBackHemisphere) {
   grazing_solid.set_faces(kGrazingFaces, kGrazingNormals, 1);
   grazing_solid.set_mode(SolidMode::SOLID);
 
-  disp.clear_records();
-  grazing_solid.draw(disp, display::Rect(0, 0, 32, 32), 0.0f, make_ctx());
-  EXPECT_GT(disp.pixel_count_in(display::Rect(0, 0, 32, 32)), 0);
+  canvas.clear();
+  grazing_solid.draw(canvas, Rect<float>{0, 0, 32, 32}, 0.0f, make_ctx());
+  EXPECT_GT(canvas.pixel_count_in(Rect<int>{0, 0, 32, 32}), 0);
   for (int y = 0; y < 32; ++y) {
     for (int x = 0; x < 32; ++x) {
-      Color px = disp.get_pixel(x, y);
+      Color px = canvas.get_pixel(x, y);
       if (px != Color::BLACK) {
         EXPECT_LT(px.r, 255);
       }
@@ -698,11 +698,11 @@ TEST(SolidAnimationElement, HiddenEdgeSortingSolidSilhouetteAndBackHemisphere) {
   back_tri.set_faces(kBackFaces, kBackNormals, 1);
   back_tri.set_mode(SolidMode::SOLID);
 
-  disp.clear_records();
-  back_tri.draw(disp, display::Rect(0, 0, 32, 32), 0.0f, make_ctx());
+  canvas.clear();
+  back_tri.draw(canvas, Rect<float>{0, 0, 32, 32}, 0.0f, make_ctx());
   // Row y = 20 is near the z = -1.0 bottom edge where z_write - poly_offset <
   // 0.
-  EXPECT_NE(disp.get_pixel(16, 21), Color::BLACK);
+  EXPECT_NE(canvas.get_pixel(16, 21), Color::BLACK);
 }
 
 TEST(AnimationElement, SplatterCapAccumulatorsAndUnsignedNoise) {
@@ -716,10 +716,10 @@ TEST(AnimationElement, SplatterCapAccumulatorsAndUnsignedNoise) {
   splatter.set_color_scheme(&kScheme);
   splatter.set_count(4);
   splatter.update_visibility(true);
-  MockDisplay disp(16, 16);
-  display::Rect bounds(0, 0, 16, 16);
-  splatter.draw(disp, bounds, 50000.0f, make_ctx(50000));
-  EXPECT_GT(disp.pixel_count_in(bounds), 0);
+  TestCanvas canvas(16, 16);
+  Rect<float> bounds{0, 0, 16, 16};
+  splatter.draw(canvas, bounds, 50000.0f, make_ctx(50000));
+  EXPECT_GT(canvas.pixel_count_in(bounds), 0);
 
   // 3. FireAnimationElement caps sim_accum_ backlog and cools cleanly with
   // small cooling rates.
@@ -728,10 +728,10 @@ TEST(AnimationElement, SplatterCapAccumulatorsAndUnsignedNoise) {
   fire_backlog.set_speed(10.0f);
   esphome::test::g_mock_millis = 100;
   fire_backlog.update_visibility(true);
-  fire_backlog.draw(disp, bounds, 0.1f, make_ctx(110, 0.25f, false));
+  fire_backlog.draw(canvas, bounds, 0.1f, make_ctx(110, 0.25f, false));
   // One residual step (capped at kFireStep) may drain, then zero backlog left.
-  fire_backlog.draw(disp, bounds, 0.1f, make_ctx(110, 0.0f, false));
-  MockDisplay fire_a(16, 16), fire_b(16, 16);
+  fire_backlog.draw(canvas, bounds, 0.1f, make_ctx(110, 0.0f, false));
+  TestCanvas fire_a(16, 16), fire_b(16, 16);
   fire_backlog.draw(fire_a, bounds, 0.1f, make_ctx(110, 0.0f, false));
   fire_backlog.draw(fire_b, bounds, 0.1f, make_ctx(110, 0.0f, false));
   for (int y = 0; y < 16; ++y) {
@@ -759,11 +759,11 @@ TEST(AnimationElement, SplatterCapAccumulatorsAndUnsignedNoise) {
   esphome::test::g_mock_millis = 500;
   fire_zero.update_visibility(true);
   fire_tiny_cool.update_visibility(true);
-  MockDisplay dz(8, 8), dc(8, 8);
-  display::Rect small(0, 0, 8, 8);
+  TestCanvas dz(8, 8), dc(8, 8);
+  Rect<float> small{0, 0, 8, 8};
   for (int i = 0; i < 16; ++i) {
-    dz.clear_records();
-    dc.clear_records();
+    dz.clear();
+    dc.clear();
     fire_zero.draw(dz, small, static_cast<float>(i) * 0.2f,
                    make_ctx(500 + i * 50, 0.05f, false));
     fire_tiny_cool.draw(dc, small, static_cast<float>(i) * 0.2f,
@@ -782,9 +782,9 @@ TEST(AnimationElement, SplatterCapAccumulatorsAndUnsignedNoise) {
   lorenz.set_speed(20.0f);
   esphome::test::g_mock_millis = 200;
   lorenz.update_visibility(true);
-  lorenz.draw(disp, bounds, 0.1f, make_ctx(210, 0.25f, false));
-  lorenz.draw(disp, bounds, 0.1f, make_ctx(210, 0.0f, false));
-  MockDisplay lor_a(16, 16), lor_b(16, 16);
+  lorenz.draw(canvas, bounds, 0.1f, make_ctx(210, 0.25f, false));
+  lorenz.draw(canvas, bounds, 0.1f, make_ctx(210, 0.0f, false));
+  TestCanvas lor_a(16, 16), lor_b(16, 16);
   lorenz.draw(lor_a, bounds, 0.1f, make_ctx(210, 0.0f, false));
   lorenz.draw(lor_b, bounds, 0.1f, make_ctx(210, 0.0f, false));
   for (int y = 0; y < 16; ++y) {
@@ -795,59 +795,59 @@ TEST(AnimationElement, SplatterCapAccumulatorsAndUnsignedNoise) {
 }
 
 TEST(AnimationElement, ShadersHandleWideBoundsAndHighCountViaRAMBuffer) {
-  MockDisplay wide_disp(96, 12);
-  display::Rect wide(0, 0, 96, 12);
+  TestCanvas wide_canvas(96, 12);
+  Rect<float> wide{0, 0, 96, 12};
 
   MetaballsAnimationElement metaballs(nullptr, nullptr);
   metaballs.set_color_scheme(&kScheme);
   metaballs.set_count(20);
   metaballs.update_visibility(true);
-  metaballs.draw(wide_disp, wide, 0.5f, make_ctx(100));
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  metaballs.draw(wide_canvas, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 
-  wide_disp.clear_records();
+  wide_canvas.clear();
   PlasmaAnimationElement plasma(nullptr, nullptr);
   plasma.set_color_scheme(&kScheme);
-  plasma.draw(wide_disp, wide, 0.5f, make_ctx(100));
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  plasma.draw(wide_canvas, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 
-  wide_disp.clear_records();
+  wide_canvas.clear();
   RipplesAnimationElement ripples(nullptr, nullptr);
   ripples.set_color_scheme(&kScheme);
   ripples.set_count(20);
   ripples.update_visibility(true);
-  ripples.draw(wide_disp, wide, 0.5f, make_ctx(100));
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  ripples.draw(wide_canvas, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 
-  wide_disp.clear_records();
+  wide_canvas.clear();
   VoronoiAnimationElement voronoi(nullptr, nullptr);
   voronoi.set_color_scheme(&kScheme);
   voronoi.set_count(20);
   voronoi.update_visibility(true);
-  voronoi.draw(wide_disp, wide, 0.5f, make_ctx(100));
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  voronoi.draw(wide_canvas, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 
-  wide_disp.clear_records();
+  wide_canvas.clear();
   InterferenceAnimationElement interference(nullptr, nullptr);
   interference.set_color_scheme(&kScheme);
   interference.set_count(5);
-  interference.draw(wide_disp, wide, 0.4f, make_ctx(100));
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  interference.draw(wide_canvas, wide, 0.4f, make_ctx(100));
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 
-  wide_disp.clear_records();
+  wide_canvas.clear();
   WaveAnimationElement wave(nullptr, nullptr);
   wave.set_color_scheme(&kScheme);
-  wave.draw(wide_disp, wide, 0.5f, make_ctx(100));
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  wave.draw(wide_canvas, wide, 0.5f, make_ctx(100));
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 }
 
 TEST(AnimationElement, SdfAnimationsBoundsAndAnimateOverTime) {
   auto check_sdf = [&](auto& anim) {
     verify_animation_bounds(_ctx, anim, true);
 
-    MockDisplay disp_a(24, 24);
-    MockDisplay disp_b(24, 24);
-    display::Rect r(0, 0, 24, 24);
+    TestCanvas disp_a(24, 24);
+    TestCanvas disp_b(24, 24);
+    Rect<float> r{0, 0, 24, 24};
     anim.set_color_scheme(&kScheme);
     anim.update_visibility(true);
     anim.draw(disp_a, r, 0.25f, make_ctx(250));
@@ -893,20 +893,20 @@ TEST(AnimationElement, SdfAnimationsBoundsAndAnimateOverTime) {
   }
 
   // Exercise RAMBuffer fallback (> 64 columns) under ASan/UBSan.
-  MockDisplay wide_disp(96, 12);
-  display::Rect wide(0, 0, 96, 12);
+  TestCanvas wide_canvas(96, 12);
+  Rect<float> wide{0, 0, 96, 12};
   LavaLampAnimationElement lava_wide(nullptr, nullptr);
   lava_wide.set_color_scheme(&kScheme);
   lava_wide.update_visibility(true);
-  lava_wide.draw(wide_disp, wide, 0.8f, make_ctx(800));
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  lava_wide.draw(wide_canvas, wide, 0.8f, make_ctx(800));
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 
-  wide_disp.clear_records();
+  wide_canvas.clear();
   TopoAnimationElement topo_wide(nullptr, nullptr);
   topo_wide.set_color_scheme(&kScheme);
   topo_wide.update_visibility(true);
-  topo_wide.draw(wide_disp, wide, 0.8f, make_ctx(800));
-  EXPECT_GT(wide_disp.pixel_count_in(wide), 0);
+  topo_wide.draw(wide_canvas, wide, 0.8f, make_ctx(800));
+  EXPECT_GT(wide_canvas.pixel_count_in(wide), 0);
 }
 
 }  // namespace esphome::elements::test

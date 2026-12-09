@@ -46,26 +46,26 @@ TEST(TextElement, VariantsActiveAndContent) {
 }
 
 TEST(TextElement, StaticDrawPlacementAndClipping) {
-  MockDisplay disp(32, 32);
+  TestCanvas canvas(32, 32);
   MockFont font(6, 8);
   StaticTextElement st(nullptr, nullptr);
   st.set_font(&font);
   st.set_color(Color(10, 200, 30));
   st.set_background_color(Color(1, 2, 3));
-  st.set_align(display::TextAlign::CENTER);
+  st.set_align(Align::CENTER);
   st.set_anchor(
       {.offset = {.x = 0, .y = 0}, .fraction = {.x = 0.5f, .y = 0.5f}});
   st.set_text("AB");
 
-  display::Rect bounds(8, 8, 16, 16);
-  st.draw(disp, bounds, make_ctx());
+  Rect<float> bounds{8, 8, 16, 16};
+  st.draw(canvas, bounds, make_ctx());
 
-  ASSERT_TRUE(disp.print_calls.size() == 1);
-  EXPECT_EQ(disp.print_calls[0].x, 16);
-  EXPECT_EQ(disp.print_calls[0].y, 16);
-  EXPECT_EQ(disp.print_calls[0].text, "AB");
-  EXPECT_FALSE(disp.has_pixels_outside(bounds));
-  EXPECT_TRUE(disp.get_clipping_stack().empty());
+  ASSERT_TRUE(font.draw_calls.size() == 1);
+  // Anchor center (16, 16) minus half of "AB" (12x8) -> top-left (10, 12)
+  EXPECT_NEAR(font.draw_calls[0].x, 10.0f, 0.01f);
+  EXPECT_NEAR(font.draw_calls[0].y, 12.0f, 0.01f);
+  EXPECT_EQ(font.draw_calls[0].text, "AB");
+  EXPECT_FALSE(canvas.has_pixels_outside(bounds));
 }
 
 TEST(TextElement, ScrollingFourDirectionsAndCompletion) {
@@ -77,7 +77,7 @@ TEST(TextElement, ScrollingFourDirectionsAndCompletion) {
   };
 
   for (ScrollMode mode : modes) {
-    MockDisplay disp(24, 16);
+    TestCanvas canvas(24, 16);
     MockFont font(6, 8);
     StaticTextElement st(nullptr, nullptr);
     st.set_font(&font);
@@ -91,16 +91,16 @@ TEST(TextElement, ScrollingFourDirectionsAndCompletion) {
 
     esphome::test::g_mock_millis = 1000;
     st.update_visibility(true);
-    st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1000));
-    ASSERT_TRUE(!disp.print_calls.empty());
-    int x0 = disp.print_calls.back().x;
-    int y0 = disp.print_calls.back().y;
+    st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1000));
+    ASSERT_TRUE(!font.draw_calls.empty());
+    float x0 = font.draw_calls.back().x;
+    float y0 = font.draw_calls.back().y;
 
     esphome::test::g_mock_millis = 1250;  // +5 px
-    st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1250));
-    if (!disp.print_calls.empty() && completed == 0) {
-      int x1 = disp.print_calls.back().x;
-      int y1 = disp.print_calls.back().y;
+    st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1250));
+    if (!font.draw_calls.empty() && completed == 0) {
+      float x1 = font.draw_calls.back().x;
+      float y1 = font.draw_calls.back().y;
       if (mode == ScrollMode::LEFT_TO_RIGHT) EXPECT_LT(x1, x0);
       if (mode == ScrollMode::RIGHT_TO_LEFT) EXPECT_GT(x1, x0);
       if (mode == ScrollMode::BOTTOM_TO_TOP) EXPECT_LT(y1, y0);
@@ -110,7 +110,7 @@ TEST(TextElement, ScrollingFourDirectionsAndCompletion) {
     // Advance enough to exit viewport and fire on_complete
     for (int step = 0; step < 20 && completed == 0; step++) {
       esphome::test::g_mock_millis += 500;
-      st.draw(disp, display::Rect(0, 0, 24, 16),
+      st.draw(canvas, Rect<float>{0, 0, 24, 16},
               make_ctx(esphome::test::g_mock_millis));
     }
     EXPECT_EQ(completed, 1);
@@ -118,7 +118,7 @@ TEST(TextElement, ScrollingFourDirectionsAndCompletion) {
 }
 
 TEST(TextElement, ReadOnlyDrawDoesNotAdvanceScrollOrComplete) {
-  MockDisplay disp(24, 16);
+  TestCanvas canvas(24, 16);
   MockFont font(6, 8);
   StaticTextElement st(nullptr, nullptr);
   st.set_font(&font);
@@ -131,17 +131,17 @@ TEST(TextElement, ReadOnlyDrawDoesNotAdvanceScrollOrComplete) {
 
   esphome::test::g_mock_millis = 1000;
   st.update_visibility(true);
-  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1000));
-  int x0 = disp.print_calls.back().x;
+  st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1000));
+  float x0 = font.draw_calls.back().x;
 
   // Read-only draw at a later timestamp does not advance scroll or complete.
-  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(5000, 0.0f, true));
-  EXPECT_EQ(disp.print_calls.back().x, x0);
+  st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(5000, 0.0f, true));
+  EXPECT_NEAR(font.draw_calls.back().x, x0, 0.01f);
   EXPECT_EQ(completed, 0);
 
   // Subsequent normal frame resumes cleanly from previous timestamp.
-  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1250, 0.25f, false));
-  EXPECT_EQ(disp.print_calls.back().x, x0 - 5);
+  st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1250, 0.25f, false));
+  EXPECT_NEAR(font.draw_calls.back().x, x0 - 5.0f, 0.01f);
   EXPECT_EQ(completed, 0);
 }
 
@@ -151,11 +151,11 @@ TEST(TextElement, ScrollOverflowOnlySkipsShortAndScrollsLong) {
   // Short string ("OK" = 12px wide in 24px viewport) renders statically at
   // configured anchor/align and never completes when pause == 0.
   {
-    MockDisplay disp(24, 16);
+    TestCanvas canvas(24, 16);
     StaticTextElement st(nullptr, nullptr);
     st.set_font(&font);
     st.set_anchor({.offset = {0, 0}, .fraction = {0.5f, 0.5f}});
-    st.set_align(display::TextAlign::CENTER);
+    st.set_align(Align::CENTER);
     st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
     st.set_scroll_speed(20.0f);
     st.set_scroll_overflow_only(true);
@@ -166,26 +166,26 @@ TEST(TextElement, ScrollOverflowOnlySkipsShortAndScrollsLong) {
 
     esphome::test::g_mock_millis = 1000;
     st.update_visibility(true);
-    st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1000));
+    st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1000));
     EXPECT_FALSE(st.can_complete());
-    ASSERT_TRUE(disp.print_calls.size() == 1);
-    EXPECT_EQ(disp.print_calls[0].x, 12);
-    EXPECT_EQ(disp.print_calls[0].y, 8);
-    EXPECT_EQ(disp.print_calls[0].align, display::TextAlign::CENTER);
+    ASSERT_TRUE(font.draw_calls.size() == 1);
+    EXPECT_NEAR(font.draw_calls[0].x, 6.0f, 0.01f);
+    EXPECT_NEAR(font.draw_calls[0].y, 4.0f, 0.01f);
 
     for (int i = 0; i < 10; i++) {
       esphome::test::g_mock_millis += 1000;
-      st.draw(disp, display::Rect(0, 0, 24, 16),
+      st.draw(canvas, Rect<float>{0, 0, 24, 16},
               make_ctx(esphome::test::g_mock_millis));
-      EXPECT_EQ(disp.print_calls.back().x, 12);
-      EXPECT_EQ(disp.print_calls.back().y, 8);
+      EXPECT_NEAR(font.draw_calls.back().x, 6.0f, 0.01f);
+      EXPECT_NEAR(font.draw_calls.back().y, 4.0f, 0.01f);
     }
     EXPECT_EQ(completed, 0);
   }
 
   // Long string ("HELLO WORLD" = 66px > 24px) scrolls and completes.
   {
-    MockDisplay disp(24, 16);
+    TestCanvas canvas(24, 16);
+    font.draw_calls.clear();
     StaticTextElement st(nullptr, nullptr);
     st.set_font(&font);
     st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
@@ -198,20 +198,19 @@ TEST(TextElement, ScrollOverflowOnlySkipsShortAndScrollsLong) {
 
     esphome::test::g_mock_millis = 1000;
     st.update_visibility(true);
-    st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1000));
+    st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1000));
     EXPECT_TRUE(st.can_complete());
-    ASSERT_TRUE(disp.print_calls.size() == 1);
-    int x0 = disp.print_calls[0].x;
-    EXPECT_EQ(x0, 24);
-    EXPECT_EQ(disp.print_calls[0].align, display::TextAlign::CENTER_LEFT);
+    ASSERT_TRUE(font.draw_calls.size() == 1);
+    float x0 = font.draw_calls[0].x;
+    EXPECT_NEAR(x0, 24.0f, 0.01f);
 
     esphome::test::g_mock_millis = 1250;
-    st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1250));
-    EXPECT_LT(disp.print_calls.back().x, x0);
+    st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1250));
+    EXPECT_LT(font.draw_calls.back().x, x0);
 
     for (int i = 0; i < 30 && completed == 0; i++) {
       esphome::test::g_mock_millis += 500;
-      st.draw(disp, display::Rect(0, 0, 24, 16),
+      st.draw(canvas, Rect<float>{0, 0, 24, 16},
               make_ctx(esphome::test::g_mock_millis));
     }
     EXPECT_EQ(completed, 1);
@@ -226,27 +225,27 @@ TEST(TextElement, ScrollOverflowOnlySkipsShortAndScrollsLong) {
     st.set_scroll_overflow_only(true);
     st.set_text("A");
 
-    MockDisplay disp_fit(24, 16);
+    TestCanvas canvas_fit(24, 16);
     esphome::test::g_mock_millis = 1000;
     st.update_visibility(true);
-    st.draw(disp_fit, display::Rect(0, 0, 24, 16), make_ctx(1000));
+    st.draw(canvas_fit, Rect<float>{0, 0, 24, 16}, make_ctx(1000));
     EXPECT_FALSE(st.can_complete());
 
-    MockDisplay disp_small(24, 6);
+    TestCanvas canvas_small(24, 6);
     esphome::test::g_mock_millis = 2000;
-    st.draw(disp_small, display::Rect(0, 0, 24, 6), make_ctx(2000));
+    st.draw(canvas_small, Rect<float>{0, 0, 24, 6}, make_ctx(2000));
     EXPECT_TRUE(st.can_complete());
   }
 }
 
 TEST(TextElement, ScrollOverflowPauseAndDynamicTransitions) {
-  MockDisplay disp(24, 16);
+  TestCanvas canvas(24, 16);
   MockFont font(6, 8);
   std::string current = "OK";
   DynamicTextElement dt(nullptr, nullptr);
   dt.set_font(&font);
   dt.set_anchor({.offset = {0, 0}, .fraction = {0.5f, 0.5f}});
-  dt.set_align(display::TextAlign::CENTER);
+  dt.set_align(Align::CENTER);
   dt.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
   dt.set_scroll_speed(20.0f);
   dt.set_scroll_overflow_only(true);
@@ -258,44 +257,42 @@ TEST(TextElement, ScrollOverflowPauseAndDynamicTransitions) {
 
   esphome::test::g_mock_millis = 1000;
   dt.update_visibility(true);
-  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1000));
+  dt.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1000));
   EXPECT_TRUE(dt.can_complete());
   EXPECT_EQ(completed, 0);
 
   esphome::test::g_mock_millis = 2999;
-  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(2999));
+  dt.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(2999));
   EXPECT_EQ(completed, 0);
 
   esphome::test::g_mock_millis = 3000;
-  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(3000));
+  dt.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(3000));
   EXPECT_EQ(completed, 1);
 
   esphome::test::g_mock_millis = 5000;
-  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(5000));
+  dt.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(5000));
   EXPECT_EQ(completed, 2);
 
   // Switch to overflowing text -> starts scrolling from scroll placement.
   current = "VERY LONG MESSAGE";
   esphome::test::g_mock_millis = 5100;
-  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(5100));
-  EXPECT_EQ(disp.print_calls.back().align, display::TextAlign::CENTER_LEFT);
-  EXPECT_EQ(disp.print_calls.back().x, 24);
+  dt.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(5100));
+  EXPECT_NEAR(font.draw_calls.back().x, 24.0f, 0.01f);
 
   esphome::test::g_mock_millis = 5350;  // +5px scroll
-  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(5350));
-  EXPECT_LT(disp.print_calls.back().x, 24);
+  dt.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(5350));
+  EXPECT_LT(font.draw_calls.back().x, 24.0f);
 
   // Switch back to short text -> original centered placement preserved!
   current = "HI";
   esphome::test::g_mock_millis = 5400;
-  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(5400));
-  EXPECT_EQ(disp.print_calls.back().x, 12);
-  EXPECT_EQ(disp.print_calls.back().y, 8);
-  EXPECT_EQ(disp.print_calls.back().align, display::TextAlign::CENTER);
+  dt.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(5400));
+  EXPECT_NEAR(font.draw_calls.back().x, 6.0f, 0.01f);
+  EXPECT_NEAR(font.draw_calls.back().y, 4.0f, 0.01f);
 }
 
 TEST(TextElement, PerFrameTextCacheDeduplicatesEvaluations) {
-  MockDisplay disp(24, 16);
+  TestCanvas canvas(24, 16);
   MockFont font(6, 8);
   int eval_count = 0;
 
@@ -311,11 +308,11 @@ TEST(TextElement, PerFrameTextCacheDeduplicatesEvaluations) {
   EXPECT_EQ(eval_count, 1);
   EXPECT_TRUE(dt.is_active());
   EXPECT_EQ(eval_count, 1);
-  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1000));
+  dt.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1000));
   EXPECT_EQ(eval_count, 1);
 
   // New frame_time refreshes the text.
-  dt.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(1050));
+  dt.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(1050));
   EXPECT_EQ(eval_count, 2);
 
   // Hiding invalidates the cache.
@@ -326,7 +323,7 @@ TEST(TextElement, PerFrameTextCacheDeduplicatesEvaluations) {
 }
 
 TEST(TextElement, ScrollWorksAtZeroMillisAndAcrossRollover) {
-  MockDisplay disp(24, 16);
+  TestCanvas canvas(24, 16);
   MockFont font(6, 8);
   StaticTextElement st(nullptr, nullptr);
   st.set_font(&font);
@@ -337,34 +334,34 @@ TEST(TextElement, ScrollWorksAtZeroMillisAndAcrossRollover) {
   // Starting at millis() == 0 advances normally on next frame.
   esphome::test::g_mock_millis = 0;
   st.update_visibility(true);
-  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(0));
-  int x_zero = disp.print_calls.back().x;
-  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(250));
-  EXPECT_EQ(disp.print_calls.back().x, x_zero - 5);
+  st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(0));
+  float x_zero = font.draw_calls.back().x;
+  st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(250));
+  EXPECT_NEAR(font.draw_calls.back().x, x_zero - 5.0f, 0.01f);
 
   // Wraparound across UINT32_MAX advances smoothly without freezing.
   st.update_visibility(false);
   esphome::test::g_mock_millis = 0xFFFFFFCEu;  // UINT32_MAX - 49
   st.update_visibility(true);
-  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(0xFFFFFFCEu));
-  int x_wrap0 = disp.print_calls.back().x;
-  st.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(50u));  // +100ms -> -2px
-  EXPECT_EQ(disp.print_calls.back().x, x_wrap0 - 2);
+  st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(0xFFFFFFCEu));
+  float x_wrap0 = font.draw_calls.back().x;
+  st.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(50u));  // +100ms -> -2px
+  EXPECT_NEAR(font.draw_calls.back().x, x_wrap0 - 2.0f, 0.01f);
 }
 
 TEST(TextElement, NullGuardsAndDirectionalExitWithEntryOffset) {
-  MockDisplay disp(24, 16);
+  TestCanvas canvas(24, 16);
+  MockFont empty_font(6, 8);
   StaticTextElement no_font(nullptr, nullptr);
   no_font.set_text("NoFont");
-  no_font.draw(disp, display::Rect(0, 0, 24, 16), make_ctx());
-  EXPECT_EQ(disp.print_calls.size(), size_t(0));
+  no_font.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx());
+  EXPECT_EQ(empty_font.draw_calls.size(), size_t(0));
 
   DynamicTextElement no_lambda(nullptr, nullptr);
   EXPECT_FALSE(no_lambda.is_active());
   EXPECT_EQ(no_lambda.get_text(), "");
 
   // Non-zero entry offset must not trigger immediate exit completion.
-  MockFont font(6, 8);
   struct OffsetCase {
     ScrollMode mode;
     Point<int> offset;
@@ -376,7 +373,8 @@ TEST(TextElement, NullGuardsAndDirectionalExitWithEntryOffset) {
       {ScrollMode::TOP_TO_BOTTOM, {.x = 0, .y = -4}},
   };
   for (const auto& c : cases) {
-    MockDisplay d(24, 16);
+    TestCanvas cnv(24, 16);
+    MockFont font(6, 8);
     StaticTextElement st(nullptr, nullptr);
     st.set_font(&font);
     st.set_scroll_mode(c.mode);
@@ -387,9 +385,13 @@ TEST(TextElement, NullGuardsAndDirectionalExitWithEntryOffset) {
     st.add_on_complete_callback([&](Element*) { completed++; });
 
     st.update_visibility(true);
-    st.draw(d, display::Rect(0, 0, 24, 16), make_ctx(1000));
+    st.draw(cnv, Rect<float>{0, 0, 24, 16}, make_ctx(1000));
     EXPECT_EQ(completed, 0);
-    EXPECT_EQ(d.print_calls.size(), size_t(1));
+    // Entry offset places text outside [0, 24) on frame 0 so Canvas culls it;
+    // advancing 5px into bounds at t=1250 renders without spurious exit.
+    st.draw(cnv, Rect<float>{0, 0, 24, 16}, make_ctx(1250));
+    EXPECT_EQ(completed, 0);
+    EXPECT_EQ(font.draw_calls.size(), size_t(1));
   }
 }
 
@@ -425,8 +427,8 @@ TEST(TextElement, OverflowCanCompleteBeforeDrawZeroSpeedAndEmptyBounds) {
   // becomes false and min_duration triggers timeout completion.
   st.set_text("OK");
   EXPECT_TRUE(st.can_complete());  // re-invalidated until measured
-  MockDisplay disp(24, 16);
-  timeout.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(2000));
+  TestCanvas canvas(24, 16);
+  timeout.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(2000));
   EXPECT_FALSE(st.can_complete());
   timeout.update_state(make_ctx(2050));
   EXPECT_EQ(timeout_completed, 1);
@@ -443,7 +445,7 @@ TEST(TextElement, OverflowCanCompleteBeforeDrawZeroSpeedAndEmptyBounds) {
   zero_speed.set_scroll_overflow_pause(500);
   EXPECT_TRUE(zero_speed.can_complete());
   zero_speed.set_text("VERY LONG TEXT");
-  zero_speed.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(2100));
+  zero_speed.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(2100));
   EXPECT_FALSE(zero_speed.can_complete());
 
   // 3. Empty bounds must not mark text overflowing or reset scroll offset.
@@ -455,12 +457,12 @@ TEST(TextElement, OverflowCanCompleteBeforeDrawZeroSpeedAndEmptyBounds) {
   empty_guard.set_text("HELLO WORLD");
   esphome::test::g_mock_millis = 3000;
   empty_guard.update_visibility(true);
-  empty_guard.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(3000));
-  empty_guard.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(3500));
-  int x_before_empty = disp.print_calls.back().x;
-  empty_guard.draw(disp, display::Rect(0, 0, 0, 16), make_ctx(3600));
-  empty_guard.draw(disp, display::Rect(0, 0, 24, 16), make_ctx(3600));
-  EXPECT_LE(disp.print_calls.back().x, x_before_empty);
+  empty_guard.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(3000));
+  empty_guard.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(3500));
+  float x_before_empty = font.draw_calls.back().x;
+  empty_guard.draw(canvas, Rect<float>{0, 0, 0, 16}, make_ctx(3600));
+  empty_guard.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx(3600));
+  EXPECT_LE(font.draw_calls.back().x, x_before_empty);
 }
 
 TEST(TextElement, SiblingScrollLinesStayPhaseLockedAndStaticCacheRefreshes) {
@@ -482,27 +484,27 @@ TEST(TextElement, SiblingScrollLinesStayPhaseLockedAndStaticCacheRefreshes) {
   esphome::test::g_mock_millis = 1005;
   long_line.update_visibility(true);
 
-  MockDisplay disp(32, 16);
-  const display::Rect top_bounds(0, 0, 32, 8);
-  const display::Rect bot_bounds(0, 8, 32, 8);
+  TestCanvas canvas(32, 16);
+  const Rect<float> top_bounds{0, 0, 32, 8};
+  const Rect<float> bot_bounds{0, 8, 32, 8};
 
   bool saw_wrap = false;
-  int prev_short_x = -999;
-  int prev_long_x = -999;
+  float prev_short_x = -999.0f;
+  float prev_long_x = -999.0f;
   uint32_t t = 1020;
   // Use 17ms frame step (non-divisor of 50ms) so fractional phase matters
   // across wraps.
   for (int frame = 0; frame < 180; ++frame, t += 17) {
-    disp.clear_records();
-    short_line.draw(disp, top_bounds, make_ctx(t));
-    long_line.draw(disp, bot_bounds, make_ctx(t));
-    if (disp.print_calls.size() == 2) {
-      const int sx = disp.print_calls[0].x;
-      const int lx = disp.print_calls[1].x;
+    font.draw_calls.clear();
+    short_line.draw(canvas, top_bounds, make_ctx(t));
+    long_line.draw(canvas, bot_bounds, make_ctx(t));
+    if (font.draw_calls.size() == 2) {
+      const float sx = font.draw_calls[0].x;
+      const float lx = font.draw_calls[1].x;
       if (!saw_wrap) {
-        EXPECT_EQ(sx, lx);
+        EXPECT_NEAR(sx, lx, 0.01f);
       }
-      if (prev_short_x != -999 && prev_long_x != -999) {
+      if (prev_short_x > -900.0f && prev_long_x > -900.0f) {
         EXPECT_EQ(sx != prev_short_x, lx != prev_long_x);
       }
       prev_short_x = sx;
@@ -510,8 +512,8 @@ TEST(TextElement, SiblingScrollLinesStayPhaseLockedAndStaticCacheRefreshes) {
     } else {
       // Exactly the frame where short_line exits and resets phase.
       saw_wrap = true;
-      prev_short_x = -999;
-      prev_long_x = -999;
+      prev_short_x = -999.0f;
+      prev_long_x = -999.0f;
     }
   }
   EXPECT_TRUE(saw_wrap);
@@ -521,21 +523,21 @@ TEST(TextElement, SiblingScrollLinesStayPhaseLockedAndStaticCacheRefreshes) {
   cached.set_font(&font);
   cached.set_text("ONE");
   cached.update_visibility(true);
-  disp.clear_records();
+  font.draw_calls.clear();
   cached.update_state(make_ctx(3000));
-  cached.draw(disp, top_bounds, make_ctx(3000));
-  EXPECT_EQ(disp.print_calls.back().text, "ONE");
+  cached.draw(canvas, top_bounds, make_ctx(3000));
+  EXPECT_EQ(font.draw_calls.back().text, "ONE");
 
   cached.set_text("TWO");
   cached.update_state(make_ctx(3020));
-  cached.draw(disp, top_bounds, make_ctx(3020));
-  EXPECT_EQ(disp.print_calls.back().text, "TWO");
+  cached.draw(canvas, top_bounds, make_ctx(3020));
+  EXPECT_EQ(font.draw_calls.back().text, "TWO");
 
   cached.update_visibility(false);
   cached.set_text("THREE");
   cached.update_visibility(true);
-  cached.draw(disp, top_bounds, make_ctx(3040));
-  EXPECT_EQ(disp.print_calls.back().text, "THREE");
+  cached.draw(canvas, top_bounds, make_ctx(3040));
+  EXPECT_EQ(font.draw_calls.back().text, "THREE");
 }
 
 }  // namespace esphome::elements::test

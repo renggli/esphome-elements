@@ -38,7 +38,7 @@ elements:
       - type: padding
         bottom: 16
         blend_mode: normal
-        opacity: 0.0
+        alpha: 0.0
         element:
           type: horizontal
           elements:
@@ -67,7 +67,7 @@ elements:
                       from: "#00e5ff"
                       to: "#ffffff"
 
-      # Layer 2 (bottom half, unblended): blend mode label (bottom-left) and opacity (bottom-right)
+      # Layer 2 (bottom half, unblended): blend mode label (bottom-left) and alpha (bottom-right)
       - type: padding
         top: 16
         element:
@@ -136,5 +136,5 @@ elements:
                 } else if (elapsed < 9000) {
                   op = 1.0f - (elapsed - 6000) / 3000.0f;
                 }
-                id(blend_stage).set_opacity(1, op);
+                id(blend_stage).set_alpha(1, op);
                 return str_snprintf("%.1f", 6, op);

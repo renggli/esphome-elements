@@ -4,8 +4,6 @@
 #include <cmath>
 #include <cstdint>
 
-#include "esphome/components/display/rect.h"
-
 namespace esphome::elements {
 
 /// A 2D point or vector parameterized over scalar type (`int`, `float`, ...).
@@ -98,6 +96,14 @@ enum class Align : uint8_t {
   BOTTOM_RIGHT = BOTTOM | RIGHT,
 };
 
+inline constexpr Align operator&(Align a, Align b) {
+  return static_cast<Align>(static_cast<uint8_t>(a) & static_cast<uint8_t>(b));
+}
+
+inline constexpr Align operator|(Align a, Align b) {
+  return static_cast<Align>(static_cast<uint8_t>(a) | static_cast<uint8_t>(b));
+}
+
 /// Edge insets in CSS box-model order.
 struct Insets {
   int top = 0;
@@ -128,13 +134,6 @@ struct Anchor {
              static_cast<int>(fraction.x * static_cast<float>(bounds.w)),
         .y = static_cast<int>(bounds.y) + offset.y +
              static_cast<int>(fraction.y * static_cast<float>(bounds.h)),
-    };
-  }
-
-  Point<int> get(const display::Rect& bounds) const {
-    return {
-        .x = bounds.x + offset.x + static_cast<int>(fraction.x * bounds.w),
-        .y = bounds.y + offset.y + static_cast<int>(fraction.y * bounds.h),
     };
   }
 };

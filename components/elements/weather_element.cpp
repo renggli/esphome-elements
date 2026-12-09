@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <numbers>
 
-#include "display.h"
 #include "esphome/core/hal.h"
 #include "sdf.h"
 
@@ -294,21 +293,19 @@ void WeatherElement::on_show() {
   Element::on_show();
 }
 
-void WeatherElement::draw(display::Display& display,
-                          const display::Rect& bounds,
+void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
                           const FrameContext& ctx) {
-  if (condition_ == WeatherCondition::NONE || bounds.w <= 0 || bounds.h <= 0) {
+  if (condition_ == WeatherCondition::NONE || bounds.empty() ||
+      !canvas.is_visible(bounds)) {
     return;
   }
-  ScopedDisplayClip clip(display, bounds);
+  auto clip = canvas.push_clip(bounds);
   if (clip.is_empty()) return;
 
-  const int side = std::min(bounds.w, bounds.h);
-  const float size = static_cast<float>(side);
-  const float origin_x = static_cast<float>(bounds.x) +
-                         (static_cast<float>(bounds.w) - size) * 0.5f;
-  const float origin_y = static_cast<float>(bounds.y) +
-                         (static_cast<float>(bounds.h) - size) * 0.5f;
+  const float size = std::min(bounds.w, bounds.h);
+  if (size <= 0.0f) return;
+  const float origin_x = bounds.x + (bounds.w - size) * 0.5f;
+  const float origin_y = bounds.y + (bounds.h - size) * 0.5f;
   const float scale_to_svg = kSvgSize / size;
   const float aa = scale_to_svg;
 
@@ -377,15 +374,12 @@ void WeatherElement::draw(display::Display& display,
   const float cloud_flash_glow =
       t > 0.0f ? std::max(0.0f, (flash - 0.55f) / 0.45f) * 0.35f : 0.0f;
 
-  // Tight pixel scan box matching the centered square clipped to bounds.
-  const int px_min =
-      std::max<int>(bounds.x, static_cast<int>(std::floor(origin_x)) - 1);
-  const int px_max = std::min<int>(
-      bounds.x2(), static_cast<int>(std::ceil(origin_x + size)) + 1);
-  const int py_min =
-      std::max<int>(bounds.y, static_cast<int>(std::floor(origin_y)) - 1);
-  const int py_max = std::min<int>(
-      bounds.y2(), static_cast<int>(std::ceil(origin_y + size)) + 1);
+  // Tight pixel scan box matching the centered square clipped to canvas.
+  const Rect<int> vis = canvas.visible_rect(
+      Rect<float>{origin_x - 0.5f, origin_y - 0.5f, size + 1.0f, size + 1.0f});
+  if (vis.empty()) return;
+  const float world_origin_x = origin_x + canvas.origin().x;
+  const float world_origin_y = origin_y + canvas.origin().y;
 
   const bool mirror_clouds = (effective_cond == WeatherCondition::PARTLYCLOUDY);
   const float cloud_back_min_x =
@@ -655,16 +649,18 @@ void WeatherElement::draw(display::Display& display,
   }
   const float exc_pad = (t > 0.0f ? 1.3f : 0.0f) + 0.92f + aa;
 
-  for (int py = py_min; py < py_max; ++py) {
-    const float sy = (static_cast<float>(py) + 0.5f - origin_y) * scale_to_svg;
+  for (int py = vis.y; py < vis.y2(); ++py) {
+    const float sy =
+        (static_cast<float>(py) + 0.5f - world_origin_y) * scale_to_svg;
     const bool in_cloud_back_y =
         sy >= cloud_back_min_y && sy <= cloud_back_max_y;
     const bool in_cloud_front_y =
         sy >= cloud_front_min_y && sy <= cloud_front_max_y;
+    RowView row = canvas.row_unchecked(py);
 
-    for (int px = px_min; px < px_max; ++px) {
+    for (int px = vis.x; px < vis.x2(); ++px) {
       const float sx =
-          (static_cast<float>(px) + 0.5f - origin_x) * scale_to_svg;
+          (static_cast<float>(px) + 0.5f - world_origin_x) * scale_to_svg;
 
       float cr = 0.0f;
       float cg = 0.0f;
@@ -1118,8 +1114,11 @@ void WeatherElement::draw(display::Display& display,
       }
 
       if (ca > 0.004f) {
-        display.draw_pixel_at(
-            px, py, Color(sdf_to_u8(cr), sdf_to_u8(cg), sdf_to_u8(cb), 0));
+        const float inv_a = ca < 0.999f ? 1.0f / ca : 1.0f;
+        row.blend(px,
+                  Color(sdf_to_u8(cr * inv_a), sdf_to_u8(cg * inv_a),
+                        sdf_to_u8(cb * inv_a), 0),
+                  ca);
       }
     }
   }

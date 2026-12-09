@@ -16,7 +16,7 @@ class MatrixAnimationElement : public AnimationElement {
   void set_density(float density) { density_ = density; }
   void set_length(float length) { length_ = length; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -34,7 +34,7 @@ class FireAnimationElement : public AnimationElement {
   void set_cooling(float cooling) { cooling_ = cooling; }
 
   void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -54,7 +54,7 @@ class StarsAnimationElement : public AnimationElement {
 
   void set_density(float density) { density_ = density; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -74,7 +74,7 @@ class LorenzAnimationElement : public AnimationElement {
 
   void on_show() override;
   void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -96,7 +96,7 @@ class FrizzleAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "frizzle_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -112,7 +112,7 @@ class SplatterAnimationElement : public AnimationElement {
   void set_count(int count) { count_ = count; }
   void on_show() override;
   void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -121,7 +121,7 @@ class SplatterAnimationElement : public AnimationElement {
   RAMBuffer<Color> canvas_;
   int64_t last_baked_splat_{-1};
   uint32_t activation_seed_{0};
-  void render_splat_(display::Display* display, const display::Rect& bounds,
+  void render_splat_(Canvas* canvas, const AnimationViewport& vp,
                      uint32_t splat_id, float tau, bool to_canvas);
 };
 

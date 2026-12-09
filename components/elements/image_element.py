@@ -13,28 +13,6 @@ CONF_ANCHOR = "anchor"
 CONF_IMAGE = "image"
 CONF_SCALE = "scale"
 
-# Image Align Enum
-
-ImageAlign = shared.display_ns.enum("ImageAlign", is_class=True)
-
-IMAGE_ALIGN = {
-    "TOP": ImageAlign.TOP,
-    "CENTER_VERTICAL": ImageAlign.CENTER_VERTICAL,
-    "BOTTOM": ImageAlign.BOTTOM,
-    "LEFT": ImageAlign.LEFT,
-    "CENTER_HORIZONTAL": ImageAlign.CENTER_HORIZONTAL,
-    "RIGHT": ImageAlign.RIGHT,
-    "TOP_LEFT": ImageAlign.TOP_LEFT,
-    "TOP_CENTER": ImageAlign.TOP_CENTER,
-    "TOP_RIGHT": ImageAlign.TOP_RIGHT,
-    "CENTER_LEFT": ImageAlign.CENTER_LEFT,
-    "CENTER": ImageAlign.CENTER,
-    "CENTER_RIGHT": ImageAlign.CENTER_RIGHT,
-    "BOTTOM_LEFT": ImageAlign.BOTTOM_LEFT,
-    "BOTTOM_CENTER": ImageAlign.BOTTOM_CENTER,
-    "BOTTOM_RIGHT": ImageAlign.BOTTOM_RIGHT,
-}
-
 # Image Element Class
 
 ImageElement = shared.elements_ns.class_("ImageElement", element.Element)
@@ -45,7 +23,7 @@ IMAGE_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
         cv.Optional(CONF_IMAGE): cv.use_id(image.Image_),
         cv.Optional(CONF_ANCHOR, default={}): geometry.anchor_schema(),
         cv.Optional(CONF_ALIGN, default="CENTER"): cv.enum(
-            IMAGE_ALIGN, upper=True, space="_"
+            geometry.IMAGE_ALIGN, upper=True, space="_"
         ),
         cv.Optional(CONF_SCALE, default=1.0): cv.positive_float,
     }

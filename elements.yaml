@@ -380,11 +380,13 @@ elements:
           bool invert = (static_cast<int>(time * 2.0f) % 2) == 0;
           Color bg = invert ? id(red_600) : id(black);
           Color fg = invert ? id(white) : id(red_500);
-          display.filled_rectangle(bounds.x, bounds.y, bounds.w, bounds.h, bg);
-          display.print(bounds.x + bounds.w / 2, bounds.y + 5,
-                        id(font_matrix_chunky_8), fg, TextAlign::TOP_CENTER, "SMOKE");
-          display.print(bounds.x + bounds.w / 2, bounds.y + 19,
-                        id(font_matrix_chunky_6), fg, TextAlign::TOP_CENTER, "ALARM");
+          canvas.fill_rect(bounds, bg);
+          canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 5.0f},
+                           "SMOKE", id(font_matrix_chunky_8),
+                           elements::Align::TOP_CENTER, {.fill = fg});
+          canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 19.0f},
+                           "ALARM", id(font_matrix_chunky_6),
+                           elements::Align::TOP_CENTER, {.fill = fg});
       # Hardware & Electrical Faults
       - type: vertical
         id: hardware_fault_element
@@ -636,9 +638,9 @@ elements:
               draw: |-
                 auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
                 const float offset = 3.0f;
-                int center_x = bounds.x + bounds.w / 2;
-                int center_y = bounds.y + bounds.h / 2;
-                float radius = std::min(bounds.w, bounds.h) / 2.0f - offset;
+                const float center_x = bounds.x + bounds.w * 0.5f;
+                const float center_y = bounds.y + bounds.h * 0.5f;
+                const float radius = std::min(bounds.w, bounds.h) * 0.5f - offset;
                 bool has_sun = valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f;
                 bool has_moon = valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f;
                 bool has_wind = valid(id(wind_direction)) && valid(id(wind_speed));
@@ -647,38 +649,42 @@ elements:
                   float azimuth = id(sun_azimuth).state - 90.0f;
                   float elevation = id(sun_elevation).state;
                   float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
-                  int pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
-                  int pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
-                  display.filled_circle(pos_x, pos_y, offset, id(yellow_500));
-                  display.printf(center_x, center_y + 1, id(font_matrix_chunky_6),
-                    id(yellow_500), TextAlign::TOP_CENTER, "%.0f°", elevation);
+                  float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
+                  float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
+                  canvas.fill_circle({pos_x, pos_y}, offset, id(yellow_500));
+                  canvas.printf({center_x, center_y + 1.0f}, id(font_matrix_chunky_6),
+                    elements::Align::TOP_CENTER, {.fill = id(yellow_500)}, "%.0f°", elevation);
                 }
                 // Moon
                 if (has_moon) {
                   float azimuth = id(moon_azimuth).state - 90.0f;
                   float elevation = id(moon_elevation).state;
                   float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
-                  int pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
-                  int pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
+                  float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
+                  float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
                   if (valid(id(moon_illumination))) {
                     uint8_t value = remap<int, float>(id(moon_illumination).state, 0.0f, 100.0f, 0x00, 0xff);
-                    display.filled_circle(pos_x, pos_y, offset, ESPHSVColor(0x00, 0x00, value).to_rgb());
+                    canvas.fill_circle({pos_x, pos_y}, offset, ESPHSVColor(0x00, 0x00, value).to_rgb());
                   }
-                  display.circle(pos_x, pos_y, offset, id(gray_500));
+                  canvas.stroke_circle({pos_x, pos_y}, offset, 1.0f, id(gray_500));
                   if (!has_sun) {
-                    display.printf(center_x, center_y - 1, id(font_matrix_chunky_6),
-                      id(gray_500), TextAlign::TOP_CENTER, "%.0f°", elevation);
+                    canvas.printf({center_x, center_y - 1.0f}, id(font_matrix_chunky_6),
+                      elements::Align::TOP_CENTER, {.fill = id(gray_500)}, "%.0f°", elevation);
                   }
                 }
                 // Wind
                 if (has_wind) {
                   for (int i = -1; i <= 1; i++) {
-                    float angle = id(wind_direction).state + 10.0f * i - 90.0f;
-                    display.line_at_angle(center_x, center_y, angle,
-                        radius - offset, radius + offset, id(light_blue_500));
+                    float angle_rad = radians(id(wind_direction).state + 10.0f * i - 90.0f);
+                    float ca = std::cos(angle_rad);
+                    float sa = std::sin(angle_rad);
+                    canvas.stroke_line(
+                        {center_x + (radius - offset) * ca, center_y + (radius - offset) * sa},
+                        {center_x + (radius + offset) * ca, center_y + (radius + offset) * sa},
+                        1.0f, id(light_blue_500));
                   }
-                  display.printf(center_x, center_y - offset, id(font_matrix_chunky_6),
-                      id(light_blue_500), TextAlign::BOTTOM_CENTER, "%.0f", id(wind_speed).state);
+                  canvas.printf({center_x, center_y - offset}, id(font_matrix_chunky_6),
+                      elements::Align::BOTTOM_CENTER, {.fill = id(light_blue_500)}, "%.0f", id(wind_speed).state);
                 }
           # Analog Clock
           - type: timeout

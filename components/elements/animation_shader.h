@@ -10,7 +10,7 @@ class MetaballsAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "meatballs_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -23,7 +23,7 @@ class PlasmaAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "plasma_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -36,7 +36,7 @@ class RipplesAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "ripples_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -48,7 +48,7 @@ class SpiralAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "spiral_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -61,7 +61,7 @@ class VoronoiAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "voronoi_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -77,7 +77,7 @@ class InterferenceAnimationElement : public AnimationElement {
   }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -90,7 +90,7 @@ class JuliaAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "julia_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -102,7 +102,7 @@ class TunnelAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "tunnel_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -114,7 +114,7 @@ class WaveAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "wave_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -126,7 +126,7 @@ class CausticsAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "caustics_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -139,7 +139,7 @@ class ClockworkAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "clockwork_animation"; }
 
   void set_count(int count) { count_ = count; }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -153,7 +153,7 @@ class SpectralAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "spectral_animation"; }
 
   void set_length(float length) { length_ = length; }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:

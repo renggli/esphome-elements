@@ -30,11 +30,10 @@ void DelegateElement::update_visibility(bool now_visible) {
   element_->update_visibility(this->visible_);
 }
 
-void DelegateElement::draw(display::Display& display,
-                           const display::Rect& bounds,
+void DelegateElement::draw(Canvas& canvas, const Rect<float>& bounds,
                            const FrameContext& ctx) {
   if (element_ == nullptr) return;
-  element_->draw(display, bounds, ctx);
+  element_->draw(canvas, bounds, ctx);
 }
 
 void DelegateElement::on_child_complete(Element* /*child*/) {
@@ -100,16 +99,14 @@ void RepeatElement::on_child_complete(Element* /*child*/) {
 // PaddingElement
 // ---------------------------------------------------------------------------
 
-void PaddingElement::draw(display::Display& display,
-                          const display::Rect& bounds,
+void PaddingElement::draw(Canvas& canvas, const Rect<float>& bounds,
                           const FrameContext& ctx) {
-  int w = bounds.w - insets_.left - insets_.right;
-  int h = bounds.h - insets_.top - insets_.bottom;
-  if (element_ == nullptr || w <= 0 || h <= 0) return;
-  display::Rect inner(static_cast<int16_t>(bounds.x + insets_.left),
-                      static_cast<int16_t>(bounds.y + insets_.top),
-                      static_cast<int16_t>(w), static_cast<int16_t>(h));
-  element_->draw(display, inner, ctx);
+  const float w = bounds.w - static_cast<float>(insets_.left + insets_.right);
+  const float h = bounds.h - static_cast<float>(insets_.top + insets_.bottom);
+  if (element_ == nullptr || w <= 0.0f || h <= 0.0f) return;
+  const Rect<float> inner{bounds.x + static_cast<float>(insets_.left),
+                          bounds.y + static_cast<float>(insets_.top), w, h};
+  element_->draw(canvas, inner, ctx);
 }
 
 }  // namespace esphome::elements

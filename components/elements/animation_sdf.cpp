@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "display.h"
 #include "fast_math.h"
 #include "sdf.h"
 
@@ -102,12 +101,11 @@ float evaluate_morph_shape(float px, float py, int shape_idx) {
 // ShadowsAnimationElement
 // ---------------------------------------------------------------------------
 
-void ShadowsAnimationElement::draw(display::Display& display,
-                                   const display::Rect& bounds, float time,
-                                   const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0 || count_ <= 0) return;
+void ShadowsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                   float time, const FrameContext& /*ctx*/) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty() || count_ <= 0) return;
+  const int width = vp.width, height = vp.height;
 
   const float lx = 0.74f * std::cos(time * 0.85f);
   const float ly = 0.70f * std::sin(time * 0.85f);
@@ -160,14 +158,15 @@ void ShadowsAnimationElement::draw(display::Display& display,
 
   const NormGrid grid = NormGrid::from_bounds(width, height);
   const float inv_rim_aa = grid.inv_px_size / 0.9f;
-  const float nx0 = grid.norm_x(0);
+  const float nx0 = grid.norm_x(vp.x0());
 
-  for (int y = 0; y < height; ++y) {
+  for (int y = vp.y0(); y < vp.y1(); ++y) {
     const float ny = grid.norm_y(y);
     const float to_ly = ly - ny;
     const float to_ly_sq = to_ly * to_ly;
     float nx = nx0;
-    for (int x = 0; x < width; ++x, nx += grid.scale) {
+    RowView row = canvas.row_unchecked(vp.oy + y);
+    for (int x = vp.x0(); x < vp.x1(); ++x, nx += grid.scale) {
       const float scene_d = evaluate_shadows_scene(nx, ny, obs, count);
       const float to_lx = lx - nx;
       const float light_dist_sq = to_lx * to_lx + to_ly_sq;
@@ -209,7 +208,7 @@ void ShadowsAnimationElement::draw(display::Display& display,
       val = std::max(val, 0.72f * rim);
       val = std::max(val, orb_halo);
       val = std::max(val, orb);
-      display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
+      row.set(vp.ox + x, get_color_(sdf_clamp01(val)));
     }
   }
 }
@@ -218,12 +217,11 @@ void ShadowsAnimationElement::draw(display::Display& display,
 // LavaLampAnimationElement
 // ---------------------------------------------------------------------------
 
-void LavaLampAnimationElement::draw(display::Display& display,
-                                    const display::Rect& bounds, float time,
-                                    const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0 || count_ <= 0) return;
+void LavaLampAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                    float time, const FrameContext& /*ctx*/) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty() || count_ <= 0) return;
+  const int width = vp.width, height = vp.height;
 
   constexpr int kMaxBlobs = 10;
   const int count = std::min(count_, kMaxBlobs);
@@ -269,15 +267,17 @@ void LavaLampAnimationElement::draw(display::Display& display,
   const float inv_aa = grid.inv_px_size / 1.2f;
   constexpr float kInvCore = 1.0f / 0.24f;
   float dy_sq[kMaxBlobs];
+  const float vis_nx0 = grid.norm_x(vp.x0());
 
-  for (int y = 0; y < height; ++y) {
+  for (int y = vp.y0(); y < vp.y1(); ++y) {
     const float ny = grid.norm_y(y);
     for (int i = 0; i < count; ++i) {
       const float dy = ny - blobs[i].cy;
       dy_sq[i] = dy * dy;
     }
-    float nx = nx0;
-    for (int x = 0; x < width; ++x, nx += grid.scale) {
+    float nx = vis_nx0;
+    RowView row = canvas.row_unchecked(vp.oy + y);
+    for (int x = vp.x0(); x < vp.x1(); ++x, nx += grid.scale) {
       const float wave = wave_x[x];
       float d = std::min(0.86f - ny + wave, ny + 0.86f - wave);
       for (int i = 0; i < count; ++i) {
@@ -296,7 +296,7 @@ void LavaLampAnimationElement::draw(display::Display& display,
         const float halo = 0.12f * fast_exp_neg(std::max(d, 0.0f) * 6.0f);
         val += (1.0f - inside) * halo;
       }
-      display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
+      row.set(vp.ox + x, get_color_(sdf_clamp01(val)));
     }
   }
 }
@@ -305,12 +305,12 @@ void LavaLampAnimationElement::draw(display::Display& display,
 // KaleidoscopeAnimationElement
 // ---------------------------------------------------------------------------
 
-void KaleidoscopeAnimationElement::draw(display::Display& display,
-                                        const display::Rect& bounds, float time,
+void KaleidoscopeAnimationElement::draw(Canvas& canvas,
+                                        const Rect<float>& bounds, float time,
                                         const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0 || count_ < 3) return;
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty() || count_ < 3) return;
+  const int width = vp.width, height = vp.height;
 
   const float sector = PI_F / static_cast<float>(count_);
   const float two_sector = 2.0f * sector;
@@ -323,13 +323,14 @@ void KaleidoscopeAnimationElement::draw(display::Display& display,
   const float c2y = 0.12f * std::sin(time * 1.1f);
   const NormGrid grid = NormGrid::from_bounds(width, height);
   const float inv_rim_aa = grid.inv_px_size / 1.1f;
-  const float nx0 = grid.norm_x(0);
+  const float nx0 = grid.norm_x(vp.x0());
 
-  for (int y = 0; y < height; ++y) {
+  for (int y = vp.y0(); y < vp.y1(); ++y) {
     const float ny = grid.norm_y(y);
     const float ny_sq = ny * ny;
     float nx = nx0;
-    for (int x = 0; x < width; ++x, nx += grid.scale) {
+    RowView row = canvas.row_unchecked(vp.oy + y);
+    for (int x = vp.x0(); x < vp.x1(); ++x, nx += grid.scale) {
       float angle = fast_atan2(ny, nx) + rot;
       angle -= two_sector * std::floor(angle * inv_two_sector);
       if (angle > sector) angle = two_sector - angle;
@@ -350,7 +351,7 @@ void KaleidoscopeAnimationElement::draw(display::Display& display,
       const float rim = aa_cov_inv(std::abs(d) - 0.025f, inv_rim_aa);
       const float falloff = 1.0f / (1.0f + 0.30f * rad_sq);
       const float val = std::max(isoline * 0.94f, rim) * falloff;
-      display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
+      row.set(vp.ox + x, get_color_(sdf_clamp01(val)));
     }
   }
 }
@@ -359,12 +360,11 @@ void KaleidoscopeAnimationElement::draw(display::Display& display,
 // MorphAnimationElement
 // ---------------------------------------------------------------------------
 
-void MorphAnimationElement::draw(display::Display& display,
-                                 const display::Rect& bounds, float time,
-                                 const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0) return;
+void MorphAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                 float time, const FrameContext& /*ctx*/) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty()) return;
+  const int width = vp.width, height = vp.height;
 
   constexpr int kShapeCount = 5;
   const float cycle = time * 0.55f;
@@ -381,15 +381,16 @@ void MorphAnimationElement::draw(display::Display& display,
   const float inv_rim_aa = grid.inv_px_size / 1.1f;
   const float time_phase = time * 3.2f;
   constexpr float kInvCore = 1.0f / 0.35f;
-  const float nx0 = grid.norm_x(0);
+  const float nx0 = grid.norm_x(vp.x0());
   const float step_rx = grid.scale * ca;
   const float step_ry = -grid.scale * sa;
 
-  for (int y = 0; y < height; ++y) {
+  for (int y = vp.y0(); y < vp.y1(); ++y) {
     const float ny = grid.norm_y(y);
     float rx = nx0 * ca + ny * sa;
     float ry = -nx0 * sa + ny * ca;
-    for (int x = 0; x < width; ++x, rx += step_rx, ry += step_ry) {
+    RowView row = canvas.row_unchecked(vp.oy + y);
+    for (int x = vp.x0(); x < vp.x1(); ++x, rx += step_rx, ry += step_ry) {
       float d;
       if (blend <= 0.0f) {
         d = evaluate_morph_shape(rx, ry, idx0);
@@ -411,7 +412,7 @@ void MorphAnimationElement::draw(display::Display& display,
       const float core = sdf_clamp01(-d * kInvCore);
       float val = fill * (0.45f + 0.40f * core) + (1.0f - fill) * echo;
       val = std::max(val, rim * 0.98f);
-      display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
+      row.set(vp.ox + x, get_color_(sdf_clamp01(val)));
     }
   }
 }
@@ -420,12 +421,11 @@ void MorphAnimationElement::draw(display::Display& display,
 // TruchetAnimationElement
 // ---------------------------------------------------------------------------
 
-void TruchetAnimationElement::draw(display::Display& display,
-                                   const display::Rect& bounds, float time,
-                                   const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0 || count_ <= 0) return;
+void TruchetAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                   float time, const FrameContext& /*ctx*/) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty() || count_ <= 0) return;
+  const int width = vp.width, height = vp.height;
 
   const NormGrid grid = NormGrid::from_bounds(width, height);
   const float tile_scale = 0.5f * static_cast<float>(count_);
@@ -435,13 +435,13 @@ void TruchetAnimationElement::draw(display::Display& display,
   const float phase_t = time * 0.42f;
   const float pulse_t = time * 2.8f;
   const float step_ux = grid.scale * tile_scale;
-  const float ux0 = grid.norm_x(0) * tile_scale + pan_x;
+  const float ux0 = grid.norm_x(vp.x0()) * tile_scale + pan_x;
   const float step_px = step_ux * 1.6f;
   const float cos_ps = std::cos(step_px);
   const float sin_ps = std::sin(step_px);
   constexpr float kInvGlow = 1.0f / 0.11f;
 
-  for (int y = 0; y < height; ++y) {
+  for (int y = vp.y0(); y < vp.y1(); ++y) {
     const float uy = grid.norm_y(y) * tile_scale + pan_y;
     const float fty = std::floor(uy);
     const int ty = static_cast<int>(fty);
@@ -457,7 +457,8 @@ void TruchetAnimationElement::draw(display::Display& display,
     float sa = 0.0f;
 
     float ux = ux0;
-    for (int x = 0; x < width; ++x, ux += step_ux) {
+    RowView row = canvas.row_unchecked(vp.oy + y);
+    for (int x = vp.x0(); x < vp.x1(); ++x, ux += step_ux) {
       const float ftx = std::floor(ux);
       const int tx = static_cast<int>(ftx);
       const float lx = ux - ftx - 0.5f;
@@ -498,7 +499,7 @@ void TruchetAnimationElement::draw(display::Display& display,
       const float center_glow = sdf_clamp01(1.0f - (d_arc + 0.11f) * kInvGlow);
       const float pulse = 0.72f + 0.28f * ps;
       const float val = 0.04f + track * (0.55f + 0.45f * center_glow) * pulse;
-      display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
+      row.set(vp.ox + x, get_color_(sdf_clamp01(val)));
 
       const float ps_next = ps * cos_ps + pc * sin_ps;
       pc = pc * cos_ps - ps * sin_ps;
@@ -511,12 +512,11 @@ void TruchetAnimationElement::draw(display::Display& display,
 // TopoAnimationElement
 // ---------------------------------------------------------------------------
 
-void TopoAnimationElement::draw(display::Display& display,
-                                const display::Rect& bounds, float time,
-                                const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0 || count_ < 2) return;
+void TopoAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                float time, const FrameContext& /*ctx*/) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty() || count_ < 2) return;
+  const int width = vp.width, height = vp.height;
 
   const NormGrid grid = NormGrid::from_bounds(width, height);
   const float bands = static_cast<float>(count_);
@@ -554,7 +554,7 @@ void TopoAnimationElement::draw(display::Display& display,
   }
 
   const float t_cos = time * 0.35f;
-  for (int y = 0; y < height; ++y) {
+  for (int y = vp.y0(); y < vp.y1(); ++y) {
     const float ny = grid.norm_y(y);
     const float dy1 = ny - p1y;
     const float dy2 = ny - p2y;
@@ -563,8 +563,9 @@ void TopoAnimationElement::draw(display::Display& display,
     const float ey2 = std::exp(-dy2 * dy2 * 2.8f);
     const float ey3 = std::exp(-dy3 * dy3 * 2.5f);
     const float cy = std::cos(ny * 2.1f - t_cos);
+    RowView row = canvas.row_unchecked(vp.oy + y);
 
-    for (int x = 0; x < width; ++x) {
+    for (int x = vp.x0(); x < vp.x1(); ++x) {
       float elev = ex1[x] * ey1 + ex2[x] * ey2 + ex3[x] * ey3 +
                    0.06f * (sx[x] * cy + 1.0f);
       elev = sdf_clamp01(elev);
@@ -575,7 +576,7 @@ void TopoAnimationElement::draw(display::Display& display,
       const float base_val = 0.04f + 0.08f * elev;
       const float line_val = 0.22f + 0.78f * elev;
       const float val = base_val + (line_val - base_val) * line;
-      display.draw_pixel_at(ox + x, oy + y, get_color_(sdf_clamp01(val)));
+      row.set(vp.ox + x, get_color_(sdf_clamp01(val)));
     }
   }
 }

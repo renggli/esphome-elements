@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "element.h"
 #include "esphome/components/time/real_time_clock.h"
+#include "font.h"
 #include "geometry.h"
 
 namespace esphome::elements {
@@ -27,9 +29,17 @@ class TextElement : public Element {
   /// Returns the text to display. Subclasses provide the content.
   virtual std::string get_text() = 0;
 
-  void set_font(display::BaseFont* font) {
+  void set_font(const TextFont* font) {
     auto guard = lock_component_();
     font_ = font;
+    has_measured_extent_ = false;
+    has_measured_overflow_ = false;
+    request_measurement_ = true;
+  }
+  void set_font(font::Font* font) {
+    auto guard = lock_component_();
+    bitmap_font_.set_font(font);
+    font_ = font != nullptr ? &bitmap_font_ : nullptr;
     has_measured_extent_ = false;
     has_measured_overflow_ = false;
     request_measurement_ = true;
@@ -42,11 +52,15 @@ class TextElement : public Element {
     auto guard = lock_component_();
     background_color_ = color;
   }
+  void clear_background_color() {
+    auto guard = lock_component_();
+    background_color_.reset();
+  }
   void set_anchor(Anchor anchor) {
     auto guard = lock_component_();
     anchor_ = anchor;
   }
-  void set_align(display::TextAlign align) {
+  void set_align(Align align) {
     auto guard = lock_component_();
     align_ = align;
   }
@@ -79,7 +93,7 @@ class TextElement : public Element {
   bool can_complete() const override;
 
   void update_state(const FrameContext& ctx) override;
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
   /// Called when the element becomes visible; resets scroll position.
@@ -94,11 +108,12 @@ class TextElement : public Element {
     has_measured_overflow_ = false;
   }
 
-  display::BaseFont* font_ = nullptr;
+  BitmapFont bitmap_font_;
+  const TextFont* font_ = nullptr;
   Color color_ = Color::WHITE;
-  Color background_color_ = Color::BLACK;
+  std::optional<Color> background_color_{};
   Anchor anchor_ = {};
-  display::TextAlign align_ = display::TextAlign::CENTER;
+  Align align_ = Align::CENTER;
 
   ScrollMode scroll_mode_ = ScrollMode::NONE;
   float scroll_speed_ = 10.0f;  // pixels per second
@@ -117,10 +132,10 @@ class TextElement : public Element {
   uint32_t text_cache_frame_ = 0;
   bool request_measurement_ = true;
   bool has_measured_extent_ = false;
-  Point<int> measured_point_;
-  Point<int> measured_position_;
-  Point<int> measured_extent_;
-  display::TextAlign measured_align_ = display::TextAlign::CENTER;
+  Vec2 measured_point_{};
+  Vec2 measured_position_{};
+  Vec2 measured_extent_{};
+  Align measured_align_ = Align::CENTER;
 };
 
 /// Text element that displays a fixed string.

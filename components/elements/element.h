@@ -7,7 +7,6 @@
 
 #include "canvas.h"
 #include "component.h"
-#include "esphome/components/display/display.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/helpers.h"
 
@@ -48,8 +47,8 @@ class Element {
   static void dump_config(int level, const char* format, ...)
       __attribute__((format(printf, 2, 3)));
 
-  /// Abstract method that draws this element into `bounds` on `display`.
-  virtual void draw(display::Display& display, const display::Rect& bounds,
+  /// Abstract method that draws this element into `bounds` on `canvas`.
+  virtual void draw(Canvas& canvas, const Rect<float>& bounds,
                     const FrameContext& ctx) = 0;
 
   /// Property of an element indicating if it wants to be shown. Parents

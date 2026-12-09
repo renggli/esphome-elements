@@ -6,7 +6,6 @@
 #include <cstring>
 #endif
 
-#include "display.h"
 #include "element.h"
 
 #ifdef USE_WEBSERVER
@@ -23,8 +22,11 @@ void ElementComponent::setup() {
   // argument.
   if (display_ != nullptr) {
     display::display_writer_t writer = [this](display::Display& it) {
-      it.clear();
-      draw(it);
+      if (!enabled_) {
+        it.clear();
+      } else {
+        draw(it);
+      }
     };
     display_->show_page(new display::DisplayPage(writer));
   } else {
@@ -59,6 +61,8 @@ void ElementComponent::set_enabled(bool enabled) {
     capture_buf_.clear();
     capture_buf_.shrink_to_fit();
 #endif
+    surface_.reset();
+    pool_.shrink();
     has_loop_time_ = false;
     has_draw_time_ = false;
     if (setup_done_) {
@@ -106,17 +110,13 @@ void ElementComponent::loop() {
   root_->update_visibility(true);
 }
 
-void ElementComponent::draw(display::Display& display, bool read_only) {
-  auto guard = lock();
-  if (!enabled_) return;
+FrameContext ElementComponent::make_frame_context_(bool read_only) {
   if (read_only) {
-    FrameContext ctx{
+    return FrameContext{
         .frame_time = has_draw_time_ ? last_draw_time_ : millis(),
         .dt = 0.0f,
         .read_only = true,
     };
-    draw_locked_(display, ctx);
-    return;
   }
   const uint32_t now = millis();
   float dt = has_draw_time_
@@ -125,9 +125,13 @@ void ElementComponent::draw(display::Display& display, bool read_only) {
   dt = std::clamp(dt, 0.0f, 0.25f);
   last_draw_time_ = now;
   has_draw_time_ = true;
+  return FrameContext{.frame_time = now, .dt = dt, .read_only = false};
+}
 
-  FrameContext ctx{.frame_time = now, .dt = dt, .read_only = false};
-  draw_locked_(display, ctx);
+void ElementComponent::draw(display::Display& display, bool read_only) {
+  auto guard = lock();
+  if (!enabled_) return;
+  draw_locked_(display, make_frame_context_(read_only));
 }
 
 void ElementComponent::draw(display::Display& display,
@@ -136,9 +140,26 @@ void ElementComponent::draw(display::Display& display,
   draw_locked_(display, ctx);
 }
 
-void ElementComponent::draw_locked_(display::Display& display,
-                                    const FrameContext& ctx) {
-  if (!enabled_ || root_ == nullptr) return;
+void ElementComponent::draw(Surface& target, bool read_only) {
+  auto guard = lock();
+  if (!enabled_ || !target.valid() || root_ == nullptr) return;
+  SurfacePool local_pool;
+  SurfacePool& active_pool = read_only ? local_pool : pool_;
+  draw_to_surface_locked_(target, active_pool, make_frame_context_(read_only));
+}
+
+void ElementComponent::draw(Surface& target, const FrameContext& ctx) {
+  auto guard = lock();
+  if (!enabled_ || !target.valid() || root_ == nullptr) return;
+  SurfacePool local_pool;
+  SurfacePool& active_pool = ctx.read_only ? local_pool : pool_;
+  draw_to_surface_locked_(target, active_pool, ctx);
+}
+
+void ElementComponent::draw_to_surface_locked_(Surface& target,
+                                               SurfacePool& pool,
+                                               const FrameContext& ctx) {
+  if (!enabled_ || root_ == nullptr || !target.valid()) return;
   if (!ctx.read_only && !root_->is_visible()) {
     root_->update_visibility(true);
     if (!enabled_) return;
@@ -147,25 +168,45 @@ void ElementComponent::draw_locked_(display::Display& display,
     root_->update_visibility(true);
     if (!enabled_) return;
   }
+  target.clear({0, 0, 0, 255});
+  Canvas canvas(target, &pool);
+  root_->draw(canvas,
+              Rect<float>{0.0f, 0.0f, static_cast<float>(target.width()),
+                          static_cast<float>(target.height())},
+              ctx);
+}
+
+void ElementComponent::draw_locked_(display::Display& display,
+                                    const FrameContext& ctx) {
+  if (!enabled_ || root_ == nullptr) return;
   const int width = display.get_width();
   const int height = display.get_height();
-  display::Rect bounds(0, 0, static_cast<int16_t>(width),
-                       static_cast<int16_t>(height));
+  if (width <= 0 || height <= 0) return;
+
+  const size_t pixels =
+      static_cast<size_t>(width) * static_cast<size_t>(height);
+  const Surface::Format fmt =
+      pixels <= 4096u ? Surface::Format::RGB888 : Surface::Format::RGB565;
+
+  Surface local_surface;
+  SurfacePool local_pool;
+  Surface* target = ctx.read_only ? &local_surface : &surface_;
+  SurfacePool* active_pool = ctx.read_only ? &local_pool : &pool_;
+  if (!target->resize(width, height, fmt)) return;
+
+  draw_to_surface_locked_(*target, *active_pool, ctx);
+  if (!enabled_) return;
+  target->flush_to(display);
+
 #ifdef USE_WEBSERVER
-  if (!ctx.read_only && web_handler_ != nullptr && width > 0 && height > 0 &&
+  if (!ctx.read_only && web_handler_ != nullptr &&
       web_handler_->wants_frame(ctx.frame_time)) {
-    const size_t count =
-        static_cast<size_t>(width) * static_cast<size_t>(height);
-    capture_buf_.resize(count);
-    std::memset(capture_buf_.data(), 0, count * sizeof(uint16_t));
-    CaptureDisplay capture(display, capture_buf_.data(), width, height);
-    root_->draw(capture, bounds, ctx);
+    capture_buf_.resize(pixels);
+    target->copy_rgb565_to(capture_buf_.data());
     web_handler_->publish_frame(capture_buf_.data(), width, height,
                                 ctx.frame_time);
-    return;
   }
 #endif
-  root_->draw(display, bounds, ctx);
 }
 
 }  // namespace esphome::elements

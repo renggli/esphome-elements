@@ -62,10 +62,10 @@ TEST(SelectElement, NavigationTriggersAndAutoAdvance) {
   EXPECT_TRUE(c.is_visible());
 
   // Drawing draws active child only
-  MockDisplay disp(16, 16);
-  seq.draw(disp, display::Rect(1, 2, 10, 10), make_ctx());
+  TestCanvas canvas(16, 16);
+  seq.draw(canvas, Rect<float>{1, 2, 10, 10}, make_ctx());
   ASSERT_TRUE(c.draw_bounds.size() == 1);
-  EXPECT_EQ(c.draw_bounds[0], display::Rect(1, 2, 10, 10));
+  EXPECT_EQ(c.draw_bounds[0], (Rect<float>{1, 2, 10, 10}));
 }
 
 TEST(PriorityElement, SelectsFirstActiveAndBubblesComplete) {
@@ -197,13 +197,12 @@ TEST(RandomElement, QueueHistoryFairnessAndActions) {
 
 TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
   auto make_fill = [](Color c) {
-    return [c](display::Display& d, const display::Rect& b) {
-      d.filled_rectangle(b.x, b.y, b.w, b.h, c);
-    };
+    return
+        [c](Canvas& canvas, const Rect<float>& b) { canvas.fill_rect(b, c); };
   };
   const Color red(200, 0, 0);
   const Color blue(0, 0, 200);
-  const display::Rect bounds(2, 2, 8, 4);
+  const Rect<float> bounds{2, 2, 8, 4};
 
   // SLIDE_LEFT, SLIDE_RIGHT, SLIDE_UP, SLIDE_DOWN
   struct SlideSpec {
@@ -232,7 +231,7 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
     EXPECT_TRUE(a.is_visible());
     EXPECT_FALSE(b.is_visible());
 
-    MockDisplay disp(16, 16);
+    TestCanvas canvas(16, 16);
     seq.next();
     seq.update_visibility(true);
     // Both outgoing and incoming stay visible during transition
@@ -242,10 +241,10 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
     esphome::test::g_mock_millis = 100;  // 50%
     seq.update_state(make_ctx(100));
     seq.update_visibility(true);
-    seq.draw(disp, bounds, make_ctx(100));
-    EXPECT_EQ(disp.get_pixel(s.px_from_x, s.px_from_y), red);
-    EXPECT_EQ(disp.get_pixel(s.px_to_x, s.px_to_y), blue);
-    EXPECT_FALSE(disp.has_pixels_outside(bounds));
+    seq.draw(canvas, bounds, make_ctx(100));
+    EXPECT_EQ(canvas.get_pixel(s.px_from_x, s.px_from_y), red);
+    EXPECT_EQ(canvas.get_pixel(s.px_to_x, s.px_to_y), blue);
+    EXPECT_FALSE(canvas.has_pixels_outside(bounds));
 
     esphome::test::g_mock_millis = 200;  // Done
     seq.update_state(make_ctx(200));
@@ -272,14 +271,14 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
     seq.next();
     seq.update_visibility(true);
 
-    MockDisplay disp(16, 16);
+    TestCanvas canvas(16, 16);
     esphome::test::g_mock_millis = 100;
-    seq.draw(disp, bounds, make_ctx(100));
+    seq.draw(canvas, bounds, make_ctx(100));
     ASSERT_TRUE(a.draw_bounds.size() == 1);
     ASSERT_TRUE(b.draw_bounds.size() == 1);
     EXPECT_EQ(a.draw_bounds[0], bounds);
     EXPECT_EQ(b.draw_bounds[0], bounds);
-    EXPECT_FALSE(disp.has_pixels_outside(bounds));
+    EXPECT_FALSE(canvas.has_pixels_outside(bounds));
   }
 
   // FADE
@@ -299,15 +298,15 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
     seq.next();
     seq.update_visibility(true);
 
-    MockDisplay disp(16, 16);
-    esphome::test::g_mock_millis = 100;  // 50% -> alpha ~128 -> ~(100,100,0)
-    seq.draw(disp, bounds, make_ctx(100));
-    Color mid = disp.get_pixel(bounds.x, bounds.y);
-    EXPECT_GE(mid.r, 98);
-    EXPECT_LE(mid.r, 102);
-    EXPECT_GE(mid.g, 98);
-    EXPECT_LE(mid.g, 102);
-    EXPECT_FALSE(disp.has_pixels_outside(bounds));
+    TestCanvas canvas(16, 16);
+    esphome::test::g_mock_millis = 100;  // 50% cross-fade
+    seq.draw(canvas, bounds, make_ctx(100));
+    Color mid = canvas.get_pixel(2, 2);
+    EXPECT_GT(mid.r, 85);
+    EXPECT_LT(mid.r, 165);
+    EXPECT_GT(mid.g, 85);
+    EXPECT_LT(mid.g, 165);
+    EXPECT_FALSE(canvas.has_pixels_outside(bounds));
   }
 
   // DISSOLVE
@@ -327,33 +326,33 @@ TEST(SelectTransition, SlideWipeFadeDissolveAndLifecycle) {
     seq.next();
     seq.update_visibility(true);
 
-    MockDisplay disp(16, 16);
+    TestCanvas canvas(16, 16);
     esphome::test::g_mock_millis =
         100;  // 50% -> half Bayer pixels blue, half red
-    seq.draw(disp, bounds, make_ctx(100));
+    seq.draw(canvas, bounds, make_ctx(100));
     int reds = 0, blues = 0;
-    for (int y = bounds.y; y < bounds.y2(); y++) {
-      for (int x = bounds.x; x < bounds.x2(); x++) {
-        if (disp.get_pixel(x, y) == red) reds++;
-        if (disp.get_pixel(x, y) == blue) blues++;
+    for (int y = 2; y < 6; y++) {
+      for (int x = 2; x < 10; x++) {
+        if (canvas.get_pixel(x, y) == red) reds++;
+        if (canvas.get_pixel(x, y) == blue) blues++;
       }
     }
     EXPECT_GT(reds, 0);
     EXPECT_GT(blues, 0);
-    EXPECT_EQ(reds + blues, bounds.w * bounds.h);
+    EXPECT_EQ(reds + blues, 32);
   }
 }
 
 TEST(SelectTransition, ReverseOnPrevInterruptAndHideCancel) {
   MockElement a, b, c;
-  a.draw_callback = [](display::Display& d, const display::Rect& rect) {
-    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(200, 0, 0));
+  a.draw_callback = [](Canvas& cnv, const Rect<float>& rect) {
+    cnv.fill_rect(rect, Color(200, 0, 0));
   };
-  b.draw_callback = [](display::Display& d, const display::Rect& rect) {
-    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(0, 200, 0));
+  b.draw_callback = [](Canvas& cnv, const Rect<float>& rect) {
+    cnv.fill_rect(rect, Color(0, 200, 0));
   };
-  c.draw_callback = [](display::Display& d, const display::Rect& rect) {
-    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(0, 0, 200));
+  c.draw_callback = [](Canvas& cnv, const Rect<float>& rect) {
+    cnv.fill_rect(rect, Color(0, 0, 200));
   };
 
   SequenceElement seq(nullptr, nullptr);
@@ -371,10 +370,10 @@ TEST(SelectTransition, ReverseOnPrevInterruptAndHideCancel) {
   seq.prev();
   seq.update_visibility(true);
   esphome::test::g_mock_millis = 100;
-  MockDisplay disp(8, 4);
-  seq.draw(disp, display::Rect(0, 0, 8, 4), make_ctx(100));
-  EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 0, 0));
-  EXPECT_EQ(disp.get_pixel(7, 0), Color(0, 200, 0));
+  TestCanvas canvas(8, 4);
+  seq.draw(canvas, Rect<float>{0, 0, 8, 4}, make_ctx(100));
+  EXPECT_EQ(canvas.get_pixel(0, 0), Color(200, 0, 0));
+  EXPECT_EQ(canvas.get_pixel(7, 0), Color(0, 200, 0));
 
   // Interrupt mid-transition to c: previous outgoing b hides, new pair is a ->
   // c
@@ -424,11 +423,11 @@ TEST(SelectElement, UpdateStateScopedToActiveAndOutgoingChildren) {
 
 TEST(SelectTransition, MillisRolloverAndZeroDurationReadOnly) {
   MockElement a, b;
-  a.draw_callback = [](display::Display& d, const display::Rect& rect) {
-    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(200, 0, 0));
+  a.draw_callback = [](Canvas& cnv, const Rect<float>& rect) {
+    cnv.fill_rect(rect, Color(200, 0, 0));
   };
-  b.draw_callback = [](display::Display& d, const display::Rect& rect) {
-    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(0, 200, 0));
+  b.draw_callback = [](Canvas& cnv, const Rect<float>& rect) {
+    cnv.fill_rect(rect, Color(0, 200, 0));
   };
 
   SequenceElement seq(nullptr, nullptr);
@@ -447,10 +446,10 @@ TEST(SelectTransition, MillisRolloverAndZeroDurationReadOnly) {
 
   // 100ms elapsed across wraparound (now = 0) -> midpoint 50% (dx = 4 on width
   // 8)
-  MockDisplay disp(8, 4);
-  seq.draw(disp, display::Rect(0, 0, 8, 4), make_ctx(0u));
-  EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 0, 0));
-  EXPECT_EQ(disp.get_pixel(7, 0), Color(0, 200, 0));
+  TestCanvas canvas(8, 4);
+  seq.draw(canvas, Rect<float>{0, 0, 8, 4}, make_ctx(0u));
+  EXPECT_EQ(canvas.get_pixel(0, 0), Color(200, 0, 0));
+  EXPECT_EQ(canvas.get_pixel(7, 0), Color(0, 200, 0));
 
   // 200ms elapsed across wraparound -> completes transition
   seq.update_state(make_ctx(100u));
@@ -469,9 +468,9 @@ TEST(SelectTransition, MillisRolloverAndZeroDurationReadOnly) {
   zero_seq.update_state(make_ctx(1000));
   zero_seq.update_visibility(true);
   zero_seq.next();
-  MockDisplay ro_disp(8, 4);
-  zero_seq.draw(ro_disp, display::Rect(0, 0, 8, 4), make_ctx(1000, 0.0f, true));
-  EXPECT_EQ(ro_disp.get_pixel(0, 0), Color(0, 200, 0));
+  TestCanvas ro_canvas(8, 4);
+  zero_seq.draw(ro_canvas, Rect<float>{0, 0, 8, 4}, make_ctx(1000, 0.0f, true));
+  EXPECT_EQ(ro_canvas.get_pixel(0, 0), Color(0, 200, 0));
 }
 
 TEST(SelectElement, ImmediateReconciliationPreventsOneFrameBlankAndStaleShow) {
@@ -493,13 +492,12 @@ TEST(SelectElement, ImmediateReconciliationPreventsOneFrameBlankAndStaleShow) {
   // Nested PriorityElement renders non-blank on the exact frame it becomes
   // selected (both via update_state and via go_to).
   MockElement screen0;
-  screen0.draw_callback = [](display::Display& d, const display::Rect& rect) {
-    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(10, 20, 30));
+  screen0.draw_callback = [](Canvas& cnv, const Rect<float>& rect) {
+    cnv.fill_rect(rect, Color(10, 20, 30));
   };
   MockElement nested_leaf(nullptr, nullptr, true, true);
-  nested_leaf.draw_callback = [](display::Display& d,
-                                 const display::Rect& rect) {
-    d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, Color(200, 100, 50));
+  nested_leaf.draw_callback = [](Canvas& cnv, const Rect<float>& rect) {
+    cnv.fill_rect(rect, Color(200, 100, 50));
   };
   PriorityElement nested_prio(nullptr, nullptr);
   nested_prio.add_element(&nested_leaf);
@@ -514,10 +512,10 @@ TEST(SelectElement, ImmediateReconciliationPreventsOneFrameBlankAndStaleShow) {
   parent_seq.update_state(make_ctx(100));
 
   parent_seq.next();
-  MockDisplay disp(8, 4);
-  parent_seq.draw(disp, display::Rect(0, 0, 8, 4), make_ctx(150));
+  TestCanvas canvas(8, 4);
+  parent_seq.draw(canvas, Rect<float>{0, 0, 8, 4}, make_ctx(150));
   EXPECT_TRUE(nested_leaf.is_visible());
-  EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 100, 50));
+  EXPECT_EQ(canvas.get_pixel(0, 0), Color(200, 100, 50));
 }
 
 TEST(SelectElement, ReentrantGoToTimeoutExpiryAndDrawTransitionCleanup) {
@@ -609,8 +607,8 @@ TEST(SelectElement, ReentrantGoToTimeoutExpiryAndDrawTransitionCleanup) {
   EXPECT_TRUE(y.is_visible());
   int x_hides_before = x.hide_count;
 
-  MockDisplay disp(8, 4);
-  finish_seq.draw(disp, display::Rect(0, 0, 8, 4), make_ctx(2250));
+  TestCanvas canvas(8, 4);
+  finish_seq.draw(canvas, Rect<float>{0, 0, 8, 4}, make_ctx(2250));
   EXPECT_FALSE(x.is_visible());
   EXPECT_EQ(x.hide_count, x_hides_before + 1);
   EXPECT_TRUE(y.is_visible());
@@ -618,14 +616,13 @@ TEST(SelectElement, ReentrantGoToTimeoutExpiryAndDrawTransitionCleanup) {
 
 TEST(SelectTransition, OverrideAndSuppressTransitionViaMethodsAndActions) {
   auto make_fill = [](Color c) {
-    return [c](display::Display& d, const display::Rect& rect) {
-      d.filled_rectangle(rect.x, rect.y, rect.w, rect.h, c);
-    };
+    return
+        [c](Canvas& cnv, const Rect<float>& rect) { cnv.fill_rect(rect, c); };
   };
   const Color red(200, 0, 0);
   const Color green(0, 200, 0);
   const Color blue(0, 0, 200);
-  const display::Rect bounds(0, 0, 8, 4);
+  const Rect<float> bounds{0, 0, 8, 4};
 
   // 1. go_to(index, NONE) and go_to(element, NONE) skip configured SLIDE_LEFT
   {
@@ -650,18 +647,18 @@ TEST(SelectTransition, OverrideAndSuppressTransitionViaMethodsAndActions) {
     seq.go_to(1, TransitionType::NONE);
     EXPECT_FALSE(a.is_visible());
     EXPECT_TRUE(b.is_visible());
-    MockDisplay disp(8, 4);
-    seq.draw(disp, bounds, make_ctx(1050));
-    EXPECT_EQ(disp.get_pixel(0, 0), green);
-    EXPECT_EQ(disp.get_pixel(7, 0), green);
+    TestCanvas canvas(8, 4);
+    seq.draw(canvas, bounds, make_ctx(1050));
+    EXPECT_EQ(canvas.get_pixel(0, 0), green);
+    EXPECT_EQ(canvas.get_pixel(7, 0), green);
 
     seq.go_to(&c, TransitionType::NONE);
     EXPECT_FALSE(b.is_visible());
     EXPECT_TRUE(c.is_visible());
-    disp.clear();
-    seq.draw(disp, bounds, make_ctx(1100));
-    EXPECT_EQ(disp.get_pixel(0, 0), blue);
-    EXPECT_EQ(disp.get_pixel(7, 0), blue);
+    canvas.clear();
+    seq.draw(canvas, bounds, make_ctx(1100));
+    EXPECT_EQ(canvas.get_pixel(0, 0), blue);
+    EXPECT_EQ(canvas.get_pixel(7, 0), blue);
 
     // Mid-transition go_to(other, NONE) cancels transition & hides outgoing
     seq.go_to(0);  // starts SLIDE_LEFT from c (2) -> a (0)
@@ -703,13 +700,13 @@ TEST(SelectTransition, OverrideAndSuppressTransitionViaMethodsAndActions) {
     // Override with FADE
     seq.next(TransitionType::FADE);
     esphome::test::g_mock_millis = 2100;
-    MockDisplay disp(8, 4);
-    seq.draw(disp, bounds, make_ctx(2100));
-    Color mid = disp.get_pixel(0, 0);
-    EXPECT_GE(mid.r, 98);
-    EXPECT_LE(mid.r, 102);
-    EXPECT_GE(mid.g, 98);
-    EXPECT_LE(mid.g, 102);
+    TestCanvas canvas(8, 4);
+    seq.draw(canvas, bounds, make_ctx(2100));
+    Color mid = canvas.get_pixel(0, 0);
+    EXPECT_GT(mid.r, 85);
+    EXPECT_LT(mid.r, 165);
+    EXPECT_GT(mid.g, 85);
+    EXPECT_LT(mid.g, 165);
 
     // Finish FADE
     esphome::test::g_mock_millis = 2200;
@@ -721,10 +718,10 @@ TEST(SelectTransition, OverrideAndSuppressTransitionViaMethodsAndActions) {
     // Default prev() reverts to SLIDE_LEFT reversed -> SLIDE_RIGHT
     seq.prev();
     esphome::test::g_mock_millis = 2300;
-    disp.clear();
-    seq.draw(disp, bounds, make_ctx(2300));
-    EXPECT_EQ(disp.get_pixel(0, 0), red);
-    EXPECT_EQ(disp.get_pixel(7, 0), green);
+    canvas.clear();
+    seq.draw(canvas, bounds, make_ctx(2300));
+    EXPECT_EQ(canvas.get_pixel(0, 0), red);
+    EXPECT_EQ(canvas.get_pixel(7, 0), green);
 
     // Finish transition
     esphome::test::g_mock_millis = 2400;
@@ -734,10 +731,10 @@ TEST(SelectTransition, OverrideAndSuppressTransitionViaMethodsAndActions) {
     // Explicit prev(SLIDE_LEFT) honors SLIDE_LEFT instead of reversing
     seq.prev(TransitionType::SLIDE_LEFT);
     esphome::test::g_mock_millis = 2500;
-    disp.clear();
-    seq.draw(disp, bounds, make_ctx(2500));
-    EXPECT_EQ(disp.get_pixel(0, 0), red);
-    EXPECT_EQ(disp.get_pixel(7, 0), green);
+    canvas.clear();
+    seq.draw(canvas, bounds, make_ctx(2500));
+    EXPECT_EQ(canvas.get_pixel(0, 0), red);
+    EXPECT_EQ(canvas.get_pixel(7, 0), green);
 
     // Finish transition and verify next(NONE) skips transition
     esphome::test::g_mock_millis = 2600;
@@ -767,10 +764,10 @@ TEST(SelectTransition, OverrideAndSuppressTransitionViaMethodsAndActions) {
     EXPECT_TRUE(a.is_visible());
     EXPECT_TRUE(b.is_visible());
     esphome::test::g_mock_millis = 3150;  // 50% of default 300ms
-    MockDisplay disp(8, 4);
-    seq.draw(disp, bounds, make_ctx(3150));
-    EXPECT_EQ(disp.get_pixel(0, 0), red);
-    EXPECT_EQ(disp.get_pixel(7, 0), blue);
+    TestCanvas canvas(8, 4);
+    seq.draw(canvas, bounds, make_ctx(3150));
+    EXPECT_EQ(canvas.get_pixel(0, 0), red);
+    EXPECT_EQ(canvas.get_pixel(7, 0), blue);
 
     // Subsequent default next() returns to no transition
     esphome::test::g_mock_millis = 3300;

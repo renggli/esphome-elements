@@ -2,11 +2,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <numbers>
+#include <string>
 
 #include "esphome/components/display/display.h"
+#include "esphome/components/image/image.h"
 #include "esphome/core/log.h"
 
 namespace esphome::elements {
@@ -245,6 +249,165 @@ inline bool is_near_int(float v, int& out) {
   return false;
 }
 
+template <typename ReadPremulFn>
+void draw_sampled_rgba(Surface& target, const Rect<int>& vis,
+                       const Rect<float>& dst, Vec2 origin, int sw, int sh,
+                       ReadPremulFn&& read_premul, FilterMode filter,
+                       uint8_t alpha_u8, BlendMode mode, float corner_radius,
+                       const LinearLut& lut) {
+  const float sx0 = dst.x + origin.x;
+  const float sy0 = dst.y + origin.y;
+  const float r =
+      corner_radius > 0.0f
+          ? std::clamp(corner_radius, 0.0f, 0.5f * std::min(dst.w, dst.h))
+          : 0.0f;
+  const float cx = sx0 + 0.5f * dst.w;
+  const float cy = sy0 + 0.5f * dst.h;
+  const float hx = 0.5f * dst.w;
+  const float hy = 0.5f * dst.h;
+
+  const Surface::Format dfmt = target.format();
+  const float scale_x = static_cast<float>(sw) / dst.w;
+  const float scale_y = static_cast<float>(sh) / dst.h;
+
+  for (int py_i = vis.y; py_i < vis.y2(); ++py_i) {
+    const float py = static_cast<float>(py_i) + 0.5f;
+    const float local_y = py - sy0;
+    const float v_src = local_y * scale_y;
+    const float dy_edge = std::abs(py - cy) - hy;
+    const float dy_out = std::max(dy_edge, 0.0f);
+    const float dy_out_sq = dy_out * dy_out;
+    uint8_t* dst_row = target.row_ptr(py_i);
+
+    for (int px_i = vis.x; px_i < vis.x2(); ++px_i) {
+      const float px = static_cast<float>(px_i) + 0.5f;
+      const float local_x = px - sx0;
+
+      float mask_cov = 1.0f;
+      if (r > 0.0f) {
+        mask_cov =
+            sdf_aa_coverage(sd_rounded_box(px, py, cx, cy, hx, hy, r), 1.0f);
+      } else {
+        const float dx_edge = std::abs(px - cx) - hx;
+        const float dx_out = std::max(dx_edge, 0.0f);
+        const float sd = std::min(std::max(dx_edge, dy_edge), 0.0f) +
+                         std::sqrt(dx_out * dx_out + dy_out_sq);
+        mask_cov = sdf_aa_coverage(sd, 1.0f);
+      }
+      if (mask_cov <= 0.0f) continue;
+
+      const float u_src = local_x * scale_x;
+      uint32_t acc_r = 0, acc_g = 0, acc_b = 0, acc_a = 0;
+
+      if (filter == FilterMode::NEAREST) {
+        const int sx =
+            std::clamp(static_cast<int>(std::floor(u_src)), 0, sw - 1);
+        const int sy =
+            std::clamp(static_cast<int>(std::floor(v_src)), 0, sh - 1);
+        const Rgba8 p = read_premul(sx, sy);
+        acc_r = p.r;
+        acc_g = p.g;
+        acc_b = p.b;
+        acc_a = p.a;
+      } else if (filter == FilterMode::BILINEAR) {
+        const float fu =
+            std::clamp(u_src - 0.5f, 0.0f, static_cast<float>(sw - 1));
+        const float fv =
+            std::clamp(v_src - 0.5f, 0.0f, static_cast<float>(sh - 1));
+        const int x0 = static_cast<int>(std::floor(fu));
+        const int y0 = static_cast<int>(std::floor(fv));
+        const int x1 = std::min(x0 + 1, sw - 1);
+        const int y1 = std::min(y0 + 1, sh - 1);
+        const float tx = fu - static_cast<float>(x0);
+        const float ty = fv - static_cast<float>(y0);
+        const float w00 = (1.0f - tx) * (1.0f - ty);
+        const float w10 = tx * (1.0f - ty);
+        const float w01 = (1.0f - tx) * ty;
+        const float w11 = tx * ty;
+        const Rgba8 p00 = read_premul(x0, y0);
+        const Rgba8 p10 = read_premul(x1, y0);
+        const Rgba8 p01 = read_premul(x0, y1);
+        const Rgba8 p11 = read_premul(x1, y1);
+        acc_r = static_cast<uint32_t>(
+            std::lround(p00.r * w00 + p10.r * w10 + p01.r * w01 + p11.r * w11));
+        acc_g = static_cast<uint32_t>(
+            std::lround(p00.g * w00 + p10.g * w10 + p01.g * w01 + p11.g * w11));
+        acc_b = static_cast<uint32_t>(
+            std::lround(p00.b * w00 + p10.b * w10 + p01.b * w01 + p11.b * w11));
+        acc_a = static_cast<uint32_t>(
+            std::lround(p00.a * w00 + p10.a * w10 + p01.a * w01 + p11.a * w11));
+      } else {
+        // BOX area-averaging over [u0, u1) x [v0, v1) in source pixels.
+        const int x0 =
+            std::clamp(static_cast<int>(std::floor((local_x - 0.5f) * scale_x)),
+                       0, sw - 1);
+        const int x1 =
+            std::clamp(static_cast<int>(std::ceil((local_x + 0.5f) * scale_x)),
+                       x0 + 1, sw);
+        const int y0 =
+            std::clamp(static_cast<int>(std::floor((local_y - 0.5f) * scale_y)),
+                       0, sh - 1);
+        const int y1 =
+            std::clamp(static_cast<int>(std::ceil((local_y + 0.5f) * scale_y)),
+                       y0 + 1, sh);
+        uint32_t cnt = 0;
+        for (int sy = y0; sy < y1; ++sy) {
+          for (int sx = x0; sx < x1; ++sx) {
+            const Rgba8 p = read_premul(sx, sy);
+            acc_r += p.r;
+            acc_g += p.g;
+            acc_b += p.b;
+            acc_a += p.a;
+            cnt++;
+          }
+        }
+        if (cnt > 0) {
+          acc_r = (acc_r + cnt / 2u) / cnt;
+          acc_g = (acc_g + cnt / 2u) / cnt;
+          acc_b = (acc_b + cnt / 2u) / cnt;
+          acc_a = (acc_a + cnt / 2u) / cnt;
+        }
+      }
+
+      if (acc_a == 0) continue;
+      const uint8_t sa = static_cast<uint8_t>(std::min<uint32_t>(255u, acc_a));
+      const uint8_t mask_u8 = cov_to_u8(mask_cov);
+      const uint8_t eff_a = mul_u8(mul_u8(sa, alpha_u8), mask_u8);
+      if (eff_a == 0) continue;
+      const Color sc(
+          unpremul_channel(
+              static_cast<uint8_t>(std::min<uint32_t>(255u, acc_r)), sa),
+          unpremul_channel(
+              static_cast<uint8_t>(std::min<uint32_t>(255u, acc_g)), sa),
+          unpremul_channel(
+              static_cast<uint8_t>(std::min<uint32_t>(255u, acc_b)), sa),
+          0);
+      blend_pixel_ptr(dst_row, dfmt, px_i, sc, eff_a, mode, lut);
+    }
+  }
+}
+
+template <typename DrawFn>
+void format_text(const char* fmt, va_list args, DrawFn&& fn) {
+  char stack_buf[128];
+  va_list args_copy;
+  va_copy(args_copy, args);
+  const int n = std::vsnprintf(stack_buf, sizeof(stack_buf), fmt, args);
+  if (n <= 0) {
+    va_end(args_copy);
+    return;
+  }
+  if (static_cast<size_t>(n) < sizeof(stack_buf)) {
+    va_end(args_copy);
+    fn(std::string_view(stack_buf, static_cast<size_t>(n)));
+    return;
+  }
+  std::string heap_buf(static_cast<size_t>(n) + 1u, '\0');
+  std::vsnprintf(heap_buf.data(), heap_buf.size(), fmt, args_copy);
+  va_end(args_copy);
+  fn(std::string_view(heap_buf.data(), static_cast<size_t>(n)));
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -282,6 +445,13 @@ void Surface::clear(Rgba8 color) {
   const size_t count =
       static_cast<size_t>(width_) * static_cast<size_t>(height_);
   fill_span_raw(buffer_.data(), format_, count, color);
+}
+
+Color Surface::get_pixel(int x, int y) const {
+  if (!valid() || x < 0 || x >= width_ || y < 0 || y >= height_) {
+    return Color::BLACK;
+  }
+  return read_pixel_rgb(row_ptr(y), format_, x);
 }
 
 void Surface::flush_to(display::Display& display) const {
@@ -662,6 +832,12 @@ void Canvas::fill_span(int y, int x0, int x1, Color color) {
   fill_span_surface_(sy, sx0, sx1, color);
 }
 
+void Canvas::blend_surface_paint(int sx, int sy, const PreparedPaint& pp,
+                                 float cov) {
+  if (pp.is_invisible || cov <= 0.0f || !clip_.contains(sx, sy)) return;
+  rasterize_prepared_row_(target_->row_ptr(sy), target_->format(), sy, sx, pp,
+                          cov);
+}
 void Canvas::blit(const Surface& src, int x, int y, float alpha,
                   BlendMode mode) {
   if (is_empty() || !src.valid() || alpha <= 0.0f) return;
@@ -1037,7 +1213,8 @@ void Canvas::stroke_arc(Vec2 center, float radius, float a0, float a1,
     return;
   }
 
-  // Butt-capped arc: radial end segments at [max(0, radius - hw), radius + hw].
+  // Butt-capped arc: radial end segments at [max(0, radius -
+  // hw), radius + hw].
   const float inner_r = std::max(0.0f, radius - hw);
   const Vec2 s0a{center.x + inner_r * std::cos(a0),
                  center.y + inner_r * std::sin(a0)};
@@ -1136,7 +1313,8 @@ void Canvas::draw_surface(const Surface& src, const Rect<float>& dst,
                           float corner_radius) {
   if (is_empty() || !src.valid() || dst.empty() || alpha <= 0.0f) return;
 
-  // Fast-path: 1:1 integer-aligned blit without corner masking.
+  // Fast-path: 1:1 integer-aligned blit without corner
+  // masking.
   int ix, iy, iw, ih;
   if (corner_radius <= 0.0f && is_near_int(dst.x, ix) &&
       is_near_int(dst.y, iy) && is_near_int(dst.w, iw) &&
@@ -1152,142 +1330,156 @@ void Canvas::draw_surface(const Surface& src, const Rect<float>& dst,
   const uint8_t alpha_u8 = cov_to_u8(alpha);
   if (alpha_u8 == 0) return;
 
-  const float sx0 = dst.x + origin_.x;
-  const float sy0 = dst.y + origin_.y;
-  const float r =
-      corner_radius > 0.0f
-          ? std::clamp(corner_radius, 0.0f, 0.5f * std::min(dst.w, dst.h))
-          : 0.0f;
-  const float cx = sx0 + 0.5f * dst.w;
-  const float cy = sy0 + 0.5f * dst.h;
-  const float hx = 0.5f * dst.w;
-  const float hy = 0.5f * dst.h;
-
-  const int sw = src.width();
-  const int sh = src.height();
   const Surface::Format sfmt = src.format();
-  const Surface::Format dfmt = target_->format();
-  const float scale_x = static_cast<float>(sw) / dst.w;
-  const float scale_y = static_cast<float>(sh) / dst.h;
+  draw_sampled_rgba(
+      *target_, vis, dst, origin_, src.width(), src.height(),
+      [&src, sfmt](int sx, int sy) {
+        return read_pixel_rgba_premul(src.row_ptr(sy), sfmt, sx);
+      },
+      filter, alpha_u8, mode, corner_radius, *lut_);
+}
 
-  for (int py_i = vis.y; py_i < vis.y2(); ++py_i) {
-    const float py = static_cast<float>(py_i) + 0.5f;
-    const float local_y = py - sy0;
-    const float v_src = local_y * scale_y;
-    const float dy_edge = std::abs(py - cy) - hy;
-    const float dy_out = std::max(dy_edge, 0.0f);
-    const float dy_out_sq = dy_out * dy_out;
-    uint8_t* dst_row = target_->row_ptr(py_i);
-
-    for (int px_i = vis.x; px_i < vis.x2(); ++px_i) {
-      const float px = static_cast<float>(px_i) + 0.5f;
-      const float local_x = px - sx0;
-
-      float mask_cov = 1.0f;
-      if (r > 0.0f) {
-        mask_cov =
-            sdf_aa_coverage(sd_rounded_box(px, py, cx, cy, hx, hy, r), 1.0f);
-      } else {
-        const float dx_edge = std::abs(px - cx) - hx;
-        const float dx_out = std::max(dx_edge, 0.0f);
-        const float sd = std::min(std::max(dx_edge, dy_edge), 0.0f) +
-                         std::sqrt(dx_out * dx_out + dy_out_sq);
-        mask_cov = sdf_aa_coverage(sd, 1.0f);
-      }
-      if (mask_cov <= 0.0f) continue;
-
-      const float u_src = local_x * scale_x;
-      uint32_t acc_r = 0, acc_g = 0, acc_b = 0, acc_a = 0;
-
-      if (filter == FilterMode::NEAREST) {
-        const int sx =
-            std::clamp(static_cast<int>(std::floor(u_src)), 0, sw - 1);
-        const int sy =
-            std::clamp(static_cast<int>(std::floor(v_src)), 0, sh - 1);
-        const Rgba8 p = read_pixel_rgba_premul(src.row_ptr(sy), sfmt, sx);
-        acc_r = p.r;
-        acc_g = p.g;
-        acc_b = p.b;
-        acc_a = p.a;
-      } else if (filter == FilterMode::BILINEAR) {
-        const float fu =
-            std::clamp(u_src - 0.5f, 0.0f, static_cast<float>(sw - 1));
-        const float fv =
-            std::clamp(v_src - 0.5f, 0.0f, static_cast<float>(sh - 1));
-        const int x0 = static_cast<int>(std::floor(fu));
-        const int y0 = static_cast<int>(std::floor(fv));
-        const int x1 = std::min(x0 + 1, sw - 1);
-        const int y1 = std::min(y0 + 1, sh - 1);
-        const float tx = fu - static_cast<float>(x0);
-        const float ty = fv - static_cast<float>(y0);
-        const float w00 = (1.0f - tx) * (1.0f - ty);
-        const float w10 = tx * (1.0f - ty);
-        const float w01 = (1.0f - tx) * ty;
-        const float w11 = tx * ty;
-        const uint8_t* r0 = src.row_ptr(y0);
-        const uint8_t* r1 = src.row_ptr(y1);
-        const Rgba8 p00 = read_pixel_rgba_premul(r0, sfmt, x0);
-        const Rgba8 p10 = read_pixel_rgba_premul(r0, sfmt, x1);
-        const Rgba8 p01 = read_pixel_rgba_premul(r1, sfmt, x0);
-        const Rgba8 p11 = read_pixel_rgba_premul(r1, sfmt, x1);
-        acc_r = static_cast<uint32_t>(
-            std::lround(p00.r * w00 + p10.r * w10 + p01.r * w01 + p11.r * w11));
-        acc_g = static_cast<uint32_t>(
-            std::lround(p00.g * w00 + p10.g * w10 + p01.g * w01 + p11.g * w11));
-        acc_b = static_cast<uint32_t>(
-            std::lround(p00.b * w00 + p10.b * w10 + p01.b * w01 + p11.b * w11));
-        acc_a = static_cast<uint32_t>(
-            std::lround(p00.a * w00 + p10.a * w10 + p01.a * w01 + p11.a * w11));
-      } else {
-        // BOX area-averaging over [u0, u1) x [v0, v1) in source pixels.
-        const int x0 =
-            std::clamp(static_cast<int>(std::floor((local_x - 0.5f) * scale_x)),
-                       0, sw - 1);
-        const int x1 =
-            std::clamp(static_cast<int>(std::ceil((local_x + 0.5f) * scale_x)),
-                       x0 + 1, sw);
-        const int y0 =
-            std::clamp(static_cast<int>(std::floor((local_y - 0.5f) * scale_y)),
-                       0, sh - 1);
-        const int y1 =
-            std::clamp(static_cast<int>(std::ceil((local_y + 0.5f) * scale_y)),
-                       y0 + 1, sh);
-        uint32_t cnt = 0;
-        for (int sy = y0; sy < y1; ++sy) {
-          const uint8_t* srow = src.row_ptr(sy);
-          for (int sx = x0; sx < x1; ++sx) {
-            const Rgba8 p = read_pixel_rgba_premul(srow, sfmt, sx);
-            acc_r += p.r;
-            acc_g += p.g;
-            acc_b += p.b;
-            acc_a += p.a;
-            cnt++;
-          }
-        }
-        if (cnt > 0) {
-          acc_r = (acc_r + cnt / 2u) / cnt;
-          acc_g = (acc_g + cnt / 2u) / cnt;
-          acc_b = (acc_b + cnt / 2u) / cnt;
-          acc_a = (acc_a + cnt / 2u) / cnt;
-        }
-      }
-
-      if (acc_a == 0) continue;
-      const uint8_t sa = static_cast<uint8_t>(std::min<uint32_t>(255u, acc_a));
-      const uint8_t mask_u8 = cov_to_u8(mask_cov);
-      const uint8_t eff_a = mul_u8(mul_u8(sa, alpha_u8), mask_u8);
-      if (eff_a == 0) continue;
-      const Color sc(
-          unpremul_channel(
-              static_cast<uint8_t>(std::min<uint32_t>(255u, acc_r)), sa),
-          unpremul_channel(
-              static_cast<uint8_t>(std::min<uint32_t>(255u, acc_g)), sa),
-          unpremul_channel(
-              static_cast<uint8_t>(std::min<uint32_t>(255u, acc_b)), sa),
-          0);
-      blend_pixel_ptr(dst_row, dfmt, px_i, sc, eff_a, mode, *lut_);
-    }
+void Canvas::draw_image(const image::Image& img, const Rect<float>& dst,
+                        FilterMode filter, float alpha, BlendMode mode,
+                        float corner_radius) {
+  const int sw = img.get_width();
+  const int sh = img.get_height();
+  if (is_empty() || sw <= 0 || sh <= 0 || dst.empty() || alpha <= 0.0f) {
+    return;
   }
+  const uint8_t alpha_u8 = cov_to_u8(alpha);
+  if (alpha_u8 == 0) return;
+  const bool has_trans = img.has_transparency();
+
+  // Fast-path: 1:1 integer-aligned unmasked image transfer.
+  int ix, iy, iw, ih;
+  if (corner_radius <= 0.0f && is_near_int(dst.x, ix) &&
+      is_near_int(dst.y, iy) && is_near_int(dst.w, iw) &&
+      is_near_int(dst.h, ih) && iw == sw && ih == sh) {
+    const int dx = ix + static_cast<int>(std::lround(origin_.x));
+    const int dy = iy + static_cast<int>(std::lround(origin_.y));
+    const Rect<int> vis = Rect<int>{dx, dy, sw, sh}.intersect(clip_);
+    if (vis.empty()) return;
+    const Surface::Format dfmt = target_->format();
+    for (int py = vis.y; py < vis.y2(); ++py) {
+      const int sy = py - dy;
+      uint8_t* dst_row = target_->row_ptr(py);
+      for (int px = vis.x; px < vis.x2(); ++px) {
+        const Color c = img.get_pixel(px - dx, sy);
+        const uint8_t sa = has_trans ? c.w : 255;
+        if (sa == 0) continue;
+        const uint8_t eff_a = (sa == 255) ? alpha_u8 : mul_u8(sa, alpha_u8);
+        blend_pixel_ptr(dst_row, dfmt, px, Color(c.r, c.g, c.b, 0), eff_a, mode,
+                        *lut_);
+      }
+    }
+    return;
+  }
+
+  const Rect<int> vis =
+      visible_rect({dst.x - 0.5f, dst.y - 0.5f, dst.w + 1.0f, dst.h + 1.0f});
+  if (vis.empty()) return;
+
+  draw_sampled_rgba(
+      *target_, vis, dst, origin_, sw, sh,
+      [&img, has_trans](int sx, int sy) -> Rgba8 {
+        const Color c = img.get_pixel(sx, sy);
+        const uint8_t a = has_trans ? c.w : 255;
+        if (a == 0) return {0, 0, 0, 0};
+        if (a == 255) return {c.r, c.g, c.b, 255};
+        return {mul_u8(c.r, a), mul_u8(c.g, a), mul_u8(c.b, a), a};
+      },
+      filter, alpha_u8, mode, corner_radius, *lut_);
+}
+
+// ---------------------------------------------------------------------------
+// Typography
+// ---------------------------------------------------------------------------
+
+TextMetrics Canvas::measure_text(std::string_view text, const TextFont& font,
+                                 const TextStyle& style) const {
+  return font.measure(text, style);
+}
+
+TextMetrics Canvas::measure_text(std::string_view text, font::Font* font,
+                                 const TextStyle& style) const {
+  BitmapFont bf(font);
+  return bf.measure(text, style);
+}
+
+Vec2 Canvas::resolve_text_origin(Vec2 pos, const TextMetrics& m, Align align) {
+  const Align ax = align & Align::HORIZONTAL_MASK;
+  const Align ay = align & Align::VERTICAL_MASK;
+
+  float tx = pos.x;
+  float ty = pos.y;
+  if (ax == Align::CENTER_HORIZONTAL) {
+    tx -= std::floor(0.5f * m.width);
+  } else if (ax == Align::RIGHT) {
+    tx -= m.width;
+  }
+  if (ay == Align::CENTER_VERTICAL) {
+    ty -= std::floor(0.5f * m.height);
+  } else if (ay == Align::BASELINE) {
+    ty -= m.ascent;
+  } else if (ay == Align::BOTTOM) {
+    ty -= m.height;
+  }
+  return Vec2{tx, ty};
+}
+
+void Canvas::draw_text(Vec2 pos, std::string_view text, const TextFont& font,
+                       Align align, const TextStyle& style) {
+  if (is_empty() || text.empty()) return;
+  const TextMetrics m = font.measure(text, style);
+  const Vec2 origin = resolve_text_origin(pos, m, align);
+  const float tx = origin.x;
+  const float ty = origin.y;
+
+  const float pad =
+      std::max(0.5f * std::max(0.0f, style.outline_width) + 0.5f,
+               style.glow_alpha > 0.0f ? style.glow_radius + 0.5f : 0.0f);
+  if (!is_visible(Rect<float>{tx - pad, ty - pad, m.width + 2.0f * pad,
+                              m.height + 2.0f * pad})) {
+    return;
+  }
+
+  if (style.background.has_value()) {
+    fill_rect(Rect<float>{tx, ty, m.width, m.height}, *style.background);
+  }
+  if (!style.fill.is_invisible()) {
+    font.draw(*this, tx, ty, text, style);
+  }
+}
+
+void Canvas::draw_text(Vec2 pos, std::string_view text, font::Font* font,
+                       Align align, const TextStyle& style) {
+  if (font == nullptr) return;
+  BitmapFont bf(font);
+  draw_text(pos, text, bf, align, style);
+}
+
+void Canvas::printf(Vec2 pos, const TextFont& font, Align align,
+                    const TextStyle& style, const char* fmt, ...) {
+  if (fmt == nullptr || is_empty()) return;
+  va_list args;
+  va_start(args, fmt);
+  format_text(fmt, args, [&](std::string_view text) {
+    draw_text(pos, text, font, align, style);
+  });
+  va_end(args);
+}
+
+void Canvas::printf(Vec2 pos, font::Font* font, Align align,
+                    const TextStyle& style, const char* fmt, ...) {
+  if (font == nullptr || fmt == nullptr || is_empty()) return;
+  va_list args;
+  va_start(args, fmt);
+  format_text(fmt, args, [&](std::string_view text) {
+    BitmapFont bf(font);
+    draw_text(pos, text, bf, align, style);
+  });
+  va_end(args);
 }
 
 }  // namespace esphome::elements

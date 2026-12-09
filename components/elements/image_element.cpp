@@ -1,9 +1,6 @@
 #include "image_element.h"
 
-#include <algorithm>
 #include <cmath>
-
-#include "display.h"
 
 namespace esphome::elements {
 
@@ -15,136 +12,75 @@ void ImageElement::on_hide() {
   Element::on_hide();
 }
 
-void ImageElement::draw(display::Display& display, const display::Rect& bounds,
+void ImageElement::draw(Canvas& canvas, const Rect<float>& bounds,
                         const FrameContext& ctx) {
-  if (image_ == nullptr) {
-    return;
-  }
-  ScopedDisplayClip clip(display, bounds);
-  if (clip.is_empty()) return;
-  Point<int> point = anchor_.get(bounds);
-  if (scale_ == 1.0f) {
-    display.image(point.x, point.y, image_, align_);
+  if (image_ == nullptr || bounds.empty() || !canvas.is_visible(bounds)) {
     return;
   }
   const int src_w = image_->get_width();
   const int src_h = image_->get_height();
   if (src_w <= 0 || src_h <= 0) return;
-  const int dst_w = std::lround(src_w * scale_);
-  const int dst_h = std::lround(src_h * scale_);
+
+  const int dst_w =
+      scale_ == 1.0f ? src_w : static_cast<int>(std::lround(src_w * scale_));
+  const int dst_h =
+      scale_ == 1.0f ? src_h : static_cast<int>(std::lround(src_h * scale_));
   if (dst_w <= 0 || dst_h <= 0) return;
-  Point<int> aligned = calculate_alignment_(point.x, point.y, dst_w, dst_h);
-  draw_scaled_(display, aligned.x, aligned.y, src_w, src_h, dst_w, dst_h,
-               ctx.read_only);
-}
 
-Point<int> ImageElement::calculate_alignment_(int x, int y, int dst_w,
-                                              int dst_h) const {
-  const auto x_align = display::ImageAlign(
-      int(align_) & int(display::ImageAlign::HORIZONTAL_ALIGNMENT));
-  switch (x_align) {
-    case display::ImageAlign::RIGHT:
-      x -= dst_w;
-      break;
-    case display::ImageAlign::CENTER_HORIZONTAL:
-      x -= dst_w / 2;
-      break;
-    default:
-      break;
-  }
-  const auto y_align = display::ImageAlign(
-      int(align_) & int(display::ImageAlign::VERTICAL_ALIGNMENT));
-  switch (y_align) {
-    case display::ImageAlign::BOTTOM:
-      y -= dst_h;
-      break;
-    case display::ImageAlign::CENTER_VERTICAL:
-      y -= dst_h / 2;
-      break;
-    default:
-      break;
-  }
-  return Point<int>(x, y);
-}
+  const Vec2 point = anchor_.get_float(bounds);
+  const Vec2 top_left = calculate_alignment_(
+      point.x, point.y, static_cast<float>(dst_w), static_cast<float>(dst_h));
+  const Rect<float> dst{top_left.x, top_left.y, static_cast<float>(dst_w),
+                        static_cast<float>(dst_h)};
+  if (!canvas.is_visible(dst)) return;
 
-void ImageElement::draw_scaled_(display::Display& display, int x, int y,
-                                int src_w, int src_h, int dst_w, int dst_h,
-                                bool read_only) {
-  const size_t expected_size =
-      static_cast<size_t>(dst_w) * static_cast<size_t>(dst_h);
+  auto clip = canvas.push_clip(bounds);
+  if (clip.is_empty()) return;
+
+  if (scale_ == 1.0f) {
+    canvas.draw_image(*image_, dst, FilterMode::NEAREST);
+    return;
+  }
+
   const bool cache_valid = cached_image_ == image_ && cached_dst_w_ == dst_w &&
-                           cached_dst_h_ == dst_h &&
-                           scaled_cache_.size() == expected_size;
+                           cached_dst_h_ == dst_h && scaled_cache_.valid();
   if (!cache_valid) {
-    const bool use_cache = !read_only && scaled_cache_.resize(expected_size);
-    for (int dst_y = 0; dst_y < dst_h; dst_y++) {
-      int src_y_start = dst_y * src_h / dst_h;
-      int src_y_end = std::min(src_h, (dst_y + 1) * src_h / dst_h);
-      if (src_y_end <= src_y_start)
-        src_y_end = std::min(src_h, src_y_start + 1);
-      const size_t row = static_cast<size_t>(dst_y) * dst_w;
-      for (int dst_x = 0; dst_x < dst_w; dst_x++) {
-        int src_x_start = dst_x * src_w / dst_w;
-        int src_x_end = std::min(src_w, (dst_x + 1) * src_w / dst_w);
-        if (src_x_end <= src_x_start)
-          src_x_end = std::min(src_w, src_x_start + 1);
-        const Color color =
-            sample_box_(src_x_start, src_x_end, src_y_start, src_y_end);
-        if (use_cache) {
-          scaled_cache_[row + dst_x] = color;
-        } else if (color.w != 0) {
-          display.draw_pixel_at(x + dst_x, y + dst_y,
-                                Color(color.r, color.g, color.b, 0));
-        }
-      }
-    }
-    if (!use_cache) {
-      if (!read_only) invalidate_cache_();
+    if (!ctx.read_only &&
+        scaled_cache_.resize(dst_w, dst_h, Surface::Format::RGBA8888_PREMUL)) {
+      scaled_cache_.clear({0, 0, 0, 0});
+      Canvas cache_canvas(scaled_cache_);
+      cache_canvas.draw_image(*image_,
+                              Rect<float>{0.0f, 0.0f, static_cast<float>(dst_w),
+                                          static_cast<float>(dst_h)},
+                              FilterMode::BOX);
+      cached_image_ = image_;
+      cached_dst_w_ = dst_w;
+      cached_dst_h_ = dst_h;
+    } else {
+      if (!ctx.read_only) invalidate_cache_();
+      canvas.draw_image(*image_, dst, FilterMode::BOX);
       return;
     }
-    cached_image_ = image_;
-    cached_dst_w_ = dst_w;
-    cached_dst_h_ = dst_h;
   }
 
-  for (int dst_y = 0; dst_y < dst_h; dst_y++) {
-    const size_t row = static_cast<size_t>(dst_y) * dst_w;
-    for (int dst_x = 0; dst_x < dst_w; dst_x++) {
-      const Color color = scaled_cache_[row + dst_x];
-      if (color.w != 0) {
-        display.draw_pixel_at(x + dst_x, y + dst_y,
-                              Color(color.r, color.g, color.b, 0));
-      }
-    }
-  }
+  canvas.draw_surface(scaled_cache_, dst, FilterMode::BILINEAR);
 }
 
-Color ImageElement::sample_box_(int x_start, int x_end, int y_start,
-                                int y_end) const {
-  const bool has_transparency = image_->has_transparency();
-  int count = 0;
-  uint32_t r = 0, g = 0, b = 0;
-  for (int sy = y_start; sy < y_end; sy++) {
-    for (int sx = x_start; sx < x_end; sx++) {
-      const Color color = image_->get_pixel(sx, sy);
-      if (has_transparency && color.w < 0x80) {
-        continue;
-      }
-      r += color.r;
-      g += color.g;
-      b += color.b;
-      count++;
-    }
+Vec2 ImageElement::calculate_alignment_(float x, float y, float dst_w,
+                                        float dst_h) const {
+  const Align x_align = align_ & Align::HORIZONTAL_MASK;
+  if (x_align == Align::RIGHT) {
+    x -= dst_w;
+  } else if (x_align == Align::CENTER_HORIZONTAL) {
+    x -= std::floor(0.5f * dst_w);
   }
-  if (count > 0) {
-    return {
-        static_cast<uint8_t>(r / count),
-        static_cast<uint8_t>(g / count),
-        static_cast<uint8_t>(b / count),
-        0xFF,
-    };
+  const Align y_align = align_ & Align::VERTICAL_MASK;
+  if (y_align == Align::BOTTOM) {
+    y -= dst_h;
+  } else if (y_align == Align::CENTER_VERTICAL) {
+    y -= std::floor(0.5f * dst_h);
   }
-  return Color(0, 0, 0, 0);
+  return Vec2{x, y};
 }
 
 }  // namespace esphome::elements

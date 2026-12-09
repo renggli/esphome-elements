@@ -110,7 +110,7 @@ class AnimationElementTests(unittest.TestCase):
             {
                 "type": "custom_animation",
                 "id": "cust1",
-                "draw": Lambda("display.clear();"),
+                "draw": Lambda("canvas.clear();"),
                 "is_active": Lambda("return false;"),
             }
         )

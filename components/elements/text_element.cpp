@@ -2,39 +2,37 @@
 
 #include <cmath>
 
-#include "display.h"
-
 namespace esphome::elements {
-
-using display::TextAlign;
-
-const int TEXT_ALIGN_X = (int)TextAlign::LEFT |
-                         (int)TextAlign::CENTER_HORIZONTAL |
-                         (int)TextAlign::RIGHT;
-const int TEXT_ALIGN_Y = (int)TextAlign::TOP | (int)TextAlign::CENTER_VERTICAL |
-                         (int)TextAlign::BASELINE | (int)TextAlign::BOTTOM;
 
 namespace {
 
-void apply_scroll_placement(ScrollMode mode, Anchor& anchor, TextAlign& align) {
+inline Align replace_h_align(Align align, Align h) {
+  return (align & Align::VERTICAL_MASK) | h;
+}
+
+inline Align replace_v_align(Align align, Align v) {
+  return (align & Align::HORIZONTAL_MASK) | v;
+}
+
+void apply_scroll_placement(ScrollMode mode, Anchor& anchor, Align& align) {
   switch (mode) {
     case ScrollMode::NONE:
       break;
     case ScrollMode::LEFT_TO_RIGHT:
       anchor.fraction.x = 1.0f;
-      align = TextAlign((int(align) & ~TEXT_ALIGN_X) | int(TextAlign::LEFT));
+      align = replace_h_align(align, Align::LEFT);
       break;
     case ScrollMode::RIGHT_TO_LEFT:
       anchor.fraction.x = 0.0f;
-      align = TextAlign((int(align) & ~TEXT_ALIGN_X) | int(TextAlign::RIGHT));
+      align = replace_h_align(align, Align::RIGHT);
       break;
     case ScrollMode::BOTTOM_TO_TOP:
       anchor.fraction.y = 1.0f;
-      align = TextAlign((int(align) & ~TEXT_ALIGN_Y) | int(TextAlign::TOP));
+      align = replace_v_align(align, Align::TOP);
       break;
     case ScrollMode::TOP_TO_BOTTOM:
       anchor.fraction.y = 0.0f;
-      align = TextAlign((int(align) & ~TEXT_ALIGN_Y) | int(TextAlign::BOTTOM));
+      align = replace_v_align(align, Align::BOTTOM);
       break;
   }
 }
@@ -74,10 +72,8 @@ void TextElement::update_state(const FrameContext& ctx) {
   }
 }
 
-void TextElement::draw(display::Display& display, const display::Rect& bounds,
+void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
                        const FrameContext& ctx) {
-  // Update the text if not cached for this frame (read-only uses existing
-  // cached text or evaluates into a local string without mutating state).
   std::string local_text;
   const std::string* active_text_ptr = &text_;
   if (ctx.read_only) {
@@ -91,24 +87,25 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
   }
   const std::string& active_text = *active_text_ptr;
 
-  // If there is no font or text or the bounds are empty, skip drawing.
-  if (font_ == nullptr || active_text.empty() || bounds.w <= 0 ||
-      bounds.h <= 0) {
+  if (font_ == nullptr || active_text.empty() || bounds.empty() ||
+      !canvas.is_visible(bounds)) {
     return;
   }
 
-  Point<int> extent = measured_extent_;
+  TextStyle style;
+  style.fill = color_;
+  style.background = background_color_;
+
+  Vec2 extent = measured_extent_;
   const bool have_cached_extent =
       has_measured_extent_ && (!ctx.read_only || text_cached_);
   const uint32_t now = ctx.frame_time;
   bool current_overflow = is_overflowing_;
   if (scroll_mode_ != ScrollMode::NONE && scroll_overflow_only_) {
     if (!have_cached_extent) {
-      int dummy_x = 0;
-      int dummy_y = 0;
-      display.get_text_bounds(0, 0, active_text.c_str(), font_,
-                              display::TextAlign::TOP_LEFT, &dummy_x, &dummy_y,
-                              &extent.x, &extent.y);
+      const TextMetrics metrics =
+          canvas.measure_text(active_text, *font_, style);
+      extent = Vec2{metrics.width, metrics.height};
       if (!ctx.read_only) {
         measured_extent_ = extent;
         has_measured_extent_ = true;
@@ -132,27 +129,24 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
     }
   }
 
-  bool should_scroll = scroll_mode_ != ScrollMode::NONE &&
-                       (!scroll_overflow_only_ || current_overflow);
+  const bool should_scroll = scroll_mode_ != ScrollMode::NONE &&
+                             (!scroll_overflow_only_ || current_overflow);
 
   Anchor draw_anchor = anchor_;
-  TextAlign draw_align = align_;
+  Align draw_align = align_;
   if (should_scroll) {
     apply_scroll_placement(scroll_mode_, draw_anchor, draw_align);
   }
 
-  // Compute the placement of the text.
-  Point<int> point = draw_anchor.get(bounds);
+  Vec2 point = draw_anchor.get_float(bounds);
 
-  // Measure the scrolling origin once whenever text, font, point, or align
-  // changes.
-  Point<int> position = measured_position_;
+  Vec2 position = measured_position_;
   if (should_scroll &&
       ((ctx.read_only && !text_cached_) || request_measurement_ ||
        point != measured_point_ || draw_align != measured_align_)) {
-    display.get_text_bounds(point.x, point.y, active_text.c_str(), font_,
-                            draw_align, &position.x, &position.y, &extent.x,
-                            &extent.y);
+    const TextMetrics metrics = canvas.measure_text(active_text, *font_, style);
+    extent = Vec2{metrics.width, metrics.height};
+    position = Canvas::resolve_text_origin(point, metrics, draw_align);
     if (!ctx.read_only) {
       measured_position_ = position;
       measured_extent_ = extent;
@@ -163,7 +157,6 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
     }
   }
 
-  // Update the placement, if we scroll.
   if (should_scroll) {
     if (!ctx.read_only) {
       if (has_last_scroll_time_) {
@@ -173,16 +166,16 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
       last_scroll_time_ = now;
       has_last_scroll_time_ = true;
     }
-    int dist = static_cast<int>(scroll_offset_);
-    Point<int> delta = {
-        .x = (scroll_mode_ == ScrollMode::RIGHT_TO_LEFT ? 1 : 0) -
-             (scroll_mode_ == ScrollMode::LEFT_TO_RIGHT ? 1 : 0),
-        .y = (scroll_mode_ == ScrollMode::TOP_TO_BOTTOM ? 1 : 0) -
-             (scroll_mode_ == ScrollMode::BOTTOM_TO_TOP ? 1 : 0),
+    const float dist = scroll_offset_;
+    const Vec2 delta{
+        .x = (scroll_mode_ == ScrollMode::RIGHT_TO_LEFT ? 1.0f : 0.0f) -
+             (scroll_mode_ == ScrollMode::LEFT_TO_RIGHT ? 1.0f : 0.0f),
+        .y = (scroll_mode_ == ScrollMode::TOP_TO_BOTTOM ? 1.0f : 0.0f) -
+             (scroll_mode_ == ScrollMode::BOTTOM_TO_TOP ? 1.0f : 0.0f),
     };
     point.x += delta.x * dist;
     point.y += delta.y * dist;
-    Point<int> current = {
+    const Vec2 current{
         .x = position.x + delta.x * dist,
         .y = position.y + delta.y * dist,
     };
@@ -213,11 +206,11 @@ void TextElement::draw(display::Display& display, const display::Rect& bounds,
     }
   }
 
-  // Draw the text.
   {
-    ScopedDisplayClip clip(display, bounds);
-    display.print(point.x, point.y, font_, color_, draw_align,
-                  active_text.c_str(), background_color_);
+    auto clip = canvas.push_clip(bounds);
+    if (!clip.is_empty()) {
+      canvas.draw_text(point, active_text, *font_, draw_align, style);
+    }
   }
 
   if (!ctx.read_only && !should_scroll && scroll_mode_ != ScrollMode::NONE &&

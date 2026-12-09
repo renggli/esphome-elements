@@ -51,9 +51,9 @@ TEST(OverlayElement, DrawsAllChildrenWithParentBounds) {
   overlay.add_element(&a);
   overlay.add_element(&b);
 
-  MockDisplay disp(32, 32);
-  display::Rect bounds(4, 5, 20, 10);
-  overlay.draw(disp, bounds, make_ctx());
+  TestCanvas canvas(32, 32);
+  Rect<float> bounds{4, 5, 20, 10};
+  overlay.draw(canvas, bounds, make_ctx());
 
   ASSERT_TRUE(a.draw_bounds.size() == 1);
   ASSERT_TRUE(b.draw_bounds.size() == 1);
@@ -61,49 +61,51 @@ TEST(OverlayElement, DrawsAllChildrenWithParentBounds) {
   EXPECT_EQ(b.draw_bounds[0], bounds);
 }
 
-TEST(OverlayElement, BlendedModesOpacityZeroAndHideCleanup) {
+TEST(OverlayElement, BlendedModesAlphaZeroAndHideCleanup) {
   MockElement bg, fg, hidden;
-  bg.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(100, 100, 100));
+  bg.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(100, 100, 100));
   };
-  fg.draw_callback = [](display::Display& d, const display::Rect& b) {
-    // Draw only top-left corner pixel to test sparse-pixel preservation
-    d.draw_pixel_at(b.x + 1, b.y + 1, Color(100, 50, 200));
+  fg.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    // Draw only one pixel inside bounds to test sparse-pixel preservation
+    c.set_pixel(static_cast<int>(b.x) + 1, static_cast<int>(b.y) + 1,
+                Color(100, 50, 200));
   };
-  hidden.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.filled_rectangle(b.x, b.y, b.w, b.h, Color::WHITE);
+  hidden.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color::WHITE);
   };
 
   OverlayElement overlay(nullptr, nullptr);
-  overlay.add_element(&bg, {.blend_mode = BlendMode::NORMAL, .opacity = 255});
-  overlay.add_element(&fg, {.blend_mode = BlendMode::ADD, .opacity = 255});
-  overlay.add_element(&hidden, {.blend_mode = BlendMode::NORMAL, .opacity = 0});
+  overlay.add_element(&bg, {.blend_mode = BlendMode::NORMAL, .alpha = 1.0f});
+  overlay.add_element(&fg, {.blend_mode = BlendMode::ADD, .alpha = 1.0f});
+  overlay.add_element(&hidden,
+                      {.blend_mode = BlendMode::NORMAL, .alpha = 0.0f});
 
-  MockDisplay disp(10, 10);
-  display::Rect bounds(2, 3, 4, 4);
+  TestCanvas canvas(10, 10);
+  Rect<float> bounds{2, 3, 4, 4};
   overlay.update_visibility(true);
-  overlay.draw(disp, bounds, make_ctx());
+  overlay.draw(canvas, bounds, make_ctx());
 
-  // Layer 2 opacity=0 was skipped; bg(100,100,100) + sparse fg(100,50,200)
-  EXPECT_EQ(disp.get_pixel(3, 4), Color(200, 150, 255));
-  EXPECT_EQ(disp.get_pixel(2, 3), Color(100, 100, 100));
-  EXPECT_FALSE(disp.has_pixels_outside(bounds));
+  // Layer 2 alpha=0 was skipped; bg(100,100,100) + sparse fg(100,50,200)
+  EXPECT_EQ(canvas.get_pixel(3, 4), Color(200, 150, 255));
+  EXPECT_EQ(canvas.get_pixel(2, 3), Color(100, 100, 100));
+  EXPECT_FALSE(canvas.has_pixels_outside(bounds));
 
-  // Hide releases canvas and redraws cleanly on next show
+  // Hide resets visibility and redraws cleanly on next show
   overlay.update_visibility(false);
   overlay.update_visibility(true);
-  disp.clear_records();
-  overlay.draw(disp, bounds, make_ctx());
-  EXPECT_EQ(disp.get_pixel(3, 4), Color(200, 150, 255));
+  canvas.clear();
+  overlay.draw(canvas, bounds, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(3, 4), Color(200, 150, 255));
 }
 
-TEST(OverlayElement, RuntimeBlendSettersAndOpacityClamping) {
+TEST(OverlayElement, RuntimeBlendSettersAndAlphaClamping) {
   MockElement bg, fg;
-  bg.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(100, 100, 100));
+  bg.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(100, 100, 100));
   };
-  fg.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.filled_rectangle(b.x, b.y, b.w, b.h, Color(100, 50, 100));
+  fg.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(100, 50, 100));
   };
 
   OverlayElement overlay(nullptr, nullptr);
@@ -111,54 +113,53 @@ TEST(OverlayElement, RuntimeBlendSettersAndOpacityClamping) {
   overlay.add_element(&fg);
 
   // Defaults and out-of-bounds safety
-  EXPECT_NEAR(overlay.get_opacity(1), 1.0f, 0.001f);
-  overlay.set_opacity(5, 0.2f);
+  EXPECT_NEAR(overlay.get_alpha(1), 1.0f, 0.001f);
+  overlay.set_alpha(5, 0.2f);
   overlay.set_blend_mode(5, BlendMode::ADD);
-  EXPECT_NEAR(overlay.get_opacity(5), 1.0f, 0.001f);
+  EXPECT_NEAR(overlay.get_alpha(5), 1.0f, 0.001f);
 
-  // Lazy activation via set_blend_mode and set_opacity with clamping
+  // Lazy activation via set_blend_mode and set_alpha with clamping
   overlay.set_blend_mode(1, BlendMode::ADD);
-  overlay.set_opacity(1, 2.0f);
-  EXPECT_NEAR(overlay.get_opacity(1), 1.0f, 0.001f);
+  overlay.set_alpha(1, 2.0f);
+  EXPECT_NEAR(overlay.get_alpha(1), 1.0f, 0.001f);
 
-  MockDisplay disp(4, 4);
-  overlay.draw(disp, display::Rect(0, 0, 4, 4), make_ctx());
-  EXPECT_EQ(disp.get_pixel(0, 0), Color(200, 150, 200));
+  TestCanvas canvas(4, 4);
+  overlay.draw(canvas, Rect<float>{0, 0, 4, 4}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(0, 0), Color(200, 150, 200));
 
-  overlay.set_opacity(1, -0.5f);
-  EXPECT_NEAR(overlay.get_opacity(1), 0.0f, 0.001f);
-  overlay.draw(disp, display::Rect(0, 0, 4, 4), make_ctx());
-  EXPECT_EQ(disp.get_pixel(0, 0), Color(100, 100, 100));
+  overlay.set_alpha(1, -0.5f);
+  EXPECT_NEAR(overlay.get_alpha(1), 0.0f, 0.001f);
+  overlay.draw(canvas, Rect<float>{0, 0, 4, 4}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(0, 0), Color(100, 100, 100));
 
-  // set_item sets both blend mode and byte opacity; set_blend_mode /
-  // set_opacity preserve the sibling field when updating individually.
-  overlay.set_item(1, OverlayItem{BlendMode::ADD, 128});
-  EXPECT_NEAR(overlay.get_opacity(1), 128.0f / 255.0f, 0.005f);
+  // set_item sets both blend mode and alpha; set_blend_mode /
+  // set_alpha preserve the sibling field when updating individually.
+  overlay.set_item(1, OverlayItem{BlendMode::ADD, 0.5f});
+  EXPECT_NEAR(overlay.get_alpha(1), 0.5f, 0.005f);
   overlay.set_blend_mode(1, BlendMode::MULTIPLY);
-  EXPECT_NEAR(overlay.get_opacity(1), 128.0f / 255.0f, 0.005f);
-  disp.clear_records();
-  overlay.draw(disp, display::Rect(0, 0, 4, 4), make_ctx());
+  EXPECT_NEAR(overlay.get_alpha(1), 0.5f, 0.005f);
+  canvas.clear();
+  overlay.draw(canvas, Rect<float>{0, 0, 4, 4}, make_ctx());
   // MULTIPLY of (100,100,100) and (100,50,100) is (~39, ~20, ~39), blended at
-  // ~50%
-  // -> R ≈ 70, G ≈ 60, B ≈ 70.
-  Color mult_half = disp.get_pixel(0, 0);
+  // 50% -> R ≈ 70, G ≈ 60, B ≈ 70.
+  Color mult_half = canvas.get_pixel(0, 0);
   EXPECT_GT(mult_half.g, 55);
   EXPECT_LT(mult_half.g, 65);
   EXPECT_GT(mult_half.r, mult_half.g);
 
-  overlay.set_opacity(1, 1.0f);
-  disp.clear_records();
-  overlay.draw(disp, display::Rect(0, 0, 4, 4), make_ctx());
-  Color mult_full = disp.get_pixel(0, 0);
+  overlay.set_alpha(1, 1.0f);
+  canvas.clear();
+  overlay.draw(canvas, Rect<float>{0, 0, 4, 4}, make_ctx());
+  Color mult_full = canvas.get_pixel(0, 0);
   EXPECT_LT(mult_full.r, 42);
   EXPECT_LT(mult_full.g, 22);
 
-  // Resetting all layers back to opaque NORMAL bypasses and releases the
-  // offscreen canvas while still rendering layers directly.
+  // Resetting all layers back to opaque NORMAL bypasses offscreen layer
+  // buffering while still rendering layers directly.
   overlay.set_blend_mode(1, BlendMode::NORMAL);
-  disp.clear_records();
-  overlay.draw(disp, display::Rect(0, 0, 4, 4), make_ctx());
-  EXPECT_EQ(disp.get_pixel(0, 0), Color(100, 50, 100));
+  canvas.clear();
+  overlay.draw(canvas, Rect<float>{0, 0, 4, 4}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(0, 0), Color(100, 50, 100));
 }
 
 TEST(FlexElement, RowWeightedGrowAndColumnDirection) {
@@ -168,20 +169,26 @@ TEST(FlexElement, RowWeightedGrowAndColumnDirection) {
   flex.add_element(&b, {.grow = 2.0f});
   flex.add_element(&c, {.grow = 1.0f});
 
-  MockDisplay disp(40, 20);
-  flex.draw(disp, display::Rect(0, 0, 40, 20), make_ctx());
-  EXPECT_EQ(a.draw_bounds[0], display::Rect(0, 0, 10, 20));
-  EXPECT_EQ(b.draw_bounds[0], display::Rect(10, 0, 20, 20));
-  EXPECT_EQ(c.draw_bounds[0], display::Rect(30, 0, 10, 20));
+  TestCanvas canvas(40, 50);
+  flex.draw(canvas, Rect<float>{0, 0, 40, 20}, make_ctx());
+  ASSERT_TRUE(a.draw_bounds.size() == 1);
+  ASSERT_TRUE(b.draw_bounds.size() == 1);
+  ASSERT_TRUE(c.draw_bounds.size() == 1);
+  EXPECT_EQ(a.draw_bounds[0], (Rect<float>{0, 0, 10, 20}));
+  EXPECT_EQ(b.draw_bounds[0], (Rect<float>{10, 0, 20, 20}));
+  EXPECT_EQ(c.draw_bounds[0], (Rect<float>{30, 0, 10, 20}));
 
   a.draw_bounds.clear();
   b.draw_bounds.clear();
   c.draw_bounds.clear();
   flex.set_direction(FlexDirection::COLUMN);
-  flex.draw(disp, display::Rect(2, 4, 16, 40), make_ctx());
-  EXPECT_EQ(a.draw_bounds[0], display::Rect(2, 4, 16, 10));
-  EXPECT_EQ(b.draw_bounds[0], display::Rect(2, 14, 16, 20));
-  EXPECT_EQ(c.draw_bounds[0], display::Rect(2, 34, 16, 10));
+  flex.draw(canvas, Rect<float>{2, 4, 16, 40}, make_ctx());
+  ASSERT_TRUE(a.draw_bounds.size() == 1);
+  ASSERT_TRUE(b.draw_bounds.size() == 1);
+  ASSERT_TRUE(c.draw_bounds.size() == 1);
+  EXPECT_EQ(a.draw_bounds[0], (Rect<float>{2, 4, 16, 10}));
+  EXPECT_EQ(b.draw_bounds[0], (Rect<float>{2, 14, 16, 20}));
+  EXPECT_EQ(c.draw_bounds[0], (Rect<float>{2, 34, 16, 10}));
 }
 
 TEST(FlexElement, NonDivisibleRoundingAndGap) {
@@ -192,13 +199,13 @@ TEST(FlexElement, NonDivisibleRoundingAndGap) {
   flex.add_element(&b);
   flex.add_element(&c);
 
-  MockDisplay disp(32, 10);
+  TestCanvas canvas(32, 10);
   // main_size=12, total_gap=2 -> available=10 across 3 equal children -> 3, 4,
   // 3
-  flex.draw(disp, display::Rect(0, 0, 12, 8), make_ctx());
-  EXPECT_EQ(a.draw_bounds[0], display::Rect(0, 0, 3, 8));
-  EXPECT_EQ(b.draw_bounds[0], display::Rect(4, 0, 4, 8));
-  EXPECT_EQ(c.draw_bounds[0], display::Rect(9, 0, 3, 8));
+  flex.draw(canvas, Rect<float>{0, 0, 12, 8}, make_ctx());
+  EXPECT_EQ(a.draw_bounds[0], (Rect<float>{0, 0, 3, 8}));
+  EXPECT_EQ(b.draw_bounds[0], (Rect<float>{4, 0, 4, 8}));
+  EXPECT_EQ(c.draw_bounds[0], (Rect<float>{9, 0, 3, 8}));
 }
 
 TEST(FlexElement, BasisShrinkAndZeroShrinkClamping) {
@@ -207,21 +214,21 @@ TEST(FlexElement, BasisShrinkAndZeroShrinkClamping) {
   flex.add_element(&a, {.grow = 0.0f, .shrink = 1.0f, .basis = 20});
   flex.add_element(&b, {.grow = 0.0f, .shrink = 3.0f, .basis = 20});
 
-  MockDisplay disp(40, 10);
+  TestCanvas canvas(40, 10);
   // Overflow by 16: shrink weights 20 and 60 (1:3) -> shrink 4 and 12 -> 16 and
   // 8
-  flex.draw(disp, display::Rect(0, 0, 24, 10), make_ctx());
-  EXPECT_EQ(a.draw_bounds[0], display::Rect(0, 0, 16, 10));
-  EXPECT_EQ(b.draw_bounds[0], display::Rect(16, 0, 8, 10));
+  flex.draw(canvas, Rect<float>{0, 0, 24, 10}, make_ctx());
+  EXPECT_EQ(a.draw_bounds[0], (Rect<float>{0, 0, 16, 10}));
+  EXPECT_EQ(b.draw_bounds[0], (Rect<float>{16, 0, 8, 10}));
 
   // Zero shrink clamps second item to remaining space
   MockElement x, y;
   FlexElement fixed_flex(nullptr, nullptr);
   fixed_flex.add_element(&x, {.grow = 0.0f, .shrink = 0.0f, .basis = 15});
   fixed_flex.add_element(&y, {.grow = 0.0f, .shrink = 0.0f, .basis = 15});
-  fixed_flex.draw(disp, display::Rect(0, 0, 20, 10), make_ctx());
-  EXPECT_EQ(x.draw_bounds[0], display::Rect(0, 0, 15, 10));
-  EXPECT_EQ(y.draw_bounds[0], display::Rect(15, 0, 5, 10));
+  fixed_flex.draw(canvas, Rect<float>{0, 0, 20, 10}, make_ctx());
+  EXPECT_EQ(x.draw_bounds[0], (Rect<float>{0, 0, 15, 10}));
+  EXPECT_EQ(y.draw_bounds[0], (Rect<float>{15, 0, 5, 10}));
 }
 
 TEST(FlexElement, CollapseInactiveVsKeepEmptySlots) {
@@ -235,95 +242,100 @@ TEST(FlexElement, CollapseInactiveVsKeepEmptySlots) {
   EXPECT_FALSE(a.is_visible());
   EXPECT_TRUE(b.is_visible());
 
-  MockDisplay disp(20, 10);
-  flex.draw(disp, display::Rect(0, 0, 20, 10), make_ctx());
+  TestCanvas canvas(20, 10);
+  flex.draw(canvas, Rect<float>{0, 0, 20, 10}, make_ctx());
   EXPECT_EQ(a.draw_bounds.size(), size_t(0));
   ASSERT_TRUE(b.draw_bounds.size() == 1);
-  EXPECT_EQ(b.draw_bounds[0], display::Rect(0, 0, 20, 10));
+  EXPECT_EQ(b.draw_bounds[0], (Rect<float>{0, 0, 20, 10}));
 
   b.draw_bounds.clear();
   flex.set_collapse_inactive(false);
   flex.update_visibility(true);
   EXPECT_TRUE(a.is_visible());
-  flex.draw(disp, display::Rect(0, 0, 20, 10), make_ctx());
+  flex.draw(canvas, Rect<float>{0, 0, 20, 10}, make_ctx());
   EXPECT_EQ(a.draw_bounds.size(), size_t(0));
   ASSERT_TRUE(b.draw_bounds.size() == 1);
   // main=20, gap=2 -> 18 split in half (9 each); b starts at 9+2=11
-  EXPECT_EQ(b.draw_bounds[0], display::Rect(11, 0, 9, 10));
+  EXPECT_EQ(b.draw_bounds[0], (Rect<float>{11, 0, 9, 10}));
 }
 
 TEST(FlexElement, JustifyContentModesAndDegenerateBounds) {
-  MockDisplay disp(30, 10);
+  TestCanvas canvas(30, 10);
   auto run_justify = [&](JustifyContent jc) {
     MockElement a, b;
     FlexElement flex(nullptr, nullptr);
     flex.set_justify_content(jc);
     flex.add_element(&a, {.grow = 0.0f, .basis = 4});
     flex.add_element(&b, {.grow = 0.0f, .basis = 4});
-    flex.draw(disp, display::Rect(0, 0, 20, 10), make_ctx());
+    flex.draw(canvas, Rect<float>{0, 0, 20, 10}, make_ctx());
     return std::pair{a.draw_bounds[0].x, b.draw_bounds[0].x};
   };
 
-  EXPECT_EQ(run_justify(JustifyContent::START).first, 0);
-  EXPECT_EQ(run_justify(JustifyContent::START).second, 4);
+  EXPECT_EQ(run_justify(JustifyContent::START).first, 0.0f);
+  EXPECT_EQ(run_justify(JustifyContent::START).second, 4.0f);
 
-  EXPECT_EQ(run_justify(JustifyContent::CENTER).first, 6);
-  EXPECT_EQ(run_justify(JustifyContent::CENTER).second, 10);
+  EXPECT_EQ(run_justify(JustifyContent::CENTER).first, 6.0f);
+  EXPECT_EQ(run_justify(JustifyContent::CENTER).second, 10.0f);
 
-  EXPECT_EQ(run_justify(JustifyContent::END).first, 12);
-  EXPECT_EQ(run_justify(JustifyContent::END).second, 16);
+  EXPECT_EQ(run_justify(JustifyContent::END).first, 12.0f);
+  EXPECT_EQ(run_justify(JustifyContent::END).second, 16.0f);
 
-  EXPECT_EQ(run_justify(JustifyContent::SPACE_BETWEEN).first, 0);
-  EXPECT_EQ(run_justify(JustifyContent::SPACE_BETWEEN).second, 16);
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_BETWEEN).first, 0.0f);
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_BETWEEN).second, 16.0f);
 
-  EXPECT_EQ(run_justify(JustifyContent::SPACE_AROUND).first, 3);
-  EXPECT_EQ(run_justify(JustifyContent::SPACE_AROUND).second, 13);
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_AROUND).first, 3.0f);
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_AROUND).second, 13.0f);
 
-  EXPECT_EQ(run_justify(JustifyContent::SPACE_EVENLY).first, 4);
-  EXPECT_EQ(run_justify(JustifyContent::SPACE_EVENLY).second, 12);
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_EVENLY).first, 4.0f);
+  EXPECT_EQ(run_justify(JustifyContent::SPACE_EVENLY).second, 12.0f);
 
   // Zero-size and empty bounds should not crash
   FlexElement empty_flex(nullptr, nullptr);
-  empty_flex.draw(disp, display::Rect(0, 0, 20, 10), make_ctx());
+  empty_flex.draw(canvas, Rect<float>{0, 0, 20, 10}, make_ctx());
   MockElement x;
   empty_flex.add_element(&x);
-  empty_flex.draw(disp, display::Rect(0, 0, 0, 10), make_ctx());
-  empty_flex.draw(disp, display::Rect(0, 0, 10, 0), make_ctx());
+  empty_flex.draw(canvas, Rect<float>{0, 0, 0, 10}, make_ctx());
+  empty_flex.draw(canvas, Rect<float>{0, 0, 10, 0}, make_ctx());
   EXPECT_EQ(x.draw_bounds.size(), size_t(0));
 }
 
 TEST(OverlayElement,
      BlendedOverlayPreservesUntouchedBackgroundAndExplicitBlack) {
-  MockDisplay disp(8, 8);
-  disp.fill(Color(10, 20, 30));
+  TestCanvas canvas(8, 8);
+  canvas.fill(Color(10, 20, 30));
 
   MockElement layer0, layer1;
-  layer0.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.draw_pixel_at(b.x + 1, b.y + 1, Color(100, 50, 20));
-    d.draw_pixel_at(b.x + 2, b.y + 2, Color::BLACK);
+  layer0.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.set_pixel(static_cast<int>(b.x) + 1, static_cast<int>(b.y) + 1,
+                Color(100, 50, 20));
+    c.set_pixel(static_cast<int>(b.x) + 2, static_cast<int>(b.y) + 2,
+                Color::BLACK);
   };
-  layer1.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.draw_pixel_at(b.x + 1, b.y + 1, Color(50, 100, 30));
-    d.draw_pixel_at(b.x + 3, b.y + 1, Color(40, 80, 120));
+  layer1.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.set_pixel(static_cast<int>(b.x) + 1, static_cast<int>(b.y) + 1,
+                Color(50, 100, 30));
+    c.set_pixel(static_cast<int>(b.x) + 3, static_cast<int>(b.y) + 1,
+                Color(40, 80, 120));
   };
 
   OverlayElement overlay(nullptr, nullptr);
   overlay.add_element(&layer0,
-                      {.blend_mode = BlendMode::NORMAL, .opacity = 255});
-  overlay.add_element(&layer1, {.blend_mode = BlendMode::ADD, .opacity = 255});
+                      {.blend_mode = BlendMode::NORMAL, .alpha = 1.0f});
+  overlay.add_element(&layer1, {.blend_mode = BlendMode::ADD, .alpha = 1.0f});
 
-  display::Rect bounds(1, 1, 5, 5);
-  overlay.draw(disp, bounds, make_ctx());
+  Rect<float> bounds{1, 1, 5, 5};
+  overlay.draw(canvas, bounds, make_ctx());
 
   // Untouched pixel inside overlay bounds preserves underlying background.
-  EXPECT_EQ(disp.get_pixel(1, 1), Color(10, 20, 30));
-  EXPECT_EQ(disp.get_pixel(5, 5), Color(10, 20, 30));
+  EXPECT_EQ(canvas.get_pixel(1, 1), Color(10, 20, 30));
+  EXPECT_EQ(canvas.get_pixel(5, 5), Color(10, 20, 30));
   // Overlapping pixels blend normally.
-  EXPECT_EQ(disp.get_pixel(2, 2), Color(150, 150, 50));
+  EXPECT_EQ(canvas.get_pixel(2, 2), Color(150, 150, 50));
   // Explicitly drawn black pixel overwrites underlying background.
-  EXPECT_EQ(disp.get_pixel(3, 3), Color::BLACK);
-  // Blended sparse pixel drawn only on layer1 composites cleanly.
-  EXPECT_EQ(disp.get_pixel(4, 2), Color(40, 80, 120));
+  EXPECT_EQ(canvas.get_pixel(3, 3), Color::BLACK);
+  // Blended sparse pixel drawn only on layer1 composites cleanly over
+  // preserved underlying background (10,20,30) + ADD(40,80,120) = (50,100,150).
+  EXPECT_EQ(canvas.get_pixel(4, 2), Color(50, 100, 150));
 }
 
 }  // namespace esphome::elements::test

@@ -329,7 +329,7 @@ Allows for user-defined, highly specific visual elements or behaviors beyond the
 
 The following configuration variables are supported:
 
-- **draw** (Optional, lambda): A lambda function that defines how the element is rendered on the display. This is the core of a custom element, allowing you to draw anything you want using the [Display](https://esphome.io/components/display/index.html#display-rendering-engine) drawing primitives. The variable `element` refers to the custom element, `display` to the render display, `bounds` to the element's drawing rectangle (`bounds.x`, `bounds.y`, `bounds.w`, `bounds.h`), and `time` to the pre-scaled drift-free relative elapsed time in seconds (float). If the lambda is not set, the default lissajous animation is displayed.
+- **draw** (Optional, lambda): A lambda function that defines how the element is rendered onto the canvas. This is the core of a custom element, allowing you to draw anything you want using `Canvas` SDF and pixel drawing primitives. The variable `element` refers to the custom element, `canvas` to the `elements::Canvas`, `bounds` to the element's `elements::Rect<float>` drawing rectangle (`bounds.x`, `bounds.y`, `bounds.w`, `bounds.h`), and `time` to the pre-scaled drift-free relative elapsed time in seconds (float). If the lambda is not set, the default lissajous animation is displayed.
 - **is_active** (Optional, lambda): A lambda that returns a boolean which determines whether the element is currently active and should be displayed. The variable `element` refers to the custom element.
 
 The following example displays a yellow circle in the center of the element's bounds when the weather is sunny, and otherwise a blue rectangle, automatically adapting to the available region:
@@ -340,12 +340,12 @@ is_active: |-
   return id(outside_weather).has_state();
 draw: |-
   auto state = id(outside_weather).state;
-  int cx = bounds.x + bounds.w / 2;
-  int cy = bounds.y + bounds.h / 2;
+  float cx = bounds.x + bounds.w * 0.5f;
+  float cy = bounds.y + bounds.h * 0.5f;
   if (state == "sunny") {
-    display.filled_circle(cx, cy, 8, Color(0xffff00));
+    canvas.fill_circle({cx, cy}, 8.0f, Color(0xffff00));
   } else {
-    display.filled_rectangle(cx - 8, cy - 8, 16, 16, Color(0x0000ff));
+    canvas.fill_rect({cx - 8.0f, cy - 8.0f, 16.0f, 16.0f}, Color(0x0000ff));
   }
 ```
 
@@ -358,7 +358,7 @@ Arranges multiple elements within the display area to create a cohesive visual l
 1. `flex` arranges its children along a `row` (default) or `column` axis with configurable spacing, alignment, collapsing, and per-child flex sizing.
 2. `horizontal` is a shorthand for `flex` with `direction: row`.
 3. `vertical` is a shorthand for `flex` with `direction: column`.
-4. `overlay` displays its children stacked on top of each other, with optional per-layer `blend_mode` (`normal`, `add`, `screen`, `multiply`, `lighten`, `darken`) and `opacity` (`0.0..1.0`, default `1.0`). When all layers use `normal` and `1.0` opacity, children draw directly onto the display with zero off-screen buffering.
+4. `overlay` displays its children stacked on top of each other, with optional per-layer `blend_mode` (`normal`, `add`, `screen`, `multiply`, `lighten`, `darken`) and `alpha` (`0.0..1.0`, default `1.0`). When all layers use `normal` and `1.0` alpha, children draw directly onto the canvas with zero off-screen buffering.
 
 The following configuration variables are supported on all composition elements:
 

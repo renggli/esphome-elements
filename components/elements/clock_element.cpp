@@ -7,7 +7,6 @@
 #include <cmath>
 #include <numbers>
 
-#include "display.h"
 #include "sdf.h"
 
 namespace esphome::elements {
@@ -75,14 +74,10 @@ struct PreparedHand {
   float hw0 = 0.0f;
   float hw1 = 0.0f;
   float tip_radius = 0.0f;
-  float min_along = 0.0f;
-  float max_along = 0.0f;
-  float max_perp = 0.0f;
-  RgbF color{};
 };
 
-PreparedHand prepare_hand(const ClockOptions& opt, float fraction, float min_hw,
-                          float aa) {
+PreparedHand prepare_hand(const ClockOptions& opt, float fraction,
+                          float min_hw) {
   PreparedHand h;
   h.visible = opt.visible;
   if (!h.visible) return h;
@@ -95,12 +90,6 @@ PreparedHand prepare_hand(const ClockOptions& opt, float fraction, float min_hw,
   h.hw1 = opt.tip_width > 0.0f ? std::max(0.5f * opt.tip_width, min_hw) : 0.0f;
   h.tip_radius =
       opt.tip_radius > 0.0f ? std::max(opt.tip_radius, min_hw) : 0.0f;
-  h.min_along =
-      std::min(h.start, h.end) - std::max({h.hw0, h.hw1, h.tip_radius}) - aa;
-  h.max_along =
-      std::max(h.start, h.end) + std::max({h.hw0, h.hw1, h.tip_radius}) + aa;
-  h.max_perp = std::max({h.hw0, h.hw1, h.tip_radius}) + aa;
-  h.color = rgb_from_color(opt.color);
   return h;
 }
 
@@ -234,19 +223,40 @@ inline void eval_dial_pixel(float nx, float ny, float dist,
   }
 }
 
-inline void eval_hand(float nx, float ny, const PreparedHand& hand, float aa,
-                      float& cr, float& cg, float& cb, float& ca) {
+inline Rect<float> compute_hand_aabb(const PreparedHand& h, float cx, float cy,
+                                     float radius) {
+  const float x_a = cx + h.start * radius * h.dir_x;
+  const float y_a = cy + h.start * radius * h.dir_y;
+  const float x_b = cx + h.end * radius * h.dir_x;
+  const float y_b = cy + h.end * radius * h.dir_y;
+  const float pad = std::max({h.hw0, h.hw1, h.tip_radius}) * radius;
+  const float min_x = std::min(x_a, x_b) - pad;
+  const float min_y = std::min(y_a, y_b) - pad;
+  return {min_x, min_y, std::max(x_a, x_b) - min_x + pad,
+          std::max(y_a, y_b) - min_y + pad};
+}
+
+inline void rasterize_hand(Canvas& canvas, const PreparedHand& hand,
+                           const ClockOptions& opt, float cx, float cy,
+                           float radius, float inv_radius) {
   if (!hand.visible) return;
-  const float along = nx * hand.dir_x + ny * hand.dir_y;
-  if (along < hand.min_along || along > hand.max_along) return;
-  const float perp = std::abs(-nx * hand.dir_y + ny * hand.dir_x);
-  if (perp > hand.max_perp) return;
-  float d =
-      sd_tapered_bar(along, perp, hand.start, hand.end, hand.hw0, hand.hw1);
-  if (hand.tip_radius > 0.0f) {
-    d = std::min(d, sd_circle(along, perp, hand.end, 0.0f, hand.tip_radius));
-  }
-  blend_over(cr, cg, cb, ca, hand.color, sdf_aa_coverage(d, aa));
+  const Rect<float> aabb = compute_hand_aabb(hand, cx, cy, radius);
+  canvas.fill_sdf(
+      aabb,
+      [cx, cy, inv_radius, radius, &hand](float px, float py) {
+        const float nx = (px - cx) * inv_radius;
+        const float ny = (py - cy) * inv_radius;
+        const float along = nx * hand.dir_x + ny * hand.dir_y;
+        const float perp = std::abs(-nx * hand.dir_y + ny * hand.dir_x);
+        float d = sd_tapered_bar(along, perp, hand.start, hand.end, hand.hw0,
+                                 hand.hw1);
+        if (hand.tip_radius > 0.0f) {
+          d = std::min(d,
+                       sd_circle(along, perp, hand.end, 0.0f, hand.tip_radius));
+        }
+        return d * radius;
+      },
+      opt.color, 1.0f);
 }
 
 }  // namespace
@@ -265,20 +275,18 @@ void ClockElement::on_hide() {
   Element::on_hide();
 }
 
-void ClockElement::draw(display::Display& display, const display::Rect& bounds,
+void ClockElement::draw(Canvas& canvas, const Rect<float>& bounds,
                         const FrameContext& ctx) {
-  if (time_ == nullptr || bounds.w <= 0 || bounds.h <= 0) return;
+  if (time_ == nullptr || bounds.empty() || !canvas.is_visible(bounds)) return;
   const auto time = time_->now();
   if (!time.is_valid()) return;
 
-  ScopedDisplayClip clip(display, bounds);
+  auto clip = canvas.push_clip(bounds);
   if (clip.is_empty()) return;
 
-  const float cx =
-      static_cast<float>(bounds.x) + static_cast<float>(bounds.w) * 0.5f;
-  const float cy =
-      static_cast<float>(bounds.y) + static_cast<float>(bounds.h) * 0.5f;
-  const float radius = static_cast<float>(std::min(bounds.w, bounds.h)) * 0.5f;
+  const float cx = bounds.x + bounds.w * 0.5f;
+  const float cy = bounds.y + bounds.h * 0.5f;
+  const float radius = std::min(bounds.w, bounds.h) * 0.5f;
   if (radius <= 0.0f) return;
 
   const float inv_radius = 1.0f / radius;
@@ -305,58 +313,59 @@ void ClockElement::draw(display::Display& display, const display::Rect& bounds,
     hours += minutes / 60.0f;
   }
 
-  const PreparedHand hour_h =
-      prepare_hand(hour_hand_, hours / 12.0f, min_hw, aa);
+  const PreparedHand hour_h = prepare_hand(hour_hand_, hours / 12.0f, min_hw);
   const PreparedHand min_h =
-      prepare_hand(minute_hand_, minutes / 60.0f, min_hw, aa);
+      prepare_hand(minute_hand_, minutes / 60.0f, min_hw);
   const PreparedHand sec_h =
-      prepare_hand(second_hand_, second_hand_pos / 60.0f, min_hw, aa);
+      prepare_hand(second_hand_, second_hand_pos / 60.0f, min_hw);
 
+  const int bw_i = static_cast<int>(std::lround(bounds.w));
+  const int bh_i = static_cast<int>(std::lround(bounds.h));
   const int lx_min = std::max<int>(
       0, static_cast<int>(std::floor(bounds.w * 0.5f - radius)) - 1);
   const int lx_max = std::min<int>(
-      bounds.w, static_cast<int>(std::ceil(bounds.w * 0.5f + radius)) + 1);
+      bw_i, static_cast<int>(std::ceil(bounds.w * 0.5f + radius)) + 1);
   const int ly_min = std::max<int>(
       0, static_cast<int>(std::floor(bounds.h * 0.5f - radius)) - 1);
   const int ly_max = std::min<int>(
-      bounds.h, static_cast<int>(std::ceil(bounds.h * 0.5f + radius)) + 1);
+      bh_i, static_cast<int>(std::ceil(bounds.h * 0.5f + radius)) + 1);
   const int box_w = lx_max - lx_min;
   const int box_h = ly_max - ly_min;
   if (box_w <= 0 || box_h <= 0) return;
 
-  const int px_min = bounds.x + lx_min;
-  const int px_max = bounds.x + lx_max;
-  const int py_min = bounds.y + ly_min;
-  const int py_max = bounds.y + ly_max;
+  const Rect<float> dial_dst{
+      bounds.x + static_cast<float>(lx_min),
+      bounds.y + static_cast<float>(ly_min),
+      static_cast<float>(box_w),
+      static_cast<float>(box_h),
+  };
 
-  const RgbF hub_col = rgb_from_color(
+  const Color hub_color =
       has_center_color_
           ? center_color_
           : (second_hand_.visible ? second_hand_.color
                                   : (minute_hand_.visible ? minute_hand_.color
-                                                          : hour_hand_.color)));
+                                                          : hour_hand_.color));
   const float hub_r =
       center_radius_ > 0.0f ? std::max(center_radius_, 0.60f * aa) : 0.0f;
   const bool draw_hub =
       hub_r > 0.0f && (has_center_color_ || hour_hand_.visible ||
                        minute_hand_.visible || second_hand_.visible);
-  const float hub_r_pad = hub_r + aa;
-  const float hub_r_pad_sq = hub_r_pad * hub_r_pad;
 
-  constexpr int kMaxDialCachePixels = 4096;
+  constexpr size_t kMaxDialCachePixels = 4096;
   const size_t box_pixels =
       static_cast<size_t>(box_w) * static_cast<size_t>(box_h);
   const bool cache_eligible = box_pixels <= kMaxDialCachePixels;
   bool use_dial_cache =
-      cache_eligible && dial_cache_bounds_w_ == bounds.w &&
-      dial_cache_bounds_h_ == bounds.h && dial_cache_box_w_ == box_w &&
+      cache_eligible && dial_cache_bounds_w_ == bw_i &&
+      dial_cache_bounds_h_ == bh_i && dial_cache_box_w_ == box_w &&
       dial_cache_box_h_ == box_h && dial_cache_version_ == dial_version_ &&
-      dial_cache_.size() == box_pixels * 4u;
+      dial_cache_.valid();
 
   if (cache_eligible && !use_dial_cache && !ctx.read_only) {
-    if (dial_cache_.resize(box_pixels * 4u)) {
-      dial_cache_bounds_w_ = bounds.w;
-      dial_cache_bounds_h_ = bounds.h;
+    if (dial_cache_.resize(box_w, box_h, Surface::Format::RGBA8888_PREMUL)) {
+      dial_cache_bounds_w_ = bw_i;
+      dial_cache_bounds_h_ = bh_i;
       dial_cache_box_w_ = box_w;
       dial_cache_box_h_ = box_h;
       dial_cache_version_ = dial_version_;
@@ -370,6 +379,7 @@ void ClockElement::draw(display::Display& display, const display::Rect& bounds,
         const float ny =
             (static_cast<float>(ly_min + by) + 0.5f - bounds.h * 0.5f) *
             inv_radius;
+        uint8_t* row = dial_cache_.row_ptr(by);
         for (int bx = 0; bx < box_w; ++bx) {
           const float nx =
               (static_cast<float>(lx_min + bx) + 0.5f - bounds.w * 0.5f) *
@@ -381,12 +391,11 @@ void ClockElement::draw(display::Display& display, const display::Rect& bounds,
           float ca = 0.0f;
           eval_dial_pixel(nx, ny, dist, dial, aa, cr, cg, cb, ca);
 
-          const size_t idx =
-              (static_cast<size_t>(by) * static_cast<size_t>(box_w) + bx) * 4u;
-          dial_cache_[idx] = sdf_to_u8(cr);
-          dial_cache_[idx + 1] = sdf_to_u8(cg);
-          dial_cache_[idx + 2] = sdf_to_u8(cb);
-          dial_cache_[idx + 3] = sdf_to_u8(ca);
+          uint8_t* dst = row + static_cast<size_t>(bx) * 4u;
+          dst[0] = sdf_to_u8(cr);
+          dst[1] = sdf_to_u8(cg);
+          dst[2] = sdf_to_u8(cb);
+          dst[3] = sdf_to_u8(ca);
         }
       }
       use_dial_cache = true;
@@ -394,74 +403,50 @@ void ClockElement::draw(display::Display& display, const display::Rect& bounds,
   }
 
   if (use_dial_cache) {
-    constexpr float kInv255 = 1.0f / 255.0f;
-    for (int py = py_min; py < py_max; ++py) {
-      const int by = py - py_min;
-      const float ny = (static_cast<float>(py) + 0.5f - cy) * inv_radius;
-      const float ny_sq = ny * ny;
-      const uint8_t* row = &dial_cache_[static_cast<size_t>(by) *
-                                        static_cast<size_t>(box_w) * 4u];
-      for (int px = px_min; px < px_max; ++px) {
-        const size_t off = static_cast<size_t>(px - px_min) * 4u;
-        float cr = static_cast<float>(row[off]) * kInv255;
-        float cg = static_cast<float>(row[off + 1]) * kInv255;
-        float cb = static_cast<float>(row[off + 2]) * kInv255;
-        float ca = static_cast<float>(row[off + 3]) * kInv255;
+    canvas.draw_surface(dial_cache_, dial_dst, FilterMode::BILINEAR);
+  } else {
+    // Direct dial evaluation path (large displays or read_only cache miss).
+    const Rect<int> vis = canvas.visible_rect(dial_dst);
+    if (!vis.empty()) {
+      const PreparedDial dial = prepare_dial(
+          minute_markers_, hour_markers_, quarter_markers_,
+          has_background_color_, background_color_, has_border_color_,
+          border_color_, border_width_, min_hw, aa);
+      const float world_cx = cx + canvas.origin().x;
+      const float world_cy = cy + canvas.origin().y;
 
-        const float nx = (static_cast<float>(px) + 0.5f - cx) * inv_radius;
-        eval_hand(nx, ny, hour_h, aa, cr, cg, cb, ca);
-        eval_hand(nx, ny, min_h, aa, cr, cg, cb, ca);
-        eval_hand(nx, ny, sec_h, aa, cr, cg, cb, ca);
+      for (int py = vis.y; py < vis.y2(); ++py) {
+        const float ny =
+            (static_cast<float>(py) + 0.5f - world_cy) * inv_radius;
+        RowView row = canvas.row_unchecked(py);
+        for (int px = vis.x; px < vis.x2(); ++px) {
+          const float nx =
+              (static_cast<float>(px) + 0.5f - world_cx) * inv_radius;
+          const float dist = std::sqrt(nx * nx + ny * ny);
 
-        if (draw_hub) {
-          const float dist_sq = nx * nx + ny_sq;
-          if (dist_sq <= hub_r_pad_sq) {
-            blend_over(cr, cg, cb, ca, hub_col,
-                       sdf_aa_coverage(std::sqrt(dist_sq) - hub_r, aa));
+          float cr = 0.0f;
+          float cg = 0.0f;
+          float cb = 0.0f;
+          float ca = 0.0f;
+          eval_dial_pixel(nx, ny, dist, dial, aa, cr, cg, cb, ca);
+
+          if (ca > 0.004f) {
+            const float inv_a = ca < 0.999f ? 1.0f / ca : 1.0f;
+            row.blend(px,
+                      Color(sdf_to_u8(cr * inv_a), sdf_to_u8(cg * inv_a),
+                            sdf_to_u8(cb * inv_a), 0),
+                      ca);
           }
         }
-
-        if (ca > 0.004f) {
-          display.draw_pixel_at(
-              px, py, Color(sdf_to_u8(cr), sdf_to_u8(cg), sdf_to_u8(cb), 0));
-        }
       }
     }
-    return;
   }
 
-  // Direct evaluation path (large displays or read_only cache miss).
-  const PreparedDial dial =
-      prepare_dial(minute_markers_, hour_markers_, quarter_markers_,
-                   has_background_color_, background_color_, has_border_color_,
-                   border_color_, border_width_, min_hw, aa);
-
-  for (int py = py_min; py < py_max; ++py) {
-    const float ny = (static_cast<float>(py) + 0.5f - cy) * inv_radius;
-    for (int px = px_min; px < px_max; ++px) {
-      const float nx = (static_cast<float>(px) + 0.5f - cx) * inv_radius;
-      const float dist = std::sqrt(nx * nx + ny * ny);
-
-      float cr = 0.0f;
-      float cg = 0.0f;
-      float cb = 0.0f;
-      float ca = 0.0f;
-
-      eval_dial_pixel(nx, ny, dist, dial, aa, cr, cg, cb, ca);
-
-      eval_hand(nx, ny, hour_h, aa, cr, cg, cb, ca);
-      eval_hand(nx, ny, min_h, aa, cr, cg, cb, ca);
-      eval_hand(nx, ny, sec_h, aa, cr, cg, cb, ca);
-
-      if (draw_hub) {
-        blend_over(cr, cg, cb, ca, hub_col, sdf_aa_coverage(dist - hub_r, aa));
-      }
-
-      if (ca > 0.004f) {
-        display.draw_pixel_at(
-            px, py, Color(sdf_to_u8(cr), sdf_to_u8(cg), sdf_to_u8(cb), 0));
-      }
-    }
+  rasterize_hand(canvas, hour_h, hour_hand_, cx, cy, radius, inv_radius);
+  rasterize_hand(canvas, min_h, minute_hand_, cx, cy, radius, inv_radius);
+  rasterize_hand(canvas, sec_h, second_hand_, cx, cy, radius, inv_radius);
+  if (draw_hub) {
+    canvas.fill_circle(Vec2{cx, cy}, hub_r * radius, hub_color);
   }
 }
 

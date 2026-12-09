@@ -75,3 +75,34 @@ def insets_to_code(top, right, bottom, left):
         ("bottom", bottom),
         ("left", left),
     )
+
+
+# Align
+
+Align = shared.elements_ns.enum("Align", is_class=True)
+
+IMAGE_ALIGN = {
+    "TOP": Align.TOP,
+    "CENTER_VERTICAL": Align.CENTER_VERTICAL,
+    "BOTTOM": Align.BOTTOM,
+    "LEFT": Align.LEFT,
+    "CENTER_HORIZONTAL": Align.CENTER_HORIZONTAL,
+    "RIGHT": Align.RIGHT,
+    "TOP_LEFT": Align.TOP_LEFT,
+    "TOP_CENTER": Align.TOP_CENTER,
+    "TOP_RIGHT": Align.TOP_RIGHT,
+    "CENTER_LEFT": Align.CENTER_LEFT,
+    "CENTER": Align.CENTER,
+    "CENTER_RIGHT": Align.CENTER_RIGHT,
+    "BOTTOM_LEFT": Align.BOTTOM_LEFT,
+    "BOTTOM_CENTER": Align.BOTTOM_CENTER,
+    "BOTTOM_RIGHT": Align.BOTTOM_RIGHT,
+}
+
+ALIGN = {
+    **IMAGE_ALIGN,
+    "BASELINE": Align.BASELINE,
+    "BASELINE_LEFT": Align.BASELINE_LEFT,
+    "BASELINE_CENTER": Align.BASELINE_CENTER,
+    "BASELINE_RIGHT": Align.BASELINE_RIGHT,
+}

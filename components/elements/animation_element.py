@@ -8,11 +8,11 @@ from . import element_registry
 from . import shared
 
 CONF_BETA = "beta"
+CONF_CANVAS = "canvas"
 CONF_COLOR_SCHEME = "color_scheme"
 CONF_COOLING = "cooling"
 CONF_COUNT = "count"
 CONF_DENSITY = "density"
-CONF_DISPLAY = "display"
 CONF_DRAW = "draw"
 CONF_ELEMENT = "element"
 CONF_IS_ACTIVE = "is_active"
@@ -222,8 +222,8 @@ async def custom_animation_to_code(config, component, parent):
             conf,
             [
                 (shared.ElementRef, CONF_ELEMENT),
-                (shared.DisplayRef, CONF_DISPLAY),
-                (shared.RectConstRef, "bounds"),
+                (shared.CanvasRef, CONF_CANVAS),
+                (shared.RectFConstRef, "bounds"),
                 (cg.float_, "time"),
             ],
             return_type=cg.void,

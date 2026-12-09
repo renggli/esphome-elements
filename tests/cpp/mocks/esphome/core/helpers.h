@@ -21,6 +21,10 @@
 #define HOT
 #endif
 
+#ifndef progmem_read_byte
+#define progmem_read_byte(addr) (*(addr))
+#endif
+
 namespace esphome {
 namespace test {
 extern uint32_t g_mock_random_state;

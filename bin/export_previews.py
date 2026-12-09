@@ -703,14 +703,16 @@ def generate_cpp_renderer(
 #include "animation_sdf.h"
 #include "animation_shader.h"
 #include "animation_simulation.h"
+#include "canvas.h"
 #include "clock_element.h"
 #include "color.h"
 #include "container_element.h"
 #include "delegate_element.h"
-#include "display.h"
 #include "esphome/components/image/image.h"
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/core/color.h"
+#include "font.h"
+#include "geometry.h"
 #include "image_element.h"
 #include "mocks/test_helpers.h"
 #include "rectangle_element.h"
@@ -728,12 +730,11 @@ namespace {{
 
 using esphome::Color;
 using esphome::ESPTime;
-using esphome::display::ImageAlign;
-using esphome::display::Rect;
-using esphome::display::TextAlign;
+using esphome::elements::Align;
 using esphome::elements::Anchor;
 using esphome::elements::BlackholeAnimationElement;
 using esphome::elements::BlendMode;
+using esphome::elements::Canvas;
 using esphome::elements::CausticsAnimationElement;
 using esphome::elements::ClockElement;
 using esphome::elements::ClockOptions;
@@ -767,6 +768,8 @@ using esphome::elements::OverlayElement;
 using esphome::elements::OverlayItem;
 using esphome::elements::PaddingElement;
 using esphome::elements::PlasmaAnimationElement;
+using esphome::elements::PreparedPaint;
+using esphome::elements::Rect;
 using esphome::elements::RectangleElement;
 using esphome::elements::RipplesAnimationElement;
 using esphome::elements::ScrollMode;
@@ -779,6 +782,11 @@ using esphome::elements::SpiralAnimationElement;
 using esphome::elements::SplatterAnimationElement;
 using esphome::elements::StarsAnimationElement;
 using esphome::elements::StaticTextElement;
+using esphome::elements::Surface;
+using esphome::elements::SurfacePool;
+using esphome::elements::TextFont;
+using esphome::elements::TextMetrics;
+using esphome::elements::TextStyle;
 using esphome::elements::TimeTextElement;
 using esphome::elements::TopoAnimationElement;
 using esphome::elements::TransitionEasing;
@@ -789,12 +797,11 @@ using esphome::elements::Vec3;
 using esphome::elements::VoronoiAnimationElement;
 using esphome::elements::WaveAnimationElement;
 using esphome::elements::WeatherElement;
-using esphome::elements::test::MockDisplay;
 using esphome::image::Image;
 using esphome::time::RealTimeClock;
 
 // ---------------------------------------------------------------------------
-// BDF pixel font renderer for MockDisplay
+// BDF pixel font renderer for Canvas
 // ---------------------------------------------------------------------------
 
 struct BdfGlyph {{
@@ -807,7 +814,30 @@ struct BdfGlyph {{
   int offset;
 }};
 
-class BdfFont : public esphome::display::BaseFont {{
+std::vector<int> decode_utf8(std::string_view text) {{
+  std::vector<int> cps;
+  size_t i = 0;
+  while (i < text.size()) {{
+    const uint8_t b0 = static_cast<uint8_t>(text[i]);
+    if ((b0 & 0x80u) == 0u) {{
+      cps.push_back(b0);
+      ++i;
+    }} else if ((b0 & 0xE0u) == 0xC0u && i + 1 < text.size()) {{
+      cps.push_back(((b0 & 0x1Fu) << 6) | (static_cast<uint8_t>(text[i + 1]) & 0x3Fu));
+      i += 2;
+    }} else if ((b0 & 0xF0u) == 0xE0u && i + 2 < text.size()) {{
+      cps.push_back(((b0 & 0x0Fu) << 12) |
+                    ((static_cast<uint8_t>(text[i + 1]) & 0x3Fu) << 6) |
+                    (static_cast<uint8_t>(text[i + 2]) & 0x3Fu));
+      i += 3;
+    }} else {{
+      ++i;
+    }}
+  }}
+  return cps;
+}}
+
+class BdfFont : public TextFont {{
  public:
   BdfFont(int ascent, int descent, const BdfGlyph* glyphs, size_t count,
           const uint8_t* bitmap)
@@ -820,7 +850,6 @@ class BdfFont : public esphome::display::BaseFont {{
   int ascent() const {{ return ascent_; }}
   int descent() const {{ return descent_; }}
   int line_height() const {{ return ascent_ + descent_; }}
-  int char_height() const override {{ return line_height(); }}
 
   const BdfGlyph* find_glyph(int cp) const {{
     for (size_t i = 0; i < count_; ++i) {{
@@ -829,7 +858,60 @@ class BdfFont : public esphome::display::BaseFont {{
     return nullptr;
   }}
 
-  const uint8_t* bitmap() const {{ return bitmap_; }}
+  TextMetrics measure(std::string_view text, const TextStyle&) const override {{
+    int pen_x = 0;
+    int max_x = 0;
+    for (int cp : decode_utf8(text)) {{
+      const BdfGlyph* g = find_glyph(cp);
+      if (!g) continue;
+      max_x = std::max(max_x, pen_x + g->xoff + g->bw);
+      pen_x += g->dwidth;
+    }}
+    const int w = max_x > 0 ? max_x : pen_x;
+    return TextMetrics{{
+        .width = static_cast<float>(w),
+        .height = static_cast<float>(line_height()),
+        .ascent = static_cast<float>(ascent_),
+        .descent = static_cast<float>(descent_),
+        .x_offset = 0.0f,
+    }};
+  }}
+
+  void draw(Canvas& canvas, float x, float y, std::string_view text,
+            const TextStyle& style) const override {{
+    const PreparedPaint pp = PreparedPaint::prepare(
+        style.fill, canvas.origin().x, canvas.origin().y);
+    if (pp.is_invisible) return;
+    const int ox = static_cast<int>(std::lround(canvas.origin().x));
+    const int oy = static_cast<int>(std::lround(canvas.origin().y));
+    const int baseline_y = static_cast<int>(std::lround(y)) + ascent_;
+    const float pen_start_f = x;
+    int pen_x = static_cast<int>(std::floor(pen_start_f));
+    const float fx = pen_start_f - static_cast<float>(pen_x);
+    const bool subpx = fx > 1e-3f && fx < 1.0f - 1e-3f;
+    const int x_shift = fx >= 1.0f - 1e-3f ? 1 : 0;
+
+    for (int cp : decode_utf8(text)) {{
+      const BdfGlyph* g = find_glyph(cp);
+      if (!g) continue;
+      const int gx0 = pen_x + g->xoff + ox;
+      const int gy0 = baseline_y - (g->yoff + g->bh) + oy;
+      for (int row = 0; row < g->bh; ++row) {{
+        const uint8_t bits = bitmap_[g->offset + row];
+        for (int col = 0; col < g->bw; ++col) {{
+          if (bits & (0x80 >> col)) {{
+            if (subpx) {{
+              canvas.blend_surface_paint(gx0 + col, gy0 + row, pp, 1.0f - fx);
+              canvas.blend_surface_paint(gx0 + col + 1, gy0 + row, pp, fx);
+            }} else {{
+              canvas.blend_surface_paint(gx0 + col + x_shift, gy0 + row, pp, 1.0f);
+            }}
+          }}
+        }}
+      }}
+      pen_x += g->dwidth;
+    }}
+  }}
 
  private:
   int ascent_;
@@ -839,120 +921,18 @@ class BdfFont : public esphome::display::BaseFont {{
   const uint8_t* bitmap_;
 }};
 
-std::vector<int> decode_utf8(const char* text) {{
-  std::vector<int> cps;
-  if (!text) return cps;
-  const auto* p = reinterpret_cast<const uint8_t*>(text);
-  while (*p) {{
-    if ((*p & 0x80) == 0) {{
-      cps.push_back(*p++);
-    }} else if ((*p & 0xE0) == 0xC0 && p[1]) {{
-      cps.push_back(((p[0] & 0x1F) << 6) | (p[1] & 0x3F));
-      p += 2;
-    }} else if ((*p & 0xF0) == 0xE0 && p[1] && p[2]) {{
-      cps.push_back(((p[0] & 0x0F) << 12) | ((p[1] & 0x3F) << 6) |
-                    (p[2] & 0x3F));
-      p += 3;
-    }} else {{
-      p++;
-    }}
-  }}
-  return cps;
-}}
-
-class BdfMockDisplay : public MockDisplay {{
- public:
-  using MockDisplay::MockDisplay;
-
-  void get_text_bounds(int x, int y, const char* text,
-                       esphome::display::BaseFont* font, TextAlign align,
-                       int* x1, int* y1, int* width, int* height) override {{
-    auto* bdf = dynamic_cast<BdfFont*>(font);
-    if (!bdf) {{
-      MockDisplay::get_text_bounds(x, y, text, font, align, x1, y1, width,
-                                   height);
-      return;
-    }}
-    auto cps = decode_utf8(text);
-    int pen_x = 0;
-    int max_x = 0;
-    for (int cp : cps) {{
-      const BdfGlyph* g = bdf->find_glyph(cp);
-      if (!g) continue;
-      max_x = std::max(max_x, pen_x + g->xoff + g->bw);
-      pen_x += g->dwidth;
-    }}
-    int w = max_x > 0 ? max_x : pen_x;
-    int h = bdf->line_height();
-    int ax = int(align) & (int(TextAlign::LEFT) |
-                           int(TextAlign::CENTER_HORIZONTAL) |
-                           int(TextAlign::RIGHT));
-    int ay = int(align) & (int(TextAlign::TOP) |
-                           int(TextAlign::CENTER_VERTICAL) |
-                           int(TextAlign::BASELINE) | int(TextAlign::BOTTOM));
-    if (ax == int(TextAlign::RIGHT)) {{
-      x -= w;
-    }} else if (ax == int(TextAlign::CENTER_HORIZONTAL)) {{
-      x -= w / 2;
-    }}
-    if (ay == int(TextAlign::BOTTOM)) {{
-      y -= h;
-    }} else if (ay == int(TextAlign::BASELINE)) {{
-      y -= bdf->ascent();
-    }} else if (ay == int(TextAlign::CENTER_VERTICAL)) {{
-      y -= h / 2;
-    }}
-    if (x1) *x1 = x;
-    if (y1) *y1 = y;
-    if (width) *width = w;
-    if (height) *height = h;
-  }}
-
-  void print(int x, int y, esphome::display::BaseFont* font, Color color,
-             TextAlign align, const char* text,
-             Color background = esphome::display::COLOR_OFF) override {{
-    auto* bdf = dynamic_cast<BdfFont*>(font);
-    if (!bdf) {{
-      MockDisplay::print(x, y, font, color, align, text, background);
-      return;
-    }}
-    int x1, y1, w, h;
-    get_text_bounds(x, y, text, font, align, &x1, &y1, &w, &h);
-    if (background != esphome::display::COLOR_OFF) {{
-      filled_rectangle(x1, y1, w, h, background);
-    }}
-    int baseline_y = y1 + bdf->ascent();
-    int pen_x = x1;
-    for (int cp : decode_utf8(text)) {{
-      const BdfGlyph* g = bdf->find_glyph(cp);
-      if (!g) continue;
-      int gx0 = pen_x + g->xoff;
-      int gy0 = baseline_y - (g->yoff + g->bh);
-      for (int row = 0; row < g->bh; ++row) {{
-        uint8_t bits = bdf->bitmap()[g->offset + row];
-        for (int col = 0; col < g->bw; ++col) {{
-          if (bits & (0x80 >> col)) {{
-            draw_pixel_at(gx0 + col, gy0 + row, color);
-          }}
-        }}
-      }}
-      pen_x += g->dwidth;
-    }}
-  }}
-}};
-
 {fonts_block}
 
 {palettes_block}
 
 {meshes_block}
 
-void write_display_rgb(const char* out_path, const MockDisplay& disp, int size) {{
+void write_surface_rgb(const char* out_path, const Surface& surf, int size) {{
   std::vector<uint8_t> rgb(size * size * 3);
   size_t idx = 0;
   for (int y = 0; y < size; ++y) {{
     for (int x = 0; x < size; ++x) {{
-      Color c = disp.get_pixel(x, y);
+      Color c = surf.get_pixel(x, y);
       rgb[idx++] = c.r;
       rgb[idx++] = c.g;
       rgb[idx++] = c.b;
@@ -965,16 +945,20 @@ void write_display_rgb(const char* out_path, const MockDisplay& disp, int size) 
 
 void render_element_once(const char* out_path, Element& elem, uint32_t ms = 1000) {{
   constexpr int kSize = {tile_px};
-  const Rect bounds(0, 0, kSize, kSize);
-  BdfMockDisplay disp(kSize, kSize);
+  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+  Surface surf;
+  surf.resize(kSize, kSize, Surface::Format::RGB888);
+  surf.clear({{0, 0, 0, 255}});
+  SurfacePool pool;
+  Canvas canvas(surf, &pool);
   esphome::test::g_mock_millis = ms;
   elem.update_visibility(true);
   FrameContext ctx;
   ctx.frame_time = ms;
   ctx.dt = 0.033f;
   elem.update_state(ctx);
-  elem.draw(disp, bounds, ctx);
-  write_display_rgb(out_path, disp, kSize);
+  elem.draw(canvas, bounds, ctx);
+  write_surface_rgb(out_path, surf, kSize);
 }}
 
 template <typename T>
@@ -987,18 +971,22 @@ void render_animation(const char* out_path, const ColorScheme& scheme, int frame
   anim.update_visibility(true);
 
   constexpr int kSize = {tile_px};
-  const Rect bounds(0, 0, kSize, kSize);
-  MockDisplay disp(kSize, kSize);
+  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+  Surface surf;
+  surf.resize(kSize, kSize, Surface::Format::RGB888);
+  surf.clear({{0, 0, 0, 255}});
+  SurfacePool pool;
+  Canvas canvas(surf, &pool);
 
   for (int i = 0; i < frames; ++i) {{
     esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(i) * 33u;
-    disp.clear_records();
+    surf.clear({{0, 0, 0, 255}});
     FrameContext ctx;
     ctx.frame_time = esphome::test::g_mock_millis;
     ctx.dt = 0.033f;
-    static_cast<Element&>(anim).draw(disp, bounds, ctx);
+    static_cast<Element&>(anim).draw(canvas, bounds, ctx);
   }}
-  write_display_rgb(out_path, disp, kSize);
+  write_surface_rgb(out_path, surf, kSize);
 }}
 
 void render_solid(const char* out_path, const ColorScheme& scheme, SolidMode mode,
@@ -1019,24 +1007,32 @@ void render_solid(const char* out_path, const ColorScheme& scheme, SolidMode mod
   anim.update_visibility(true);
 
   constexpr int kSize = {tile_px};
-  const Rect bounds(0, 0, kSize, kSize);
-  MockDisplay disp(kSize, kSize);
+  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+  Surface surf;
+  surf.resize(kSize, kSize, Surface::Format::RGB888);
+  surf.clear({{0, 0, 0, 255}});
+  SurfacePool pool;
+  Canvas canvas(surf, &pool);
 
   for (int i = 0; i < frames; ++i) {{
     esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(i) * 33u;
-    disp.clear_records();
+    surf.clear({{0, 0, 0, 255}});
     FrameContext ctx;
     ctx.frame_time = esphome::test::g_mock_millis;
     ctx.dt = 0.033f;
-    static_cast<Element&>(anim).draw(disp, bounds, ctx);
+    static_cast<Element&>(anim).draw(canvas, bounds, ctx);
   }}
-  write_display_rgb(out_path, disp, kSize);
+  write_surface_rgb(out_path, surf, kSize);
 }}
 
 void render_weather(const char* out_path, const char* condition, bool night) {{
   constexpr int kSize = {tile_px};
-  const Rect bounds(0, 0, kSize, kSize);
-  MockDisplay disp(kSize, kSize);
+  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+  Surface surf;
+  surf.resize(kSize, kSize, Surface::Format::RGB888);
+  surf.clear({{0, 0, 0, 255}});
+  SurfacePool pool;
+  Canvas canvas(surf, &pool);
 
   WeatherElement w(nullptr, nullptr);
   w.set_condition(std::string(condition));
@@ -1050,8 +1046,8 @@ void render_weather(const char* out_path, const char* condition, bool night) {{
   FrameContext ctx;
   ctx.frame_time = 1700;
   ctx.dt = 0.70f;
-  w.draw(disp, bounds, ctx);
-  write_display_rgb(out_path, disp, kSize);
+  w.draw(canvas, bounds, ctx);
+  write_surface_rgb(out_path, surf, kSize);
 }}
 
 // ---------------------------------------------------------------------------
@@ -1159,14 +1155,14 @@ void render_text_previews() {{
     top.set_font(&kFont_matrix_light_6);
     top.set_color(Color(128, 203, 196));
     top.set_anchor(Anchor{{.offset = {{2, 3}}, .fraction = {{0.0f, 0.0f}}}});
-    top.set_align(TextAlign::TOP_LEFT);
+    top.set_align(Align::TOP_LEFT);
     top.set_text("TOP");
 
     StaticTextElement btm(nullptr, nullptr);
     btm.set_font(&kFont_matrix_light_6);
     btm.set_color(Color(255, 204, 128));
     btm.set_anchor(Anchor{{.offset = {{-2, -3}}, .fraction = {{1.0f, 1.0f}}}});
-    btm.set_align(TextAlign::BOTTOM_RIGHT);
+    btm.set_align(Align::BOTTOM_RIGHT);
     btm.set_text("BTM");
 
     OverlayElement ov(nullptr, nullptr);
@@ -1184,19 +1180,22 @@ void render_text_previews() {{
     el.set_text("HELLO WORLD");
 
     constexpr int kSize = {tile_px};
-    const Rect bounds(0, 0, kSize, kSize);
-    BdfMockDisplay disp(kSize, kSize);
+    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+    Surface surf;
+    surf.resize(kSize, kSize, Surface::Format::RGB888);
+    SurfacePool pool;
     esphome::test::g_mock_millis = 1000;
     el.update_visibility(true);
     for (int step = 0; step <= 26; ++step) {{
       esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(step) * 100u;
-      disp.clear_records();
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
       FrameContext ctx;
       ctx.frame_time = esphome::test::g_mock_millis;
       ctx.dt = 0.1f;
-      el.draw(disp, bounds, ctx);
+      el.draw(canvas, bounds, ctx);
     }}
-    write_display_rgb("{out_dir_str}/text_scroll.rgb", disp, kSize);
+    write_surface_rgb("{out_dir_str}/text_scroll.rgb", surf, kSize);
   }}
 }}
 
@@ -1215,7 +1214,7 @@ void render_image_previews() {{
     ImageElement el(nullptr, nullptr);
     el.set_image(&cat16);
     el.set_anchor(Anchor{{.offset = {{1, 1}}, .fraction = {{0.0f, 0.0f}}}});
-    el.set_align(ImageAlign::TOP_LEFT);
+    el.set_align(Align::TOP_LEFT);
     render_element_once("{out_dir_str}/image_top_left.rgb", el);
   }}
   // 3. bottom right
@@ -1223,7 +1222,7 @@ void render_image_previews() {{
     ImageElement el(nullptr, nullptr);
     el.set_image(&cat16);
     el.set_anchor(Anchor{{.offset = {{-1, -1}}, .fraction = {{1.0f, 1.0f}}}});
-    el.set_align(ImageAlign::BOTTOM_RIGHT);
+    el.set_align(Align::BOTTOM_RIGHT);
     render_element_once("{out_dir_str}/image_bottom_right.rgb", el);
   }}
   // 4. scale 1.5x
@@ -1427,45 +1426,38 @@ void render_custom_previews() {{
     esphome::test::g_mock_millis = 1000;
     el.update_visibility(true);
     constexpr int kSize = {tile_px};
-    const Rect bounds(0, 0, kSize, kSize);
-    MockDisplay disp(kSize, kSize);
+    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+    Surface surf;
+    surf.resize(kSize, kSize, Surface::Format::RGB888);
+    SurfacePool pool;
     for (int i = 0; i <= 40; ++i) {{
       esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(i) * 30u;
-      disp.clear_records();
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
       FrameContext ctx;
       ctx.frame_time = esphome::test::g_mock_millis;
       ctx.dt = 0.03f;
-      static_cast<Element&>(el).draw(disp, bounds, ctx);
+      static_cast<Element&>(el).draw(canvas, bounds, ctx);
     }}
-    write_display_rgb("{out_dir_str}/custom_default.rgb", disp, kSize);
+    write_surface_rgb("{out_dir_str}/custom_default.rgb", surf, kSize);
   }}
   // 2. Sunny branch from README example (yellow filled circle)
   {{
     CustomAnimationElement el(nullptr, nullptr);
-    el.set_draw([](CustomAnimationElement&, esphome::display::Display& display,
-                   const Rect& bounds, float) {{
-      int cx = bounds.x + bounds.w / 2;
-      int cy = bounds.y + bounds.h / 2;
-      constexpr int r = 8;
-      Color yellow(255, 255, 0);
-      for (int dy = -r; dy <= r; ++dy) {{
-        for (int dx = -r; dx <= r; ++dx) {{
-          if (dx * dx + dy * dy <= r * r) {{
-            display.draw_pixel_at(cx + dx, cy + dy, yellow);
-          }}
-        }}
-      }}
+    el.set_draw([](CustomAnimationElement&, Canvas& canvas,
+                   const Rect<float>& bounds, float) {{
+      canvas.fill_circle(bounds.center(), 8.0f, Color(255, 255, 0));
     }});
     render_element_once("{out_dir_str}/custom_sunny.rgb", el);
   }}
   // 3. Cloudy/else branch from README example (blue filled rectangle)
   {{
     CustomAnimationElement el(nullptr, nullptr);
-    el.set_draw([](CustomAnimationElement&, esphome::display::Display& display,
-                   const Rect& bounds, float) {{
-      int cx = bounds.x + bounds.w / 2;
-      int cy = bounds.y + bounds.h / 2;
-      display.filled_rectangle(cx - 8, cy - 8, 16, 16, Color(0, 0, 255));
+    el.set_draw([](CustomAnimationElement&, Canvas& canvas,
+                   const Rect<float>& bounds, float) {{
+      const float cx = bounds.x + bounds.w * 0.5f;
+      const float cy = bounds.y + bounds.h * 0.5f;
+      canvas.fill_rect({{cx - 8.0f, cy - 8.0f, 16.0f, 16.0f}}, Color(0, 0, 255));
     }});
     render_element_once("{out_dir_str}/custom_cloudy.rgb", el);
   }}
@@ -1604,16 +1596,20 @@ void render_composition_previews() {{
     ov.update_visibility(true);
     esphome::test::g_mock_millis = 2500;
     constexpr int kSize = {tile_px};
-    const Rect bounds(0, 0, kSize, kSize);
-    BdfMockDisplay disp(kSize, kSize);
+    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+    Surface surf;
+    surf.resize(kSize, kSize, Surface::Format::RGB888);
+    surf.clear({{0, 0, 0, 255}});
+    SurfacePool pool;
+    Canvas canvas(surf, &pool);
     FrameContext ctx;
     ctx.frame_time = 2500;
     ctx.dt = 0.033f;
-    ov.draw(disp, bounds, ctx);
-    write_display_rgb("{out_dir_str}/comp_overlay.rgb", disp, kSize);
+    ov.draw(canvas, bounds, ctx);
+    write_surface_rgb("{out_dir_str}/comp_overlay.rgb", surf, kSize);
   }}
 
-  // Blend modes matching example_blends.yaml (wave + padded diagonal rect at 75% opacity)
+  // Blend modes matching example_blends.yaml (wave + padded diagonal rect at 75% alpha)
   struct BlendSpec {{
     const char* name;
     BlendMode mode;
@@ -1639,21 +1635,25 @@ void render_composition_previews() {{
     padded.set_element(&rect);
 
     OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&wave, OverlayItem{{BlendMode::NORMAL, 255}});
-    ov.add_element(&padded, OverlayItem{{spec.mode, 192}});
+    ov.add_element(&wave, OverlayItem{{BlendMode::NORMAL, 1.0f}});
+    ov.add_element(&padded, OverlayItem{{spec.mode, 192.0f / 255.0f}});
 
     esphome::test::g_mock_millis = 1000;
     ov.update_visibility(true);
     esphome::test::g_mock_millis = 2500;
     constexpr int kSize = {tile_px};
-    const Rect bounds(0, 0, kSize, kSize);
-    MockDisplay disp(kSize, kSize);
+    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+    Surface surf;
+    surf.resize(kSize, kSize, Surface::Format::RGB888);
+    surf.clear({{0, 0, 0, 255}});
+    SurfacePool pool;
+    Canvas canvas(surf, &pool);
     FrameContext ctx;
     ctx.frame_time = 2500;
     ctx.dt = 0.033f;
-    ov.draw(disp, bounds, ctx);
+    ov.draw(canvas, bounds, ctx);
     std::string out = std::string("{out_dir_str}/blend_") + spec.name + ".rgb";
-    write_display_rgb(out.c_str(), disp, kSize);
+    write_surface_rgb(out.c_str(), surf, kSize);
   }}
 }}
 
@@ -1689,35 +1689,39 @@ void render_transition_previews() {{
     seq.add_element(&to_el);
 
     constexpr int kSize = {tile_px};
-    const Rect bounds(0, 0, kSize, kSize);
-    MockDisplay disp(kSize, kSize);
+    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+    Surface surf;
+    surf.resize(kSize, kSize, Surface::Format::RGB888);
+    SurfacePool pool;
 
     esphome::test::g_mock_millis = 1000;
     seq.update_visibility(true);
     // Warm up from_el
     for (int i = 0; i < 40; ++i) {{
       esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(i) * 33u;
-      disp.clear_records();
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
       FrameContext ctx;
       ctx.frame_time = esphome::test::g_mock_millis;
       ctx.dt = 0.033f;
       seq.update_state(ctx);
-      seq.draw(disp, bounds, ctx);
+      seq.draw(canvas, bounds, ctx);
     }}
 
     // Start transition at t = 2500 and capture midpoint at t = 3000 (50%)
     esphome::test::g_mock_millis = 2500;
     seq.next();
     esphome::test::g_mock_millis = 3000;
-    disp.clear_records();
+    surf.clear({{0, 0, 0, 255}});
+    Canvas canvas(surf, &pool);
     FrameContext ctx;
     ctx.frame_time = 3000;
     ctx.dt = 0.033f;
     seq.update_state(ctx);
-    seq.draw(disp, bounds, ctx);
+    seq.draw(canvas, bounds, ctx);
 
     std::string out = std::string("{out_dir_str}/trans_") + spec.name + ".rgb";
-    write_display_rgb(out.c_str(), disp, kSize);
+    write_surface_rgb(out.c_str(), surf, kSize);
   }}
 }}
 
@@ -1795,8 +1799,9 @@ def render_all_via_cpp(
     sources = [
         "components/elements/element.cpp",
         "components/elements/component.cpp",
-        "components/elements/display.cpp",
+        "components/elements/canvas.cpp",
         "components/elements/color.cpp",
+        "components/elements/font.cpp",
         "components/elements/text_element.cpp",
         "components/elements/image_element.cpp",
         "components/elements/weather_element.cpp",

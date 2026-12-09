@@ -46,7 +46,7 @@ class ContainerElementTests(unittest.TestCase):
                         "type": "custom",
                         "id": "fg",
                         "blend_mode": "add",
-                        "opacity": 0.5,
+                        "alpha": 0.5,
                     },
                 ],
             }
@@ -58,12 +58,12 @@ class ContainerElementTests(unittest.TestCase):
         self.assertIn("ov_blend->add_element(bg);", cpp)
         self.assertIn("OverlayItem{", cpp)
         self.assertIn("BlendMode::ADD", cpp)
-        self.assertIn(".opacity = 128", cpp)
+        self.assertIn(".alpha = 0.5f", cpp)
 
         for bad in (
             {"type": "overlay", "id": "b1", "elements": [{"type": "custom", "id": "x", "blend_mode": "xor"}]},
-            {"type": "overlay", "id": "b2", "elements": [{"type": "custom", "id": "x", "opacity": 1.5}]},
-            {"type": "overlay", "id": "b3", "elements": [{"type": "custom", "id": "x", "opacity": -0.1}]},
+            {"type": "overlay", "id": "b2", "elements": [{"type": "custom", "id": "x", "alpha": 1.5}]},
+            {"type": "overlay", "id": "b3", "elements": [{"type": "custom", "id": "x", "alpha": -0.1}]},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)

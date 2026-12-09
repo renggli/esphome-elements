@@ -3,7 +3,6 @@
 #include <cmath>
 
 #include "color.h"
-#include "display.h"
 #include "esphome/core/color.h"
 #include "esphome/core/helpers.h"
 
@@ -23,13 +22,12 @@ const ColorScheme& AnimationElement::default_color_scheme_() {
   return DEFAULT_SCHEME;
 }
 
-void AnimationElement::draw(display::Display& display,
-                            const display::Rect& bounds,
+void AnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
                             const FrameContext& ctx) {
   const float elapsed_s =
       static_cast<float>(elapsed_ms(ctx.frame_time, start_time_)) / 1000.0f;
   float time = elapsed_s * speed_ * get_time_scale_();
-  draw(display, bounds, time, ctx);
+  draw(canvas, bounds, time, ctx);
 }
 
 void AnimationElement::on_show() {
@@ -41,12 +39,13 @@ void AnimationElement::on_show() {
 // CustomAnimationElement
 // ---------------------------------------------------------------------------
 
-void CustomAnimationElement::draw(display::Display& display,
-                                  const display::Rect& bounds, float time,
-                                  const FrameContext& /*ctx*/) {
+void CustomAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                  float time, const FrameContext& /*ctx*/) {
   if (draw_) {
-    ScopedDisplayClip clip(display, bounds);
-    draw_(*this, display, bounds, time);
+    auto clip = canvas.push_clip(bounds);
+    if (!clip.is_empty()) {
+      draw_(*this, canvas, bounds, time);
+    }
   }
 }
 
@@ -58,24 +57,25 @@ bool CustomAnimationElement::is_active() {
 }
 
 void CustomAnimationElement::test_draw_(CustomAnimationElement& /*element*/,
-                                        display::Display& display,
-                                        const display::Rect& bounds,
-                                        float time) {
-  int center_x = bounds.w / 2;
-  int center_y = bounds.h / 2;
-  float delta = std::fmod(time / 2.0f, TWO_PI_F);
-  int x1 = center_x;
-  int y1 = (center_y * std::sin(delta)) + center_y;
+                                        Canvas& canvas,
+                                        const Rect<float>& bounds, float time) {
+  const float center_x = bounds.x + bounds.w * 0.5f;
+  const float center_y = bounds.y + bounds.h * 0.5f;
+  const float half_w = bounds.w * 0.5f;
+  const float half_h = bounds.h * 0.5f;
+  const float delta = std::fmod(time / 2.0f, TWO_PI_F);
+  float x1 = center_x;
+  float y1 = half_h * std::sin(delta) + center_y;
   for (int i = 1; i <= 0xff; i++) {
-    float t = TWO_PI_F * i / 255.0f;
+    const float t = TWO_PI_F * static_cast<float>(i) / 255.0f;
     float r;
     float g;
     float b;
     hsv_to_rgb(360 * i / 0xff, 1.0f, 1.0f, r, g, b);
-    int x2 = (center_x * std::sin(2.0f * t)) + center_x;
-    int y2 = (center_y * std::sin((3.0f * t) + delta)) + center_y;
-    display.line(bounds.x + x1, bounds.y + y1, bounds.x + x2, bounds.y + y2,
-                 Color(0xff * r, 0xff * g, 0xff * b));
+    const float x2 = half_w * std::sin(2.0f * t) + center_x;
+    const float y2 = half_h * std::sin((3.0f * t) + delta) + center_y;
+    canvas.stroke_line(Vec2{x1, y1}, Vec2{x2, y2}, Stroke(1.0f),
+                       Color(0xff * r, 0xff * g, 0xff * b));
     x1 = x2;
     y1 = y2;
   }

@@ -34,6 +34,35 @@ inline float animation_noise(int x, int y, uint32_t seed) {
 
 inline float animation_fract(float v) { return v - std::floor(v); }
 
+/// Pre-clipped viewport helper mapping continuous local `bounds` into valid
+/// surface loop coordinates `[vis.x, vis.x2()) x [vis.y, vis.y2())`.
+struct AnimationViewport {
+  int ox = 0;
+  int oy = 0;
+  int width = 0;
+  int height = 0;
+  Rect<int> vis{};
+
+  bool empty() const { return width <= 0 || height <= 0 || vis.empty(); }
+  int x0() const { return vis.x - ox; }
+  int x1() const { return vis.x2() - ox; }
+  int y0() const { return vis.y - oy; }
+  int y1() const { return vis.y2() - oy; }
+};
+
+inline AnimationViewport animation_viewport(const Canvas& canvas,
+                                            const Rect<float>& bounds) {
+  AnimationViewport vp{};
+  vp.width = static_cast<int>(std::lround(bounds.w));
+  vp.height = static_cast<int>(std::lround(bounds.h));
+  if (vp.width <= 0 || vp.height <= 0) return vp;
+  vp.ox = static_cast<int>(std::lround(bounds.x + canvas.origin().x));
+  vp.oy = static_cast<int>(std::lround(bounds.y + canvas.origin().y));
+  vp.vis = canvas.visible_rect(bounds).intersect(
+      Rect<int>{vp.ox, vp.oy, vp.width, vp.height});
+  return vp;
+}
+
 class AnimationElement : public Element {
  public:
   using Element::Element;
@@ -43,10 +72,10 @@ class AnimationElement : public Element {
   }
   void set_speed(float speed) { speed_ = speed; }
 
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
-  virtual void draw(display::Display& display, const display::Rect& bounds,
-                    float time, const FrameContext& ctx) = 0;
+  virtual void draw(Canvas& canvas, const Rect<float>& bounds, float time,
+                    const FrameContext& ctx) = 0;
 
   void on_show() override;
 
@@ -70,8 +99,8 @@ class CustomAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "custom_animation"; }
 
-  using DrawFunction = std::function<void(
-      CustomAnimationElement&, display::Display&, const display::Rect&, float)>;
+  using DrawFunction = std::function<void(CustomAnimationElement&, Canvas&,
+                                          const Rect<float>&, float)>;
   using PredicateFunction = std::function<bool(const CustomAnimationElement&)>;
 
   void set_draw(DrawFunction draw) { draw_ = std::move(draw); }
@@ -79,7 +108,7 @@ class CustomAnimationElement : public AnimationElement {
     is_active_ = std::move(is_active);
   }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
   bool is_active() override;
@@ -88,9 +117,8 @@ class CustomAnimationElement : public AnimationElement {
   DrawFunction draw_{test_draw_};
   PredicateFunction is_active_;
 
-  static void test_draw_(CustomAnimationElement& element,
-                         display::Display& display, const display::Rect& bounds,
-                         float time);
+  static void test_draw_(CustomAnimationElement& element, Canvas& canvas,
+                         const Rect<float>& bounds, float time);
 };
 
 }  // namespace esphome::elements

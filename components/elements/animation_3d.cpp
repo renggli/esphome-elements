@@ -5,7 +5,6 @@
 #include <cstring>
 #include <new>
 
-#include "display.h"
 #include "fast_math.h"
 
 namespace esphome::elements {
@@ -19,14 +18,13 @@ void SolidAnimationElement::on_hide() {
   Element::on_hide();
 }
 
-void SolidAnimationElement::draw(display::Display& display,
-                                 const display::Rect& bounds, float time,
-                                 const FrameContext& ctx) {
-  const int bx = bounds.x, by = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0 || points_ == nullptr || num_points_ == 0) {
+void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                 float time, const FrameContext& ctx) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty() || points_ == nullptr || num_points_ == 0) {
     return;
   }
+  const int width = vp.width, height = vp.height;
 
   const float ax = time * TWO_PI_F * 0.397f;
   const float ay = time * TWO_PI_F;
@@ -83,7 +81,10 @@ void SolidAnimationElement::draw(display::Display& display,
     if (edges_ == nullptr || num_edges_ == 0) {
       return;
     }
-    ScopedDisplayClip clip(display, bounds);
+    auto clip = canvas.push_clip(bounds);
+    if (clip.is_empty()) return;
+    const float fbx = bounds.x;
+    const float fby = bounds.y;
     // Draw background lines first
     for (size_t i = 0; i < num_edges_; i++) {
       const Edge& edge = edges_[i];
@@ -92,9 +93,10 @@ void SolidAnimationElement::draw(display::Display& display,
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
       if (depth < 0.5f) {
-        display.line(bx + px[edge.a], by + py[edge.a], bx + px[edge.b],
-                     by + py[edge.b],
-                     get_color_(std::clamp(depth, 0.0f, 1.0f)));
+        canvas.stroke_line(Vec2{fbx + px[edge.a], fby + py[edge.a]},
+                           Vec2{fbx + px[edge.b], fby + py[edge.b]},
+                           Stroke(1.0f),
+                           get_color_(std::clamp(depth, 0.0f, 1.0f)));
       }
     }
     // Draw foreground lines on top
@@ -105,9 +107,10 @@ void SolidAnimationElement::draw(display::Display& display,
       }
       const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
       if (depth >= 0.5f) {
-        display.line(bx + px[edge.a], by + py[edge.a], bx + px[edge.b],
-                     by + py[edge.b],
-                     get_color_(std::clamp(depth, 0.0f, 1.0f)));
+        canvas.stroke_line(Vec2{fbx + px[edge.a], fby + py[edge.a]},
+                           Vec2{fbx + px[edge.b], fby + py[edge.b]},
+                           Stroke(1.0f),
+                           get_color_(std::clamp(depth, 0.0f, 1.0f)));
       }
     }
     return;
@@ -161,7 +164,7 @@ void SolidAnimationElement::draw(display::Display& display,
 
     float face_intensity = 0.0f;
     if (mode_ == SolidMode::HIDDEN) {
-      rasterize_triangle_(display, depth_buffer.data(), bounds, px[face.a],
+      rasterize_triangle_(canvas, depth_buffer.data(), vp, px[face.a],
                           py[face.a], pz[face.a], px[face.b], py[face.b],
                           pz[face.b], px[face.c], py[face.c], pz[face.c], false,
                           Color{});
@@ -176,7 +179,7 @@ void SolidAnimationElement::draw(display::Display& display,
       face_intensity = std::clamp(intensity, 0.0f, 0.85f);
       const Color color = get_color_(face_intensity);
 
-      rasterize_triangle_(display, depth_buffer.data(), bounds, px[face.a],
+      rasterize_triangle_(canvas, depth_buffer.data(), vp, px[face.a],
                           py[face.a], pz[face.a], px[face.b], py[face.b],
                           pz[face.b], px[face.c], py[face.c], pz[face.c], true,
                           color);
@@ -247,9 +250,9 @@ void SolidAnimationElement::draw(display::Display& display,
               ? get_color_(std::clamp(item.depth, 0.0f, 1.0f))
               : get_color_(std::clamp(edge_intensity[item.index] + 0.15f, 0.15f,
                                       1.0f));
-      draw_line_depth_(scratch, display, depth_buffer.data(), bounds,
-                       px[edge.a], py[edge.a], pz[edge.a], px[edge.b],
-                       py[edge.b], pz[edge.b], BIAS, color);
+      draw_line_depth_(scratch, canvas, depth_buffer.data(), vp, px[edge.a],
+                       py[edge.a], pz[edge.a], px[edge.b], py[edge.b],
+                       pz[edge.b], BIAS, color);
     }
   }
 
@@ -262,11 +265,10 @@ void SolidAnimationElement::draw(display::Display& display,
 }
 
 void SolidAnimationElement::rasterize_triangle_(
-    display::Display& display, uint16_t* depth_buffer,
-    const display::Rect& bounds, int x0, int y0, uint16_t z0, int x1, int y1,
-    uint16_t z1, int x2, int y2, uint16_t z2, bool write_color, Color color) {
-  const int width = bounds.w, height = bounds.h;
-  const int bx_off = bounds.x, by_off = bounds.y;
+    Canvas& canvas, uint16_t* depth_buffer, const AnimationViewport& vp, int x0,
+    int y0, uint16_t z0, int x1, int y1, uint16_t z1, int x2, int y2,
+    uint16_t z2, bool write_color, Color color) {
+  const int width = vp.width, height = vp.height;
   const float det =
       static_cast<float>((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0));
   if (std::abs(det) < 0.001f) {
@@ -361,13 +363,18 @@ void SolidAnimationElement::rasterize_triangle_(
                    static_cast<float>(y - y0) * dz_dy;
 
     if (write_color) {
+      const bool row_vis = y >= vp.y0() && y < vp.y1();
+      RowView row = row_vis ? canvas.row_unchecked(vp.oy + y)
+                            : canvas.row_unchecked(vp.vis.y);
       for (int x = xs; x <= xe; ++x, z_curr += dz_dx, ++dptr) {
         const float z_write = z_curr - poly_offset;
         const uint16_t z_val = static_cast<uint16_t>(
             std::clamp(z_write, z_min_limit, z_max_limit));
         if (z_val > *dptr) {
           *dptr = z_val;
-          display.draw_pixel_at(bx_off + x, by_off + y, color);
+          if (row_vis && x >= vp.x0() && x < vp.x1()) {
+            row.set(vp.ox + x, color);
+          }
         }
       }
     } else {
@@ -384,11 +391,10 @@ void SolidAnimationElement::rasterize_triangle_(
 }
 
 void SolidAnimationElement::draw_line_depth_(
-    SolidScratch& scratch, display::Display& display,
-    const uint16_t* depth_buffer, const display::Rect& bounds, int x0, int y0,
-    uint16_t z0, int x1, int y1, uint16_t z1, uint16_t bias, Color color) {
-  const int width = bounds.w, height = bounds.h;
-  const int bx_off = bounds.x, by_off = bounds.y;
+    SolidScratch& scratch, Canvas& canvas, const uint16_t* depth_buffer,
+    const AnimationViewport& vp, int x0, int y0, uint16_t z0, int x1, int y1,
+    uint16_t z1, uint16_t bias, Color color) {
+  const int width = vp.width, height = vp.height;
   if (width <= 0 || height <= 0) {
     return;
   }
@@ -399,8 +405,9 @@ void SolidAnimationElement::draw_line_depth_(
   if (steps == 0) {
     if (x0 >= 0 && x0 < width && y0 >= 0 && y0 < height) {
       const size_t idx = static_cast<size_t>(y0) * width + x0;
-      if (static_cast<uint32_t>(z0) + bias >= depth_buffer[idx]) {
-        display.draw_pixel_at(bx_off + x0, by_off + y0, color);
+      if (static_cast<uint32_t>(z0) + bias >= depth_buffer[idx] &&
+          x0 >= vp.x0() && x0 < vp.x1() && y0 >= vp.y0() && y0 < vp.y1()) {
+        canvas.row_unchecked(vp.oy + y0).set(vp.ox + x0, color);
       }
     }
     return;
@@ -435,7 +442,10 @@ void SolidAnimationElement::draw_line_depth_(
     const int sy = (y0 < y1) ? 1 : -1;
     int err = dx - dy;
     for (int i = 0; i <= steps; ++i) {
-      display.draw_pixel_at(bx_off + cur_x, by_off + cur_y, color);
+      if (cur_x >= vp.x0() && cur_x < vp.x1() && cur_y >= vp.y0() &&
+          cur_y < vp.y1()) {
+        canvas.row_unchecked(vp.oy + cur_y).set(vp.ox + cur_x, color);
+      }
       if (i < steps) {
         const int e2 = 2 * err;
         if (e2 > -dy) {
@@ -514,7 +524,11 @@ void SolidAnimationElement::draw_line_depth_(
   // occluded edges)
   for (size_t i = 0; i < total_points; ++i) {
     if (line_pass[i]) {
-      display.draw_pixel_at(bx_off + line_x[i], by_off + line_y[i], color);
+      const int lx = line_x[i];
+      const int ly = line_y[i];
+      if (lx >= vp.x0() && lx < vp.x1() && ly >= vp.y0() && ly < vp.y1()) {
+        canvas.row_unchecked(vp.oy + ly).set(vp.ox + lx, color);
+      }
     }
   }
 }
@@ -523,12 +537,11 @@ void SolidAnimationElement::draw_line_depth_(
 // BlackholeAnimationElement
 // ---------------------------------------------------------------------------
 
-void BlackholeAnimationElement::draw(display::Display& display,
-                                     const display::Rect& bounds, float time,
-                                     const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0) return;
+void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                     float time, const FrameContext& /*ctx*/) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty()) return;
+  const int width = vp.width, height = vp.height;
   const int min_dim = std::min(width, height);
   const int step = std::max(1, min_dim / 32);
 
@@ -684,10 +697,16 @@ void BlackholeAnimationElement::draw(display::Display& display,
 
       Color c = get_color_(p);
       if (step == 1) {
-        display.draw_pixel_at(ox + x, oy + y, c);
+        if (x >= vp.x0() && x < vp.x1() && y >= vp.y0() && y < vp.y1()) {
+          canvas.row_unchecked(vp.oy + y).set(vp.ox + x, c);
+        }
       } else {
-        display.filled_rectangle(ox + x, oy + y, std::min(step, width - x),
-                                 std::min(step, height - y), c);
+        canvas.fill_rect(
+            Rect<float>{bounds.x + static_cast<float>(x),
+                        bounds.y + static_cast<float>(y),
+                        static_cast<float>(std::min(step, width - x)),
+                        static_cast<float>(std::min(step, height - y))},
+            c);
       }
     }
   }

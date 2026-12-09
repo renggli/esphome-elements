@@ -1,5 +1,6 @@
 #pragma once
 
+#include "canvas.h"
 #include "esphome/components/display/display.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
@@ -105,11 +106,21 @@ class ElementComponent : public Component {
   /// context.
   void draw(display::Display& display, const FrameContext& ctx);
 
+  /// Draws the element directly into an offscreen Surface.
+  void draw(Surface& target, bool read_only = false);
+  /// Draws the element into an offscreen Surface using an explicit context.
+  void draw(Surface& target, const FrameContext& ctx);
+
  protected:
+  FrameContext make_frame_context_(bool read_only);
+  void draw_to_surface_locked_(Surface& target, SurfacePool& pool,
+                               const FrameContext& ctx);
   void draw_locked_(display::Display& display, const FrameContext& ctx);
 
   Element* root_ = nullptr;
   display::Display* display_ = nullptr;
+  Surface surface_;
+  SurfacePool pool_;
   bool enabled_ = true;
   bool setup_done_ = false;
   uint32_t last_loop_time_ = 0;

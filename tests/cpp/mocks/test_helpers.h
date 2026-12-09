@@ -1,24 +1,124 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "canvas.h"
 #include "element.h"
 #include "esphome/components/display/display.h"
+#include "font.h"
 
 namespace esphome::elements::test {
 
-class MockFont : public display::BaseFont {
+class MockFont : public TextFont {
  public:
+  struct DrawCall {
+    float x = 0.0f;
+    float y = 0.0f;
+    std::string text;
+    Color color = Color::WHITE;
+    std::optional<Color> background{};
+  };
+
   MockFont(int cw = 6, int ch = 8) : cw_(cw), ch_(ch) {}
-  int char_width() const override { return cw_; }
-  int char_height() const override { return ch_; }
+
+  TextMetrics measure(std::string_view text,
+                      const TextStyle& /*style*/ = {}) const override {
+    return TextMetrics{
+        .width = static_cast<float>(text.size() * cw_),
+        .height = static_cast<float>(ch_),
+        .ascent = static_cast<float>(ch_),
+        .descent = 0.0f,
+        .x_offset = 0.0f,
+    };
+  }
+
+  void draw(Canvas& canvas, float x, float y, std::string_view text,
+            const TextStyle& style) const override {
+    draw_calls.push_back(
+        {x, y, std::string(text), style.fill.color, style.background});
+    float w = static_cast<float>(text.size() * cw_);
+    float h = static_cast<float>(ch_);
+    if (style.background.has_value()) {
+      canvas.fill_rect({x, y, w, h}, *style.background);
+    }
+    if (w > 0.0f && h > 0.0f) {
+      canvas.fill_rect({x, y, w, h}, style.fill);
+    }
+  }
+
+  int char_width() const { return cw_; }
+  int char_height() const { return ch_; }
+
+  mutable std::vector<DrawCall> draw_calls;
 
  private:
   int cw_;
   int ch_;
+};
+
+class TestCanvas {
+ public:
+  TestCanvas(int width, int height,
+             Surface::Format format = Surface::Format::RGB888)
+      : canvas(init_surface_(surface, width, height, format), &pool) {}
+
+  operator Canvas&() { return canvas; }
+  Canvas* operator->() { return &canvas; }
+
+  int width() const { return surface.width(); }
+  int height() const { return surface.height(); }
+
+  Color get_pixel(int x, int y) const { return surface.get_pixel(x, y); }
+
+  void clear() { canvas.clear(Color::BLACK); }
+  void fill(Color color) { canvas.clear(color); }
+
+  int pixel_count_in(const Rect<int>& rect) const {
+    int count = 0;
+    for (int y = std::max<int>(0, rect.y);
+         y < std::min<int>(height(), rect.y2()); y++) {
+      for (int x = std::max<int>(0, rect.x);
+           x < std::min<int>(width(), rect.x2()); x++) {
+        if (get_pixel(x, y) != Color::BLACK) count++;
+      }
+    }
+    return count;
+  }
+
+  int pixel_count_in(const Rect<float>& rect) const {
+    return pixel_count_in(rect.round_out());
+  }
+
+  bool has_pixels_outside(const Rect<int>& rect) const {
+    for (int y = 0; y < height(); y++) {
+      for (int x = 0; x < width(); x++) {
+        if (!rect.contains(x, y) && get_pixel(x, y) != Color::BLACK) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  bool has_pixels_outside(const Rect<float>& rect) const {
+    return has_pixels_outside(rect.round_out());
+  }
+
+  Surface surface;
+  SurfacePool pool;
+  Canvas canvas;
+
+ private:
+  static Surface& init_surface_(Surface& s, int w, int h, Surface::Format f) {
+    s.resize(w, h, f);
+    s.clear();
+    return s;
+  }
 };
 
 class MockDisplay : public display::Display {
@@ -202,12 +302,12 @@ class MockElement : public Element {
     Element::on_hide();
   }
 
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override {
     last_draw_ctx = ctx;
     draw_bounds.push_back(bounds);
     if (draw_callback) {
-      draw_callback(display, bounds);
+      draw_callback(canvas, bounds);
     }
   }
 
@@ -218,8 +318,8 @@ class MockElement : public Element {
   int update_state_count = 0;
   FrameContext last_update_ctx;
   FrameContext last_draw_ctx;
-  std::vector<display::Rect> draw_bounds;
-  std::function<void(display::Display&, const display::Rect&)> draw_callback;
+  std::vector<Rect<float>> draw_bounds;
+  std::function<void(Canvas&, const Rect<float>&)> draw_callback;
 };
 
 }  // namespace esphome::elements::test

@@ -7,17 +7,27 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
 #include "color.h"
 #include "esphome/core/helpers.h"
+#include "font.h"
 #include "geometry.h"
 #include "sdf.h"
 
 namespace esphome::display {
 class Display;
 }  // namespace esphome::display
+
+namespace esphome::font {
+class Font;
+}  // namespace esphome::font
+
+namespace esphome::image {
+class Image;
+}  // namespace esphome::image
 
 namespace esphome::elements {
 
@@ -160,6 +170,9 @@ class Surface {
   const uint8_t* row_ptr(int y) const {
     return buffer_.data() + static_cast<size_t>(y) * stride_bytes();
   }
+
+  /// Single pixel readout (primarily for unit tests and dissolve transitions).
+  Color get_pixel(int x, int y) const;
 
   /// Single final flush pass from this Surface to an ESPHome Display driver.
   void flush_to(display::Display& display) const;
@@ -368,6 +381,10 @@ class Canvas {
     return RowView(target_->row_ptr(surface_y), target_->format(), lut_);
   }
 
+  /// Clips `(sx, sy)` to `clip_rect()` and composites `pp` with coverage
+  /// `cov` in `[0, 1]` using the surface's linear-light/Porter-Duff pipeline.
+  void blend_surface_paint(int sx, int sy, const PreparedPaint& pp, float cov);
+
   // =========================================================================
   // 4. Continuous SDF Vector Primitives (Float Coords, Analytic AA, Culled)
   // =========================================================================
@@ -414,6 +431,39 @@ class Canvas {
                     FilterMode filter = FilterMode::BILINEAR,
                     float alpha = 1.0f, BlendMode mode = BlendMode::NORMAL,
                     float corner_radius = 0.0f);
+
+  /// Draws an ESPHome `image::Image` into continuous rectangle `dst` with
+  /// filtering (`NEAREST`, `BILINEAR`, or `BOX`), `alpha` in `[0, 1]`,
+  /// `BlendMode`, and optional SDF `corner_radius` mask.
+  void draw_image(const image::Image& img, const Rect<float>& dst,
+                  FilterMode filter = FilterMode::BOX, float alpha = 1.0f,
+                  BlendMode mode = BlendMode::NORMAL,
+                  float corner_radius = 0.0f);
+
+  // =========================================================================
+  // 6. Typography (Unified TextFont & ESPHome font::Font)
+  // =========================================================================
+
+  TextMetrics measure_text(std::string_view text, const TextFont& font,
+                           const TextStyle& style = {}) const;
+  TextMetrics measure_text(std::string_view text, font::Font* font,
+                           const TextStyle& style = {}) const;
+
+  /// Resolves the top-left origin `(tx, ty)` from anchor `pos`, `metrics`, and
+  /// `align`.
+  static Vec2 resolve_text_origin(Vec2 pos, const TextMetrics& metrics,
+                                  Align align);
+
+  void draw_text(Vec2 pos, std::string_view text, const TextFont& font,
+                 Align align = Align::TOP_LEFT, const TextStyle& style = {});
+  void draw_text(Vec2 pos, std::string_view text, font::Font* font,
+                 Align align = Align::TOP_LEFT, const TextStyle& style = {});
+
+  void printf(Vec2 pos, const TextFont& font, Align align,
+              const TextStyle& style, const char* fmt, ...)
+      __attribute__((format(printf, 6, 7)));
+  void printf(Vec2 pos, font::Font* font, Align align, const TextStyle& style,
+              const char* fmt, ...) __attribute__((format(printf, 6, 7)));
 
  private:
   void blend_surface_pixel_(int sx, int sy, Color c, uint8_t cov,

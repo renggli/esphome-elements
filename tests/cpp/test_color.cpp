@@ -57,7 +57,7 @@ TEST(ColorBlend, AllModesAndOpacities) {
   EXPECT_EQ(blend_color(dst, src, BlendMode::NORMAL, 0), dst);
   EXPECT_EQ(blend_color(dst, src, BlendMode::ADD, 0), dst);
 
-  // Full opacity (255)
+  // Full alpha (255)
   EXPECT_EQ(blend_color(dst, src, BlendMode::NORMAL, 255), src);
   EXPECT_EQ(blend_color(dst, src, BlendMode::ADD, 255),
             Color(255, 255, 255, 60));
@@ -78,7 +78,7 @@ TEST(ColorBlend, AllModesAndOpacities) {
                                BlendMode::SCREEN, 255);
   EXPECT_EQ(screened, Color(222, 255, 255));
 
-  // Partial opacity (~50%, opacity=128)
+  // Partial alpha (~50%, alpha=128)
   Color half = blend_color(Color(0, 200, 100), Color(200, 0, 100),
                            BlendMode::NORMAL, 128);
   EXPECT_EQ(half, Color(100, 100, 100));

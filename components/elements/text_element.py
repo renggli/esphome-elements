@@ -35,32 +35,6 @@ SCROLL_MODE = {
     "TOP_TO_BOTTOM": ScrollMode.TOP_TO_BOTTOM,
 }
 
-# Text Align
-
-TextAlign = shared.display_ns.enum("TextAlign", is_class=True)
-
-TEXT_ALIGN = {
-    "TOP": TextAlign.TOP,
-    "CENTER_VERTICAL": TextAlign.CENTER_VERTICAL,
-    "BASELINE": TextAlign.BASELINE,
-    "BOTTOM": TextAlign.BOTTOM,
-    "LEFT": TextAlign.LEFT,
-    "CENTER_HORIZONTAL": TextAlign.CENTER_HORIZONTAL,
-    "RIGHT": TextAlign.RIGHT,
-    "TOP_LEFT": TextAlign.TOP_LEFT,
-    "TOP_CENTER": TextAlign.TOP_CENTER,
-    "TOP_RIGHT": TextAlign.TOP_RIGHT,
-    "CENTER_LEFT": TextAlign.CENTER_LEFT,
-    "CENTER": TextAlign.CENTER,
-    "CENTER_RIGHT": TextAlign.CENTER_RIGHT,
-    "BASELINE_LEFT": TextAlign.BASELINE_LEFT,
-    "BASELINE_CENTER": TextAlign.BASELINE_CENTER,
-    "BASELINE_RIGHT": TextAlign.BASELINE_RIGHT,
-    "BOTTOM_LEFT": TextAlign.BOTTOM_LEFT,
-    "BOTTOM_CENTER": TextAlign.BOTTOM_CENTER,
-    "BOTTOM_RIGHT": TextAlign.BOTTOM_RIGHT,
-}
-
 # Abstract Text Element
 
 TextElement = shared.elements_ns.class_("TextElement", element.Element)
@@ -72,7 +46,7 @@ TEXT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
         cv.Optional(CONF_BACKGROUND_COLOR): color.COLOR_SCHEMA,
         cv.Optional(CONF_ANCHOR, default={}): geometry.anchor_schema(),
         cv.Optional(CONF_ALIGN, default="CENTER"): cv.enum(
-            TEXT_ALIGN, upper=True, space="_"
+            geometry.ALIGN, upper=True, space="_"
         ),
         cv.Optional(CONF_SCROLL_MODE): cv.enum(SCROLL_MODE, upper=True, space="_"),
         cv.Optional(CONF_SCROLL_SPEED): cv.float_range(min=0),

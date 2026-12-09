@@ -15,7 +15,7 @@ class ShadowsAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "shadows_animation"; }
 
   void set_count(int count) { count_ = std::clamp(count, 1, 8); }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -33,7 +33,7 @@ class LavaLampAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "lavalamp_animation"; }
 
   void set_count(int count) { count_ = std::clamp(count, 1, 10); }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -53,7 +53,7 @@ class KaleidoscopeAnimationElement : public AnimationElement {
   }
 
   void set_count(int count) { count_ = std::clamp(count, 3, 16); }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -71,7 +71,7 @@ class MorphAnimationElement : public AnimationElement {
 
   const char* get_type_name() const override { return "morph_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -87,7 +87,7 @@ class TruchetAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "truchet_animation"; }
 
   void set_count(int count) { count_ = std::clamp(count, 1, 12); }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -105,7 +105,7 @@ class TopoAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "topo_animation"; }
 
   void set_count(int count) { count_ = std::clamp(count, 2, 12); }
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:

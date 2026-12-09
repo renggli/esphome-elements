@@ -41,7 +41,7 @@ class RectangleElement : public Element {
     border_radius_ = std::max(0, radius);
   }
 
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
  protected:

@@ -15,7 +15,6 @@
 #endif
 
 #include "component.h"
-#include "display.h"
 #include "element.h"
 
 namespace esphome::elements {
@@ -834,18 +833,14 @@ void ElementComponentHandler::handle_stream_request_(
              last_height_ == height && !encoded_buf_.empty()) {
     packet = encoded_buf_;
   } else {
-    ImageDisplay display_buffer(width, height);
-    if (!display_buffer.is_valid()) {
+    Surface surface;
+    if (!surface.resize(width, height, Surface::Format::RGB565)) {
       request->send(500, "text/plain", "Unable to allocate display buffer.");
       return;
     }
-    component_->draw(display_buffer, true);
+    component_->draw(surface, true);
     std::vector<uint16_t> rgb565(static_cast<size_t>(width) * height, 0);
-    for (int y = 0; y < height; ++y) {
-      for (int x = 0; x < width; ++x) {
-        rgb565[x + y * width] = color_to_rgb565(display_buffer.get_pixel(x, y));
-      }
-    }
+    surface.copy_rgb565_to(rgb565.data());
     encode_frame_rgb565(rgb565.data(), static_cast<uint16_t>(width),
                         static_cast<uint16_t>(height), packet);
   }

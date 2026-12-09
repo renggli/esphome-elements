@@ -12,12 +12,12 @@ class TestDelegateElement : public DelegateElement {
 
 TEST(DelegateElement, NullSafetyAndForwarding) {
   TestDelegateElement empty(nullptr, nullptr);
-  MockDisplay disp(20, 20);
+  TestCanvas canvas(20, 20);
   EXPECT_FALSE(empty.is_active());
   EXPECT_FALSE(empty.can_complete());
   empty.update_state(make_ctx());
   empty.update_visibility(true);
-  empty.draw(disp, display::Rect(0, 0, 20, 20), make_ctx());
+  empty.draw(canvas, Rect<float>{0, 0, 20, 20}, make_ctx());
   empty.dump_config(0);
 
   MockElement child(nullptr, nullptr, true, true);
@@ -30,10 +30,10 @@ TEST(DelegateElement, NullSafetyAndForwarding) {
   EXPECT_TRUE(del.can_complete());
   del.update_visibility(true);
   del.update_state(make_ctx());
-  del.draw(disp, display::Rect(1, 2, 10, 12), make_ctx());
+  del.draw(canvas, Rect<float>{1, 2, 10, 12}, make_ctx());
   EXPECT_EQ(child.update_state_count, 1);
   ASSERT_TRUE(child.draw_bounds.size() == 1);
-  EXPECT_EQ(child.draw_bounds[0], display::Rect(1, 2, 10, 12));
+  EXPECT_EQ(child.draw_bounds[0], (Rect<float>{1, 2, 10, 12}));
 
   del.on_child_complete(&child);
   EXPECT_EQ(completed, 1);
@@ -136,14 +136,14 @@ TEST(PaddingElement, InsetsCollapseAndNestedPadding) {
   outer_pad.set_element(&inner_pad);
   outer_pad.set_insets({.top = 2, .right = 3, .bottom = 2, .left = 3});
 
-  MockDisplay disp(32, 32);
-  outer_pad.draw(disp, display::Rect(0, 0, 20, 12), make_ctx());
+  TestCanvas canvas(32, 32);
+  outer_pad.draw(canvas, Rect<float>{0, 0, 20, 12}, make_ctx());
   ASSERT_TRUE(child.draw_bounds.size() == 1);
-  EXPECT_EQ(child.draw_bounds[0], display::Rect(5, 3, 10, 6));
+  EXPECT_EQ(child.draw_bounds[0], (Rect<float>{5, 3, 10, 6}));
 
   // Collapse when insets consume all space
   child.draw_bounds.clear();
-  outer_pad.draw(disp, display::Rect(0, 0, 6, 4), make_ctx());
+  outer_pad.draw(canvas, Rect<float>{0, 0, 6, 4}, make_ctx());
   EXPECT_EQ(child.draw_bounds.size(), size_t(0));
 }
 

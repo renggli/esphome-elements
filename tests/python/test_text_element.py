@@ -34,7 +34,7 @@ class TextElementTests(unittest.TestCase):
         self.assertIn('st1->set_text("Hello")', cpp)
         self.assertIn("ScrollMode::LEFT_TO_RIGHT", cpp)
         self.assertIn("set_scroll_speed(15.0f)", cpp)
-        self.assertIn("TextAlign::TOP_LEFT", cpp)
+        self.assertIn("Align::TOP_LEFT", cpp)
         self.assertNotIn("set_scroll_overflow_only", cpp)
         self.assertNotIn("set_scroll_overflow_pause", cpp)
 

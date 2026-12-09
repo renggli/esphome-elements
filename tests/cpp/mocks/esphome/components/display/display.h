@@ -91,10 +91,10 @@ class BaseImage {
   virtual ~BaseImage() = default;
   virtual void draw(int x, int y, Display* display, Color color_on,
                     Color color_off) = 0;
-  virtual int get_width_internal() = 0;
-  virtual int get_height_internal() = 0;
-  int get_width() { return get_width_internal(); }
-  int get_height() { return get_height_internal(); }
+  virtual int get_width_internal() const = 0;
+  virtual int get_height_internal() const = 0;
+  virtual int get_width() const { return get_width_internal(); }
+  virtual int get_height() const { return get_height_internal(); }
 };
 
 class Display {

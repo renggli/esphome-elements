@@ -25,7 +25,7 @@ class ImageElementTests(unittest.TestCase):
             element_registry.typed_element_to_code(cfg_default, comp, parent)
         )
         self.assertIn("im1->set_image(icon1)", cpp_default)
-        self.assertIn("ImageAlign::CENTER", cpp_default)
+        self.assertIn("Align::CENTER", cpp_default)
         self.assertNotIn("set_scale", cpp_default)
 
         test_helpers.reset_core()
@@ -43,7 +43,7 @@ class ImageElementTests(unittest.TestCase):
             element_registry.typed_element_to_code(cfg_scaled, comp, parent)
         )
         self.assertIn("im2->set_scale(0.5f)", cpp_scaled)
-        self.assertIn("ImageAlign::BOTTOM_RIGHT", cpp_scaled)
+        self.assertIn("Align::BOTTOM_RIGHT", cpp_scaled)
 
         with self.assertRaises(cv.Invalid):
             element_registry.TYPED_ELEMENT_SCHEMA({"type": "image", "id": "im_bad", "scale": -0.5})

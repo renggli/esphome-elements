@@ -3,7 +3,6 @@
 #include <vector>
 
 #include "component.h"
-#include "display.h"
 #include "mocks/test_helpers.h"
 #include "test_framework.h"
 #include "web_server.h"
@@ -114,27 +113,24 @@ TEST(WebServer, EncodeFrameRgb565AndRleRoundTrip) {
   }
 }
 
-TEST(WebServer, CaptureDisplayForwardsPixelsAndRespectsClip) {
-  MockDisplay target(4, 3);
-  std::vector<uint16_t> buf(12, 0);
-  CaptureDisplay capture(target, buf.data(), 4, 3);
-  EXPECT_EQ(capture.get_width(), 4);
-  EXPECT_EQ(capture.get_height(), 3);
+TEST(WebServer, SurfaceCaptureCopiesRgb565AndRespectsClip) {
+  Surface surface;
+  ASSERT_TRUE(surface.resize(4, 3, Surface::Format::RGB888));
+  surface.clear();
+  Canvas canvas(surface);
 
   const Color red(248, 0, 0);
   const Color green(0, 252, 0);
   {
-    ScopedDisplayClip clip(capture, display::Rect(1, 0, 2, 2));
-    capture.draw_pixel_at(0, 0, red);    // clipped out
-    capture.draw_pixel_at(1, 0, red);    // inside
-    capture.draw_pixel_at(2, 1, green);  // inside
-    capture.draw_pixel_at(3, 1, red);    // clipped out
+    auto clip = canvas.push_clip(Rect<float>{1, 0, 2, 2});
+    canvas.set_pixel(0, 0, red);    // clipped out
+    canvas.set_pixel(1, 0, red);    // inside
+    canvas.set_pixel(2, 1, green);  // inside
+    canvas.set_pixel(3, 1, red);    // clipped out
   }
 
-  EXPECT_EQ(target.get_pixel(0, 0), Color(0, 0, 0));
-  EXPECT_EQ(target.get_pixel(1, 0), red);
-  EXPECT_EQ(target.get_pixel(2, 1), green);
-  EXPECT_EQ(target.get_pixel(3, 1), Color(0, 0, 0));
+  std::vector<uint16_t> buf(12, 0);
+  surface.copy_rgb565_to(buf.data());
 
   EXPECT_EQ(buf[0], uint16_t(0));
   EXPECT_EQ(buf[1], color_to_rgb565(red));
@@ -148,9 +144,10 @@ TEST(WebServer, HandlerRoutesStreamFrameAndPreviewHtml) {
 
   MockDisplay disp(4, 3);
   MockElement root;
-  root.draw_callback = [](display::Display& d, const display::Rect& b) {
-    d.draw_pixel_at(b.x, b.y, Color(248, 0, 0));
-    d.draw_pixel_at(b.x + 3, b.y + 2, Color(0, 252, 0));
+  root.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.set_pixel(static_cast<int>(b.x), static_cast<int>(b.y), Color(248, 0, 0));
+    c.set_pixel(static_cast<int>(b.x) + 3, static_cast<int>(b.y) + 2,
+                Color(0, 252, 0));
   };
 
   ElementComponent comp;

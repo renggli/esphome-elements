@@ -44,8 +44,8 @@ class SelectTransition {
   virtual void update(uint32_t now) = 0;
   virtual int get_from_index() const = 0;
   virtual bool is_active() const = 0;
-  virtual void draw(Element* from, Element* to, display::Display& display,
-                    const display::Rect& bounds, const FrameContext& ctx) = 0;
+  virtual void draw(Element* from, Element* to, Canvas& canvas,
+                    const Rect<float>& bounds, const FrameContext& ctx) = 0;
 };
 
 /// Base class for containers that display one active child at a time.
@@ -61,7 +61,7 @@ class SelectElement : public Element {
   bool is_active() override;
   void update_state(const FrameContext& ctx) override;
   void update_visibility(bool now_visible) override;
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
   void on_child_complete(Element* child) override;
 

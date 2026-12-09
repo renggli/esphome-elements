@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 
-#include "display.h"
 #include "esphome/core/helpers.h"
 
 namespace esphome::elements {
@@ -28,13 +27,12 @@ inline float fire_gamma_byte(uint8_t heat) {
 // MatrixAnimationElement
 // ---------------------------------------------------------------------------
 
-void MatrixAnimationElement::draw(display::Display& display,
-                                  const display::Rect& bounds, float time,
-                                  const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0) return;
-  for (int x = 0; x < width; ++x) {
+void MatrixAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                  float time, const FrameContext& /*ctx*/) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty()) return;
+  const int height = vp.height;
+  for (int x = vp.x0(); x < vp.x1(); ++x) {
     if (animation_noise(x, 0, 123) > (1.0f - density_)) {
       uint32_t column_seed = animation_hash(x + start_time_);
       float speed_mult = 0.5f + 1.0f * (animation_noise(x, 1, column_seed));
@@ -45,12 +43,13 @@ void MatrixAnimationElement::draw(display::Display& display,
           std::fmod(animation_noise(x, 3, column_seed) +
                         time * 0.05f * animation_noise(x, 4, column_seed),
                     1.0f);
-      for (int y = 0; y < height; ++y) {
+      const int sx = vp.ox + x;
+      for (int y = vp.y0(); y < vp.y1(); ++y) {
         float dist = (float)y - drop_y;
         if (dist < 0 && dist > -length_) {
           float fade = 1.0f - (std::abs(dist) / length_);
           float val = std::fmod(fade * 0.8f + gradient_offset, 1.0f);
-          display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+          canvas.row_unchecked(vp.oy + y).set(sx, get_color_(val));
         }
       }
     }
@@ -69,20 +68,20 @@ void FireAnimationElement::on_hide() {
   Element::on_hide();
 }
 
-void FireAnimationElement::draw(display::Display& display,
-                                const display::Rect& bounds, float time,
-                                const FrameContext& ctx) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0) return;
+void FireAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                float time, const FrameContext& ctx) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty()) return;
+  const int width = vp.width, height = vp.height;
   const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height);
   if (ctx.read_only) {
     if (heat_buffer_.size() != size) return;
-    for (int y = 0; y < height; y++) {
-      for (int x = 0; x < width; x++) {
+    for (int y = vp.y0(); y < vp.y1(); y++) {
+      RowView row_view = canvas.row_unchecked(vp.oy + y);
+      for (int x = vp.x0(); x < vp.x1(); x++) {
         float heat =
             fire_gamma_byte(heat_buffer_[static_cast<size_t>(y) * width + x]);
-        display.draw_pixel_at(ox + x, oy + y, get_color_(heat));
+        row_view.set(vp.ox + x, get_color_(heat));
       }
     }
     return;
@@ -138,13 +137,14 @@ void FireAnimationElement::draw(display::Display& display,
     heat_buffer_.swap(next_heat_);
   }
   sim_accum_ = std::min(sim_accum_, kFireStep);
-  for (int y = 0; y < height; y++) {
+  for (int y = vp.y0(); y < vp.y1(); y++) {
     const size_t row = static_cast<size_t>(y) * width;
-    for (int x = 0; x < width; x++) {
+    RowView row_view = canvas.row_unchecked(vp.oy + y);
+    for (int x = vp.x0(); x < vp.x1(); x++) {
       // Apply a gamma-like curve to "stretch" the lower heat values
       // (reds/oranges)
       float heat = fire_gamma_byte(heat_buffer_[row + x]);
-      display.draw_pixel_at(ox + x, oy + y, get_color_(heat));
+      row_view.set(vp.ox + x, get_color_(heat));
     }
   }
 }
@@ -153,18 +153,20 @@ void FireAnimationElement::draw(display::Display& display,
 // StarsAnimationElement
 // ---------------------------------------------------------------------------
 
-void StarsAnimationElement::draw(display::Display& display,
-                                 const display::Rect& bounds, float time,
-                                 const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0) return;
+void StarsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                 float time, const FrameContext& /*ctx*/) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty()) return;
+  const int width = vp.width;
 
   const float threshold = 1.0f - density_;
   const Color bg_color = get_color_(0.0f);
-  uint32_t seed = start_time_;
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x, ++seed) {
+  for (int y = vp.y0(); y < vp.y1(); ++y) {
+    uint32_t seed = start_time_ +
+                    static_cast<uint32_t>(y) * static_cast<uint32_t>(width) +
+                    static_cast<uint32_t>(vp.x0());
+    RowView row_view = canvas.row_unchecked(vp.oy + y);
+    for (int x = vp.x0(); x < vp.x1(); ++x, ++seed) {
       float base_brightness = animation_noise(x, y, seed);
       if (base_brightness > threshold) {
         // Each star has its own twinkle frequency and phase
@@ -173,9 +175,9 @@ void StarsAnimationElement::draw(display::Display& display,
         float twinkle =
             (std::sin(time * freq * TWO_PI_F + phase) + 1.0f) * 0.5f;
         float val = base_brightness * twinkle;
-        display.draw_pixel_at(ox + x, oy + y, get_color_(val));
+        row_view.set(vp.ox + x, get_color_(val));
       } else {
-        display.draw_pixel_at(ox + x, oy + y, bg_color);
+        row_view.set(vp.ox + x, bg_color);
       }
     }
   }
@@ -213,12 +215,11 @@ void LorenzAnimationElement::on_hide() {
   Element::on_hide();
 }
 
-void LorenzAnimationElement::draw(display::Display& display,
-                                  const display::Rect& bounds, float time,
-                                  const FrameContext& ctx) {
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0) return;
-  ScopedDisplayClip clip(display, bounds);
+void LorenzAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                  float time, const FrameContext& ctx) {
+  if (bounds.empty() || !canvas.is_visible(bounds)) return;
+  auto clip = canvas.push_clip(bounds);
+  if (clip.is_empty()) return;
   if (!ctx.read_only) {
     constexpr float kLorenzStep = 0.025f;
     constexpr int kMaxLorenzSteps = 8;
@@ -240,28 +241,22 @@ void LorenzAnimationElement::draw(display::Display& display,
   float ay = time * TWO_PI_F * 0.3f;
   float cx_r = std::cos(ax), sx_r = std::sin(ax);
   float cy_r = std::cos(ay), sy_r = std::sin(ay);
-  float scale = std::min(width, height) * 0.015f;
-  float ox = bounds.x + width * 0.5f, oy = bounds.y + height * 0.5f;
-  auto project = [&](const Vec3& pt, int& out_x, int& out_y) {
+  float scale = std::min(bounds.w, bounds.h) * 0.015f;
+  float ox = bounds.x + bounds.w * 0.5f, oy = bounds.y + bounds.h * 0.5f;
+  auto project = [&](const Vec3& pt) -> Vec2 {
     const float pz = pt.z - 24.0f;
     const float y1 = pt.y * cx_r - pz * sx_r;
     const float z1 = pt.y * sx_r + pz * cx_r;
     const float x2 = pt.x * cy_r + z1 * sy_r;
-    out_x = static_cast<int>(ox + x2 * scale);
-    out_y = static_cast<int>(oy - y1 * scale);
+    return {ox + x2 * scale, oy - y1 * scale};
   };
-  int prev_px = 0;
-  int prev_py = 0;
-  project(points_[0], prev_px, prev_py);
+  Vec2 prev_p = project(points_[0]);
   const float inv_count = 1.0f / static_cast<float>(points_.size());
   for (size_t i = 1; i < points_.size(); i++) {
-    int cur_px = 0;
-    int cur_py = 0;
-    project(points_[i], cur_px, cur_py);
-    display.line(prev_px, prev_py, cur_px, cur_py,
-                 get_color_(static_cast<float>(i) * inv_count));
-    prev_px = cur_px;
-    prev_py = cur_py;
+    const Vec2 cur_p = project(points_[i]);
+    canvas.stroke_line(prev_p, cur_p, Stroke(1.0f),
+                       get_color_(static_cast<float>(i) * inv_count));
+    prev_p = cur_p;
   }
 }
 
@@ -269,19 +264,17 @@ void LorenzAnimationElement::draw(display::Display& display,
 // FrizzleAnimationElement
 // ---------------------------------------------------------------------------
 
-void FrizzleAnimationElement::draw(display::Display& display,
-                                   const display::Rect& bounds, float time,
-                                   const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0) return;
-  ScopedDisplayClip clip(display, bounds);
+void FrizzleAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                   float time, const FrameContext& /*ctx*/) {
+  if (bounds.empty() || !canvas.is_visible(bounds)) return;
+  auto clip = canvas.push_clip(bounds);
+  if (clip.is_empty()) return;
   const int count = std::clamp(count_, 1, 12);
   const uint32_t step =
       static_cast<uint32_t>(std::fmod(std::max(0.0f, time), 100000.0f) * 18.0f);
-  const float cx = (float)width * 0.5f;
-  const float cy = (float)height * 0.5f;
-  const float max_reach = (float)std::min(width, height);
+  const float cx = bounds.x + bounds.w * 0.5f;
+  const float cy = bounds.y + bounds.h * 0.5f;
+  const float max_reach = std::min(bounds.w, bounds.h);
   for (int i = 0; i < count; ++i) {
     uint32_t seed = step * 101u + (uint32_t)i * 37u;
     if ((animation_hash(seed) % 100u) < 20u) continue;
@@ -314,8 +307,8 @@ void FrizzleAnimationElement::draw(display::Display& display,
         next_y += jitter_y;
       }
       float brightness = 1.0f - (t_seg * 0.4f);
-      display.line(ox + (int)x0, oy + (int)y0, ox + (int)next_x,
-                   oy + (int)next_y, get_color_(brightness));
+      canvas.stroke_line(Vec2{x0, y0}, Vec2{next_x, next_y}, Stroke(1.0f),
+                         get_color_(brightness));
       if (s == 2 && (animation_hash(seed + 77u) % 100u) < 60u) {
         float br_x =
             next_x +
@@ -325,8 +318,8 @@ void FrizzleAnimationElement::draw(display::Display& display,
             next_y +
             (((float)(animation_hash(seed + 89u) % 1000u) / 1000.0f) - 0.5f) *
                 8.0f;
-        display.line(ox + (int)next_x, oy + (int)next_y, ox + (int)br_x,
-                     oy + (int)br_y, get_color_(0.55f));
+        canvas.stroke_line(Vec2{next_x, next_y}, Vec2{br_x, br_y}, Stroke(1.0f),
+                           get_color_(0.55f));
       }
       x0 = next_x;
       y0 = next_y;
@@ -351,12 +344,11 @@ void SplatterAnimationElement::on_hide() {
   AnimationElement::on_hide();
 }
 
-void SplatterAnimationElement::render_splat_(display::Display* display,
-                                             const display::Rect& bounds,
+void SplatterAnimationElement::render_splat_(Canvas* canvas,
+                                             const AnimationViewport& vp,
                                              uint32_t splat_id, float tau,
                                              bool to_canvas) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
+  const int width = vp.width, height = vp.height;
   uint32_t cycle = splat_id;
   int k = static_cast<int>(splat_id % 7u);
   uint32_t seed = animation_hash(cycle * 0x9e3779b9u + activation_seed_);
@@ -376,10 +368,14 @@ void SplatterAnimationElement::render_splat_(display::Display* display,
   float p2 = animation_noise(k, 5, seed) * TWO_PI_F;
   float p3 = animation_noise(k, 6, seed) * TWO_PI_F;
 
-  int min_x = std::max(0, (int)(cx - cur_r * 2.0f));
-  int max_x = std::min(width - 1, (int)(cx + cur_r * 2.0f));
-  int min_y = std::max(0, (int)(cy - cur_r * 2.0f));
-  int max_y = std::min(height - 1, (int)(cy + cur_r * 2.0f));
+  const int x_lo = to_canvas ? 0 : vp.x0();
+  const int x_hi = to_canvas ? width - 1 : vp.x1() - 1;
+  const int y_lo = to_canvas ? 0 : vp.y0();
+  const int y_hi = to_canvas ? height - 1 : vp.y1() - 1;
+  const int min_x = std::max(x_lo, (int)(cx - cur_r * 2.0f));
+  const int max_x = std::min(x_hi, (int)(cx + cur_r * 2.0f));
+  const int min_y = std::max(y_lo, (int)(cy - cur_r * 2.0f));
+  const int max_y = std::min(y_hi, (int)(cy + cur_r * 2.0f));
 
   for (int y = min_y; y <= max_y; ++y) {
     for (int x = min_x; x <= max_x; ++x) {
@@ -393,8 +389,8 @@ void SplatterAnimationElement::render_splat_(display::Display* display,
       if (dist <= cur_r * star) {
         if (to_canvas) {
           canvas_[y * width + x] = color;
-        } else if (display != nullptr) {
-          display->draw_pixel_at(ox + x, oy + y, color);
+        } else if (canvas != nullptr) {
+          canvas->row_unchecked(vp.oy + y).set(vp.ox + x, color);
         }
       }
     }
@@ -409,22 +405,22 @@ void SplatterAnimationElement::render_splat_(display::Display* display,
     float d_dist = cur_r + travel * (1.0f - std::exp(-tau * 5.0f));
     int dx_p = (int)(cx + std::cos(d_angle) * d_dist);
     int dy_p = (int)(cy + std::sin(d_angle) * d_dist);
-    if (dx_p >= 0 && dx_p < width && dy_p >= 0 && dy_p < height) {
-      if (to_canvas) {
+    if (to_canvas) {
+      if (dx_p >= 0 && dx_p < width && dy_p >= 0 && dy_p < height) {
         canvas_[dy_p * width + dx_p] = color;
-      } else if (display != nullptr) {
-        display->draw_pixel_at(ox + dx_p, oy + dy_p, color);
       }
+    } else if (canvas != nullptr && dx_p >= vp.x0() && dx_p < vp.x1() &&
+               dy_p >= vp.y0() && dy_p < vp.y1()) {
+      canvas->row_unchecked(vp.oy + dy_p).set(vp.ox + dx_p, color);
     }
   }
 }
 
-void SplatterAnimationElement::draw(display::Display& display,
-                                    const display::Rect& bounds, float time,
-                                    const FrameContext& ctx) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0) return;
+void SplatterAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                    float time, const FrameContext& ctx) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty()) return;
+  const int width = vp.width, height = vp.height;
   const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height);
   const float splat_interval = 2.5f / (float)std::clamp(count_, 1, 8);
   const float safe_time = std::max(0.0f, time);
@@ -449,23 +445,24 @@ void SplatterAnimationElement::draw(display::Display& display,
     const int64_t first_bake =
         std::max<int64_t>(last_baked_splat_ + 1, target_splat - kMaxBakeSplats);
     for (int64_t s = first_bake; s < target_splat; ++s) {
-      render_splat_(nullptr, bounds, static_cast<uint32_t>(s), 1.0f, true);
+      render_splat_(nullptr, vp, static_cast<uint32_t>(s), 1.0f, true);
       last_baked_splat_ = s;
     }
 
     if (tau >= 0.25f && target_splat > last_baked_splat_) {
-      render_splat_(nullptr, bounds, current_splat, 1.0f, true);
+      render_splat_(nullptr, vp, current_splat, 1.0f, true);
       last_baked_splat_ = target_splat;
     }
   }
 
   // Draw accumulated canvas if initialized for this viewport size
   if (canvas_.size() == size) {
-    for (int y = 0; y < height; ++y) {
-      for (int x = 0; x < width; ++x) {
+    for (int y = vp.y0(); y < vp.y1(); ++y) {
+      RowView row_view = canvas.row_unchecked(vp.oy + y);
+      for (int x = vp.x0(); x < vp.x1(); ++x) {
         Color c = canvas_[static_cast<size_t>(y) * width + x];
         if (c.raw_32 != 0) {
-          display.draw_pixel_at(ox + x, oy + y, c);
+          row_view.set(vp.ox + x, c);
         }
       }
     }
@@ -473,7 +470,7 @@ void SplatterAnimationElement::draw(display::Display& display,
 
   // Draw expanding active splat if not yet baked
   if (static_cast<int64_t>(current_splat) > last_baked_splat_) {
-    render_splat_(&display, bounds, current_splat, tau, false);
+    render_splat_(&canvas, vp, current_splat, tau, false);
   }
 }
 

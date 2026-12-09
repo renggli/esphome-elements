@@ -15,7 +15,7 @@ CONF_GAP = "gap"
 CONF_JUSTIFY_CONTENT = "justify_content"
 CONF_COLLAPSE_INACTIVE = "collapse_inactive"
 CONF_BLEND_MODE = "blend_mode"
-CONF_OPACITY = "opacity"
+CONF_ALPHA = "alpha"
 CONF_FLEX = "flex"
 CONF_FLEX_GROW = "flex_grow"
 CONF_FLEX_SHRINK = "flex_shrink"
@@ -117,16 +117,16 @@ def _validate_overlay_child(value):
 
     child = dict(value)
     blend_mode = child.pop(CONF_BLEND_MODE, "NORMAL")
-    opacity = child.pop(CONF_OPACITY, 1.0)
+    alpha = child.pop(CONF_ALPHA, 1.0)
 
     blend_mode = cv.enum(BLEND_MODE, upper=True, space="_")(blend_mode)
-    opacity = cv.float_range(min=0.0, max=1.0)(opacity)
+    alpha = cv.float_range(min=0.0, max=1.0)(alpha)
     validated_child = element_registry.TYPED_ELEMENT_SCHEMA(child)
 
     return {
         CONF_ELEMENT: validated_child,
         CONF_BLEND_MODE: blend_mode,
-        CONF_OPACITY: opacity,
+        CONF_ALPHA: alpha,
     }
 
 
@@ -152,14 +152,14 @@ async def overlay_element_to_code(config, component, parent):
             conf[CONF_ELEMENT], component, var
         )
         blend_mode = conf[CONF_BLEND_MODE]
-        opacity = int(round(conf[CONF_OPACITY] * 255))
-        if blend_mode == "NORMAL" and opacity == 255:
+        alpha = float(conf[CONF_ALPHA])
+        if blend_mode == "NORMAL" and alpha >= 1.0:
             cg.add(var.add_element(element_var))
         else:
             item = cg.StructInitializer(
                 OverlayItem,
                 ("blend_mode", blend_mode),
-                ("opacity", opacity),
+                ("alpha", alpha),
             )
             cg.add(var.add_element(element_var, item))
     if conf := config.get(CONF_ACTIVE_MODE):

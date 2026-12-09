@@ -31,13 +31,15 @@ std::vector<Color> render_snapshot(WeatherCondition cond, bool night,
   elem.set_speed(speed);
   elem.update_visibility(true);
 
-  MockDisplay disp(w, h);
-  elem.draw(disp, display::Rect(0, 0, w, h), make_ctx(time_ms));
+  TestCanvas canvas(w, h);
+  elem.draw(canvas,
+            Rect<float>{0, 0, static_cast<float>(w), static_cast<float>(h)},
+            make_ctx(time_ms));
   std::vector<Color> out;
   out.reserve(static_cast<size_t>(w * h));
   for (int y = 0; y < h; ++y) {
     for (int x = 0; x < w; ++x) {
-      out.push_back(disp.get_pixel(x, y));
+      out.push_back(canvas.get_pixel(x, y));
     }
   }
   return out;
@@ -125,21 +127,21 @@ TEST(WeatherElement, AllConditionsRenderCleanlyWithinBounds) {
       elem.set_condition(cond);
       elem.set_night(night);
       elem.update_visibility(true);
-      MockDisplay disp(40, 40);
-      const display::Rect bounds(6, 4, 24, 18);
-      elem.draw(disp, bounds, make_ctx(500));
-      EXPECT_FALSE(disp.has_pixels_outside(bounds));
+      TestCanvas canvas(40, 40);
+      const Rect<float> bounds{6, 4, 24, 18};
+      elem.draw(canvas, bounds, make_ctx(500));
+      EXPECT_FALSE(canvas.has_pixels_outside(bounds));
     }
   }
 
   // Zero-size and inactive bounds draw nothing
   WeatherElement inactive(nullptr, nullptr);
-  MockDisplay disp(16, 16);
-  inactive.draw(disp, display::Rect(0, 0, 16, 16), make_ctx(0));
+  TestCanvas canvas(16, 16);
+  inactive.draw(canvas, Rect<float>{0, 0, 16, 16}, make_ctx(0));
   inactive.set_condition(WeatherCondition::SUNNY);
-  inactive.draw(disp, display::Rect(0, 0, 0, 16), make_ctx(0));
-  inactive.draw(disp, display::Rect(0, 0, 16, 0), make_ctx(0));
-  EXPECT_EQ(disp.pixel_count_in(display::Rect(0, 0, 16, 16)), 0);
+  inactive.draw(canvas, Rect<float>{0, 0, 0, 16}, make_ctx(0));
+  inactive.draw(canvas, Rect<float>{0, 0, 16, 0}, make_ctx(0));
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 }
 
 TEST(WeatherElement, PaletteColorsAndDistinctness) {

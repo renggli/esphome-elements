@@ -6,7 +6,6 @@
 #include <string_view>
 
 #include "element.h"
-#include "esphome/components/display/display.h"
 
 namespace esphome::elements {
 
@@ -85,7 +84,7 @@ class WeatherElement : public Element {
 
   bool is_active() override;
   void on_show() override;
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
  protected:

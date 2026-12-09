@@ -2,9 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <new>
-
-#include "display.h"
 
 namespace esphome::elements {
 
@@ -101,144 +98,6 @@ void ContainerElement::on_child_complete(Element* child) {
 // OverlayElement
 // ---------------------------------------------------------------------------
 
-namespace {
-
-class MaskedDisplay : public display::Display {
- public:
-  MaskedDisplay(ImageDisplay& target, uint8_t* written_mask)
-      : target_(target), written_mask_(written_mask) {}
-
-  display::DisplayType get_display_type() override {
-    return display::DisplayType::DISPLAY_TYPE_COLOR;
-  }
-  void HOT draw_pixel_at(int x, int y, Color color) override {
-    if (this->is_point_clipped(x, y)) return;
-    if (0 <= x && x < target_.get_width() && 0 <= y &&
-        y < target_.get_height()) {
-      target_.draw_pixel_at(x, y, color);
-      if (written_mask_ != nullptr) {
-        written_mask_[x + y * target_.get_width()] = 1;
-      }
-    }
-  }
-
- protected:
-  ImageDisplay& target_;
-  uint8_t* written_mask_;
-
-  void update() override {}
-  int get_width_internal() override { return target_.get_width(); }
-  int get_height_internal() override { return target_.get_height(); }
-};
-
-class DefaultOverlayBlender : public OverlayBlender {
- public:
-  void set_item(size_t index, OverlayItem item) override {
-    if (index >= items_.size()) {
-      items_.resize(index + 1);
-    }
-    items_[index] = item;
-  }
-
-  OverlayItem get_item(size_t index) const override {
-    return index < items_.size() ? items_[index] : OverlayItem{};
-  }
-
-  void on_hide() override {
-    canvas_.reset();
-    written_mask_.reset();
-  }
-
-  void draw(const std::vector<Element*>& elements, display::Display& display,
-            const display::Rect& bounds, const FrameContext& ctx) override {
-    if (elements.empty() || bounds.w <= 0 || bounds.h <= 0) return;
-
-    bool needs_blend = false;
-    for (size_t i = 0; i < elements.size(); i++) {
-      OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
-      if (item.blend_mode != BlendMode::NORMAL || item.opacity != 255) {
-        needs_blend = true;
-        break;
-      }
-    }
-    if (!needs_blend) {
-      if (!ctx.read_only) {
-        canvas_.reset();
-        written_mask_.reset();
-      }
-      for (Element* element : elements) {
-        element->draw(display, bounds, ctx);
-      }
-      return;
-    }
-
-    const size_t pixel_count =
-        static_cast<size_t>(bounds.w) * static_cast<size_t>(bounds.h);
-    std::unique_ptr<ImageDisplay> local_canvas;
-    RAMBuffer<uint8_t> local_mask;
-    ImageDisplay* target_canvas = nullptr;
-    uint8_t* mask_data = nullptr;
-    if (ctx.read_only) {
-      local_canvas = std::unique_ptr<ImageDisplay>(
-          new (std::nothrow) ImageDisplay(bounds.w, bounds.h));
-      target_canvas = local_canvas.get();
-      if (local_mask.assign(pixel_count, 0)) {
-        mask_data = local_mask.data();
-      }
-    } else {
-      if (!canvas_ || canvas_->get_width() != bounds.w ||
-          canvas_->get_height() != bounds.h) {
-        canvas_ = std::unique_ptr<ImageDisplay>(
-            new (std::nothrow) ImageDisplay(bounds.w, bounds.h));
-      }
-      target_canvas = canvas_.get();
-      if (written_mask_.assign(pixel_count, 0)) {
-        mask_data = written_mask_.data();
-      }
-    }
-    if (target_canvas == nullptr || !target_canvas->is_valid() ||
-        mask_data == nullptr) {
-      for (Element* element : elements) {
-        element->draw(display, bounds, ctx);
-      }
-      return;
-    }
-
-    target_canvas->clear();
-    const display::Rect local(0, 0, bounds.w, bounds.h);
-    for (size_t i = 0; i < elements.size(); i++) {
-      OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
-      if (item.opacity == 0) continue;
-      if (item.blend_mode == BlendMode::NORMAL && item.opacity == 255) {
-        MaskedDisplay proxy(*target_canvas, mask_data);
-        elements[i]->draw(proxy, local, ctx);
-      } else {
-        BlendDisplay proxy(*target_canvas, item.blend_mode, item.opacity,
-                           mask_data);
-        elements[i]->draw(proxy, local, ctx);
-      }
-    }
-
-    ScopedDisplayClip clip(display, bounds);
-    for (int y = 0; y < bounds.h; y++) {
-      const size_t row = static_cast<size_t>(y) * bounds.w;
-      for (int x = 0; x < bounds.w; x++) {
-        if (mask_data[row + x] != 0) {
-          display.draw_pixel_at(bounds.x + x, bounds.y + y,
-                                target_canvas->get_pixel(x, y));
-        }
-      }
-    }
-  }
-
- protected:
-  std::vector<OverlayItem> items_;
-  std::unique_ptr<ImageDisplay> canvas_;
-  RAMBuffer<uint8_t> written_mask_;
-};
-
-}  // namespace
-
 void OverlayElement::add_element(Element* element, OverlayItem item) {
   ContainerElement::add_element(element);
   set_item(elements_.size() - 1, item);
@@ -247,59 +106,46 @@ void OverlayElement::add_element(Element* element, OverlayItem item) {
 void OverlayElement::set_item(size_t index, OverlayItem item) {
   auto guard = lock_component_();
   if (index >= elements_.size()) return;
-  if (blender_ == nullptr && item.blend_mode == BlendMode::NORMAL &&
-      item.opacity == 255) {
-    return;
+  item.alpha = std::clamp(item.alpha, 0.0f, 1.0f);
+  if (index >= items_.size()) {
+    if (item.blend_mode == BlendMode::NORMAL && item.alpha >= 1.0f) return;
+    items_.resize(index + 1);
   }
-  if (blender_ == nullptr) {
-    blender_ = std::unique_ptr<OverlayBlender>(new (std::nothrow)
-                                                   DefaultOverlayBlender());
-    if (blender_ == nullptr) return;
-  }
-  blender_->set_item(index, item);
+  items_[index] = item;
 }
 
 void OverlayElement::set_blend_mode(size_t index, BlendMode mode) {
   auto guard = lock_component_();
   if (index >= elements_.size()) return;
-  OverlayItem item =
-      blender_ != nullptr ? blender_->get_item(index) : OverlayItem{};
+  OverlayItem item = index < items_.size() ? items_[index] : OverlayItem{};
   item.blend_mode = mode;
   set_item(index, item);
 }
 
-void OverlayElement::set_opacity(size_t index, float opacity) {
+void OverlayElement::set_alpha(size_t index, float alpha) {
   auto guard = lock_component_();
   if (index >= elements_.size()) return;
-  OverlayItem item =
-      blender_ != nullptr ? blender_->get_item(index) : OverlayItem{};
-  float clamped = std::clamp(opacity, 0.0f, 1.0f);
-  item.opacity = static_cast<uint8_t>(std::lround(clamped * 255.0f));
+  OverlayItem item = index < items_.size() ? items_[index] : OverlayItem{};
+  item.alpha = std::clamp(alpha, 0.0f, 1.0f);
   set_item(index, item);
 }
 
-float OverlayElement::get_opacity(size_t index) const {
+float OverlayElement::get_alpha(size_t index) const {
   auto guard = lock_component_();
-  if (blender_ == nullptr || index >= elements_.size()) return 1.0f;
-  return static_cast<float>(blender_->get_item(index).opacity) / 255.0f;
+  if (index >= elements_.size() || index >= items_.size()) return 1.0f;
+  return items_[index].alpha;
 }
 
-void OverlayElement::on_hide() {
-  if (blender_ != nullptr) {
-    blender_->on_hide();
-  }
-  ContainerElement::on_hide();
-}
-
-void OverlayElement::draw(display::Display& display,
-                          const display::Rect& bounds,
+void OverlayElement::draw(Canvas& canvas, const Rect<float>& bounds,
                           const FrameContext& ctx) {
-  if (blender_ != nullptr) {
-    blender_->draw(elements_, display, bounds, ctx);
-    return;
-  }
-  for (Element* element : elements_) {
-    element->draw(display, bounds, ctx);
+  if (elements_.empty() || !canvas.is_visible(bounds)) return;
+  for (size_t i = 0; i < elements_.size(); ++i) {
+    const OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
+    if (item.alpha <= 0.0f) continue;
+    auto layer = canvas.push_layer(bounds, item.alpha, item.blend_mode);
+    if (!layer.is_empty()) {
+      elements_[i]->draw(canvas, bounds, ctx);
+    }
   }
 }
 
@@ -320,12 +166,14 @@ void FlexElement::update_visibility(bool now_visible) {
   }
 }
 
-void FlexElement::draw(display::Display& display, const display::Rect& bounds,
+void FlexElement::draw(Canvas& canvas, const Rect<float>& bounds,
                        const FrameContext& ctx) {
-  if (elements_.empty()) return;
+  if (elements_.empty() || !canvas.is_visible(bounds)) return;
 
-  int main_size = direction_ == FlexDirection::ROW ? bounds.w : bounds.h;
-  int cross_size = direction_ == FlexDirection::ROW ? bounds.h : bounds.w;
+  const int main_size = static_cast<int>(
+      std::lround(direction_ == FlexDirection::ROW ? bounds.w : bounds.h));
+  const int cross_size = static_cast<int>(
+      std::lround(direction_ == FlexDirection::ROW ? bounds.h : bounds.w));
   if (main_size <= 0 || cross_size <= 0) return;
 
   constexpr size_t kStackCap = 16;
@@ -422,17 +270,18 @@ void FlexElement::draw(display::Display& display, const display::Rect& bounds,
 
     int item_pos = cursor + justify_offset;
     if (active[i] != 0 && item_size > 0 && item_pos < main_size) {
-      int clamped_size = std::min(item_size, main_size - item_pos);
-      display::Rect child_bounds =
+      const float clamped_size =
+          static_cast<float>(std::min(item_size, main_size - item_pos));
+      const float cross_f = static_cast<float>(cross_size);
+      const Rect<float> child_bounds =
           direction_ == FlexDirection::ROW
-              ? display::Rect(static_cast<int16_t>(bounds.x + item_pos),
-                              bounds.y, static_cast<int16_t>(clamped_size),
-                              static_cast<int16_t>(cross_size))
-              : display::Rect(bounds.x,
-                              static_cast<int16_t>(bounds.y + item_pos),
-                              static_cast<int16_t>(cross_size),
-                              static_cast<int16_t>(clamped_size));
-      elements_[i]->draw(display, child_bounds, ctx);
+              ? Rect<float>{bounds.x + static_cast<float>(item_pos), bounds.y,
+                            clamped_size, cross_f}
+              : Rect<float>{bounds.x, bounds.y + static_cast<float>(item_pos),
+                            cross_f, clamped_size};
+      if (canvas.is_visible(child_bounds)) {
+        elements_[i]->draw(canvas, child_bounds, ctx);
+      }
     }
 
     cursor = item_pos + item_size + gap_;

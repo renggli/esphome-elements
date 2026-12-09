@@ -57,7 +57,7 @@ class SolidAnimationElement : public AnimationElement {
   void set_mode(SolidMode mode) { mode_ = mode; }
 
   void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
@@ -79,13 +79,13 @@ class SolidAnimationElement : public AnimationElement {
     RAMBuffer<uint8_t> line_pass;
   };
 
-  void rasterize_triangle_(display::Display& display, uint16_t* depth_buffer,
-                           const display::Rect& bounds, int x0, int y0,
+  void rasterize_triangle_(Canvas& canvas, uint16_t* depth_buffer,
+                           const AnimationViewport& vp, int x0, int y0,
                            uint16_t z0, int x1, int y1, uint16_t z1, int x2,
                            int y2, uint16_t z2, bool write_color, Color color);
-  void draw_line_depth_(SolidScratch& scratch, display::Display& display,
+  void draw_line_depth_(SolidScratch& scratch, Canvas& canvas,
                         const uint16_t* depth_buffer,
-                        const display::Rect& bounds, int x0, int y0,
+                        const AnimationViewport& vp, int x0, int y0,
                         uint16_t z0, int x1, int y1, uint16_t z1, uint16_t bias,
                         Color color);
 
@@ -107,7 +107,7 @@ class BlackholeAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "blackhole_animation"; }
 
-  void draw(display::Display& display, const display::Rect& bounds, float time,
+  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:

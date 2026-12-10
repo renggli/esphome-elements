@@ -1,0 +1,12 @@
+{
+  "domain": "elements_preview",
+  "name": "ESPHome Elements Preview",
+  "version": "1.1.2",
+  "documentation": "https://github.com/renggli/esphome-elements",
+  "dependencies": ["http", "frontend"],
+  "after_dependencies": ["esphome", "lovelace"],
+  "codeowners": ["@renggli"],
+  "config_flow": true,
+  "single_config_entry": true,
+  "iot_class": "local_push"
+}

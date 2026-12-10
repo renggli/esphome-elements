@@ -60,6 +60,24 @@ When ESPHome's `web_server:` component is enabled, `elements` exposes a live, si
   - `shape`: `circle` (default) or `square`.
 - **`/stream`**: Streams framed little-endian RGB565 frames (`application/octet-stream`, `Cache-Control: no-store`) captured directly from the rendered `Surface` in a single pass, using PackBits RLE compression when smaller than raw RGB565 and deduplicating identical frames. Supports optional `?fps=1..50` (default `25`).
 
+#### Home Assistant over HTTPS
+
+When Home Assistant is served over `https://`, browsers block `http://<device-ip>/preview` iframes as mixed content and remote sessions cannot reach the device directly on the LAN. Use the bundled [homeassistant/custom_components/elements_preview](homeassistant/custom_components/elements_preview) integration to proxy `/stream` through Home Assistant with authentication and render it natively in a Lovelace card:
+
+1. Copy `homeassistant/custom_components/elements_preview` into your Home Assistant `/config/custom_components/elements_preview` directory and restart Home Assistant.
+2. In Home Assistant, go to **Settings → Devices & Services → Add Integration** and add **ESPHome Elements Preview** (one-time setup; no `configuration.yaml` required). Device hosts are discovered dynamically from Home Assistant's ESPHome integration.
+3. Add the `custom:elements-preview-card` card to any dashboard (no manual Lovelace resource registration needed), setting `device` to your ESPHome node name (for multiple displays, add one card per `device`):
+
+```yaml
+type: custom:elements-preview-card
+device: elements
+fps: 25
+pad: 0.2
+shape: circle
+```
+
+Optional card fields: `title`, `aspect_ratio`, `background`, and `off_color`. If only one device (or a device named `elements`) is present, `device` can be omitted. Optional `elements_preview:` entries in `configuration.yaml` (`devices: { <name>: http://<host>:<port> }`) are only needed to override a non-80 `web_server` port or add a display not registered in Home Assistant's ESPHome integration.
+
 [![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
 
 For a complete configuration example demonstrating various features, refer to [elements.yaml](elements.yaml), [screen.yaml](screen.yaml), [example_text.yaml](example_text.yaml), [example_composition.yaml](example_composition.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), [example_blends.yaml](example_blends.yaml), and [example_weather.yaml](example_weather.yaml).

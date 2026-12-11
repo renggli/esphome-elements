@@ -836,4 +836,300 @@ TEST(SelectTransition, OverrideAndSuppressTransitionViaMethodsAndActions) {
   }
 }
 
+TEST(SelectTransition, ExtendedModesAndEasings) {
+  auto make_fill = [](Color c) {
+    return
+        [c](Canvas& canvas, const Rect<float>& b) { canvas.fill_rect(b, c); };
+  };
+  const Color red(200, 0, 0);
+  const Color blue(0, 0, 200);
+  const Rect<float> bounds{1, 1, 9, 7};
+  const Rect<float> rect12{0, 0, 12, 12};
+
+  // 1. All 33 new transition modes render cleanly at 0%, 25%, 50%, 75%, 100%,
+  //    on odd bounds, under read_only == true, and never draw outside bounds.
+  const TransitionType kNewModes[] = {
+      TransitionType::FADE_BLACK,
+      TransitionType::COVER_LEFT,
+      TransitionType::COVER_RIGHT,
+      TransitionType::COVER_UP,
+      TransitionType::COVER_DOWN,
+      TransitionType::REVEAL_LEFT,
+      TransitionType::REVEAL_RIGHT,
+      TransitionType::REVEAL_UP,
+      TransitionType::REVEAL_DOWN,
+      TransitionType::WIPE_UP_LEFT,
+      TransitionType::WIPE_UP_RIGHT,
+      TransitionType::WIPE_DOWN_LEFT,
+      TransitionType::WIPE_DOWN_RIGHT,
+      TransitionType::SPLIT_HORIZONTAL_OUT,
+      TransitionType::SPLIT_HORIZONTAL_IN,
+      TransitionType::SPLIT_VERTICAL_OUT,
+      TransitionType::SPLIT_VERTICAL_IN,
+      TransitionType::BLINDS_HORIZONTAL,
+      TransitionType::BLINDS_VERTICAL,
+      TransitionType::IRIS_OUT,
+      TransitionType::IRIS_IN,
+      TransitionType::DIAMOND_OUT,
+      TransitionType::DIAMOND_IN,
+      TransitionType::BOX_OUT,
+      TransitionType::BOX_IN,
+      TransitionType::CLOCK_CW,
+      TransitionType::CLOCK_CCW,
+      TransitionType::CHECKERBOARD,
+      TransitionType::ZOOM_IN,
+      TransitionType::ZOOM_OUT,
+      TransitionType::FLIP_HORIZONTAL,
+      TransitionType::FLIP_VERTICAL,
+      TransitionType::PIXELATE,
+  };
+  for (TransitionType mode : kNewModes) {
+    for (TransitionEasing easing :
+         {TransitionEasing::LINEAR, TransitionEasing::EASE_IN_OUT_CUBIC,
+          TransitionEasing::EASE_OUT_BACK}) {
+      MockElement a, b;
+      a.draw_callback = make_fill(red);
+      b.draw_callback = make_fill(blue);
+      SequenceElement seq(nullptr, nullptr);
+      seq.add_element(&a);
+      seq.add_element(&b);
+      seq.set_transition(mode, 200, easing, true);
+
+      esphome::test::g_mock_millis = 0;
+      seq.update_visibility(true);
+      seq.update_state(make_ctx(0));
+      seq.update_visibility(true);
+      seq.next();
+      seq.update_visibility(true);
+
+      TestCanvas canvas(16, 16);
+      for (uint32_t t : {0u, 50u, 100u, 150u}) {
+        canvas.clear();
+        esphome::test::g_mock_millis = t;
+        seq.draw(canvas, bounds, make_ctx(t, 0.016f, t == 50u));
+        EXPECT_FALSE(canvas.has_pixels_outside(bounds));
+      }
+      esphome::test::g_mock_millis = 200;
+      seq.update_state(make_ctx(200));
+      seq.update_visibility(true);
+      EXPECT_FALSE(a.is_visible());
+      EXPECT_TRUE(b.is_visible());
+    }
+  }
+
+  // Helper to render one transition step at t_ms on a 12x12 box.
+  auto render_step = [&](TransitionType mode, uint32_t t_ms, bool use_prev,
+                         TestCanvas& canvas) {
+    MockElement a, b;
+    a.draw_callback = make_fill(red);
+    b.draw_callback = make_fill(blue);
+    SequenceElement seq(nullptr, nullptr);
+    seq.add_element(&a);
+    seq.add_element(&b);
+    seq.set_transition(mode, 200, TransitionEasing::LINEAR, true);
+    esphome::test::g_mock_millis = 0;
+    seq.update_visibility(true);
+    seq.update_state(make_ctx(0));
+    seq.update_visibility(true);
+    if (use_prev) {
+      seq.go_to(1, TransitionType::NONE);
+      seq.prev();
+    } else {
+      seq.next();
+    }
+    seq.update_visibility(true);
+    esphome::test::g_mock_millis = t_ms;
+    seq.draw(canvas, rect12, make_ctx(t_ms));
+  };
+
+  // COVER_LEFT & REVEAL_LEFT at 50%
+  {
+    TestCanvas c_cover(12, 12), c_reveal(12, 12);
+    render_step(TransitionType::COVER_LEFT, 100, false, c_cover);
+    EXPECT_EQ(c_cover.get_pixel(0, 6), red);
+    EXPECT_EQ(c_cover.get_pixel(11, 6), blue);
+    render_step(TransitionType::REVEAL_LEFT, 100, false, c_reveal);
+    EXPECT_EQ(c_reveal.get_pixel(0, 6), red);
+    EXPECT_EQ(c_reveal.get_pixel(11, 6), blue);
+  }
+
+  // SPLIT_HORIZONTAL_OUT / IN & SPLIT_VERTICAL_OUT at 50%
+  {
+    TestCanvas c_out(12, 12), c_in(12, 12), c_vout(12, 12);
+    render_step(TransitionType::SPLIT_HORIZONTAL_OUT, 100, false, c_out);
+    EXPECT_EQ(c_out.get_pixel(5, 6), blue);
+    EXPECT_EQ(c_out.get_pixel(0, 6), red);
+
+    render_step(TransitionType::SPLIT_HORIZONTAL_IN, 100, false, c_in);
+    EXPECT_EQ(c_in.get_pixel(0, 6), blue);
+    EXPECT_EQ(c_in.get_pixel(5, 6), red);
+
+    render_step(TransitionType::SPLIT_VERTICAL_OUT, 100, false, c_vout);
+    EXPECT_EQ(c_vout.get_pixel(6, 5), blue);
+    EXPECT_EQ(c_vout.get_pixel(6, 0), red);
+  }
+
+  // BLINDS_HORIZONTAL & BLINDS_VERTICAL show both outgoing and incoming pixels
+  for (TransitionType bmode :
+       {TransitionType::BLINDS_HORIZONTAL, TransitionType::BLINDS_VERTICAL}) {
+    TestCanvas c_blinds(12, 12);
+    render_step(bmode, 100, false, c_blinds);
+    int reds = 0, blues = 0;
+    for (int y = 0; y < 12; ++y) {
+      for (int x = 0; x < 12; ++x) {
+        if (c_blinds.get_pixel(x, y) == red) reds++;
+        if (c_blinds.get_pixel(x, y) == blue) blues++;
+      }
+    }
+    EXPECT_GT(reds, 0);
+    EXPECT_GT(blues, 0);
+  }
+
+  // WIPE_DOWN_RIGHT & WIPE_UP_LEFT corners at 50%
+  {
+    TestCanvas c_dr(12, 12), c_ul(12, 12);
+    render_step(TransitionType::WIPE_DOWN_RIGHT, 100, false, c_dr);
+    EXPECT_EQ(c_dr.get_pixel(0, 0), blue);
+    EXPECT_EQ(c_dr.get_pixel(11, 11), red);
+
+    render_step(TransitionType::WIPE_UP_LEFT, 100, false, c_ul);
+    EXPECT_EQ(c_ul.get_pixel(11, 11), blue);
+    EXPECT_EQ(c_ul.get_pixel(0, 0), red);
+  }
+
+  // IRIS_OUT, IRIS_IN, DIAMOND_OUT, BOX_OUT at 50%
+  {
+    TestCanvas c_iris_out(12, 12), c_iris_in(12, 12), c_dia(12, 12),
+        c_box(12, 12);
+    render_step(TransitionType::IRIS_OUT, 100, false, c_iris_out);
+    EXPECT_EQ(c_iris_out.get_pixel(6, 6), blue);
+    EXPECT_EQ(c_iris_out.get_pixel(0, 0), red);
+
+    render_step(TransitionType::IRIS_IN, 100, false, c_iris_in);
+    EXPECT_EQ(c_iris_in.get_pixel(6, 6), red);
+    EXPECT_EQ(c_iris_in.get_pixel(0, 0), blue);
+
+    render_step(TransitionType::DIAMOND_OUT, 100, false, c_dia);
+    EXPECT_EQ(c_dia.get_pixel(6, 6), blue);
+    EXPECT_EQ(c_dia.get_pixel(0, 0), red);
+
+    render_step(TransitionType::BOX_OUT, 100, false, c_box);
+    EXPECT_EQ(c_box.get_pixel(6, 6), blue);
+    EXPECT_EQ(c_box.get_pixel(0, 0), red);
+  }
+
+  // CLOCK_CW vs CLOCK_CCW at 50%: 3 o'clock (10, 6) vs 9 o'clock (1, 6)
+  {
+    TestCanvas c_cw(12, 12), c_ccw(12, 12);
+    render_step(TransitionType::CLOCK_CW, 100, false, c_cw);
+    EXPECT_EQ(c_cw.get_pixel(10, 6), blue);
+    EXPECT_EQ(c_cw.get_pixel(1, 6), red);
+
+    render_step(TransitionType::CLOCK_CCW, 100, false, c_ccw);
+    EXPECT_EQ(c_ccw.get_pixel(1, 6), blue);
+    EXPECT_EQ(c_ccw.get_pixel(10, 6), red);
+  }
+
+  // CHECKERBOARD shows both tiles at 50%
+  {
+    TestCanvas c_chk(12, 12);
+    render_step(TransitionType::CHECKERBOARD, 100, false, c_chk);
+    EXPECT_EQ(c_chk.get_pixel(1, 1), blue);
+    EXPECT_EQ(c_chk.get_pixel(3, 0), red);
+  }
+
+  // FADE_BLACK: dimmed outgoing at 25%, black at 50%, dimmed incoming at 75%
+  {
+    TestCanvas c25(12, 12), c50(12, 12), c75(12, 12);
+    render_step(TransitionType::FADE_BLACK, 50, false, c25);
+    render_step(TransitionType::FADE_BLACK, 100, false, c50);
+    render_step(TransitionType::FADE_BLACK, 150, false, c75);
+    EXPECT_GT(c25.get_pixel(6, 6).r, 100);
+    EXPECT_LT(c25.get_pixel(6, 6).r, 200);
+    EXPECT_EQ(c50.get_pixel(6, 6), Color::BLACK);
+    EXPECT_GT(c75.get_pixel(6, 6).b, 100);
+    EXPECT_LT(c75.get_pixel(6, 6).b, 200);
+  }
+
+  // ZOOM_IN & ZOOM_OUT at 50%
+  {
+    TestCanvas c_zin(12, 12), c_zout(12, 12);
+    render_step(TransitionType::ZOOM_IN, 100, false, c_zin);
+    EXPECT_GT(c_zin.get_pixel(6, 6).b, 50);
+    EXPECT_EQ(c_zin.get_pixel(0, 0), red);
+
+    render_step(TransitionType::ZOOM_OUT, 100, false, c_zout);
+    EXPECT_GT(c_zout.get_pixel(6, 6).r, 50);
+    EXPECT_EQ(c_zout.get_pixel(0, 0), blue);
+  }
+
+  // FLIP_HORIZONTAL & FLIP_VERTICAL at 25% (dimmed card at center, black edge)
+  {
+    TestCanvas c_fh(12, 12), c_fv(12, 12);
+    render_step(TransitionType::FLIP_HORIZONTAL, 50, false, c_fh);
+    EXPECT_GT(c_fh.get_pixel(6, 6).r, 80);
+    EXPECT_EQ(c_fh.get_pixel(0, 6), Color::BLACK);
+
+    render_step(TransitionType::FLIP_VERTICAL, 50, false, c_fv);
+    EXPECT_GT(c_fv.get_pixel(6, 6).r, 80);
+    EXPECT_EQ(c_fv.get_pixel(6, 0), Color::BLACK);
+  }
+
+  // PIXELATE at 25% and 75%
+  {
+    TestCanvas c_p25(12, 12), c_p75(12, 12);
+    render_step(TransitionType::PIXELATE, 50, false, c_p25);
+    render_step(TransitionType::PIXELATE, 150, false, c_p75);
+    EXPECT_EQ(c_p25.get_pixel(6, 6), red);
+    EXPECT_EQ(c_p75.get_pixel(6, 6), blue);
+  }
+
+  // reverse_on_prev flips paired modes (going back b -> a renders a as red, b
+  // as blue)
+  {
+    TestCanvas c_prev_w(12, 12), c_prev_iris(12, 12), c_prev_clk(12, 12),
+        c_prev_split(12, 12), c_prev_cov(12, 12), c_prev_rev(12, 12),
+        c_prev_zoom(12, 12);
+    // WIPE_DOWN_RIGHT reversed -> WIPE_UP_LEFT (from bottom-right corner toward
+    // top-left)
+    render_step(TransitionType::WIPE_DOWN_RIGHT, 100, true, c_prev_w);
+    EXPECT_EQ(c_prev_w.get_pixel(11, 11), red);
+    EXPECT_EQ(c_prev_w.get_pixel(0, 0), blue);
+
+    // IRIS_OUT reversed -> IRIS_IN (edge opens first, center stays outgoing
+    // blue)
+    render_step(TransitionType::IRIS_OUT, 100, true, c_prev_iris);
+    EXPECT_EQ(c_prev_iris.get_pixel(0, 0), red);
+    EXPECT_EQ(c_prev_iris.get_pixel(6, 6), blue);
+
+    // CLOCK_CW reversed -> CLOCK_CCW (9 o'clock swept first)
+    render_step(TransitionType::CLOCK_CW, 100, true, c_prev_clk);
+    EXPECT_EQ(c_prev_clk.get_pixel(1, 6), red);
+    EXPECT_EQ(c_prev_clk.get_pixel(10, 6), blue);
+
+    // SPLIT_HORIZONTAL_OUT reversed -> SPLIT_HORIZONTAL_IN (edges incoming red,
+    // center outgoing blue)
+    render_step(TransitionType::SPLIT_HORIZONTAL_OUT, 100, true, c_prev_split);
+    EXPECT_EQ(c_prev_split.get_pixel(0, 6), red);
+    EXPECT_EQ(c_prev_split.get_pixel(5, 6), blue);
+
+    // COVER_LEFT reversed -> COVER_RIGHT (left incoming red, right outgoing
+    // blue)
+    render_step(TransitionType::COVER_LEFT, 100, true, c_prev_cov);
+    EXPECT_EQ(c_prev_cov.get_pixel(0, 6), red);
+    EXPECT_EQ(c_prev_cov.get_pixel(11, 6), blue);
+
+    // REVEAL_LEFT reversed -> REVEAL_RIGHT (left incoming red, right outgoing
+    // blue)
+    render_step(TransitionType::REVEAL_LEFT, 100, true, c_prev_rev);
+    EXPECT_EQ(c_prev_rev.get_pixel(0, 6), red);
+    EXPECT_EQ(c_prev_rev.get_pixel(11, 6), blue);
+
+    // ZOOM_IN reversed -> ZOOM_OUT (corners incoming red, center outgoing blue)
+    render_step(TransitionType::ZOOM_IN, 100, true, c_prev_zoom);
+    EXPECT_EQ(c_prev_zoom.get_pixel(0, 0), red);
+    EXPECT_GT(c_prev_zoom.get_pixel(6, 6).b, 50);
+  }
+}
+
 }  // namespace esphome::elements::test

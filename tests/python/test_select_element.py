@@ -73,6 +73,46 @@ class SelectElementTests(unittest.TestCase):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)
 
+        # Every registered TransitionType validates cleanly in sequence and step actions.
+        seq_id = test_helpers.register_var("seq_all", select_element.SequenceElement)
+        self.assertEqual(len(select_element.TRANSITION_TYPE), 44)
+        for idx, key in enumerate(select_element.TRANSITION_TYPE):
+            seq_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "sequence",
+                    "id": f"seq_mode_{idx}",
+                    "transition": key.lower(),
+                    "elements": [_custom_child(f"ma_{idx}"), _custom_child(f"mb_{idx}")],
+                }
+            )
+            self.assertEqual(seq_cfg["transition"], key)
+            step_cfg = select_element.SELECT_STEP_ACTION_SCHEMA(
+                {"id": str(seq_id), "transition": key.lower()}
+            )
+            self.assertEqual(step_cfg["transition"], key)
+            step_var_id = ID(f"act_mode_{idx}", is_declaration=True, type=automation.Action)
+            _, step_cpp, _ = test_helpers.run_to_code(
+                select_element.elements_next_to_code(step_cfg, step_var_id, cg.TemplateArguments(), [])
+            )
+            self.assertIn(f"TransitionType::{key}", step_cpp)
+
+        # Every registered TransitionEasing validates and emits the C++ enum.
+        self.assertEqual(len(select_element.TRANSITION_EASING), 6)
+        for idx, key in enumerate(select_element.TRANSITION_EASING):
+            ease_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "sequence",
+                    "id": f"seq_ease_{idx}",
+                    "transition": "slide_left",
+                    "transition_easing": key.lower(),
+                    "elements": [_custom_child(f"ea_{idx}"), _custom_child(f"eb_{idx}")],
+                }
+            )
+            _, ease_cpp, _ = test_helpers.run_to_code(
+                element_registry.typed_element_to_code(ease_cfg, comp, parent)
+            )
+            self.assertIn(f"TransitionEasing::{key}", ease_cpp)
+
     def test_actions_validation_and_to_code(self):
         seq_id = test_helpers.register_var("seq1", select_element.SequenceElement)
         rnd_id = test_helpers.register_var("rnd1", select_element.RandomElement)

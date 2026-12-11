@@ -523,10 +523,15 @@ The following configuration variables are supported:
 
 - **elements** (Required, Array&lt;Element&gt;): A list of child elements.
 - **auto_advance** (Optional, boolean, only on `sequence` and `random`): Whether to automatically advance to the next active child when the current child completes. Defaults to `true`.
-- **transition** (Optional, enum): Animated transition when switching between screens: `none` (default), `fade`, `dissolve`, `slide_left`, `slide_right`, `slide_up`, `slide_down`, `wipe_left`, `wipe_right`, `wipe_up`, or `wipe_down`. Both outgoing and incoming screens keep animating during the transition.
+- **transition** (Optional, enum): Animated transition when switching between screens (`none` default):
+  - *Fade, dissolve & mosaic*: `fade`, `fade_black` (dip through black), `dissolve`, `checkerboard`, `pixelate`
+  - *Slide, cover & reveal*: `slide_left`, `slide_right`, `slide_up`, `slide_down`, `cover_left`, `cover_right`, `cover_up`, `cover_down`, `reveal_left`, `reveal_right`, `reveal_up`, `reveal_down`
+  - *Wipes, splits & blinds*: `wipe_left`, `wipe_right`, `wipe_up`, `wipe_down`, `wipe_up_left`, `wipe_up_right`, `wipe_down_left`, `wipe_down_right`, `split_horizontal_out`, `split_horizontal_in`, `split_vertical_out`, `split_vertical_in`, `blinds_horizontal`, `blinds_vertical`
+  - *Geometric, clock, zoom & flip*: `iris_out`, `iris_in`, `diamond_out`, `diamond_in`, `box_out`, `box_in`, `clock_cw`, `clock_ccw`, `zoom_in`, `zoom_out`, `flip_horizontal`, `flip_vertical`
+  Both outgoing and incoming screens keep animating during the transition.
 - **transition_duration** (Optional, time): Duration of the transition animation (default `300ms`).
-- **transition_easing** (Optional, enum): Easing curve (`linear`, `ease_in`, `ease_out`, or `ease_in_out` default).
-- **reverse_on_prev** (Optional, boolean): Automatically reverse `slide_*` and `wipe_*` directions on `prev()` calls (default `true`).
+- **transition_easing** (Optional, enum): Easing curve (`linear`, `ease_in`, `ease_out`, `ease_in_out` default, `ease_in_out_cubic`, or `ease_out_back`).
+- **reverse_on_prev** (Optional, boolean): Automatically reverse directional/in-out transitions (slides, covers, reveals, wipes, splits, iris/diamond/box, clock sweeps, and zoom) on `prev()` calls (default `true`).
 - **on_change** (Optional, Action): An automation to perform when the active child changes. The variables `from_index` and `to_index` provide the indices of the transition.
 
 ### Delegate Elements

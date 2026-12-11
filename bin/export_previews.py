@@ -334,18 +334,66 @@ COMPOSITION_GROUPS = [
 
 TRANSITION_GROUPS = [
     (
-        "",
+        "Fade & Dissolve",
         [
             ("trans_fade", "fade"),
+            ("trans_fade_black", "fade black"),
+            ("trans_dissolve", "dissolve"),
+            ("trans_checkerboard", "checkerboard"),
+            ("trans_pixelate", "pixelate"),
+        ],
+    ),
+    (
+        "Slide, Cover & Reveal",
+        [
             ("trans_slide_left", "slide left"),
             ("trans_slide_right", "slide right"),
             ("trans_slide_up", "slide up"),
             ("trans_slide_down", "slide down"),
-            ("trans_dissolve", "dissolve"),
+            ("trans_cover_left", "cover left"),
+            ("trans_cover_right", "cover right"),
+            ("trans_cover_up", "cover up"),
+            ("trans_cover_down", "cover down"),
+            ("trans_reveal_left", "reveal left"),
+            ("trans_reveal_right", "reveal right"),
+            ("trans_reveal_up", "reveal up"),
+            ("trans_reveal_down", "reveal down"),
+        ],
+    ),
+    (
+        "Wipes & Splits",
+        [
             ("trans_wipe_left", "wipe left"),
             ("trans_wipe_right", "wipe right"),
             ("trans_wipe_up", "wipe up"),
             ("trans_wipe_down", "wipe down"),
+            ("trans_wipe_up_left", "wipe up left"),
+            ("trans_wipe_up_right", "wipe up right"),
+            ("trans_wipe_down_left", "wipe down left"),
+            ("trans_wipe_down_right", "wipe down right"),
+            ("trans_split_horizontal_out", "split h out"),
+            ("trans_split_horizontal_in", "split h in"),
+            ("trans_split_vertical_out", "split v out"),
+            ("trans_split_vertical_in", "split v in"),
+            ("trans_blinds_horizontal", "blinds h"),
+            ("trans_blinds_vertical", "blinds v"),
+        ],
+    ),
+    (
+        "Geometric & Depth",
+        [
+            ("trans_iris_out", "iris out"),
+            ("trans_iris_in", "iris in"),
+            ("trans_diamond_out", "diamond out"),
+            ("trans_diamond_in", "diamond in"),
+            ("trans_box_out", "box out"),
+            ("trans_box_in", "box in"),
+            ("trans_clock_cw", "clock cw"),
+            ("trans_clock_ccw", "clock ccw"),
+            ("trans_zoom_in", "zoom in"),
+            ("trans_zoom_out", "zoom out"),
+            ("trans_flip_horizontal", "flip horiz"),
+            ("trans_flip_vertical", "flip vert"),
         ],
     ),
 ]
@@ -1688,18 +1736,52 @@ void render_transition_previews() {{
   struct TransSpec {{
     const char* name;
     TransitionType type;
+    float progress;
   }};
   constexpr TransSpec kTransitions[] = {{
-      {{"fade", TransitionType::FADE}},
-      {{"slide_left", TransitionType::SLIDE_LEFT}},
-      {{"slide_right", TransitionType::SLIDE_RIGHT}},
-      {{"slide_up", TransitionType::SLIDE_UP}},
-      {{"slide_down", TransitionType::SLIDE_DOWN}},
-      {{"dissolve", TransitionType::DISSOLVE}},
-      {{"wipe_left", TransitionType::WIPE_LEFT}},
-      {{"wipe_right", TransitionType::WIPE_RIGHT}},
-      {{"wipe_up", TransitionType::WIPE_UP}},
-      {{"wipe_down", TransitionType::WIPE_DOWN}},
+      {{"fade", TransitionType::FADE, 0.5f}},
+      {{"fade_black", TransitionType::FADE_BLACK, 0.72f}},
+      {{"dissolve", TransitionType::DISSOLVE, 0.5f}},
+      {{"checkerboard", TransitionType::CHECKERBOARD, 0.5f}},
+      {{"pixelate", TransitionType::PIXELATE, 0.5f}},
+      {{"slide_left", TransitionType::SLIDE_LEFT, 0.5f}},
+      {{"slide_right", TransitionType::SLIDE_RIGHT, 0.5f}},
+      {{"slide_up", TransitionType::SLIDE_UP, 0.5f}},
+      {{"slide_down", TransitionType::SLIDE_DOWN, 0.5f}},
+      {{"cover_left", TransitionType::COVER_LEFT, 0.5f}},
+      {{"cover_right", TransitionType::COVER_RIGHT, 0.5f}},
+      {{"cover_up", TransitionType::COVER_UP, 0.5f}},
+      {{"cover_down", TransitionType::COVER_DOWN, 0.5f}},
+      {{"reveal_left", TransitionType::REVEAL_LEFT, 0.5f}},
+      {{"reveal_right", TransitionType::REVEAL_RIGHT, 0.5f}},
+      {{"reveal_up", TransitionType::REVEAL_UP, 0.5f}},
+      {{"reveal_down", TransitionType::REVEAL_DOWN, 0.5f}},
+      {{"wipe_left", TransitionType::WIPE_LEFT, 0.5f}},
+      {{"wipe_right", TransitionType::WIPE_RIGHT, 0.5f}},
+      {{"wipe_up", TransitionType::WIPE_UP, 0.5f}},
+      {{"wipe_down", TransitionType::WIPE_DOWN, 0.5f}},
+      {{"wipe_up_left", TransitionType::WIPE_UP_LEFT, 0.5f}},
+      {{"wipe_up_right", TransitionType::WIPE_UP_RIGHT, 0.5f}},
+      {{"wipe_down_left", TransitionType::WIPE_DOWN_LEFT, 0.5f}},
+      {{"wipe_down_right", TransitionType::WIPE_DOWN_RIGHT, 0.5f}},
+      {{"split_horizontal_out", TransitionType::SPLIT_HORIZONTAL_OUT, 0.5f}},
+      {{"split_horizontal_in", TransitionType::SPLIT_HORIZONTAL_IN, 0.5f}},
+      {{"split_vertical_out", TransitionType::SPLIT_VERTICAL_OUT, 0.5f}},
+      {{"split_vertical_in", TransitionType::SPLIT_VERTICAL_IN, 0.5f}},
+      {{"blinds_horizontal", TransitionType::BLINDS_HORIZONTAL, 0.5f}},
+      {{"blinds_vertical", TransitionType::BLINDS_VERTICAL, 0.5f}},
+      {{"iris_out", TransitionType::IRIS_OUT, 0.5f}},
+      {{"iris_in", TransitionType::IRIS_IN, 0.5f}},
+      {{"diamond_out", TransitionType::DIAMOND_OUT, 0.5f}},
+      {{"diamond_in", TransitionType::DIAMOND_IN, 0.5f}},
+      {{"box_out", TransitionType::BOX_OUT, 0.5f}},
+      {{"box_in", TransitionType::BOX_IN, 0.5f}},
+      {{"clock_cw", TransitionType::CLOCK_CW, 0.5f}},
+      {{"clock_ccw", TransitionType::CLOCK_CCW, 0.5f}},
+      {{"zoom_in", TransitionType::ZOOM_IN, 0.5f}},
+      {{"zoom_out", TransitionType::ZOOM_OUT, 0.5f}},
+      {{"flip_horizontal", TransitionType::FLIP_HORIZONTAL, 0.68f}},
+      {{"flip_vertical", TransitionType::FLIP_VERTICAL, 0.68f}},
   }};
 
   for (const auto& spec : kTransitions) {{
@@ -1735,14 +1817,16 @@ void render_transition_previews() {{
       seq.draw(canvas, bounds, ctx);
     }}
 
-    // Start transition at t = 2500 and capture midpoint at t = 3000 (50%)
+    // Start transition at t = 2500 and capture at configured progress
     esphome::test::g_mock_millis = 2500;
     seq.next();
-    esphome::test::g_mock_millis = 3000;
+    const uint32_t capture_ms =
+        2500u + static_cast<uint32_t>(std::lround(spec.progress * 1000.0f));
+    esphome::test::g_mock_millis = capture_ms;
     surf.clear({{0, 0, 0, 255}});
     Canvas canvas(surf, &pool);
     FrameContext ctx;
-    ctx.frame_time = 3000;
+    ctx.frame_time = capture_ms;
     ctx.dt = 0.033f;
     seq.update_state(ctx);
     seq.draw(canvas, bounds, ctx);

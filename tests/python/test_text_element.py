@@ -2,7 +2,7 @@ import unittest
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import font, time
+from esphome.components import font
 from esphome.core import Lambda
 
 import test_helpers
@@ -14,11 +14,11 @@ class TextElementTests(unittest.TestCase):
     def setUp(self):
         test_helpers.reset_core()
 
-    def test_static_text_schema_defaults_and_to_code(self):
+    def test_text_schema_defaults_and_to_code(self):
         f_id = test_helpers.register_var("f_small", font.Font)
         cfg = element_registry.TYPED_ELEMENT_SCHEMA(
             {
-                "type": "static_text",
+                "type": "text",
                 "id": "st1",
                 "font": str(f_id),
                 "text": "Hello",
@@ -41,12 +41,12 @@ class TextElementTests(unittest.TestCase):
 
         with self.assertRaises(cv.Invalid):
             element_registry.TYPED_ELEMENT_SCHEMA(
-                {"type": "static_text", "id": "bad", "font": str(f_id), "scroll_speed": -1}
+                {"type": "text", "id": "bad", "font": str(f_id), "scroll_speed": -1}
             )
         with self.assertRaises(cv.Invalid):
             element_registry.TYPED_ELEMENT_SCHEMA(
                 {
-                    "type": "static_text",
+                    "type": "text",
                     "id": "bad_pause",
                     "font": str(f_id),
                     "scroll_overflow_pause": "-1s",
@@ -55,7 +55,7 @@ class TextElementTests(unittest.TestCase):
 
         cfg0 = element_registry.TYPED_ELEMENT_SCHEMA(
             {
-                "type": "static_text",
+                "type": "text",
                 "id": "st0",
                 "font": str(f_id),
                 "text": "Still",
@@ -77,7 +77,7 @@ class TextElementTests(unittest.TestCase):
 
         cfg = element_registry.TYPED_ELEMENT_SCHEMA(
             {
-                "type": "static_text",
+                "type": "text",
                 "id": "st_ovf",
                 "font": str(f_id),
                 "text": "OK",
@@ -96,7 +96,7 @@ class TextElementTests(unittest.TestCase):
         f_id = test_helpers.register_var("f_small", font.Font)
         cfg_zero = element_registry.TYPED_ELEMENT_SCHEMA(
             {
-                "type": "static_text",
+                "type": "text",
                 "id": "st_ovf0",
                 "font": str(f_id),
                 "text": "OK",
@@ -110,32 +110,56 @@ class TextElementTests(unittest.TestCase):
         self.assertIn("st_ovf0->set_scroll_overflow_only(true)", cpp_zero)
         self.assertNotIn("set_scroll_overflow_pause", cpp_zero)
 
-    def test_dynamic_and_time_text_to_code(self):
+    def test_dynamic_and_validation_to_code(self):
         f_id = test_helpers.register_var("f_small", font.Font)
         comp = cg.MockObj("comp", "->")
         parent = cg.RawExpression("nullptr")
 
         dyn_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
             {
-                "type": "dynamic_text",
+                "type": "text",
                 "id": "dt1",
                 "font": str(f_id),
                 "lambda": Lambda('return "42";'),
             }
         )
-        _, dyn_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(dyn_cfg, comp, parent))
+        _, dyn_cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(dyn_cfg, comp, parent)
+        )
         self.assertIn("dt1->set_lambda(", dyn_cpp)
+        self.assertIn("elements::TextElement & element", dyn_cpp)
         self.assertIn('return "42";', dyn_cpp)
 
+        # Text without 'text' or 'lambda' is valid for runtime set_text(...) calls.
         test_helpers.reset_core()
         f_id = test_helpers.register_var("f_small", font.Font)
-        t_id = test_helpers.register_var("rtc", time.RealTimeClock)
-        time_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
-            {"type": "time_text", "id": "tt1", "font": str(f_id), "time": str(t_id), "format": "%H:%M"}
+        empty_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {"type": "text", "id": "t_empty", "font": str(f_id)}
         )
-        _, time_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(time_cfg, comp, parent))
-        self.assertIn("tt1->set_time(rtc)", time_cpp)
-        self.assertIn('tt1->set_format("%H:%M")', time_cpp)
+        _, empty_cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(empty_cfg, comp, parent)
+        )
+        self.assertNotIn("set_text", empty_cpp)
+        self.assertNotIn("set_lambda", empty_cpp)
+
+        # Specifying both 'text' and 'lambda' is rejected.
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "text",
+                    "id": "t_both",
+                    "font": str(f_id),
+                    "text": "Hi",
+                    "lambda": Lambda('return "42";'),
+                }
+            )
+
+        # Legacy removed element types are rejected.
+        for legacy_type in ("static_text", "dynamic_text", "time_text"):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(
+                    {"type": legacy_type, "id": "old", "font": str(f_id)}
+                )
 
     def test_stroke_font_and_sdf_styling_options_to_code(self):
         comp = cg.MockObj("comp", "->")
@@ -143,7 +167,7 @@ class TextElementTests(unittest.TestCase):
 
         cfg = element_registry.TYPED_ELEMENT_SCHEMA(
             {
-                "type": "static_text",
+                "type": "text",
                 "id": "st_styled",
                 "font": "stroke",
                 "text": "21.5°C",
@@ -178,7 +202,7 @@ class TextElementTests(unittest.TestCase):
         sdf_id = test_helpers.register_var("roboto_sdf", elements_font.SdfFont)
         cfg_sdf = element_registry.TYPED_ELEMENT_SCHEMA(
             {
-                "type": "static_text",
+                "type": "text",
                 "id": "st_sdf",
                 "font": str(sdf_id),
                 "text": "Hi",
@@ -206,7 +230,7 @@ class TextElementTests(unittest.TestCase):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(
                     {
-                        "type": "static_text",
+                        "type": "text",
                         "id": "bad_style",
                         "font": "stroke",
                         **bad_kwargs,

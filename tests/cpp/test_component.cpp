@@ -77,14 +77,14 @@ TEST(ElementComponent, ReadOnlyDrawDoesNotMutateElementState) {
   TestCanvas canvas(16, 16);
   MockFont font(6, 8);
 
-  // 1. DynamicTextElement: read_only skips cached lambda re-invocation and
+  // 1. TextElement with lambda: read_only skips cached lambda re-invocation and
   // leaves text cache unpopulated when called before loop/draw.
   int lambda_calls = 0;
-  DynamicTextElement dyn_text(nullptr, nullptr);
+  TextElement dyn_text(nullptr, nullptr);
   dyn_text.set_font(&font);
   dyn_text.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
   dyn_text.set_scroll_overflow_only(true);
-  dyn_text.set_lambda([&](DynamicTextElement&) {
+  dyn_text.set_lambda([&](TextElement&) {
     lambda_calls++;
     return lambda_calls == 1 ? std::string("FIRST") : std::string("SECOND");
   });
@@ -199,7 +199,7 @@ TEST(ElementComponent, ConcurrentLoopMutationsAndHttpSnapshots) {
   solid.set_mode(SolidMode::SOLID);
 
   FlexElement flex(&comp, &screen1);
-  StaticTextElement label(&comp, &flex);
+  TextElement label(&comp, &flex);
   label.set_font(&font);
   label.set_text("HELLO");
   label.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
@@ -213,7 +213,7 @@ TEST(ElementComponent, ConcurrentLoopMutationsAndHttpSnapshots) {
   screen1.add_element(&solid, {.blend_mode = BlendMode::NORMAL, .alpha = 1.0f});
   screen1.add_element(&flex, {.blend_mode = BlendMode::ADD, .alpha = 0.7f});
 
-  StaticTextElement screen2(&comp, &seq);
+  TextElement screen2(&comp, &seq);
   screen2.set_font(&font);
   screen2.set_text("WORLD");
 

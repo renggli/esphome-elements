@@ -62,11 +62,10 @@ from elements import font as font_mod  # noqa: E402
 
 TEXT_GROUPS = [
     (
-        "Text Elements",
+        "Text Element",
         [
-            ("text_static", "static_text"),
-            ("text_dynamic", "dynamic_text"),
-            ("text_time", "time_text"),
+            ("text_static", "static"),
+            ("text_dynamic", "lambda"),
             ("text_bg", "background"),
             ("text_align", "anchor & align"),
             ("text_scroll", "scrolling"),
@@ -712,7 +711,7 @@ using esphome::elements::ClockOptions;
 using esphome::elements::ClockworkAnimationElement;
 using esphome::elements::ColorScheme;
 using esphome::elements::CustomAnimationElement;
-using esphome::elements::DynamicTextElement;
+using esphome::elements::TextElement;
 using esphome::elements::Edge;
 using esphome::elements::Element;
 using esphome::elements::Face;
@@ -753,11 +752,9 @@ using esphome::elements::SpectralAnimationElement;
 using esphome::elements::SpiralAnimationElement;
 using esphome::elements::SplatterAnimationElement;
 using esphome::elements::StarsAnimationElement;
-using esphome::elements::StaticTextElement;
 using esphome::elements::StrokeFont;
 using esphome::elements::Surface;
 using esphome::elements::SurfacePool;
-using esphome::elements::TimeTextElement;
 using esphome::elements::TopoAnimationElement;
 using esphome::elements::TransitionEasing;
 using esphome::elements::TransitionType;
@@ -961,40 +958,27 @@ Image make_cat_image_32() {{
 // ---------------------------------------------------------------------------
 
 void render_text_previews() {{
-  RealTimeClock rtc;
-  rtc.set_time(ESPTime{{.second = 35, .minute = 9, .hour = 10, .valid = true}});
-
-  // 1. static_text
+  // 1. static
   {{
-    StaticTextElement el(nullptr, nullptr);
+    TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(8.5f);
     el.set_color(Color(0, 229, 255));
     el.set_text("HELLO");
     render_element_once("{out_dir_str}/text_static.rgb", el);
   }}
-  // 2. dynamic_text
+  // 2. lambda
   {{
-    DynamicTextElement el(nullptr, nullptr);
+    TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(8.5f);
     el.set_color(Color(255, 152, 0));
-    el.set_lambda([](DynamicTextElement&) -> std::string {{ return "21.5°C"; }});
+    el.set_lambda([](TextElement&) -> std::string {{ return "21.5°C"; }});
     render_element_once("{out_dir_str}/text_dynamic.rgb", el);
-  }}
-  // 3. time_text
-  {{
-    TimeTextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(10.0f);
-    el.set_color(Color(144, 202, 249));
-    el.set_time(&rtc);
-    el.set_format("%H:%M");
-    render_element_once("{out_dir_str}/text_time.rgb", el);
   }}
   // 4. background_color
   {{
-    StaticTextElement el(nullptr, nullptr);
+    TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(9.0f);
     el.set_color(Color::WHITE);
@@ -1004,7 +988,7 @@ void render_text_previews() {{
   }}
   // 5. anchor & align
   {{
-    StaticTextElement top(nullptr, nullptr);
+    TextElement top(nullptr, nullptr);
     top.set_font(&kFont_roboto_sdf);
     top.set_font_size(8.5f);
     top.set_color(Color(128, 203, 196));
@@ -1012,7 +996,7 @@ void render_text_previews() {{
     top.set_align(Align::TOP_LEFT);
     top.set_text("TOP");
 
-    StaticTextElement btm(nullptr, nullptr);
+    TextElement btm(nullptr, nullptr);
     btm.set_font(&kFont_roboto_sdf);
     btm.set_font_size(8.5f);
     btm.set_color(Color(255, 204, 128));
@@ -1027,7 +1011,7 @@ void render_text_previews() {{
   }}
   // 6. scrolling
   {{
-    StaticTextElement el(nullptr, nullptr);
+    TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(9.0f);
     el.set_color(Color(206, 147, 216));
@@ -1055,7 +1039,7 @@ void render_text_previews() {{
   }}
   // 7. stroke font
   {{
-    StaticTextElement top(nullptr, nullptr);
+    TextElement top(nullptr, nullptr);
     top.set_font(&StrokeFont::instance());
     top.set_font_size(11.0f);
     top.set_color(Color(0, 229, 255));
@@ -1063,7 +1047,7 @@ void render_text_previews() {{
     top.set_align(Align::TOP_CENTER);
     top.set_text("ABC");
 
-    StaticTextElement btm(nullptr, nullptr);
+    TextElement btm(nullptr, nullptr);
     btm.set_font(&StrokeFont::instance());
     btm.set_font_size(9.0f);
     btm.set_color(Color(255, 213, 79));
@@ -1078,7 +1062,7 @@ void render_text_previews() {{
   }}
   // 8. sdf roboto
   {{
-    StaticTextElement el(nullptr, nullptr);
+    TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(10.0f);
     el.set_color(Color(230, 244, 255));
@@ -1087,7 +1071,7 @@ void render_text_previews() {{
   }}
   // 9. sdf gradient
   {{
-    StaticTextElement el(nullptr, nullptr);
+    TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(10.5f);
     el.set_color_scheme(&kScheme_grad_sun);
@@ -1101,7 +1085,7 @@ void render_text_previews() {{
     card.set_fill_scheme(&kScheme_grad_sky);
     card.set_fill_direction(GradientDirection::VERTICAL);
 
-    StaticTextElement el(nullptr, nullptr);
+    TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(10.0f);
     el.set_color(Color(255, 255, 255));
@@ -1116,7 +1100,7 @@ void render_text_previews() {{
   }}
   // 11. sdf glow
   {{
-    StaticTextElement el(nullptr, nullptr);
+    TextElement el(nullptr, nullptr);
     el.set_font(&StrokeFont::instance());
     el.set_font_size(13.0f);
     el.set_color(Color(180, 245, 255));
@@ -1551,7 +1535,7 @@ void render_composition_previews() {{
 
     RectangleElement hdr_bg(nullptr, nullptr);
     hdr_bg.set_fill_scheme(&kScheme_header_blue);
-    StaticTextElement hdr_txt(nullptr, nullptr);
+    TextElement hdr_txt(nullptr, nullptr);
     hdr_txt.set_font(&kFont_roboto_sdf);
     hdr_txt.set_font_size(9.0f);
     hdr_txt.set_color(Color::WHITE);
@@ -1562,12 +1546,14 @@ void render_composition_previews() {{
 
     RectangleElement body_bg(nullptr, nullptr);
     body_bg.set_fill_scheme(&kScheme_navy_fill);
-    TimeTextElement body_txt(nullptr, nullptr);
+    TextElement body_txt(nullptr, nullptr);
     body_txt.set_font(&kFont_roboto_sdf);
     body_txt.set_font_size(12.0f);
     body_txt.set_color(Color(0, 229, 255));
-    body_txt.set_time(&rtc);
-    body_txt.set_format("%H:%M");
+    body_txt.set_lambda([&](TextElement&) -> std::string {{
+      auto t = rtc.now();
+      return t.is_valid() ? t.strftime("%H:%M") : "";
+    }});
     OverlayElement body(nullptr, nullptr);
     body.add_element(&body_bg);
     body.add_element(&body_txt);
@@ -1622,7 +1608,7 @@ void render_composition_previews() {{
     padded_card.set_insets(Insets{{6, 4, 6, 4}});
     padded_card.set_element(&card);
 
-    StaticTextElement label(nullptr, nullptr);
+    TextElement label(nullptr, nullptr);
     label.set_font(&kFont_roboto_sdf);
     label.set_font_size(7.0f);
     label.set_color(Color::WHITE);

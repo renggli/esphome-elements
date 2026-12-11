@@ -51,7 +51,12 @@ bool TextElement::can_complete() const {
   return scroll_speed_ > 0.0f;
 }
 
-void TextElement::refresh_text_(uint32_t frame_time, bool cache_result) {
+std::string TextElement::get_text() {
+  if (lambda_) return lambda_(*this);
+  return text_;
+}
+
+void TextElement::refresh_text_(uint32_t frame_time) {
   std::string new_text = get_text();
   if (text_ != new_text) {
     text_ = std::move(new_text);
@@ -59,16 +64,14 @@ void TextElement::refresh_text_(uint32_t frame_time, bool cache_result) {
     has_measured_overflow_ = false;
     request_measurement_ = true;
   }
-  if (cache_result) {
-    text_cache_frame_ = frame_time;
-    text_cached_ = true;
-  }
+  text_cache_frame_ = frame_time;
+  text_cached_ = true;
 }
 
 void TextElement::update_state(const FrameContext& ctx) {
   Element::update_state(ctx);
-  if (!text_cached_ || is_text_dynamic_()) {
-    refresh_text_(ctx.frame_time, true);
+  if (is_dynamic_()) {
+    refresh_text_(ctx.frame_time);
   }
 }
 
@@ -76,14 +79,14 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
                        const FrameContext& ctx) {
   std::string local_text;
   const std::string* active_text_ptr = &text_;
-  if (ctx.read_only) {
-    if (!text_cached_) {
-      local_text = get_text();
-      active_text_ptr = &local_text;
-    }
-  } else if (!text_cached_ ||
-             (is_text_dynamic_() && text_cache_frame_ != ctx.frame_time)) {
-    refresh_text_(ctx.frame_time, true);
+  const bool uncached_read_only =
+      ctx.read_only && is_dynamic_() && !text_cached_;
+  if (uncached_read_only) {
+    local_text = get_text();
+    active_text_ptr = &local_text;
+  } else if (!ctx.read_only && is_dynamic_() &&
+             (!text_cached_ || text_cache_frame_ != ctx.frame_time)) {
+    refresh_text_(ctx.frame_time);
   }
   const std::string& active_text = *active_text_ptr;
 
@@ -107,8 +110,7 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
   style.letter_spacing = letter_spacing_;
 
   TextMetrics metrics = measured_metrics_;
-  bool have_frame_metrics =
-      has_measured_extent_ && (!ctx.read_only || text_cached_);
+  bool have_frame_metrics = has_measured_extent_ && !uncached_read_only;
   Vec2 extent = measured_extent_;
   const uint32_t now = ctx.frame_time;
   bool current_overflow = is_overflowing_;
@@ -154,8 +156,8 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
 
   Vec2 position = measured_position_;
   if (should_scroll &&
-      ((ctx.read_only && !text_cached_) || request_measurement_ ||
-       point != measured_point_ || draw_align != measured_align_)) {
+      (uncached_read_only || request_measurement_ || point != measured_point_ ||
+       draw_align != measured_align_)) {
     if (!have_frame_metrics) {
       metrics = canvas.measure_text(active_text, *font_, style);
       have_frame_metrics = true;
@@ -267,22 +269,8 @@ void TextElement::on_hide() {
 }
 
 bool TextElement::is_active() {
-  if (text_cached_) return !text_.empty();
+  if (!is_dynamic_() || text_cached_) return !text_.empty();
   return !get_text().empty();
-}
-
-std::string StaticTextElement::get_text() { return text_; }
-
-std::string DynamicTextElement::get_text() {
-  if (!lambda_) return "";
-  return lambda_(*this);
-}
-
-std::string TimeTextElement::get_text() {
-  if (time_ == nullptr) return "";
-  auto now = time_->now();
-  if (!now.is_valid()) return "";
-  return now.strftime(format_);
 }
 
 }  // namespace esphome::elements

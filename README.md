@@ -94,23 +94,18 @@ All elements support the following triggers out-of-the-box:
 - **on_hide** (Optional, Action): An automation to perform when the element is no longer visible on the display. This can be used to clean up resources or stop actions.
 - **on_complete** (Optional, Action): An automation to perform when the element finishes displaying (supported on elements that can complete, such as scrolling text, composition containers, `timeout`, and `repeat`). Completions also bubble up to parent elements (for example, `sequence` and `random` auto-advance by default when their active child completes).
 
-### Text Elements
+### Text Element
 
-_Displays textual information, labels, or dynamic messages._
+_Displays static or dynamically computed textual information, labels, or messages._
 
-![Text Elements Overview](assets/text.png)
+![Text Element Overview](assets/text.png)
 
-There are three text elements with the following specific configuration variables:
+The `text` element supports either a fixed string or a dynamic lambda (mutually exclusive):
 
-1. `static_text` displays a fixed string:
-   - **text** (Required, string): The string to be displayed. This string remains constant and does not change dynamically.
-2. `dynamic_text` uses a lambda function to generate the string
-   - **lambda** (Required, lambda): A lambda function that returns the string to be displayed. This allows the text to update dynamically based on sensor values, variables, or other changing conditions. The lambda function should return a value of type string, possibly an empty string.
-3. `time_text` uses a format string to display date and time (automatically reports inactive until time is synced):
-   - **time** (Required, ID): The ID of a [time component](https://esphome.io/components/time/index.html). This specifies the source of the time for the clock.
-   - **format** (Required, string): A format string that defines how the date and time should be displayed. This string uses format specifiers (e.g., `%Y` for year, `%m` for month, `%H` for hour) as defined by the C `strftime` function.
+- **text** (Optional, string): Fixed string to be displayed (can be omitted when updated at runtime via `id(...).set_text(...)`).
+- **lambda** (Optional, lambda): Lambda function returning `std::string` (`TextElement& element`). Return an empty string when no content should be displayed (the element reports inactive and is skipped by selection elements).
 
-All text elements support ESPHome bitmap fonts, bundled `sdf_fonts:` FreeType atlases, or the built-in analytic vector `stroke` font (`font: stroke`), with the following configuration variables:
+The `text` element supports ESPHome bitmap fonts, bundled `sdf_fonts:` FreeType atlases, or the built-in analytic vector `stroke` font (`font: stroke`), with the following configuration variables:
 
 - **font** (Required, ID or `stroke`): The font ID (an ESPHome `font` component ID, an `sdf_fonts` ID declared on `elements`, or `"stroke"` for the built-in zero-atlas vector SDF font).
 - **font_size** (Optional, float): Target em height in pixels (`>= 1.0`, scaling SDF/stroke fonts cleanly across display resolutions).
@@ -136,7 +131,7 @@ All text elements support ESPHome bitmap fonts, bundled `sdf_fonts:` FreeType at
 The following example scrolls the string "Hello World" over the display:
 
 ```yaml
-type: static_text
+type: text
 font: font_roboto_sdf
 font_size: 10
 scroll_mode: LEFT_TO_RIGHT
@@ -156,7 +151,7 @@ elements:
       atlas_size: 24
       spread: 4
   element:
-    type: static_text
+    type: text
     font: font_roboto_sdf
     font_size: 11
     color_scheme:
@@ -178,7 +173,7 @@ elements:
 The following example displays a dynamic sensor value:
 
 ```yaml
-type: dynamic_text
+type: text
 font: font_roboto_sdf
 font_size: 10
 lambda: |-
@@ -189,14 +184,15 @@ lambda: |-
   return "";
 ```
 
-The following example displays the current time:
+The following example displays the current time (returning empty until time is synced):
 
 ```yaml
-type: time_text
-time: current_time
+type: text
 font: font_roboto_sdf
 font_size: 10
-format: "%H:%M:%S"
+lambda: |-
+  auto t = id(current_time).now();
+  return t.is_valid() ? t.strftime("%H:%M:%S") : "";
 ```
 
 ### Image Element
@@ -490,17 +486,18 @@ type: flex
 direction: column
 gap: 1
 elements:
-  - type: static_text
+  - type: text
     flex_basis: 10
     font: font_roboto_sdf
     font_size: 9
     text: "Time"
-  - type: time_text
+  - type: text
     flex: 2
-    time: current_time
     font: font_roboto_sdf
     font_size: 12
-    format: "%H:%M"
+    lambda: |-
+      auto t = id(current_time).now();
+      return t.is_valid() ? t.strftime("%H:%M") : "";
 ```
 
 ### Selection Elements

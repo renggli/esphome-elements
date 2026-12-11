@@ -99,7 +99,7 @@ elements:
                 - type: timeout
                   duration: 10s
                   element: &hud_label
-                    type: static_text
+                    type: text
                     font: font_roboto_sdf
                     font_size: 7.5
                     outline_color: "#000000"
@@ -124,7 +124,7 @@ elements:
                   duration: 10s
                   element: { <<: *hud_label, text: "DARKEN" }
 
-            - type: dynamic_text
+            - type: text
               flex: 1
               font: font_roboto_sdf
               font_size: 7.5

@@ -1,5 +1,5 @@
 # Text & Fonts showcase integrating Google Fonts SDF atlases (Roboto, Roboto Mono,
-# Roboto Condensed) and built-in StrokeFont, static_text, dynamic_text, time_text,
+# Roboto Condensed) and built-in StrokeFont, unified text (static & lambda),
 # all 5 ScrollMode values, overflow pause, anchor/align, all 5 GradientDirection values,
 # outlines, and glows cleanly on standalone hardware.
 
@@ -64,7 +64,7 @@ elements:
                 type: vertical
                 gap: 1
                 elements:
-                  - type: static_text
+                  - type: text
                     font: font_roboto_sdf
                     font_size: 9
                     scroll_mode: NONE
@@ -76,7 +76,7 @@ elements:
                     outline_color: "#040a18"
                     outline_width: 0.55
                     text: "21.4°C"
-                  - type: static_text
+                  - type: text
                     font: font_roboto_sdf
                     font_size: 9
                     color: "#e6f4ff"
@@ -84,7 +84,7 @@ elements:
                     outline_width: 0.45
                     text: "Zürich"
 
-      # Fixed header + growing body (flex column with live time_text)
+      # Fixed header + growing body (flex column with live clock lambda)
       - type: timeout
         duration: 6s
         element:
@@ -97,7 +97,7 @@ elements:
               elements:
                 - type: rectangle
                   fill: "#1565c0"
-                - type: static_text
+                - type: text
                   font: font_roboto_sdf
                   font_size: 9
                   color: "#ffffff"
@@ -107,27 +107,29 @@ elements:
               elements:
                 - type: rectangle
                   fill: "#0d1b2a"
-                - type: time_text
-                  time: current_time
+                - type: text
                   font: font_roboto_sdf
                   font_size: 11
                   color: "#00e5ff"
-                  format: "%H:%M"
+                  lambda: |-
+                    auto t = id(current_time).now();
+                    return t.is_valid() ? t.strftime("%H:%M") : "";
 
-      # 2. Roboto Mono tabular digits (time_text + dynamic_text uptime)
+      # 2. Roboto Mono tabular digits (clock lambda + uptime lambda)
       - type: timeout
         duration: 6s
         element:
           type: vertical
           gap: 2
           elements:
-            - type: time_text
-              time: current_time
+            - type: text
               font: font_roboto_mono_sdf
               font_size: 9
               color: "#69f0ae"
-              format: "%H:%M"
-            - type: dynamic_text
+              lambda: |-
+                auto t = id(current_time).now();
+                return t.is_valid() ? t.strftime("%H:%M") : "";
+            - type: text
               font: font_roboto_mono_sdf
               font_size: 9
               color: "#90caf9"
@@ -142,14 +144,14 @@ elements:
           type: vertical
           gap: 2
           elements:
-            - type: static_text
+            - type: text
               font: font_roboto_condensed_sdf
               font_size: 7.5
               color: "#ffffff"
               scroll_mode: LEFT_TO_RIGHT
               scroll_overflow_only: true
               text: "Dec 2026"
-            - type: static_text
+            - type: text
               font: font_roboto_condensed_sdf
               font_size: 7.5
               color: "#ce93d8"
@@ -165,7 +167,7 @@ elements:
           type: vertical
           gap: 1
           elements:
-            - type: static_text
+            - type: text
               font: stroke
               font_size: 11
               color: "#00e5ff"
@@ -173,7 +175,7 @@ elements:
               glow_radius: 2.5
               glow_alpha: 0.7
               text: "HI!"
-            - type: static_text
+            - type: text
               font: stroke
               font_size: 9
               color: "#ffd54f"
@@ -188,7 +190,7 @@ elements:
           type: vertical
           gap: 2
           elements:
-            - type: static_text
+            - type: text
               font: font_roboto_sdf
               font_size: 9
               weight: 0.15
@@ -196,7 +198,7 @@ elements:
               background_color: "#0b192c"
               color: "#ffffff"
               text: "BOLD"
-            - type: static_text
+            - type: text
               font: font_roboto_sdf
               font_size: 11
               color: "#ffab40"
@@ -218,14 +220,14 @@ elements:
             - type: vertical
               gap: 2
               elements:
-                - type: static_text
+                - type: text
                   font: font_roboto_condensed_sdf
                   font_size: 7.5
                   color: "#ffffff"
                   outline_color: "#040a18"
                   outline_width: 0.55
                   text: "OUTLINE"
-                - type: static_text
+                - type: text
                   font: font_roboto_mono_sdf
                   font_size: 11
                   color: "#80d8ff"
@@ -240,21 +242,21 @@ elements:
         element:
           type: overlay
           elements:
-            - type: static_text
+            - type: text
               font: font_roboto_condensed_sdf
               font_size: 7.5
               anchor: { offset: { x: 1, y: 1 }, fraction: { x: 0.0, y: 0.0 } }
               align: TOP_LEFT
               color: "#80cbc4"
               text: "TOP"
-            - type: static_text
+            - type: text
               font: font_roboto_condensed_sdf
               font_size: 7.5
               anchor: { fraction: { x: 0.5, y: 0.5 } }
               align: CENTER
               color: "#ffffff"
               text: "CENTER"
-            - type: static_text
+            - type: text
               font: font_roboto_condensed_sdf
               font_size: 7.5
               anchor: { offset: { x: -1, y: -1 }, fraction: { x: 1.0, y: 1.0 } }
@@ -269,7 +271,7 @@ elements:
           type: vertical
           gap: 2
           elements:
-            - type: static_text
+            - type: text
               font: font_roboto_sdf
               font_size: 11
               color_scheme:
@@ -278,7 +280,7 @@ elements:
               scroll_mode: LEFT_TO_RIGHT
               scroll_speed: 16
               text: "LEFT TO RIGHT"
-            - type: static_text
+            - type: text
               font: font_roboto_mono_sdf
               font_size: 9
               color_scheme:
@@ -294,7 +296,7 @@ elements:
       - type: timeout
         duration: 4s
         element:
-          type: static_text
+          type: text
           font: font_roboto_sdf
           font_size: 11
           color_scheme:
@@ -310,7 +312,7 @@ elements:
       - type: timeout
         duration: 4s
         element:
-          type: static_text
+          type: text
           font: font_roboto_sdf
           font_size: 9
           color_scheme:
@@ -324,7 +326,7 @@ elements:
       - type: vertical
         gap: 2
         elements:
-          - type: static_text
+          - type: text
             font: font_roboto_sdf
             font_size: 9
             weight: 0.12
@@ -338,7 +340,7 @@ elements:
             scroll_overflow_only: true
             scroll_overflow_pause: 4s
             text: "SHORT"
-          - type: static_text
+          - type: text
             font: font_roboto_sdf
             font_size: 9
             color: "#b0bec5"

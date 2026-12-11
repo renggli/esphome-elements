@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "element.h"
-#include "esphome/components/time/real_time_clock.h"
 
 namespace esphome::elements {
 
@@ -19,13 +18,36 @@ enum class ScrollMode : std::uint8_t {
   TOP_TO_BOTTOM,
 };
 
-/// Abstract base class for all text-based elements.
+/// Text element that displays a static or dynamically computed string.
 class TextElement : public Element {
  public:
   using Element::Element;
 
-  /// Returns the text to display. Subclasses provide the content.
-  virtual std::string get_text() = 0;
+  const char* get_type_name() const override { return "text"; }
+
+  void set_text(std::string text) {
+    auto guard = lock_component_();
+    lambda_ = nullptr;
+    if (text_ != text) {
+      text_ = std::move(text);
+      has_measured_extent_ = false;
+      request_measurement_ = true;
+    }
+    invalidate_text_cache_();
+  }
+  void set_lambda(std::function<std::string(TextElement&)> lambda) {
+    auto guard = lock_component_();
+    lambda_ = std::move(lambda);
+    if (!lambda_ && !text_.empty()) {
+      text_.clear();
+      has_measured_extent_ = false;
+      request_measurement_ = true;
+    }
+    invalidate_text_cache_();
+  }
+
+  /// Returns the current text to display.
+  std::string get_text();
 
   void set_font(const TextFont* font) {
     auto guard = lock_component_();
@@ -145,8 +167,8 @@ class TextElement : public Element {
   void on_hide() override;
 
  protected:
-  virtual bool is_text_dynamic_() const { return true; }
-  void refresh_text_(uint32_t frame_time, bool cache_result);
+  bool is_dynamic_() const { return static_cast<bool>(lambda_); }
+  void refresh_text_(uint32_t frame_time);
   void invalidate_text_cache_() {
     text_cached_ = false;
     has_measured_overflow_ = false;
@@ -182,6 +204,7 @@ class TextElement : public Element {
   uint32_t static_start_time_ = 0;
 
   std::string text_;
+  std::function<std::string(TextElement&)> lambda_;
   bool text_cached_ = false;
   uint32_t text_cache_frame_ = 0;
   bool request_measurement_ = true;
@@ -191,69 +214,6 @@ class TextElement : public Element {
   Vec2 measured_extent_{};
   TextMetrics measured_metrics_{};
   Align measured_align_ = Align::CENTER;
-};
-
-/// Text element that displays a fixed string.
-class StaticTextElement : public TextElement {
- public:
-  using TextElement::TextElement;
-
-  const char* get_type_name() const override { return "static_text"; }
-
-  void set_text(std::string text) {
-    auto guard = lock_component_();
-    text_ = std::move(text);
-    invalidate_text_cache_();
-  }
-  std::string get_text() override;
-
- protected:
-  bool is_text_dynamic_() const override { return false; }
-  std::string text_;
-};
-
-/// Text element that uses a lambda to generate text dynamically.
-class DynamicTextElement : public TextElement {
- public:
-  using TextElement::TextElement;
-
-  const char* get_type_name() const override { return "dynamic_text"; }
-
-  std::string get_text() override;
-
-  void set_lambda(std::function<std::string(DynamicTextElement&)> lambda) {
-    auto guard = lock_component_();
-    lambda_ = std::move(lambda);
-    invalidate_text_cache_();
-  }
-
- protected:
-  std::function<std::string(DynamicTextElement&)> lambda_;
-};
-
-/// Text element that displays the current time using a format string.
-class TimeTextElement : public TextElement {
- public:
-  using TextElement::TextElement;
-
-  const char* get_type_name() const override { return "time_text"; }
-
-  std::string get_text() override;
-
-  void set_time(time::RealTimeClock* time) {
-    auto guard = lock_component_();
-    time_ = time;
-    invalidate_text_cache_();
-  }
-  void set_format(std::string format) {
-    auto guard = lock_component_();
-    format_ = std::move(format);
-    invalidate_text_cache_();
-  }
-
- protected:
-  time::RealTimeClock* time_ = nullptr;
-  std::string format_;
 };
 
 }  // namespace esphome::elements

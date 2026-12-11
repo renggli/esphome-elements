@@ -200,7 +200,7 @@ class SdfFontTests(unittest.TestCase):
                     }
                 ],
                 "element": {
-                    "type": "static_text",
+                    "type": "text",
                     "id": "txt_el",
                     "font": "sdf_comp",
                     "text": "A",

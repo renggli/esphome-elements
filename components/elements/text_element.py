@@ -1,6 +1,5 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import time
 from esphome.const import CONF_ID
 
 from . import shared
@@ -18,7 +17,6 @@ CONF_COLOR_DIRECTION = "color_direction"
 CONF_COLOR_SCHEME = "color_scheme"
 CONF_FONT = "font"
 CONF_FONT_SIZE = "font_size"
-CONF_FORMAT = "format"
 CONF_GLOW_ALPHA = "glow_alpha"
 CONF_GLOW_COLOR = "glow_color"
 CONF_GLOW_RADIUS = "glow_radius"
@@ -31,7 +29,6 @@ CONF_SCROLL_OVERFLOW_ONLY = "scroll_overflow_only"
 CONF_SCROLL_OVERFLOW_PAUSE = "scroll_overflow_pause"
 CONF_SCROLL_SPEED = "scroll_speed"
 CONF_TEXT = "text"
-CONF_TIME = "time"
 CONF_WEIGHT = "weight"
 
 
@@ -52,36 +49,52 @@ SCROLL_MODE = {
     "TOP_TO_BOTTOM": ScrollMode.TOP_TO_BOTTOM,
 }
 
-# Abstract Text Element
+# Text Element
 
 TextElement = shared.elements_ns.class_("TextElement", element.Element)
+TextElementRef = TextElement.operator("ref")
 
-TEXT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
-    {
-        cv.Required(CONF_FONT): validate_font_ref,
-        cv.Optional(CONF_COLOR, default="#ffffff"): color.COLOR_SCHEMA,
-        cv.Optional(CONF_COLOR_SCHEME): color.COLOR_SCHEME_SCHEMA,
-        cv.Optional(CONF_COLOR_DIRECTION, default="HORIZONTAL"): cv.enum(
-            rectangle_element.GRADIENT_DIRECTION, upper=True, space="_"
-        ),
-        cv.Optional(CONF_BACKGROUND_COLOR): color.COLOR_SCHEMA,
-        cv.Optional(CONF_FONT_SIZE): shared.finite_float_range(min=1.0),
-        cv.Optional(CONF_WEIGHT): cv.float_range(min=-4.0, max=4.0),
-        cv.Optional(CONF_LETTER_SPACING): cv.float_range(min=-8.0, max=16.0),
-        cv.Optional(CONF_OUTLINE_COLOR): color.COLOR_SCHEMA,
-        cv.Optional(CONF_OUTLINE_WIDTH): cv.float_range(min=0.0, max=8.0),
-        cv.Optional(CONF_GLOW_COLOR): color.COLOR_SCHEMA,
-        cv.Optional(CONF_GLOW_RADIUS): cv.float_range(min=0.0, max=16.0),
-        cv.Optional(CONF_GLOW_ALPHA): cv.float_range(min=0.0, max=1.0),
-        cv.Optional(CONF_ANCHOR, default={}): geometry.anchor_schema(),
-        cv.Optional(CONF_ALIGN, default="CENTER"): cv.enum(
-            geometry.ALIGN, upper=True, space="_"
-        ),
-        cv.Optional(CONF_SCROLL_MODE): cv.enum(SCROLL_MODE, upper=True, space="_"),
-        cv.Optional(CONF_SCROLL_SPEED): shared.finite_float_range(min=0.0),
-        cv.Optional(CONF_SCROLL_OVERFLOW_ONLY, default=False): cv.boolean,
-        cv.Optional(CONF_SCROLL_OVERFLOW_PAUSE): cv.positive_time_period_milliseconds,
-    }
+
+def _validate_text(config):
+    if CONF_TEXT in config and CONF_LAMBDA in config:
+        raise cv.Invalid("Cannot specify both 'text' and 'lambda'")
+    return config
+
+
+TEXT_ELEMENT_SCHEMA = cv.All(
+    element.ELEMENT_SCHEMA.extend(
+        {
+            cv.GenerateID(CONF_ID): cv.declare_id(TextElement),
+            cv.Required(CONF_FONT): validate_font_ref,
+            cv.Optional(CONF_TEXT): cv.string,
+            cv.Optional(CONF_LAMBDA): cv.returning_lambda,
+            cv.Optional(CONF_COLOR, default="#ffffff"): color.COLOR_SCHEMA,
+            cv.Optional(CONF_COLOR_SCHEME): color.COLOR_SCHEME_SCHEMA,
+            cv.Optional(CONF_COLOR_DIRECTION, default="HORIZONTAL"): cv.enum(
+                rectangle_element.GRADIENT_DIRECTION, upper=True, space="_"
+            ),
+            cv.Optional(CONF_BACKGROUND_COLOR): color.COLOR_SCHEMA,
+            cv.Optional(CONF_FONT_SIZE): shared.finite_float_range(min=1.0),
+            cv.Optional(CONF_WEIGHT): cv.float_range(min=-4.0, max=4.0),
+            cv.Optional(CONF_LETTER_SPACING): cv.float_range(min=-8.0, max=16.0),
+            cv.Optional(CONF_OUTLINE_COLOR): color.COLOR_SCHEMA,
+            cv.Optional(CONF_OUTLINE_WIDTH): cv.float_range(min=0.0, max=8.0),
+            cv.Optional(CONF_GLOW_COLOR): color.COLOR_SCHEMA,
+            cv.Optional(CONF_GLOW_RADIUS): cv.float_range(min=0.0, max=16.0),
+            cv.Optional(CONF_GLOW_ALPHA): cv.float_range(min=0.0, max=1.0),
+            cv.Optional(CONF_ANCHOR, default={}): geometry.anchor_schema(),
+            cv.Optional(CONF_ALIGN, default="CENTER"): cv.enum(
+                geometry.ALIGN, upper=True, space="_"
+            ),
+            cv.Optional(CONF_SCROLL_MODE): cv.enum(SCROLL_MODE, upper=True, space="_"),
+            cv.Optional(CONF_SCROLL_SPEED): shared.finite_float_range(min=0.0),
+            cv.Optional(CONF_SCROLL_OVERFLOW_ONLY, default=False): cv.boolean,
+            cv.Optional(
+                CONF_SCROLL_OVERFLOW_PAUSE
+            ): cv.positive_time_period_milliseconds,
+        }
+    ),
+    _validate_text,
 )
 
 
@@ -96,6 +109,15 @@ async def text_element_to_code(config, component, parent):
     elif conf is not None:
         value = await cg.get_variable(conf)
         cg.add(var.set_font(value))
+    if CONF_TEXT in config:
+        cg.add(var.set_text(config[CONF_TEXT]))
+    if conf := config.get(CONF_LAMBDA):
+        value = await cg.process_lambda(
+            conf,
+            [(TextElementRef, "element")],
+            return_type=cg.std_string,
+        )
+        cg.add(var.set_lambda(value))
     if conf := config.get(CONF_COLOR):
         value = await color.color_to_code(conf)
         cg.add(var.set_color(value))
@@ -138,81 +160,4 @@ async def text_element_to_code(config, component, parent):
     return var
 
 
-# Static Text Element
-
-StaticTextElement = shared.elements_ns.class_("StaticTextElement", TextElement)
-
-STATIC_TEXT_ELEMENT_SCHEMA = TEXT_ELEMENT_SCHEMA.extend(
-    {
-        cv.GenerateID(CONF_ID): cv.declare_id(StaticTextElement),
-        cv.Optional(CONF_TEXT): cv.string,
-    }
-)
-
-
-async def static_text_element_to_code(config, component, parent):
-    var = await text_element_to_code(config, component, parent)
-    if conf := config.get(CONF_TEXT):
-        cg.add(var.set_text(conf))
-    return var
-
-
-element_registry.register_element(
-    "static_text", STATIC_TEXT_ELEMENT_SCHEMA, static_text_element_to_code
-)
-
-# Dynamic Text Element
-
-DynamicTextElement = shared.elements_ns.class_("DynamicTextElement", TextElement)
-DynamicTextRef = DynamicTextElement.operator("ref")
-
-DYNAMIC_TEXT_ELEMENT_SCHEMA = TEXT_ELEMENT_SCHEMA.extend(
-    {
-        cv.GenerateID(CONF_ID): cv.declare_id(DynamicTextElement),
-        cv.Required(CONF_LAMBDA): cv.returning_lambda,
-    }
-)
-
-
-async def dynamic_text_element_to_code(config, component, parent):
-    var = await text_element_to_code(config, component, parent)
-    if conf := config.get(CONF_LAMBDA):
-        value = await cg.process_lambda(
-            conf,
-            [(DynamicTextRef, "element")],
-            return_type=cg.std_string,
-        )
-        cg.add(var.set_lambda(value))
-    return var
-
-
-element_registry.register_element(
-    "dynamic_text", DYNAMIC_TEXT_ELEMENT_SCHEMA, dynamic_text_element_to_code
-)
-
-# Time Text Element
-
-TimeTextElement = shared.elements_ns.class_("TimeTextElement", TextElement)
-
-TIME_TEXT_ELEMENT_SCHEMA = TEXT_ELEMENT_SCHEMA.extend(
-    {
-        cv.GenerateID(CONF_ID): cv.declare_id(TimeTextElement),
-        cv.Required(CONF_TIME): cv.use_id(time.RealTimeClock),
-        cv.Optional(CONF_FORMAT, default="%H:%M:%S"): cv.string,
-    }
-)
-
-
-async def time_text_element_to_code(config, component, parent):
-    var = await text_element_to_code(config, component, parent)
-    if conf := config.get(CONF_TIME):
-        value = await cg.get_variable(conf)
-        cg.add(var.set_time(value))
-    if conf := config.get(CONF_FORMAT):
-        cg.add(var.set_format(conf))
-    return var
-
-
-element_registry.register_element(
-    "time_text", TIME_TEXT_ELEMENT_SCHEMA, time_text_element_to_code
-)
+element_registry.register_element("text", TEXT_ELEMENT_SCHEMA, text_element_to_code)

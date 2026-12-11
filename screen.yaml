@@ -100,21 +100,22 @@ elements:
             type: vertical
             gap: 12
             elements:
-              - type: time_text
-                time: current_time
+              - type: text
                 font: font_roboto_sdf
                 font_size: 52
                 weight: 0.5
                 color: orange_bright
-                format: "%a %e" # abbr weekday name, day of month
-              - type: time_text
-                time: current_time
+                lambda: |-
+                  auto t = id(current_time).now();
+                  return t.is_valid() ? t.strftime("%a %e") : "";  // abbr weekday name, day of month
+              - type: text
                 font: font_roboto_sdf
                 font_size: 46
                 color: aluminum_bright
-                format: "%b %Y" # abbr month name, year
-              - type: time_text
-                time: current_time
+                lambda: |-
+                  auto t = id(current_time).now();
+                  return t.is_valid() ? t.strftime("%b %Y") : "";  // abbr month name, year
+              - type: text
                 font: font_roboto_sdf
                 font_size: 68
                 weight: 0.8
@@ -124,7 +125,9 @@ elements:
                   to: "#ad7fa8"
                 outline_color: "#000000"
                 outline_width: 1.5
-                format: "%H:%M:%S"
+                lambda: |-
+                  auto t = id(current_time).now();
+                  return t.is_valid() ? t.strftime("%H:%M:%S") : "";
       # Analog Clock
       - type: timeout
         duration: 10s

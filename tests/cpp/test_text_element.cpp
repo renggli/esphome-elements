@@ -9,7 +9,8 @@
 namespace esphome::elements::test {
 
 TEST(TextElement, VariantsActiveAndContent) {
-  StaticTextElement st(nullptr, nullptr);
+  TextElement st(nullptr, nullptr);
+  EXPECT_EQ(std::string(st.get_type_name()), "text");
   EXPECT_FALSE(st.is_active());
   st.set_text("Hello");
   EXPECT_TRUE(st.is_active());
@@ -17,41 +18,33 @@ TEST(TextElement, VariantsActiveAndContent) {
   EXPECT_FALSE(st.can_complete());
 
   int counter = 0;
-  DynamicTextElement dt(nullptr, nullptr);
-  dt.set_lambda([&](DynamicTextElement&) {
+  TextElement dt(nullptr, nullptr);
+  dt.set_lambda([&](TextElement&) {
     return ++counter > 1 ? std::string("Dynamic") : std::string("");
   });
   EXPECT_FALSE(dt.is_active());
   EXPECT_TRUE(dt.is_active());
   EXPECT_EQ(dt.get_text(), "Dynamic");
 
-  time::RealTimeClock rtc;
-  ESPTime t;
-  t.hour = 14;
-  t.minute = 5;
-  t.second = 9;
-  rtc.set_time(t);
-  TimeTextElement tt(nullptr, nullptr);
-  EXPECT_FALSE(tt.is_active());
-  EXPECT_EQ(tt.get_text(), "");
+  // Switching a single TextElement between static text and lambda clears stale
+  // state.
+  st.set_lambda([](TextElement&) { return std::string("FromLambda"); });
+  EXPECT_TRUE(st.is_active());
+  EXPECT_EQ(st.get_text(), "FromLambda");
 
-  ESPTime invalid_time;
-  invalid_time.valid = false;
-  rtc.set_time(invalid_time);
-  tt.set_time(&rtc);
-  tt.set_format("%H:%M:%S");
-  EXPECT_FALSE(tt.is_active());
-  EXPECT_EQ(tt.get_text(), "");
+  st.set_text("BackToStatic");
+  EXPECT_TRUE(st.is_active());
+  EXPECT_EQ(st.get_text(), "BackToStatic");
 
-  rtc.set_time(t);
-  EXPECT_TRUE(tt.is_active());
-  EXPECT_EQ(tt.get_text(), "14:05:09");
+  st.set_lambda(nullptr);
+  EXPECT_FALSE(st.is_active());
+  EXPECT_EQ(st.get_text(), "");
 }
 
 TEST(TextElement, StaticDrawPlacementAndClipping) {
   TestCanvas canvas(32, 32);
   MockFont font(6, 8);
-  StaticTextElement st(nullptr, nullptr);
+  TextElement st(nullptr, nullptr);
   st.set_font(&font);
   st.set_color(Color(10, 200, 30));
   st.set_background_color(Color(1, 2, 3));
@@ -82,7 +75,7 @@ TEST(TextElement, ScrollingFourDirectionsAndCompletion) {
   for (ScrollMode mode : modes) {
     TestCanvas canvas(24, 16);
     MockFont font(6, 8);
-    StaticTextElement st(nullptr, nullptr);
+    TextElement st(nullptr, nullptr);
     st.set_font(&font);
     st.set_scroll_mode(mode);
     st.set_scroll_speed(20.0f);  // 20 px/sec -> 1 px per 50ms
@@ -123,7 +116,7 @@ TEST(TextElement, ScrollingFourDirectionsAndCompletion) {
 TEST(TextElement, ReadOnlyDrawDoesNotAdvanceScrollOrComplete) {
   TestCanvas canvas(24, 16);
   MockFont font(6, 8);
-  StaticTextElement st(nullptr, nullptr);
+  TextElement st(nullptr, nullptr);
   st.set_font(&font);
   st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
   st.set_scroll_speed(20.0f);
@@ -155,7 +148,7 @@ TEST(TextElement, ScrollOverflowOnlySkipsShortAndScrollsLong) {
   // configured anchor/align and never completes when pause == 0.
   {
     TestCanvas canvas(24, 16);
-    StaticTextElement st(nullptr, nullptr);
+    TextElement st(nullptr, nullptr);
     st.set_font(&font);
     st.set_anchor({.offset = {0, 0}, .fraction = {0.5f, 0.5f}});
     st.set_align(Align::CENTER);
@@ -189,7 +182,7 @@ TEST(TextElement, ScrollOverflowOnlySkipsShortAndScrollsLong) {
   {
     TestCanvas canvas(24, 16);
     font.draw_calls.clear();
-    StaticTextElement st(nullptr, nullptr);
+    TextElement st(nullptr, nullptr);
     st.set_font(&font);
     st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
     st.set_scroll_speed(20.0f);
@@ -221,7 +214,7 @@ TEST(TextElement, ScrollOverflowOnlySkipsShortAndScrollsLong) {
 
   // Vertical overflow check uses bounds.h against font height (8px).
   {
-    StaticTextElement st(nullptr, nullptr);
+    TextElement st(nullptr, nullptr);
     st.set_font(&font);
     st.set_scroll_mode(ScrollMode::BOTTOM_TO_TOP);
     st.set_scroll_speed(20.0f);
@@ -245,7 +238,7 @@ TEST(TextElement, ScrollOverflowPauseAndDynamicTransitions) {
   TestCanvas canvas(24, 16);
   MockFont font(6, 8);
   std::string current = "OK";
-  DynamicTextElement dt(nullptr, nullptr);
+  TextElement dt(nullptr, nullptr);
   dt.set_font(&font);
   dt.set_anchor({.offset = {0, 0}, .fraction = {0.5f, 0.5f}});
   dt.set_align(Align::CENTER);
@@ -253,7 +246,7 @@ TEST(TextElement, ScrollOverflowPauseAndDynamicTransitions) {
   dt.set_scroll_speed(20.0f);
   dt.set_scroll_overflow_only(true);
   dt.set_scroll_overflow_pause(2000);
-  dt.set_lambda([&](DynamicTextElement&) { return current; });
+  dt.set_lambda([&](TextElement&) { return current; });
 
   int completed = 0;
   dt.add_on_complete_callback([&](Element*) { completed++; });
@@ -299,9 +292,9 @@ TEST(TextElement, PerFrameTextCacheDeduplicatesEvaluations) {
   MockFont font(6, 8);
   int eval_count = 0;
 
-  DynamicTextElement dt(nullptr, nullptr);
+  TextElement dt(nullptr, nullptr);
   dt.set_font(&font);
-  dt.set_lambda([&](DynamicTextElement&) {
+  dt.set_lambda([&](TextElement&) {
     eval_count++;
     return std::string("42");
   });
@@ -328,7 +321,7 @@ TEST(TextElement, PerFrameTextCacheDeduplicatesEvaluations) {
 TEST(TextElement, ScrollWorksAtZeroMillisAndAcrossRollover) {
   TestCanvas canvas(24, 16);
   MockFont font(6, 8);
-  StaticTextElement st(nullptr, nullptr);
+  TextElement st(nullptr, nullptr);
   st.set_font(&font);
   st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
   st.set_scroll_speed(20.0f);
@@ -355,12 +348,12 @@ TEST(TextElement, ScrollWorksAtZeroMillisAndAcrossRollover) {
 TEST(TextElement, NullGuardsAndDirectionalExitWithEntryOffset) {
   TestCanvas canvas(24, 16);
   MockFont empty_font(6, 8);
-  StaticTextElement no_font(nullptr, nullptr);
+  TextElement no_font(nullptr, nullptr);
   no_font.set_text("NoFont");
   no_font.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx());
   EXPECT_EQ(empty_font.draw_calls.size(), size_t(0));
 
-  DynamicTextElement no_lambda(nullptr, nullptr);
+  TextElement no_lambda(nullptr, nullptr);
   EXPECT_FALSE(no_lambda.is_active());
   EXPECT_EQ(no_lambda.get_text(), "");
 
@@ -378,7 +371,7 @@ TEST(TextElement, NullGuardsAndDirectionalExitWithEntryOffset) {
   for (const auto& c : cases) {
     TestCanvas cnv(24, 16);
     MockFont font(6, 8);
-    StaticTextElement st(nullptr, nullptr);
+    TextElement st(nullptr, nullptr);
     st.set_font(&font);
     st.set_scroll_mode(c.mode);
     st.set_scroll_speed(20.0f);
@@ -403,7 +396,7 @@ TEST(TextElement, OverflowCanCompleteBeforeDrawZeroSpeedAndEmptyBounds) {
 
   // 1. scroll_overflow_only + pause=0 returns true before first draw so a
   // parent TimeoutElement with min_duration waits instead of aborting early.
-  StaticTextElement st(nullptr, nullptr);
+  TextElement st(nullptr, nullptr);
   st.set_font(&font);
   st.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
   st.set_scroll_speed(20.0f);
@@ -437,7 +430,7 @@ TEST(TextElement, OverflowCanCompleteBeforeDrawZeroSpeedAndEmptyBounds) {
   EXPECT_EQ(timeout_completed, 1);
 
   // 2. Zero scroll speed cannot complete unless non-overflowing pause > 0.
-  StaticTextElement zero_speed(nullptr, nullptr);
+  TextElement zero_speed(nullptr, nullptr);
   zero_speed.set_font(&font);
   zero_speed.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
   zero_speed.set_scroll_speed(0.0f);
@@ -452,7 +445,7 @@ TEST(TextElement, OverflowCanCompleteBeforeDrawZeroSpeedAndEmptyBounds) {
   EXPECT_FALSE(zero_speed.can_complete());
 
   // 3. Empty bounds must not mark text overflowing or reset scroll offset.
-  StaticTextElement empty_guard(nullptr, nullptr);
+  TextElement empty_guard(nullptr, nullptr);
   empty_guard.set_font(&font);
   empty_guard.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
   empty_guard.set_scroll_speed(10.0f);
@@ -470,8 +463,8 @@ TEST(TextElement, OverflowCanCompleteBeforeDrawZeroSpeedAndEmptyBounds) {
 
 TEST(TextElement, SiblingScrollLinesStayPhaseLockedAndStaticCacheRefreshes) {
   MockFont font(6, 8);
-  StaticTextElement short_line(nullptr, nullptr);
-  StaticTextElement long_line(nullptr, nullptr);
+  TextElement short_line(nullptr, nullptr);
+  TextElement long_line(nullptr, nullptr);
   for (auto* line : {&short_line, &long_line}) {
     line->set_font(&font);
     line->set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
@@ -521,8 +514,8 @@ TEST(TextElement, SiblingScrollLinesStayPhaseLockedAndStaticCacheRefreshes) {
   }
   EXPECT_TRUE(saw_wrap);
 
-  // StaticTextElement cache refreshes cleanly on set_text() and on_hide().
-  StaticTextElement cached(nullptr, nullptr);
+  // TextElement cache refreshes cleanly on set_text() and on_hide().
+  TextElement cached(nullptr, nullptr);
   cached.set_font(&font);
   cached.set_text("ONE");
   cached.update_visibility(true);
@@ -548,7 +541,7 @@ TEST(TextElement, StrokeFontStylingAndSubpixelScroll) {
                                      Color(0, 0, 255)};
   const ColorScheme scheme(kStops, 3);
 
-  StaticTextElement el(nullptr, nullptr);
+  TextElement el(nullptr, nullptr);
   el.set_font(&StrokeFont::instance());
   el.set_text("ABC");
   el.set_font_size(10.0f);
@@ -613,7 +606,7 @@ class CountingMockFont : public MockFont {
 TEST(TextElement, ScrollExitWaitsForOutlineAndAvoidsDoubleMeasure) {
   // Part 1: Outlined scrolling text does not report completion while outline is
   // still visible inside bounds.
-  StaticTextElement el(nullptr, nullptr);
+  TextElement el(nullptr, nullptr);
   el.set_font(&StrokeFont::instance());
   el.set_text("I");
   el.set_font_size(10.0f);
@@ -652,7 +645,7 @@ TEST(TextElement, ScrollExitWaitsForOutlineAndAvoidsDoubleMeasure) {
 
   // Part 2: Overflow scroll measures text only once on initial overflow frame.
   CountingMockFont counting_font(6, 8);
-  StaticTextElement ovf(nullptr, nullptr);
+  TextElement ovf(nullptr, nullptr);
   ovf.set_font(&counting_font);
   ovf.set_text("OVERFLOWING_TEXT");
   ovf.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);

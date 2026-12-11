@@ -562,4 +562,46 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
   }
 }
 
+TEST(RectangleElement, RuntimeColorSettersAndClearing) {
+  const Color kDynFill(12, 34, 56);
+  const Color kDynBorder(210, 120, 30);
+
+  RectangleElement rect(nullptr, nullptr);
+  rect.set_fill_scheme(&kTestGradient);
+  rect.set_border_scheme(&kBorderGradient);
+
+  // Runtime color overrides scheme and clears when requested.
+  rect.set_fill_color(kDynFill);
+  rect.set_border_color(kDynBorder);
+  rect.set_border_width(1);
+
+  TestCanvas canvas(8, 8);
+  rect.draw(canvas, Rect<float>{1, 1, 6, 6}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(1, 1), kDynBorder);
+  EXPECT_EQ(canvas.get_pixel(3, 3), kDynFill);
+  EXPECT_EQ(canvas.get_pixel(6, 6), kDynBorder);
+
+  // Rounded corners with solid runtime colors.
+  canvas.clear();
+  rect.set_border_radius(2);
+  rect.draw(canvas, Rect<float>{0, 0, 8, 8}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(4, 4), kDynFill);
+  EXPECT_EQ(canvas.get_pixel(4, 0), kDynBorder);
+
+  // Switching back to scheme clears solid color; clear_fill/clear_border
+  // disable.
+  canvas.clear();
+  rect.set_border_radius(0);
+  rect.set_fill_scheme(&kFillScheme);
+  rect.clear_border();
+  rect.draw(canvas, Rect<float>{1, 1, 4, 4}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(1, 1), kFillColor);
+  EXPECT_EQ(canvas.get_pixel(4, 4), kFillColor);
+
+  canvas.clear();
+  rect.clear_fill();
+  rect.draw(canvas, Rect<float>{1, 1, 4, 4}, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
+}
+
 }  // namespace esphome::elements::test

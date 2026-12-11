@@ -4,6 +4,7 @@ from . import component
 from . import (
     animation_3d,
     animation_element,
+    bar_element,
     clock_element,
     container_element,
     delegate_element,

@@ -10,7 +10,7 @@ Authoritative guide for coding agents working in this repository. Keep documenta
 - **Format C++ code**: `./bin/format.sh` (runs `clang-format -i` across `components/` and `tests/cpp/`).
 - **Verify zero `double` usage**: `rg -n '\bdouble\b' components/elements/*.h components/elements/*.cpp` (must return 0 matches).
 - **Check code duplication**: `npx --yes jscpd components/elements --ignore "**/animation_data.py" --min-lines 6 --min-tokens 40`.
-- **Regenerate element preview sheets**: `./bin/export_previews.py` (renders `assets/text.png`, `assets/image.png`, `assets/weather.png`, `assets/clock.png`, `assets/animations.png`, `assets/shapes.png`, `assets/rectangles.png`, `assets/custom.png`, `assets/composition.png`, `assets/transitions.png`, and `assets/delegates.png`). Re-run after visual/rendering changes and verify whether `git diff assets/` matches intent.
+- **Regenerate element preview sheets**: `./bin/export_previews.py` (renders `assets/text.png`, `assets/image.png`, `assets/weather.png`, `assets/clock.png`, `assets/animations.png`, `assets/shapes.png`, `assets/rectangles.png`, `assets/bars.png`, `assets/custom.png`, `assets/composition.png`, `assets/transitions.png`, and `assets/delegates.png`). Re-run after visual/rendering changes and verify whether `git diff assets/` matches intent.
 - **Compile firmware configs**: `esphome compile <config.yaml>` (`elements.yaml`, `screen.yaml`, `example_text.yaml`, `example_composition.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_weather.yaml`).
 - **Blender mesh inspection export**: `./bin/export_blender.py` (writes `build/shapes.blend`).
 - **CI**: `.github/workflows/ci.yml` runs `./bin/test.sh python`, `./bin/test.sh cpp`, and the firmware matrix build.
@@ -85,11 +85,18 @@ When implementing or modifying elements, animations, typography, or transitions,
 - Validate fixed-width Flash struct bounds in Python during codegen (for example `uint8_t`/`int16_t` glyph limits in `font.py` and `uint8_t`/`uint16_t` mesh counts in `animation_3d.py`).
 - Build triggers/automations in deferred `CORE.add_job(..., CoroPriority.AUTOMATION)` jobs so sibling/forward element IDs resolve regardless of YAML declaration order.
 
+### 8. Visual Contrast & LED Matrix Readability
+
+- **Always maintain high foreground-to-background contrast** on every screen and element, especially on emissive 32×32 RGB LED matrices where bright pixels bloom into adjacent pixels:
+  - **Never place white or light text/icons on bright or mid-to-high luminance fills** (such as yellow, orange, cyan, light green, pink, or bright red — white washes out and becomes illegible).
+  - Prefer **pure black (`#000000`) or very dark tinted backdrops** (deep navy `#051633`, dark crimson `#360a0f`, dark teal `#04242b`, dark olive `#112407`, dark amber `#241800`, luminance `< 15%`) behind bright or white foregrounds, **or** solid black (`#000000`) foregrounds on bright accent badges.
+  - On emissive RGB LEDs, any foreground with a full R, G, or B channel (`#ff0000`, `#00ff00`, `#0000ff`, or combinations thereof) is strongly visible on `#000000`; avoid only genuinely dim low-value foregrounds (all RGB channels low) on dark backgrounds.
+
 ## Key Files
 
 - `components/elements/` — Component Python schemas/codegen (`*.py`) and C++ runtime:
   - Core infra: `mutex.h`, `geometry.h`, `ram_buffer.h`, `color.*`, `fast_math.h`, `sdf.h`, `font.*`, `canvas.*`, `component.*`, `element.*`, `web_server.*`
-  - Elements: `text_element.*`, `image_element.*`, `rectangle_element.*`, `clock_element.*`, `weather_element.*`, `container_element.*`, `select_element.*`, `delegate_element.*`
+  - Elements: `text_element.*`, `image_element.*`, `rectangle_element.*`, `bar_element.*`, `clock_element.*`, `weather_element.*`, `container_element.*`, `select_element.*`, `delegate_element.*`
   - Animations: `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, `animation_3d.*`, `animation_data.py`
 - `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`
 - `tests/` — Parallel `tests/python/test_*.py`, `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`

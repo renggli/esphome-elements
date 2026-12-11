@@ -1,6 +1,6 @@
 # Composition & Canvas primitive showcase covering rectangle (all 5 GradientDirection values),
-# flex (row/column & all 6 JustifyContent modes), padding, overlay, clock, custom SDF Canvas
-# drawing, repeat, and priority elements.
+# bar (continuous, leading tip, vertical, and segmented meters), flex (row/column & all 6
+# JustifyContent modes), padding, overlay, clock, custom SDF Canvas drawing, repeat, and priority.
 
 external_components:
   - source:
@@ -235,3 +235,55 @@ elements:
                     font_size: 7.5
                     color: "#ffffff"
                     text: "REPEAT"
+
+          # 8. Continuous & segmented BarElement showcase
+          - type: timeout
+            duration: 6s
+            element:
+              type: padding
+              all: 2
+              element:
+                type: vertical
+                gap: 2
+                elements:
+                  - type: bar
+                    flex_basis: 4
+                    min: 0
+                    max: 100
+                    value: 72
+                    border_radius: 2
+                    background: "#142638"
+                    tip_color: "#ffffff"
+                    tip_width: 2
+                    fill:
+                      type: gradient
+                      from: "#0d47a1"
+                      to: "#00e5ff"
+                  - type: bar
+                    flex_basis: 4
+                    min: 0
+                    max: 5
+                    value: 4
+                    segments: 5
+                    gap: 1
+                    fill: "#ff9800"
+                    background: "#202024"
+                  - type: horizontal
+                    flex: 1
+                    gap: 2
+                    elements:
+                      - type: bar
+                        direction: vertical
+                        value: 0.85
+                        fill: "#69f0ae"
+                        background: "#102818"
+                      - type: bar
+                        direction: vertical
+                        value: 0.55
+                        fill: "#ffca28"
+                        background: "#282010"
+                      - type: bar
+                        direction: vertical
+                        value: 0.35
+                        fill: "#ff5252"
+                        background: "#281010"

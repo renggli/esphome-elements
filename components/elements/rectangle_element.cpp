@@ -4,38 +4,46 @@
 
 namespace esphome::elements {
 
+namespace {
+
+Paint resolve_paint(const ColorScheme* scheme, const std::optional<Color>& col,
+                    GradientDirection dir, const Rect<float>& bounds) {
+  if (scheme != nullptr) {
+    return Paint::gradient(scheme, dir, bounds);
+  }
+  if (col.has_value()) {
+    return Paint::solid(*col);
+  }
+  return Paint();
+}
+
+}  // namespace
+
 void RectangleElement::draw(Canvas& canvas, const Rect<float>& bounds,
                             const FrameContext& /*ctx*/) {
   if (bounds.empty() || !canvas.is_visible(bounds)) {
     return;
   }
 
-  const ColorScheme* active_border =
-      (border_scheme_ != nullptr && border_width_ > 0) ? border_scheme_
-                                                       : nullptr;
-  const ColorScheme* active_fill = fill_scheme_;
-  if (active_fill == nullptr && active_border == nullptr) {
+  const bool has_border = border_width_ > 0 && (border_scheme_ != nullptr ||
+                                                border_color_.has_value());
+  const bool has_fill = fill_scheme_ != nullptr || fill_color_.has_value();
+  if (!has_fill && !has_border) {
     return;
   }
 
   const Paint fill_paint =
-      active_fill != nullptr
-          ? Paint::gradient(active_fill, fill_direction_, bounds)
-          : Paint();
+      resolve_paint(fill_scheme_, fill_color_, fill_direction_, bounds);
   const Paint border_paint =
-      active_border != nullptr
-          ? Paint::gradient(active_border, border_direction_, bounds)
-          : Paint();
-  const float bw =
-      active_border != nullptr ? static_cast<float>(border_width_) : 0.0f;
+      resolve_paint(border_scheme_, border_color_, border_direction_, bounds);
+  const float bw = has_border ? static_cast<float>(border_width_) : 0.0f;
 
   if (border_radius_ <= 0) {
-    if (active_border != nullptr &&
-        (2.0f * bw >= bounds.w || 2.0f * bw >= bounds.h)) {
+    if (has_border && (2.0f * bw >= bounds.w || 2.0f * bw >= bounds.h)) {
       canvas.fill_rect(bounds, border_paint);
       return;
     }
-    if (active_border != nullptr) {
+    if (has_border) {
       canvas.fill_rect({bounds.x, bounds.y, bounds.w, bw}, border_paint);
       canvas.fill_rect({bounds.x, bounds.y + bounds.h - bw, bounds.w, bw},
                        border_paint);
@@ -45,7 +53,7 @@ void RectangleElement::draw(Canvas& canvas, const Rect<float>& bounds,
           {bounds.x + bounds.w - bw, bounds.y + bw, bw, bounds.h - 2.0f * bw},
           border_paint);
     }
-    if (active_fill != nullptr) {
+    if (has_fill) {
       canvas.fill_rect({bounds.x + bw, bounds.y + bw, bounds.w - 2.0f * bw,
                         bounds.h - 2.0f * bw},
                        fill_paint);
@@ -55,7 +63,7 @@ void RectangleElement::draw(Canvas& canvas, const Rect<float>& bounds,
 
   const float r = std::min(static_cast<float>(border_radius_),
                            0.5f * std::min(bounds.w, bounds.h));
-  if (active_border == nullptr) {
+  if (!has_border) {
     canvas.fill_rounded_rect(bounds, r, fill_paint);
     return;
   }
@@ -65,7 +73,7 @@ void RectangleElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   const float r_in = std::max(0.0f, r - bw);
-  if (active_fill != nullptr) {
+  if (has_fill) {
     canvas.fill_rounded_rect(bounds, r, border_paint);
     canvas.fill_rounded_rect({bounds.x + bw, bounds.y + bw,
                               bounds.w - 2.0f * bw, bounds.h - 2.0f * bw},

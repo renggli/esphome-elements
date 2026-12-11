@@ -275,6 +275,27 @@ RECTANGLE_GROUPS = [
     ),
 ]
 
+BAR_GROUPS = [
+    (
+        "Continuous Bars",
+        [
+            ("bar_solid", "solid"),
+            ("bar_gradient", "gradient"),
+            ("bar_tip", "leading tip"),
+            ("bar_vertical", "vertical"),
+            ("bar_reversed", "reversed"),
+            ("bar_rounded", "rounded pill"),
+        ],
+    ),
+    (
+        "Segmented Meters",
+        [
+            ("bar_seg_danger", "5-seg danger"),
+            ("bar_seg_grad", "8-seg gradient"),
+        ],
+    ),
+]
+
 CUSTOM_GROUPS = [
     (
         "",
@@ -553,6 +574,9 @@ def generate_cpp_renderer(
     add_palette("cyan_border", "#00e5ff", steps=1)
     add_palette("amber_border", "#ff8f00", steps=1)
     add_palette("navy_fill", "#0d1b2a", steps=1)
+    add_palette("bar_track", "#142638", steps=1)
+    add_palette("bar_seg_bg", "#202026", steps=1)
+    add_palette("bar_danger_orange", "#ff9800", steps=1)
     add_palette("white_solid", "#ffffff", steps=1)
     add_palette("slate_border", "#455a64", steps=1)
     add_palette("flex_red", "#ef5350", steps=1)
@@ -602,6 +626,9 @@ def generate_cpp_renderer(
     for _, items in RECTANGLE_GROUPS:
         for key, _ in items:
             reg(key)
+    for _, items in BAR_GROUPS:
+        for key, _ in items:
+            reg(key)
     for _, items in CUSTOM_GROUPS:
         for key, _ in items:
             reg(key)
@@ -644,6 +671,7 @@ def generate_cpp_renderer(
 #include "animation_sdf.h"
 #include "animation_shader.h"
 #include "animation_simulation.h"
+#include "bar_element.h"
 #include "canvas.h"
 #include "clock_element.h"
 #include "color.h"
@@ -673,6 +701,8 @@ using esphome::Color;
 using esphome::ESPTime;
 using esphome::elements::Align;
 using esphome::elements::Anchor;
+using esphome::elements::BarDirection;
+using esphome::elements::BarElement;
 using esphome::elements::BlackholeAnimationElement;
 using esphome::elements::BlendMode;
 using esphome::elements::Canvas;
@@ -1318,6 +1348,115 @@ void render_rectangle_previews() {{
   }}
 }}
 
+void render_bar_previews() {{
+  auto wrap_h = [](BarElement& b) -> PaddingElement {{
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{12, 2, 12, 2}});
+    pad.set_element(&b);
+    return pad;
+  }};
+  // 1. solid
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_fill_scheme(&kScheme_cyan_solid);
+    b.set_background_scheme(&kScheme_bar_track);
+    b.set_value(0.65f);
+    auto p = wrap_h(b);
+    render_element_once("{out_dir_str}/bar_solid.rgb", p);
+  }}
+  // 2. gradient
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_fill_scheme(&kScheme_grad_cyan_white);
+    b.set_background_scheme(&kScheme_bar_track);
+    b.set_value(0.75f);
+    auto p = wrap_h(b);
+    render_element_once("{out_dir_str}/bar_gradient.rgb", p);
+  }}
+  // 3. leading tip
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_fill_scheme(&kScheme_cyan_solid);
+    b.set_background_scheme(&kScheme_bar_track);
+    b.set_tip_color(Color::WHITE);
+    b.set_tip_width(2.0f);
+    b.set_value(0.68f);
+    auto p = wrap_h(b);
+    render_element_once("{out_dir_str}/bar_tip.rgb", p);
+  }}
+  // 4. vertical
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_direction(BarDirection::VERTICAL);
+    b.set_fill_direction(GradientDirection::VERTICAL);
+    b.set_fill_scheme(&kScheme_grad_amber);
+    b.set_background_scheme(&kScheme_bar_track);
+    b.set_tip_color(Color::WHITE);
+    b.set_tip_width(2.0f);
+    b.set_value(0.70f);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{2, 12, 2, 12}});
+    pad.set_element(&b);
+    render_element_once("{out_dir_str}/bar_vertical.rgb", pad);
+  }}
+  // 5. reversed
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_reverse(true);
+    b.set_fill_scheme(&kScheme_grad_magenta);
+    b.set_background_scheme(&kScheme_bar_track);
+    b.set_tip_color(Color::WHITE);
+    b.set_tip_width(2.0f);
+    b.set_value(0.60f);
+    auto p = wrap_h(b);
+    render_element_once("{out_dir_str}/bar_reversed.rgb", p);
+  }}
+  // 6. rounded pill
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_fill_scheme(&kScheme_grad_cyan);
+    b.set_background_scheme(&kScheme_bar_track);
+    b.set_border_radius(4);
+    b.set_value(0.72f);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{11, 2, 11, 2}});
+    pad.set_element(&b);
+    render_element_once("{out_dir_str}/bar_rounded.rgb", pad);
+  }}
+  // 7. 5-seg danger meter
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(5.0f);
+    b.set_segments(5);
+    b.set_gap(1);
+    b.set_fill_scheme(&kScheme_bar_danger_orange);
+    b.set_background_scheme(&kScheme_bar_seg_bg);
+    b.set_value(3.0f);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{11, 2, 11, 2}});
+    pad.set_element(&b);
+    render_element_once("{out_dir_str}/bar_seg_danger.rgb", pad);
+  }}
+  // 8. 8-seg vertical gradient meter
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_direction(BarDirection::VERTICAL);
+    b.set_fill_direction(GradientDirection::VERTICAL);
+    b.set_min(0.0f);
+    b.set_max(8.0f);
+    b.set_segments(8);
+    b.set_gap(1);
+    b.set_fill_scheme(&kScheme_rainbow_conic);
+    b.set_background_scheme(&kScheme_bar_seg_bg);
+    b.set_value(6.0f);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{2, 10, 2, 10}});
+    pad.set_element(&b);
+    render_element_once("{out_dir_str}/bar_seg_grad.rgb", pad);
+  }}
+}}
+
 void render_custom_previews() {{
   // 1. Default Lissajous curve (warmed up over 1.2s)
   {{
@@ -1672,6 +1811,7 @@ int main() {{
   render_image_previews();
   render_clock_previews();
   render_rectangle_previews();
+  render_bar_previews();
   render_custom_previews();
   render_composition_previews();
   render_transition_previews();
@@ -1708,6 +1848,7 @@ def render_all_via_cpp(
         "components/elements/weather_element.cpp",
         "components/elements/clock_element.cpp",
         "components/elements/rectangle_element.cpp",
+        "components/elements/bar_element.cpp",
         "components/elements/container_element.cpp",
         "components/elements/select_element.cpp",
         "components/elements/delegate_element.cpp",
@@ -1927,6 +2068,7 @@ def main() -> None:
         ("animations.png", ANIMATION_GROUPS, 7),
         ("shapes.png", shape_groups, 7),
         ("rectangles.png", RECTANGLE_GROUPS, 7),
+        ("bars.png", BAR_GROUPS, 7),
         ("custom.png", CUSTOM_GROUPS, 7),
         ("composition.png", COMPOSITION_GROUPS, 7),
         ("transitions.png", TRANSITION_GROUPS, 5),

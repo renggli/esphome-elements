@@ -1,0 +1,187 @@
+#include <cmath>
+#include <limits>
+#include <string>
+
+#include "bar_element.h"
+#include "color.h"
+#include "mocks/test_helpers.h"
+#include "test_framework.h"
+
+namespace esphome::elements::test {
+
+namespace {
+
+constexpr Color kFillCol(0, 200, 255);
+const ColorScheme kFillScheme(&kFillCol, 1);
+
+constexpr Color kBgCol(20, 30, 40);
+const ColorScheme kBgScheme(&kBgCol, 1);
+
+constexpr Color kTipCol(255, 255, 255);
+
+constexpr Color kGradStops[] = {
+    Color(0, 0, 100),
+    Color(0, 128, 200),
+    Color(0, 255, 255),
+};
+const ColorScheme kGradScheme(kGradStops, 3);
+
+}  // namespace
+
+TEST(BarElement, TypeNameDefaultsAndNanSafety) {
+  BarElement bar(nullptr, nullptr);
+  EXPECT_EQ(std::string(bar.get_type_name()), "bar");
+  EXPECT_TRUE(bar.is_active());
+
+  TestCanvas canvas(10, 4);
+  bar.draw(canvas, Rect<float>{0, 0, 10, 4}, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 10, 4}), 0);
+
+  bar.set_value(std::numeric_limits<float>::quiet_NaN());
+  EXPECT_FALSE(bar.is_active());
+  bar.draw(canvas, Rect<float>{0, 0, 10, 4}, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 10, 4}), 0);
+
+  bar.set_value(std::numeric_limits<float>::infinity());
+  EXPECT_FALSE(bar.is_active());
+
+  bar.set_value(0.5f);
+  bar.set_min(5.0f);
+  bar.set_max(5.0f);
+  EXPECT_FALSE(bar.is_active());
+  bar.draw(canvas, Rect<float>{0, 0, 10, 4}, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 10, 4}), 0);
+}
+
+TEST(BarElement, ContinuousHorizontalAndTip) {
+  BarElement bar(nullptr, nullptr);
+  bar.set_fill_color(kFillCol);
+  bar.set_background_color(kBgCol);
+  bar.set_min(0.0f);
+  bar.set_max(60.0f);
+  bar.set_value(30.0f);  // 50% -> 5 of 10 px
+  bar.set_tip_color(kTipCol);
+  bar.set_tip_width(2.0f);
+
+  TestCanvas canvas(10, 2);
+  bar.draw(canvas, Rect<float>{0, 0, 10, 2}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(0, 0), kFillCol);
+  EXPECT_EQ(canvas.get_pixel(2, 1), kFillCol);
+  EXPECT_EQ(canvas.get_pixel(3, 0), kTipCol);
+  EXPECT_EQ(canvas.get_pixel(4, 1), kTipCol);
+  EXPECT_EQ(canvas.get_pixel(5, 0), kBgCol);
+  EXPECT_EQ(canvas.get_pixel(9, 1), kBgCol);
+
+  // Tip width clamps to filled length when fill is smaller than tip_width.
+  canvas.clear();
+  bar.set_value(6.0f);  // 10% -> 1 px
+  bar.draw(canvas, Rect<float>{0, 0, 10, 2}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(0, 0), kTipCol);
+  EXPECT_EQ(canvas.get_pixel(1, 0), kBgCol);
+
+  // Clamping above max and below min.
+  canvas.clear();
+  bar.set_value(999.0f);
+  bar.draw(canvas, Rect<float>{0, 0, 10, 2}, make_ctx());
+  EXPECT_EQ(canvas.get_pixel(7, 0), kFillCol);
+  EXPECT_EQ(canvas.get_pixel(8, 0), kTipCol);
+  EXPECT_EQ(canvas.get_pixel(9, 1), kTipCol);
+
+  canvas.clear();
+  bar.set_value(-10.0f);
+  bar.draw(canvas, Rect<float>{0, 0, 10, 2}, make_ctx());
+  for (int x = 0; x < 10; ++x) {
+    EXPECT_EQ(canvas.get_pixel(x, 0), kBgCol);
+  }
+}
+
+TEST(BarElement, ReverseHorizontalAndVerticalDirections) {
+  BarElement bar(nullptr, nullptr);
+  bar.set_fill_color(kFillCol);
+  bar.set_background_color(kBgCol);
+  bar.set_value(0.25f);  // 2 px of 8 px
+  bar.set_reverse(true);
+  bar.set_tip_color(kTipCol);
+  bar.set_tip_width(1.0f);
+
+  TestCanvas h_canvas(8, 2);
+  bar.draw(h_canvas, Rect<float>{0, 0, 8, 2}, make_ctx());
+  EXPECT_EQ(h_canvas.get_pixel(5, 0), kBgCol);
+  EXPECT_EQ(h_canvas.get_pixel(6, 0), kTipCol);
+  EXPECT_EQ(h_canvas.get_pixel(7, 0), kFillCol);
+
+  // Vertical default grows bottom -> top.
+  BarElement vbar(nullptr, nullptr);
+  vbar.set_direction(BarDirection::VERTICAL);
+  vbar.set_fill_color(kFillCol);
+  vbar.set_background_color(kBgCol);
+  vbar.set_value(0.25f);  // 2 px of 8 px at bottom (y=6,7)
+  vbar.set_tip_color(kTipCol);
+  vbar.set_tip_width(1.0f);
+
+  TestCanvas v_canvas(2, 8);
+  vbar.draw(v_canvas, Rect<float>{0, 0, 2, 8}, make_ctx());
+  EXPECT_EQ(v_canvas.get_pixel(0, 0), kBgCol);
+  EXPECT_EQ(v_canvas.get_pixel(0, 5), kBgCol);
+  EXPECT_EQ(v_canvas.get_pixel(0, 6), kTipCol);
+  EXPECT_EQ(v_canvas.get_pixel(0, 7), kFillCol);
+
+  // Vertical reversed grows top -> bottom.
+  v_canvas.clear();
+  vbar.set_reverse(true);
+  vbar.draw(v_canvas, Rect<float>{0, 0, 2, 8}, make_ctx());
+  EXPECT_EQ(v_canvas.get_pixel(0, 0), kFillCol);
+  EXPECT_EQ(v_canvas.get_pixel(0, 1), kTipCol);
+  EXPECT_EQ(v_canvas.get_pixel(0, 2), kBgCol);
+}
+
+TEST(BarElement, SegmentedMeterAndGaps) {
+  // 5 segments of 4px each with 1px gap = 5*4 + 4*1 = 24px wide.
+  BarElement bar(nullptr, nullptr);
+  bar.set_fill_color(kFillCol);
+  bar.set_background_color(kBgCol);
+  bar.set_min(0.0f);
+  bar.set_max(5.0f);
+  bar.set_segments(5);
+  bar.set_gap(1);
+  bar.set_value(3.0f);
+
+  TestCanvas canvas(24, 3);
+  bar.draw(canvas, Rect<float>{0, 0, 24, 3}, make_ctx());
+
+  // Segments 0,1,2 lit; gaps untouched (BLACK); segments 3,4 background.
+  EXPECT_EQ(canvas.get_pixel(0, 1), kFillCol);
+  EXPECT_EQ(canvas.get_pixel(4, 1), Color::BLACK);
+  EXPECT_EQ(canvas.get_pixel(5, 1), kFillCol);
+  EXPECT_EQ(canvas.get_pixel(9, 1), Color::BLACK);
+  EXPECT_EQ(canvas.get_pixel(10, 1), kFillCol);
+  EXPECT_EQ(canvas.get_pixel(14, 1), Color::BLACK);
+  EXPECT_EQ(canvas.get_pixel(15, 1), kBgCol);
+  EXPECT_EQ(canvas.get_pixel(19, 1), Color::BLACK);
+  EXPECT_EQ(canvas.get_pixel(20, 1), kBgCol);
+}
+
+TEST(BarElement, LambdaGradientAndRoundedCorners) {
+  float current = 0.5f;
+  BarElement bar(nullptr, nullptr);
+  bar.set_lambda([&current](BarElement&) { return current; });
+  bar.set_fill_scheme(&kGradScheme);
+  bar.set_background_scheme(&kBgScheme);
+  bar.set_border_radius(2);
+
+  TestCanvas canvas(12, 6);
+  FrameContext ro_ctx = make_ctx();
+  ro_ctx.read_only = true;
+  bar.draw(canvas, Rect<float>{0, 0, 12, 6}, ro_ctx);
+
+  // Outer corners rounded off, interior left uses gradient start, right uses
+  // bg.
+  EXPECT_LT(canvas.get_pixel(0, 0).b, kGradStops[0].b);
+  EXPECT_EQ(canvas.get_pixel(2, 3), kGradScheme.get_color(2.5f / 12.0f));
+  EXPECT_EQ(canvas.get_pixel(9, 3), kBgCol);
+
+  current = std::numeric_limits<float>::quiet_NaN();
+  EXPECT_FALSE(bar.is_active());
+}
+
+}  // namespace esphome::elements::test

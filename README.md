@@ -370,6 +370,8 @@ Draws a rectangle with an optional `fill`, an optional inset `border`, and optio
 - **border_width** (Optional, int): Border thickness in pixels (`>= 0`, default `1`).
 - **border_radius** (Optional, int): Outer corner radius in pixels (`>= 0`, default `0`, clamped to half the shorter side).
 
+At runtime, rectangles also expose `set_fill_color(Color)`, `clear_fill()`, `set_border_color(Color)`, and `clear_border()` for dynamic recoloring without duplicating schemes.
+
 ```yaml
 type: rectangle
 fill_direction: diagonal
@@ -382,6 +384,37 @@ fill:
   type: gradient
   from: "#001030"
   to: "#00e5ff"
+```
+
+### Bar Element
+
+Draws a continuous progress bar or discrete segmented meter along a horizontal or vertical axis. Values outside `[min, max]` are clamped; `NaN` or non-finite values mark the element inactive (`is_active()` returns `false`).
+
+![Bar Element Overview](assets/bars.png)
+
+- **value** (Optional, float): Static value (mutually exclusive with `lambda`).
+- **lambda** (Optional, lambda): Lambda returning the current `float` value (receives `BarElement& element`).
+- **min** / **max** (Optional, float): Value range (`max > min`, defaults `0.0` and `1.0`).
+- **direction** (Optional, enum): Fill axis, either `horizontal` (default, left-to-right) or `vertical` (bottom-to-top).
+- **reverse** (Optional, boolean): Reverse fill direction (`right-to-left` / `top-to-bottom`, default `false`).
+- **fill** (Optional, Color or ColorScheme): Filled bar color or gradient (defaults to white).
+- **fill_direction** (Optional, enum): Gradient axis (`horizontal`, `vertical`, `diagonal`, `radial`, `conic`; defaults to match `direction`).
+- **background** (Optional, Color or ColorScheme): Unfilled track or inactive segment color/gradient (transparent when omitted).
+- **segments** (Optional, int): Number of discrete meter segments (`0..64`; `0` = continuous bar, default `0`).
+- **gap** (Optional, int): Pixel gap between segments when `segments > 0` (`>= 0`, default `1`).
+- **tip_color** (Optional, Color): Optional leading-edge highlight color in continuous mode.
+- **tip_width** (Optional, float): Leading-edge highlight width in pixels (`>= 0`, default `2.0`).
+- **border_radius** (Optional, int): Outer corner radius in pixels (`>= 0`, default `0`).
+
+```yaml
+type: bar
+min: 0
+max: 5
+value: 3
+segments: 5
+gap: 1
+fill: "#ff9800"
+background: "#202024"
 ```
 
 ### Custom Element

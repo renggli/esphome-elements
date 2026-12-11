@@ -13,7 +13,7 @@ class ElementRegistryTests(unittest.TestCase):
 
     def test_all_expected_elements_registered(self):
         expected = {
-            "blackhole_animation", "caustics_animation", "clock",
+            "bar", "blackhole_animation", "caustics_animation", "clock",
             "clockwork_animation", "custom", "custom_animation", "dynamic_text",
             "fire_animation", "flex", "frizzle_animation", "horizontal", "image",
             "interference_animation", "julia_animation",

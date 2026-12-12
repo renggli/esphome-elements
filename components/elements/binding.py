@@ -548,6 +548,13 @@ async def condition_to_code(config):
     )
 
 
+async def bool_condition_expr(config):
+    if CONF_LAMBDA in config:
+        lam = await cg.process_lambda(config[CONF_LAMBDA], [], return_type=cg.bool_)
+        return f"({lam})()"
+    return await _condition_expr(config)
+
+
 async def bool_condition_to_code(config):
     if CONF_LAMBDA in config:
         return await cg.process_lambda(config[CONF_LAMBDA], [], return_type=cg.bool_)

@@ -4,7 +4,6 @@
 #include <string>
 #include <vector>
 
-#include "../../common/weather_day_night.h"
 #include "mocks/test_helpers.h"
 #include "test_framework.h"
 #include "weather_element.h"
@@ -215,47 +214,6 @@ TEST(WeatherElement, Animation) {
   }
 }
 
-TEST(WeatherDayNightHelper, IsoParsingAndHourlyComputation) {
-  // 2026-12-07T07:00:00Z and 2026-12-07T16:00:00+00:00
-  const int64_t t_0700 = parse_iso8601_utc("2026-12-07T07:00:00Z");
-  const int64_t t_1600 = parse_iso8601_utc("2026-12-07T16:00:00.123456+00:00");
-  const int64_t t_1600_tz = parse_iso8601_utc("2026-12-07T17:00:00+01:00");
-  EXPECT_GT(t_0700, 0);
-  EXPECT_EQ(t_1600 - t_0700, int64_t(9 * 3600));
-  EXPECT_EQ(t_1600, t_1600_tz);
-  EXPECT_EQ(parse_iso8601_utc("invalid"), int64_t(0));
-
-  // Case 1: Currently daytime at 13:00 (next_setting=16:00,
-  // next_rising=07:00+1d)
-  const int64_t now_day = t_0700 + 6 * 3600;     // 13:00
-  const int64_t next_set = t_1600;               // 16:00
-  const int64_t next_rise = t_0700 + 24 * 3600;  // 07:00 tomorrow
-  EXPECT_FALSE(
-      is_weather_night_at(now_day, next_rise, next_set, 0, true));  // 13:00 day
-  EXPECT_FALSE(
-      is_weather_night_at(now_day, next_rise, next_set, 2, true));  // 15:00 day
-  EXPECT_TRUE(is_weather_night_at(now_day, next_rise, next_set, 3,
-                                  false));  // 16:00 night
-  EXPECT_TRUE(is_weather_night_at(now_day, next_rise, next_set, 6,
-                                  false));  // 19:00 night
-
-  // Case 2: Currently nighttime at 04:00 (next_rising=07:00,
-  // next_setting=16:00)
-  const int64_t now_night = t_0700 - 3 * 3600;  // 04:00
-  EXPECT_TRUE(
-      is_weather_night_at(now_night, t_0700, t_1600, 0, false));  // 04:00 night
-  EXPECT_TRUE(
-      is_weather_night_at(now_night, t_0700, t_1600, 2, false));  // 06:00 night
-  EXPECT_FALSE(
-      is_weather_night_at(now_night, t_0700, t_1600, 3, true));  // 07:00 day
-  EXPECT_FALSE(
-      is_weather_night_at(now_night, t_0700, t_1600, 6, true));  // 10:00 day
-
-  // Fallback when timestamps are unavailable
-  EXPECT_TRUE(is_weather_night_at(0, 0, 0, 0, true));
-  EXPECT_FALSE(is_weather_night_at(0, 0, 0, 1, true));
-}
-
 TEST(WeatherElement, ClearNightStarsOutsideMoonDisk) {
   constexpr int kSize = 64;
   const auto pixels = render_snapshot(WeatherCondition::CLEAR_NIGHT, true, 0.0f,
@@ -369,6 +327,44 @@ TEST(WeatherElement, DynamicConditionAndNightBindings) {
   elem.draw(canvas2, Rect<float>{0, 0, 32, 32}, make_ctx(300));
   EXPECT_EQ(elem.get_condition(), WeatherCondition::SUNNY);
   EXPECT_TRUE(elem.is_night());
+}
+
+TEST(WeatherElement, Iso8601UtcAndSunScheduleNightCalculation) {
+  // 2026-12-12T15:30:00Z = 1797089400
+  const int64_t t_z = parse_iso8601_utc("2026-12-12T15:30:00Z");
+  EXPECT_EQ(t_z, 1797089400);
+  // Same instant written with +02:00 and fractional seconds
+  EXPECT_EQ(parse_iso8601_utc("2026-12-12T17:30:00.123456+02:00"), t_z);
+  // Negative UTC offset (-05:00)
+  EXPECT_EQ(parse_iso8601_utc("2026-12-12T10:30:00-05:00"), t_z);
+  // Invalid timestamps return 0
+  EXPECT_EQ(parse_iso8601_utc(""), 0);
+  EXPECT_EQ(parse_iso8601_utc("not-a-timestamp"), 0);
+  EXPECT_EQ(parse_iso8601_utc("2026-13-12T10:00:00Z"), 0);
+
+  // Daytime: next_setting is before next_rising (sunset in 2h, sunrise in 14h).
+  const int64_t now_day = 1797080400;
+  const int64_t sunset = now_day + 2 * 3600;
+  const int64_t sunrise = now_day + 14 * 3600;
+  EXPECT_FALSE(is_weather_night_at(now_day, sunrise, sunset, 0, true));
+  EXPECT_FALSE(is_weather_night_at(now_day, sunrise, sunset, 3600, false));
+  EXPECT_TRUE(is_weather_night_at(now_day, sunrise, sunset, 2 * 3600, false));
+  EXPECT_TRUE(is_weather_night_at(now_day, sunrise, sunset, 6 * 3600, false));
+
+  // Nighttime: next_rising is before next_setting (sunrise in 2h, sunset in
+  // 12h).
+  const int64_t now_night = 1797058800;
+  const int64_t next_rise = now_night + 2 * 3600;
+  const int64_t next_set = now_night + 12 * 3600;
+  EXPECT_TRUE(is_weather_night_at(now_night, next_rise, next_set, 0, false));
+  EXPECT_FALSE(
+      is_weather_night_at(now_night, next_rise, next_set, 2 * 3600, true));
+  EXPECT_TRUE(
+      is_weather_night_at(now_night, next_rise, next_set, 12 * 3600, false));
+
+  // Missing timestamps return fallback cleanly.
+  EXPECT_TRUE(is_weather_night_at(0, sunrise, sunset, 3600, true));
+  EXPECT_FALSE(is_weather_night_at(now_day, 0, sunset, 0, false));
 }
 
 }  // namespace esphome::elements::test

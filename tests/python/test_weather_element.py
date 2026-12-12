@@ -2,7 +2,7 @@ import unittest
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import binary_sensor, text_sensor
+from esphome.components import binary_sensor, sensor, text_sensor, time
 from esphome.core import Lambda
 
 import test_helpers
@@ -129,3 +129,55 @@ class WeatherElementTests(unittest.TestCase):
         self.assertIn("w_lam->set_condition_fn(", cpp_lam)
         self.assertIn("w_lam->set_night_fn(", cpp_lam)
         self.assertIn("== false", cpp_lam)
+
+    def test_sun_schedule_night_schema_and_to_code(self):
+        ts_cond = test_helpers.register_var("cond_ts", text_sensor.TextSensor)
+        rtc_id = test_helpers.register_var("rtc", time.RealTimeClock)
+        rising_id = test_helpers.register_var("rising_ts", text_sensor.TextSensor)
+        setting_id = test_helpers.register_var("setting_ts", text_sensor.TextSensor)
+        elev_id = test_helpers.register_var("elev_s", sensor.Sensor)
+
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "weather",
+                "id": "w_sun",
+                "condition": {"text_sensor": str(ts_cond)},
+                "night": {
+                    "time": str(rtc_id),
+                    "next_rising": str(rising_id),
+                    "next_setting": str(setting_id),
+                    "offset": "3h",
+                    "fallback": {"sensor": str(elev_id), "below": 0.0},
+                },
+            }
+        )
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, parent)
+        )
+        self.assertIn("w_sun->set_night_fn(", cpp)
+        self.assertIn("parse_iso8601_utc", cpp)
+        self.assertIn("is_weather_night_at", cpp)
+        self.assertIn("10800", cpp)
+        self.assertIn("elev_s", cpp)
+
+        for bad in (
+            {
+                "type": "weather",
+                "id": "w_sun_missing",
+                "night": {"time": str(rtc_id), "offset": "1h"},
+            },
+            {
+                "type": "weather",
+                "id": "w_sun_too_far",
+                "night": {
+                    "time": str(rtc_id),
+                    "next_rising": str(rising_id),
+                    "next_setting": str(setting_id),
+                    "offset": "25h",
+                },
+            },
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(bad)

@@ -44,6 +44,17 @@ struct ParsedWeatherCondition {
 ParsedWeatherCondition parse_weather_condition_detail(std::string_view state);
 WeatherCondition parse_weather_condition(std::string_view state);
 
+/// Parses an ISO-8601 timestamp (e.g. "2026-12-07T16:38:45+00:00" or "...Z")
+/// into Unix epoch seconds (UTC). Returns 0 if invalid.
+int64_t parse_iso8601_utc(std::string_view iso);
+
+/// Returns whether `now_epoch + offset_sec` falls during night based on
+/// Home Assistant's `sun.sun` `next_rising` and `next_setting` epochs.
+/// Returns `fallback_is_night` when any timestamp is missing/invalid.
+bool is_weather_night_at(int64_t now_epoch, int64_t next_rising,
+                         int64_t next_setting, int32_t offset_sec = 0,
+                         bool fallback_is_night = false);
+
 /// Procedural animated weather icon element for Home Assistant conditions.
 class WeatherElement : public Element {
  public:

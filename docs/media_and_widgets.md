@@ -87,12 +87,30 @@ night:
 speed: 1.0
 ```
 
+### Forecast Day/Night Schedule
+
+For current or hourly forecast slots, `night:` also accepts a Home Assistant `sun.sun` schedule (`next_rising` / `next_setting` ISO-8601 text sensors) with a forward `offset:` up to `24h` and optional `fallback:` condition:
+
+```yaml
+type: weather
+condition:
+  text_sensor: weather_condition_3h
+night:
+  time: current_time
+  next_rising: sun_next_rising
+  next_setting: sun_next_setting
+  offset: 3h
+  fallback:
+    sensor: sun_elevation
+    below: 0.0
+```
+
 ### Attributes
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `condition` | [`TextBinding`](events_and_bindings.md#string-bindings-textbinding) | `NONE` | Condition string (`-` or `_`, case-insensitive) or dynamic `TextBinding`; unknown/empty marks element inactive |
-| `night` | boolean / [`Condition`](events_and_bindings.md#conditions-when) | `false` | Static boolean or live condition (`binary_sensor`, `sensor` threshold, etc.) toggling night palette |
+| `night` | boolean / [`Condition`](events_and_bindings.md#conditions-when) / sun schedule | `false` | Static boolean, live condition (`binary_sensor`, `sensor` threshold, etc.), or `{time, next_rising, next_setting, offset, fallback}` sun schedule |
 | `speed` | float (`>= 0`) | `1.0` | Motion speed multiplier (`0.0` pauses animation) |
 
 ---

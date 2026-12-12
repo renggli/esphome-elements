@@ -1,12 +1,18 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
+from esphome.components import text_sensor, time
 from esphome.const import CONF_ID
 
 from . import binding, element, element_registry, shared
 
 CONF_CONDITION = "condition"
+CONF_FALLBACK = "fallback"
+CONF_NEXT_RISING = "next_rising"
+CONF_NEXT_SETTING = "next_setting"
 CONF_NIGHT = "night"
+CONF_OFFSET = "offset"
 CONF_SPEED = "speed"
+CONF_TIME = "time"
 
 WeatherCondition = shared.elements_ns.enum("WeatherCondition", is_class=True)
 
@@ -49,9 +55,34 @@ def _validate_weather_condition(value):
     return cfg
 
 
+def _validate_sun_offset(value):
+    period = cv.positive_time_period_seconds(value)
+    if period.total_seconds > 86400:
+        raise cv.Invalid(
+            f"'{CONF_OFFSET}' must be at most 24h (got {period.total_seconds}s)"
+        )
+    return period
+
+
+_SUN_NIGHT_SCHEMA = cv.Schema(
+    {
+        cv.Required(CONF_TIME): cv.use_id(time.RealTimeClock),
+        cv.Required(CONF_NEXT_RISING): cv.use_id(text_sensor.TextSensor),
+        cv.Required(CONF_NEXT_SETTING): cv.use_id(text_sensor.TextSensor),
+        cv.Optional(CONF_OFFSET, default="0s"): _validate_sun_offset,
+        cv.Optional(CONF_FALLBACK): binding.CONDITION_SCHEMA,
+    }
+)
+
+
 def _validate_weather_night(value):
     if isinstance(value, bool):
         return value
+    if isinstance(value, dict) and any(
+        k in value
+        for k in (CONF_TIME, CONF_NEXT_RISING, CONF_NEXT_SETTING, CONF_OFFSET)
+    ):
+        return _SUN_NIGHT_SCHEMA(value)
     try:
         return cv.boolean(value)
     except cv.Invalid:
@@ -80,6 +111,33 @@ async def weather_element_to_code(config, component, parent):
     if isinstance(night_cfg, bool):
         if night_cfg:
             cg.add(var.set_night(True))
+    elif isinstance(night_cfg, dict) and CONF_TIME in night_cfg:
+        time_var = await cg.get_variable(night_cfg[CONF_TIME])
+        rising_var = await cg.get_variable(night_cfg[CONF_NEXT_RISING])
+        setting_var = await cg.get_variable(night_cfg[CONF_NEXT_SETTING])
+        offset_sec = int(night_cfg[CONF_OFFSET].total_seconds)
+        fallback_expr = (
+            await binding.bool_condition_expr(night_cfg[CONF_FALLBACK])
+            if CONF_FALLBACK in night_cfg
+            else "false"
+        )
+        cg.add(
+            var.set_night_fn(
+                cg.RawExpression(
+                    "[]() -> bool {\n"
+                    f"  const auto now = ({time_var})->now();\n"
+                    "  const int64_t now_epoch = now.is_valid() ? "
+                    "static_cast<int64_t>(now.timestamp) : 0;\n"
+                    f"  const int64_t rising = ({rising_var})->has_state() ? "
+                    f"esphome::elements::parse_iso8601_utc(({rising_var})->state) : 0;\n"
+                    f"  const int64_t setting = ({setting_var})->has_state() ? "
+                    f"esphome::elements::parse_iso8601_utc(({setting_var})->state) : 0;\n"
+                    "  return esphome::elements::is_weather_night_at("
+                    f"now_epoch, rising, setting, {offset_sec}, {fallback_expr});\n"
+                    "}"
+                )
+            )
+        )
     else:
         cg.add(var.set_night_fn(await binding.bool_condition_to_code(night_cfg)))
     if (speed := config.get(CONF_SPEED, 1.0)) != 1.0:

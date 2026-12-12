@@ -10,10 +10,6 @@ packages:
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
 
-esphome:
-  includes:
-    - common/weather_day_night.h
-
 # Home Assistant
 time:
   - platform: homeassistant
@@ -48,39 +44,6 @@ switch:
             - weather_element
             - weather_warning_element
 
-# Scripts
-script:
-  - id: update_weather_day_night
-    then:
-      - lambda: |-
-          const auto now = id(current_time).now();
-          const int64_t now_epoch =
-              now.is_valid() ? static_cast<int64_t>(now.timestamp) : 0;
-          const int64_t rising =
-              id(sun_next_rising).has_state()
-                  ? esphome::elements::parse_iso8601_utc(
-                        id(sun_next_rising).state)
-                  : 0;
-          const int64_t setting =
-              id(sun_next_setting).has_state()
-                  ? esphome::elements::parse_iso8601_utc(
-                        id(sun_next_setting).state)
-                  : 0;
-          const bool fallback_night =
-              id(sun_elevation).has_state() && id(sun_elevation).state < 0.0f;
-          esphome::elements::WeatherElement* const hourly[] = {
-              id(weather_condition_1h_element),
-              id(weather_condition_2h_element),
-              id(weather_condition_3h_element),
-              id(weather_condition_4h_element),
-              id(weather_condition_5h_element),
-              id(weather_condition_6h_element),
-          };
-          for (int h = 1; h <= 6; ++h) {
-            hourly[h - 1]->set_night(esphome::elements::is_weather_night_at(
-                now_epoch, rising, setting, h, fallback_night));
-          }
-
 # Binary Sensors
 binary_sensor:
   - id: smoke_alarm
@@ -108,8 +71,6 @@ sensor:
   - id: sun_elevation
     platform: homeassistant
     entity_id: sensor.sun_solar_elevation
-    on_value:
-      - script.execute: update_weather_day_night
   # Wind
   - id: wind_direction
     platform: homeassistant
@@ -135,14 +96,10 @@ text_sensor:
     platform: homeassistant
     entity_id: sun.sun
     attribute: next_rising
-    on_value:
-      - script.execute: update_weather_day_night
   - id: sun_next_setting
     platform: homeassistant
     entity_id: sun.sun
     attribute: next_setting
-    on_value:
-      - script.execute: update_weather_day_night
   # Weather
   - id: weather_condition_0h
     platform: homeassistant
@@ -507,8 +464,6 @@ elements:
             - type: timeout
               id: weather_element
               duration: 10s
-              on_show:
-                - script.execute: update_weather_day_night
               on_hide:
                 - elements.next: weather_sequence
               element:
@@ -526,31 +481,55 @@ elements:
                       - type: horizontal
                         elements:
                           - type: weather
-                            id: weather_condition_1h_element
                             condition:
                               text_sensor: weather_condition_1h
+                            night:
+                              time: current_time
+                              next_rising: sun_next_rising
+                              next_setting: sun_next_setting
+                              offset: 1h
                           - type: weather
-                            id: weather_condition_2h_element
                             condition:
                               text_sensor: weather_condition_2h
+                            night:
+                              time: current_time
+                              next_rising: sun_next_rising
+                              next_setting: sun_next_setting
+                              offset: 2h
                           - type: weather
-                            id: weather_condition_3h_element
                             condition:
                               text_sensor: weather_condition_3h
+                            night:
+                              time: current_time
+                              next_rising: sun_next_rising
+                              next_setting: sun_next_setting
+                              offset: 3h
                       - type: horizontal
                         elements:
                           - type: weather
-                            id: weather_condition_4h_element
                             condition:
                               text_sensor: weather_condition_4h
+                            night:
+                              time: current_time
+                              next_rising: sun_next_rising
+                              next_setting: sun_next_setting
+                              offset: 4h
                           - type: weather
-                            id: weather_condition_5h_element
                             condition:
                               text_sensor: weather_condition_5h
+                            night:
+                              time: current_time
+                              next_rising: sun_next_rising
+                              next_setting: sun_next_setting
+                              offset: 5h
                           - type: weather
-                            id: weather_condition_6h_element
                             condition:
                               text_sensor: weather_condition_6h
+                            night:
+                              time: current_time
+                              next_rising: sun_next_rising
+                              next_setting: sun_next_setting
+                              offset: 6h
                   - type: vertical
                     elements:
                       - type: horizontal

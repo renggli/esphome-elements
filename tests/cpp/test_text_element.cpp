@@ -658,4 +658,95 @@ TEST(TextElement, ScrollExitWaitsForOutlineAndAvoidsDoubleMeasure) {
   EXPECT_EQ(counting_font.measure_calls, 1);
 }
 
+TEST(TextElement, MultilineMarqueeBounceEdgeFadeAndReadOnlySafety) {
+  MockFont font(5, 8);
+  const Rect<float> bounds{0.0f, 0.0f, 16.0f, 20.0f};
+
+  // 1. Multi-line \n + line_spacing renders both rows cleanly.
+  TextElement ml(nullptr, nullptr);
+  ml.set_font(&font);
+  ml.set_text("HI\nLO");
+  ml.set_line_spacing(2.0f);
+  ml.update_visibility(true);
+  TestCanvas c_ml(16, 20);
+  ml.draw(c_ml, bounds, make_ctx(0));
+  EXPECT_GT(c_ml.pixel_count_in(Rect<int>{0, 0, 16, 10}), 0);
+  EXPECT_GT(c_ml.pixel_count_in(Rect<int>{0, 10, 16, 10}), 0);
+
+  // 2. WrapMode::WORD + max_lines + ellipsis truncates single line.
+  TextElement ell(nullptr, nullptr);
+  ell.set_font(&font);
+  ell.set_text("HELLO WORLD");
+  ell.set_wrap(WrapMode::WORD);
+  ell.set_max_lines(1);
+  ell.set_ellipsis(true);
+  ell.update_visibility(true);
+  TestCanvas c_ell(26, 10);
+  ell.draw(c_ell, Rect<float>{0, 0, 26, 10}, make_ctx(0));
+  EXPECT_GT(c_ell.pixel_count_in(Rect<int>{0, 0, 26, 10}), 0);
+
+  // 3. MARQUEE starts visible, loops seamlessly, fires on_complete, respects
+  // read_only.
+  TextElement marq(nullptr, nullptr);
+  marq.set_font(&font);
+  marq.set_text("ABCDE");  // 25px wide
+  marq.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  marq.set_scroll_style(ScrollStyle::MARQUEE);
+  marq.set_scroll_speed(10.0f);
+  marq.set_scroll_gap(7.0f);  // period = 32px -> 3.2s per cycle
+  int marq_done = 0;
+  marq.add_on_complete_callback([&](Element*) { marq_done++; });
+  marq.update_visibility(true);
+
+  const Rect<float> sb{0.0f, 0.0f, 16.0f, 8.0f};
+  TestCanvas m0(16, 8);
+  marq.draw(m0, sb, make_ctx(0));
+  EXPECT_GT(m0.pixel_count_in(Rect<int>{0, 0, 5, 8}), 0);
+
+  // Read-only snapshots must not advance scroll or fire completion.
+  TestCanvas m_ro(16, 8);
+  FrameContext ro_ctx = make_ctx(3500);
+  ro_ctx.read_only = true;
+  marq.draw(m_ro, sb, ro_ctx);
+  EXPECT_EQ(marq_done, 0);
+
+  TestCanvas m_wrap(16, 8);
+  marq.draw(m_wrap, sb, make_ctx(3200));
+  EXPECT_EQ(marq_done, 1);
+
+  // 4. BOUNCE pauses at ends, sweeps back and forth, completes cycle, and
+  // preserves non-black backdrop under scroll_edge_fade.
+  TextElement bnc(nullptr, nullptr);
+  bnc.set_font(&font);
+  bnc.set_text("ABCDE");  // 25px wide, travel = 9px
+  bnc.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  bnc.set_scroll_style(ScrollStyle::BOUNCE);
+  bnc.set_scroll_speed(10.0f);  // move = 900ms each way
+  bnc.set_scroll_pause(500);    // 500ms at each end -> cycle = 2800ms
+  bnc.set_scroll_edge_fade(3.0f);
+  int bnc_done = 0;
+  bnc.add_on_complete_callback([&](Element*) { bnc_done++; });
+  bnc.update_visibility(true);
+
+  TestCanvas b0(16, 8);
+  bnc.draw(b0, sb, make_ctx(0));
+  TestCanvas b_pause(16, 8);
+  bnc.draw(b_pause, sb, make_ctx(300));
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 16; ++x) {
+      EXPECT_EQ(b0.get_pixel(x, y), b_pause.get_pixel(x, y));
+    }
+  }
+
+  TestCanvas b_mid(16, 8);
+  b_mid->fill_rect(sb, Color(0, 0, 200));
+  bnc.draw(b_mid, sb, make_ctx(950));
+  // Edge fade on leading edge keeps underlying blue background intact.
+  EXPECT_GE(b_mid.get_pixel(0, 2).b, 180);
+
+  TestCanvas b_done(16, 8);
+  bnc.draw(b_done, sb, make_ctx(2900));
+  EXPECT_EQ(bnc_done, 1);
+}
+
 }  // namespace esphome::elements::test

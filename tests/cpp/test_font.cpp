@@ -484,4 +484,61 @@ TEST(Font, SdfFontSmallSizeOpticalThinningKeepsCoreBrightAndReducesSpread) {
   EXPECT_EQ(max_luma(large_default, 24, 24), 255u);
 }
 
+TEST(Font, MeasureAndDrawLayoutHandlesNewlinesWrappingAndEllipsis) {
+  MockFont font(5, 8);
+  TextStyle style{.fill = Paint::solid(Color::WHITE)};
+
+  // 1. Explicit \r\n and \n newlines + line_spacing.
+  std::vector<TextLine> nl_lines;
+  const TextMetrics nl_m = measure_layout("AB\r\nCD\nE", font, style,
+                                          {.line_spacing = 2.0f}, &nl_lines);
+  EXPECT_EQ(nl_lines.size(), 3u);
+  EXPECT_EQ(nl_lines[0].text, "AB");
+  EXPECT_EQ(nl_lines[1].text, "CD");
+  EXPECT_EQ(nl_lines[2].text, "E");
+  EXPECT_NEAR(nl_m.width, 10.0f, 1e-4f);
+  EXPECT_NEAR(nl_m.height, 28.0f, 1e-4f);
+
+  // 2. Word wrap with single-word char fallback.
+  std::vector<TextLine> word_lines;
+  measure_layout("Hi Bob FooBar", font, style,
+                 {.wrap = WrapMode::WORD, .max_width = 16.0f}, &word_lines);
+  EXPECT_EQ(word_lines.size(), 4u);
+  EXPECT_EQ(word_lines[0].text, "Hi");
+  EXPECT_EQ(word_lines[1].text, "Bob");
+  EXPECT_EQ(word_lines[2].text, "Foo");
+  EXPECT_EQ(word_lines[3].text, "Bar");
+
+  // 3. UTF-8 char wrap never splits multibyte codepoints (each 2-byte UTF-8
+  // codepoint occupies 2 bytes * 5px = 10px in MockFont, so 2 fit in 22px).
+  std::vector<TextLine> utf8_lines;
+  measure_layout("\xC3\xA4\xC3\xB6\xC3\xBC", font, style,
+                 {.wrap = WrapMode::CHAR, .max_width = 22.0f}, &utf8_lines);
+  EXPECT_EQ(utf8_lines.size(), 2u);
+  EXPECT_EQ(utf8_lines[0].text, "\xC3\xA4\xC3\xB6");
+  EXPECT_EQ(utf8_lines[1].text, "\xC3\xBC");
+
+  // 4. max_lines clamping + ellipsis truncation within max_width.
+  std::vector<TextLine> ell_lines;
+  measure_layout("Hi Bob Charlie", font, style,
+                 {.wrap = WrapMode::WORD,
+                  .max_width = 25.0f,
+                  .max_lines = 2,
+                  .ellipsis = true},
+                 &ell_lines);
+  EXPECT_EQ(ell_lines.size(), 2u);
+  EXPECT_TRUE(ell_lines[1].text.size() >= 3u &&
+              ell_lines[1].text.substr(ell_lines[1].text.size() - 3u) == "...");
+  EXPECT_LE(ell_lines[1].metrics.width, 25.0f + 1e-4f);
+
+  // 5. Right-aligned lines inside draw_layout block.
+  TestCanvas tc(26, 18);
+  draw_layout(tc, 0.0f, 0.0f, "Hi\nWorld", font, style,
+              {.line_spacing = 1.0f, .align = Align::RIGHT});
+  // "Hi" (10px wide) sits at x in [15..24] against "World" (25px wide).
+  EXPECT_EQ(tc.pixel_count_in(Rect<int>{0, 0, 15, 8}), 0);
+  EXPECT_GT(tc.pixel_count_in(Rect<int>{15, 0, 10, 8}), 0);
+  EXPECT_GT(tc.pixel_count_in(Rect<int>{0, 9, 25, 8}), 0);
+}
+
 }  // namespace esphome::elements::test

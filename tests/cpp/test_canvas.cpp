@@ -769,4 +769,34 @@ TEST(Canvas, ResolveTextOriginCentersSubpixelWithoutFloorBias) {
   EXPECT_NEAR(bl_ctr.y, 3.9f, 1e-4f);
 }
 
+TEST(Canvas, ApplyEdgeFadeAttenuatesLinearlyAndIsolatesBackdrop) {
+  for (auto fmt : {Surface::Format::RGB888, Surface::Format::RGB565}) {
+    Surface s;
+    EXPECT_TRUE(s.resize(10, 4, fmt));
+    s.clear({255, 255, 255, 255});
+    Canvas c(s);
+    c.apply_edge_fade(Rect<float>{0.0f, 0.0f, 10.0f, 4.0f}, 4.0f, 4.0f);
+    EXPECT_LT(read_surface_rgb(s, 0, 1).r, read_surface_rgb(s, 1, 1).r);
+    EXPECT_LT(read_surface_rgb(s, 1, 1).r, read_surface_rgb(s, 4, 1).r);
+    EXPECT_GE(read_surface_rgb(s, 4, 1).r, 248);
+    EXPECT_EQ(read_surface_rgb(s, 9, 1).r, read_surface_rgb(s, 0, 1).r);
+  }
+
+  // Force-isolated opaque NORMAL layer attenuates layer alpha without darkening
+  // the underlying backdrop.
+  Surface bg;
+  EXPECT_TRUE(bg.resize(10, 4, Surface::Format::RGB888));
+  bg.clear({200, 0, 0, 255});
+  Canvas cb(bg);
+  {
+    auto layer = cb.push_layer(Rect<float>{0.0f, 0.0f, 10.0f, 4.0f}, 1.0f,
+                               BlendMode::NORMAL, /*force_isolate=*/true);
+    cb.fill_rect(Rect<float>{0.0f, 0.0f, 10.0f, 4.0f}, Color::WHITE);
+    cb.apply_edge_fade(Rect<float>{0.0f, 0.0f, 10.0f, 4.0f}, 4.0f, 0.0f);
+  }
+  const Color edge = read_surface_rgb(bg, 0, 1);
+  EXPECT_GT(edge.r, 175);
+  EXPECT_LT(edge.g, read_surface_rgb(bg, 4, 1).g);
+}
+
 }  // namespace esphome::elements::test

@@ -347,3 +347,54 @@ elements:
               scroll_overflow_only: true
               scroll_overflow_pause: 4s
               text: "LONG SCROLLING TEXT"
+
+        # 12. Multi-line explicit newlines + line spacing + word wrap with ellipsis
+        - type: timeout
+          duration: 6s
+          element:
+            type: vertical
+            gap: 2
+            elements:
+              - type: text
+                font: font_roboto_condensed_sdf
+                font_size: 7.5
+                line_spacing: 1.0
+                color: "#80d8ff"
+                align: CENTER
+                text: "LINE 1\nLINE 2"
+              - type: text
+                font: font_roboto_condensed_sdf
+                font_size: 7.5
+                wrap: WORD
+                max_lines: 1
+                ellipsis: true
+                color: "#ffd54f"
+                text: "Zurich Central Station"
+
+        # 13. Seamless Marquee & Ping-Pong Bounce with smooth edge fades
+        - type: timeout
+          duration: 8s
+          element:
+            type: vertical
+            gap: 2
+            elements:
+              - type: text
+                font: font_roboto_sdf
+                font_size: 9
+                color: "#69f0ae"
+                scroll_mode: LEFT_TO_RIGHT
+                scroll_style: MARQUEE
+                scroll_speed: 14
+                scroll_gap: 10
+                scroll_edge_fade: 2.0
+                text: "MARQUEE TICKER"
+              - type: text
+                font: font_roboto_sdf
+                font_size: 9
+                color: "#ff8a65"
+                scroll_mode: LEFT_TO_RIGHT
+                scroll_style: BOUNCE
+                scroll_speed: 12
+                scroll_pause: 700ms
+                scroll_edge_fade: 2.0
+                text: "BOUNCE LABEL"

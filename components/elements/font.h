@@ -2,7 +2,9 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "color.h"
 
@@ -35,6 +37,29 @@ struct TextStyle {
   float size = 0.0f;  ///< Target height in pixels (0 uses native font size).
   float weight = 0.0f;
   float letter_spacing = 0.0f;
+};
+
+/// Line wrapping mode for multi-line text layout.
+enum class WrapMode : uint8_t {
+  NONE,
+  WORD,
+  CHAR,
+};
+
+/// Multi-line text layout options passed to `measure_layout` and `draw_layout`.
+struct TextLayout {
+  WrapMode wrap = WrapMode::NONE;
+  float max_width = 0.0f;
+  float line_spacing = 0.0f;
+  int max_lines = 0;
+  bool ellipsis = false;
+  Align align = Align::LEFT;
+};
+
+/// Single laid-out text line with premeasured metrics.
+struct TextLine {
+  std::string text;
+  TextMetrics metrics{};
 };
 
 /// Abstract typography interface implemented by bitmap, SDF, and stroke fonts.
@@ -157,5 +182,20 @@ class StrokeFont final : public TextFont {
  private:
   StrokeFont() = default;
 };
+
+/// Evaluates multi-line text layout (newline splitting, word/char wrapping,
+/// `max_lines` clamping, and ellipsis truncation), returning aggregate bounds
+/// metrics and optionally populating `lines_out`.
+TextMetrics measure_layout(std::string_view text, const TextFont& font,
+                           const TextStyle& style, const TextLayout& layout,
+                           std::vector<TextLine>* lines_out = nullptr);
+
+/// Draws laid-out multi-line text with top-left block origin `(x, y)`,
+/// aligning individual lines within the block according to `layout.align`.
+void draw_layout(Canvas& canvas, float x, float y, std::string_view text,
+                 const TextFont& font, const TextStyle& style,
+                 const TextLayout& layout,
+                 const TextMetrics* premeasured_bounds = nullptr,
+                 const std::vector<TextLine>* premeasured_lines = nullptr);
 
 }  // namespace esphome::elements

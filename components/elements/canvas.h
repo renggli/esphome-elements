@@ -265,16 +265,22 @@ class Canvas {
   /// Isolates subsequent draws into an RGBA8888 layer clipped to `local_bounds`
   /// and composites back with `(alpha, mode)` on scope exit.
   /// - `alpha <= 0.0f`: pushes an empty clip (culls entire child subtree).
-  /// - `alpha >= 1.0f && mode == NORMAL`: elides buffer allocation (clip only).
+  /// - `alpha >= 1.0f && mode == NORMAL && !force_isolate`: elides buffer
+  ///   allocation (clip only).
   [[nodiscard]] ScopedLayer push_layer(const Rect<float>& local_bounds,
                                        float alpha = 1.0f,
-                                       BlendMode mode = BlendMode::NORMAL);
+                                       BlendMode mode = BlendMode::NORMAL,
+                                       bool force_isolate = false);
 
   // =========================================================================
   // 3. Pixel-Grid Operations (Integer Coordinates, 1:1, Zero Resampling)
   // =========================================================================
 
   void clear(Color color = Color::BLACK);
+  /// Smoothly attenuates pixels near the inner edges of `bounds` in linear
+  /// light (used for soft scrolling-text edge fades).
+  void apply_edge_fade(const Rect<float>& bounds, float left_px, float right_px,
+                       float top_px = 0.0f, float bottom_px = 0.0f);
   void set_pixel(int x, int y, Color color);
   void blend_pixel(int x, int y, Color color, float alpha);
   void blend_pixel(int x, int y, ColorF color);

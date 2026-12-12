@@ -435,7 +435,9 @@ elements:
                     font_size: 10.5
                     color: white
                     scroll_mode: LEFT_TO_RIGHT
+                    scroll_style: MARQUEE
                     scroll_speed: 20
+                    scroll_edge_fade: 2.0
                     scroll_overflow_only: true
                     scroll_overflow_pause: 10s
                   - type: bar
@@ -917,7 +919,9 @@ elements:
                     font_size: 11
                     color: white
                     scroll_mode: LEFT_TO_RIGHT
+                    scroll_style: MARQUEE
                     scroll_speed: 20
+                    scroll_edge_fade: 2.0
                     scroll_overflow_only: true
             # Pollen
             - type: timeout
@@ -949,6 +953,8 @@ elements:
                             weight: 0.06
                             color: "#eeff41"
                             scroll_mode: LEFT_TO_RIGHT
+                            scroll_style: MARQUEE
+                            scroll_edge_fade: 2.0
                             scroll_overflow_only: true
                   - type: text
                     id: pollen_value_text_element
@@ -958,7 +964,9 @@ elements:
                     font_size: 11.5
                     color: white
                     scroll_mode: LEFT_TO_RIGHT
+                    scroll_style: MARQUEE
                     scroll_speed: 20
+                    scroll_edge_fade: 2.0
                     scroll_overflow_only: true
                   - type: rectangle
                     flex_basis: 2

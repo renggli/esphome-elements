@@ -1,10 +1,13 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "element.h"
 
@@ -16,6 +19,13 @@ enum class ScrollMode : std::uint8_t {
   RIGHT_TO_LEFT,
   BOTTOM_TO_TOP,
   TOP_TO_BOTTOM,
+};
+
+/// Scrolling behavior applied when `ScrollMode != ScrollMode::NONE`.
+enum class ScrollStyle : std::uint8_t {
+  RESET,    ///< Exits viewport completely and restarts from opposite edge.
+  MARQUEE,  ///< Continuous circular wrap separated by `scroll_gap`.
+  BOUNCE,   ///< Ping-pongs between start and end overflow edges.
 };
 
 /// Text element that displays a static or dynamically computed string.
@@ -109,9 +119,7 @@ class TextElement : public Element {
   void set_font_size(float size) {
     auto guard = lock_component_();
     font_size_ = size;
-    has_measured_extent_ = false;
-    has_measured_overflow_ = false;
-    request_measurement_ = true;
+    invalidate_measurement_();
   }
   void set_weight(float weight) {
     auto guard = lock_component_();
@@ -120,9 +128,27 @@ class TextElement : public Element {
   void set_letter_spacing(float spacing) {
     auto guard = lock_component_();
     letter_spacing_ = spacing;
-    has_measured_extent_ = false;
-    has_measured_overflow_ = false;
-    request_measurement_ = true;
+    invalidate_measurement_();
+  }
+  void set_wrap(WrapMode wrap) {
+    auto guard = lock_component_();
+    wrap_ = wrap;
+    invalidate_measurement_();
+  }
+  void set_line_spacing(float spacing) {
+    auto guard = lock_component_();
+    line_spacing_ = spacing;
+    invalidate_measurement_();
+  }
+  void set_max_lines(int max_lines) {
+    auto guard = lock_component_();
+    max_lines_ = std::max(0, max_lines);
+    invalidate_measurement_();
+  }
+  void set_ellipsis(bool ellipsis) {
+    auto guard = lock_component_();
+    ellipsis_ = ellipsis;
+    invalidate_measurement_();
   }
   void set_outline_color(Color color) {
     auto guard = lock_component_();
@@ -174,6 +200,26 @@ class TextElement : public Element {
     auto guard = lock_component_();
     scroll_overflow_pause_ms_ = pause_ms;
   }
+  void set_scroll_style(ScrollStyle scroll_style) {
+    auto guard = lock_component_();
+    scroll_style_ = scroll_style;
+    scroll_offset_ = 0.0f;
+    bounce_time_s_ = 0.0f;
+    has_last_scroll_time_ = false;
+    has_measured_overflow_ = false;
+  }
+  void set_scroll_gap(float gap) {
+    auto guard = lock_component_();
+    scroll_gap_ = std::isfinite(gap) ? std::max(0.0f, gap) : 0.0f;
+  }
+  void set_scroll_pause(uint32_t pause_ms) {
+    auto guard = lock_component_();
+    scroll_pause_ms_ = pause_ms;
+  }
+  void set_scroll_edge_fade(float fade_px) {
+    auto guard = lock_component_();
+    scroll_edge_fade_ = std::isfinite(fade_px) ? std::max(0.0f, fade_px) : 0.0f;
+  }
 
   /// Property indicating whether this element has text to display.
   bool is_active_self() override;
@@ -193,6 +239,11 @@ class TextElement : public Element {
     return static_cast<bool>(lambda_) || static_cast<bool>(text_fn_);
   }
   void refresh_text_(uint32_t frame_time);
+  void invalidate_measurement_() {
+    has_measured_extent_ = false;
+    has_measured_overflow_ = false;
+    request_measurement_ = true;
+  }
   void invalidate_text_cache_() {
     text_cached_ = false;
     has_measured_overflow_ = false;
@@ -211,6 +262,10 @@ class TextElement : public Element {
   float font_size_ = 0.0f;
   float weight_ = 0.0f;
   float letter_spacing_ = 0.0f;
+  WrapMode wrap_ = WrapMode::NONE;
+  float line_spacing_ = 0.0f;
+  int max_lines_ = 0;
+  bool ellipsis_ = false;
   Color outline_color_ = Color::BLACK;
   float outline_width_ = 0.0f;
   Color glow_color_ = Color::BLACK;
@@ -220,8 +275,13 @@ class TextElement : public Element {
   Align align_ = Align::CENTER;
 
   ScrollMode scroll_mode_ = ScrollMode::NONE;
+  ScrollStyle scroll_style_ = ScrollStyle::RESET;
   float scroll_speed_ = 10.0f;  // pixels per second
   float scroll_offset_ = 0.0f;
+  float scroll_gap_ = 8.0f;
+  uint32_t scroll_pause_ms_ = 0;
+  float scroll_edge_fade_ = 0.0f;
+  float bounce_time_s_ = 0.0f;
   uint32_t last_scroll_time_ = 0;
   bool has_last_scroll_time_ = false;
   bool scroll_overflow_only_ = false;
@@ -238,10 +298,13 @@ class TextElement : public Element {
   uint32_t text_cache_frame_ = 0;
   bool request_measurement_ = true;
   bool has_measured_extent_ = false;
+  bool measured_multiline_ = false;
+  float measured_max_width_ = -1.0f;
   Vec2 measured_point_{};
   Vec2 measured_position_{};
   Vec2 measured_extent_{};
   TextMetrics measured_metrics_{};
+  std::vector<TextLine> measured_lines_;
   Align measured_align_ = Align::CENTER;
 };
 

@@ -717,7 +717,8 @@ Canvas::ScopedTransform Canvas::push_translate(float dx, float dy) {
 }
 
 Canvas::ScopedLayer Canvas::push_layer(const Rect<float>& local_bounds,
-                                       float alpha, BlendMode mode) {
+                                       float alpha, BlendMode mode,
+                                       bool force_isolate) {
   const Rect<int> prev_clip = clip_;
   const Rect<int> vis = visible_rect(local_bounds);
 
@@ -728,8 +729,9 @@ Canvas::ScopedLayer Canvas::push_layer(const Rect<float>& local_bounds,
                        alpha, mode, true, true);
   }
 
-  // Opaque NORMAL layer -> no isolation needed, clip in place (zero alloc).
-  if (alpha >= 1.0f && mode == BlendMode::NORMAL) {
+  // Opaque NORMAL layer -> no isolation needed unless forced, clip in place
+  // (zero alloc).
+  if (!force_isolate && alpha >= 1.0f && mode == BlendMode::NORMAL) {
     clip_ = vis;
     return ScopedLayer(this, target_, prev_clip, origin_, nullptr, nullptr, vis,
                        alpha, mode, true, false);
@@ -808,6 +810,75 @@ void Canvas::clear(Color color) {
   const int x1 = clip_.x2();
   for (int sy = clip_.y; sy < clip_.y2(); ++sy) {
     fill_span_surface_(sy, x0, x1, color);
+  }
+}
+
+void Canvas::apply_edge_fade(const Rect<float>& bounds, float left_px,
+                             float right_px, float top_px, float bottom_px) {
+  if (is_empty() || !target_->valid() || !std::isfinite(bounds.x) ||
+      !std::isfinite(bounds.y) || !std::isfinite(bounds.w) ||
+      !std::isfinite(bounds.h) || bounds.empty()) {
+    return;
+  }
+  const float fl = (std::isfinite(left_px) && left_px > 0.0f) ? left_px : 0.0f;
+  const float fr =
+      (std::isfinite(right_px) && right_px > 0.0f) ? right_px : 0.0f;
+  const float ft = (std::isfinite(top_px) && top_px > 0.0f) ? top_px : 0.0f;
+  const float fb =
+      (std::isfinite(bottom_px) && bottom_px > 0.0f) ? bottom_px : 0.0f;
+  if (fl == 0.0f && fr == 0.0f && ft == 0.0f && fb == 0.0f) return;
+
+  const Rect<int> vis = visible_rect(bounds);
+  if (vis.empty()) return;
+
+  const float bx0 = bounds.x + origin_.x;
+  const float bx1 = bx0 + bounds.w;
+  const float by0 = bounds.y + origin_.y;
+  const float by1 = by0 + bounds.h;
+  const Surface::Format fmt = target_->format();
+  const LinearLut& lut = *lut_;
+
+  for (int sy = vis.y; sy < vis.y2(); ++sy) {
+    const float py = static_cast<float>(sy) + 0.5f;
+    float fy = 1.0f;
+    if (ft > 0.0f) fy = std::min(fy, std::clamp((py - by0) / ft, 0.0f, 1.0f));
+    if (fb > 0.0f) fy = std::min(fy, std::clamp((by1 - py) / fb, 0.0f, 1.0f));
+    if (fy >= 1.0f && fl == 0.0f && fr == 0.0f) continue;
+
+    uint8_t* row = target_->row_ptr(sy);
+    for (int sx = vis.x; sx < vis.x2(); ++sx) {
+      float fx = 1.0f;
+      if (fl > 0.0f || fr > 0.0f) {
+        const float px = static_cast<float>(sx) + 0.5f;
+        if (fl > 0.0f) {
+          fx = std::min(fx, std::clamp((px - bx0) / fl, 0.0f, 1.0f));
+        }
+        if (fr > 0.0f) {
+          fx = std::min(fx, std::clamp((bx1 - px) / fr, 0.0f, 1.0f));
+        }
+      }
+      const float f = fx * fy;
+      if (f >= 1.0f) continue;
+      if (fmt == Surface::Format::RGB888) {
+        uint8_t* p = row + static_cast<size_t>(sx) * 3u;
+        p[0] = lut.scale_u8(p[0], f);
+        p[1] = lut.scale_u8(p[1], f);
+        p[2] = lut.scale_u8(p[2], f);
+      } else if (fmt == Surface::Format::RGBA8888_PREMUL) {
+        uint8_t* p = row + static_cast<size_t>(sx) * 4u;
+        if (p[3] == 0) continue;
+        const uint8_t fu8 = float_to_u8(f);
+        p[0] = mul_u8(p[0], fu8);
+        p[1] = mul_u8(p[1], fu8);
+        p[2] = mul_u8(p[2], fu8);
+        p[3] = mul_u8(p[3], fu8);
+      } else {
+        const Color c = read_pixel_rgb(row, fmt, sx);
+        write_pixel_opaque(row, fmt, sx,
+                           Color(lut.scale_u8(c.r, f), lut.scale_u8(c.g, f),
+                                 lut.scale_u8(c.b, f), 0));
+      }
+    }
   }
 }
 

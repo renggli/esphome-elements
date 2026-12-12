@@ -162,10 +162,18 @@ The `text` element supports ESPHome bitmap fonts, bundled `sdf_fonts:` FreeType 
 - **glow_radius** (Optional, float): Glow falloff radius in pixels (`0.0..16.0`).
 - **glow_alpha** (Optional, float): Glow peak alpha in `0.0..1.0`.
 - **anchor** (Optional, Anchor): Specifies the reference point of the text box with an absolute `offset` and/or a relative `fraction`. This is used in conjunction with align to position the text.
-- **align** (Optional, enum): Specifies how the text is aligned at the point defined by the anchor. Possible values are
+- **align** (Optional, enum): Specifies how the text is aligned at the point defined by the anchor (and how individual lines in multi-line blocks align within the block). Possible values are
   `TOP`, `CENTER_VERTICAL`, `BASELINE`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER` (default), `CENTER_RIGHT`, `BASELINE_LEFT`, `BASELINE_CENTER`, `BASELINE_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, and `BOTTOM_RIGHT`.
+- **wrap** (Optional, enum): Multi-line wrapping mode: `NONE` (default, still honors explicit `\n` newlines), `WORD` (wraps on whitespace with char fallback for long words), or `CHAR`.
+- **line_spacing** (Optional, float): Extra vertical spacing in pixels added between wrapped lines (defaults to `0.0`).
+- **max_lines** (Optional, int): Maximum number of rendered lines (`>= 1`).
+- **ellipsis** (Optional, boolean): Appends `"..."` to the final kept line when `max_lines` truncates overflowing text. Defaults to `false`.
 - **scroll_mode** (Optional, enum): Specifies the scrolling behavior of the text, if any. Useful for long texts that exceed the display area. Possible values are `NONE` (default), `LEFT_TO_RIGHT`, `RIGHT_TO_LEFT`, `BOTTOM_TO_TOP`, and `TOP_TO_BOTTOM`. If scrolling is enabled, an `on_complete` trigger is fired each time the animation completes a full pass. Empty text is treated as inactive (`is_active()` returns `false`) and automatically skipped by selection elements.
+- **scroll_style** (Optional, enum): Controls how scrolling loops: `RESET` (default, exits viewport and restarts from opposite edge), `MARQUEE` (continuous seamless wrap separated by `scroll_gap`), or `BOUNCE` (ping-pongs between start and end overflow edges).
 - **scroll_speed** (Optional, float): Specifies the speed of the scrolling animation in pixels per second.
+- **scroll_gap** (Optional, float): Gap in pixels between repeated copies in `MARQUEE` mode (defaults to `8.0`).
+- **scroll_pause** (Optional, time): Dwell time at each endpoint of a `BOUNCE` cycle before reversing direction.
+- **scroll_edge_fade** (Optional, float): Smooth linear-light alpha fade width in pixels along the active scrolling edges (`>= 0.0`, defaults to `0.0`). Isolated via a layer so underlying backdrops are preserved cleanly.
 - **scroll_overflow_only** (Optional, boolean): When `true`, renders the text statically at its configured `anchor` and `align` if it fits within the element bounds along the scroll axis, and scrolls only when it overflows. Defaults to `false`.
 - **scroll_overflow_pause** (Optional, time): Duration after which static text rendered via `scroll_overflow_only` fires `on_complete`. When omitted or `0s`, fitting text stays static and does not trigger `on_complete`.
 

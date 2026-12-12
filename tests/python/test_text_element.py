@@ -298,3 +298,55 @@ class TextElementTests(unittest.TestCase):
                     "text_sensor": str(ts_id),
                 }
             )
+
+    def test_multiline_and_scroll_style_options_to_code(self):
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "text",
+                "id": "t_ml",
+                "font": "stroke",
+                "text": "Long wrapping message",
+                "wrap": "WORD",
+                "line_spacing": 2.0,
+                "max_lines": 2,
+                "ellipsis": True,
+                "scroll_mode": "LEFT_TO_RIGHT",
+                "scroll_style": "MARQUEE",
+                "scroll_gap": 6.0,
+                "scroll_pause": "1500ms",
+                "scroll_edge_fade": 2.5,
+            }
+        )
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, parent)
+        )
+        self.assertIn("t_ml->set_wrap(elements::WrapMode::WORD)", cpp)
+        self.assertIn("t_ml->set_line_spacing(2.0f)", cpp)
+        self.assertIn("t_ml->set_max_lines(2)", cpp)
+        self.assertIn("t_ml->set_ellipsis(true)", cpp)
+        self.assertIn(
+            "t_ml->set_scroll_style(elements::ScrollStyle::MARQUEE)", cpp
+        )
+        self.assertIn("t_ml->set_scroll_gap(6.0f)", cpp)
+        self.assertIn("t_ml->set_scroll_pause(1500)", cpp)
+        self.assertIn("t_ml->set_scroll_edge_fade(2.5f)", cpp)
+
+        for bad_kwargs in (
+            {"max_lines": 0},
+            {"line_spacing": float("nan")},
+            {"scroll_gap": -1.0},
+            {"scroll_edge_fade": -0.5},
+            {"scroll_style": "INVALID"},
+            {"wrap": "UNKNOWN"},
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(
+                    {
+                        "type": "text",
+                        "id": "bad_ml",
+                        "font": "stroke",
+                        **bad_kwargs,
+                    }
+                )

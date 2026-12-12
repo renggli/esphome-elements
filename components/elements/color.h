@@ -207,6 +207,17 @@ struct LinearLut {
         255u;
     return lin < 256u ? to_srgb_low[lin] : to_srgb_high[lin >> 6];
   }
+
+  /// Linear-light intensity scaling of sRGB channel `srgb` by `factor` in
+  /// `[0, 1]`.
+  inline uint8_t scale_u8(uint8_t srgb, float factor) const {
+    if (srgb == 0 || !(factor > 0.0f)) return 0;
+    if (!(factor < 1.0f)) return srgb;
+    const uint32_t lin = std::min<uint32_t>(
+        65535u, static_cast<uint32_t>(
+                    static_cast<float>(to_linear[srgb]) * factor + 0.5f));
+    return lin < 256u ? to_srgb_low[lin] : to_srgb_high[lin >> 6];
+  }
 };
 
 /// Shading and compositing specification passed to all vector & text draws.

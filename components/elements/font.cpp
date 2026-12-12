@@ -969,4 +969,274 @@ void StrokeFont::draw(Canvas& canvas, float x, float y, std::string_view text,
   }
 }
 
+namespace {
+
+size_t utf8_char_end(std::string_view sv, size_t pos) {
+  if (pos >= sv.size()) return sv.size();
+  const uint8_t b0 = static_cast<uint8_t>(sv[pos]);
+  size_t len = 1;
+  if ((b0 & 0xE0u) == 0xC0u) {
+    len = 2;
+  } else if ((b0 & 0xF0u) == 0xE0u) {
+    len = 3;
+  } else if ((b0 & 0xF8u) == 0xF0u) {
+    len = 4;
+  }
+  return std::min(sv.size(), pos + len);
+}
+
+void pop_utf8_char(std::string& s) {
+  while (!s.empty()) {
+    const uint8_t b = static_cast<uint8_t>(s.back());
+    s.pop_back();
+    if ((b & 0xC0u) != 0x80u) break;
+  }
+}
+
+void trim_trailing_spaces(std::string& s) {
+  while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) {
+    s.pop_back();
+  }
+}
+
+bool is_space_byte(char c) { return c == ' ' || c == '\t'; }
+
+void append_char_wrapped(std::string_view sv, const TextFont& font,
+                         const TextStyle& style, float max_width, int line_cap,
+                         std::vector<TextLine>& out,
+                         std::string* trailing_out = nullptr) {
+  size_t pos = 0;
+  while (pos < sv.size()) {
+    if (line_cap > 0 && static_cast<int>(out.size()) >= line_cap) return;
+    size_t line_end = utf8_char_end(sv, pos);
+    while (line_end < sv.size()) {
+      const size_t next_end = utf8_char_end(sv, line_end);
+      if (font.measure(sv.substr(pos, next_end - pos), style).width >
+          max_width) {
+        break;
+      }
+      line_end = next_end;
+    }
+    std::string piece(sv.substr(pos, line_end - pos));
+    pos = line_end;
+    if (pos == sv.size() && trailing_out != nullptr) {
+      *trailing_out = std::move(piece);
+      return;
+    }
+    const TextMetrics m = font.measure(piece, style);
+    out.push_back(TextLine{std::move(piece), m});
+  }
+}
+
+void wrap_paragraph_word(std::string_view para, const TextFont& font,
+                         const TextStyle& style, float max_width, int line_cap,
+                         std::vector<TextLine>& out) {
+  std::string cur;
+  size_t i = 0;
+  while (i < para.size()) {
+    if (line_cap > 0 && static_cast<int>(out.size()) >= line_cap) return;
+    const size_t ws_start = i;
+    while (i < para.size() && is_space_byte(para[i])) ++i;
+    if (i >= para.size()) {
+      if (cur.empty() && out.empty()) {
+        out.push_back(TextLine{std::string(), font.measure("", style)});
+      }
+      break;
+    }
+    const size_t word_start = i;
+    while (i < para.size() && !is_space_byte(para[i])) ++i;
+    const std::string_view word = para.substr(word_start, i - word_start);
+
+    if (cur.empty()) {
+      const size_t full_start = (ws_start == 0) ? 0 : word_start;
+      const std::string_view initial = para.substr(full_start, i - full_start);
+      if (font.measure(initial, style).width <= max_width) {
+        cur.assign(initial);
+      } else {
+        append_char_wrapped(initial, font, style, max_width, line_cap, out,
+                            &cur);
+      }
+      continue;
+    }
+
+    const std::string_view sep = para.substr(ws_start, word_start - ws_start);
+    std::string candidate = cur;
+    candidate.append(sep);
+    candidate.append(word);
+    if (font.measure(candidate, style).width <= max_width) {
+      cur = std::move(candidate);
+    } else {
+      out.push_back(TextLine{cur, font.measure(cur, style)});
+      cur.clear();
+      i = word_start;
+    }
+  }
+  if (!cur.empty() &&
+      (line_cap <= 0 || static_cast<int>(out.size()) < line_cap)) {
+    out.push_back(TextLine{cur, font.measure(cur, style)});
+  }
+}
+
+float line_height_for(const TextMetrics& m, const TextMetrics& base_m) {
+  return m.height > 0.0f ? m.height : base_m.height;
+}
+
+}  // namespace
+
+TextMetrics measure_layout(std::string_view text, const TextFont& font,
+                           const TextStyle& style, const TextLayout& layout,
+                           std::vector<TextLine>* lines_out) {
+  const TextMetrics base_m = font.measure("", style);
+  std::vector<TextLine> local_lines;
+  std::vector<TextLine>& lines =
+      lines_out != nullptr ? *lines_out : local_lines;
+  lines.clear();
+
+  if (text.empty()) {
+    return base_m;
+  }
+
+  const float max_w =
+      (std::isfinite(layout.max_width) && layout.max_width > 0.0f)
+          ? layout.max_width
+          : 0.0f;
+  const int max_lines = layout.max_lines > 0 ? layout.max_lines : 0;
+  // Build at most `max_lines + 1` lines so we detect overflow without useless
+  // work on long paragraphs.
+  const int line_cap = max_lines > 0 ? max_lines + 1 : 0;
+
+  size_t pos = 0;
+  while (pos <= text.size()) {
+    if (line_cap > 0 && static_cast<int>(lines.size()) >= line_cap) break;
+    const size_t nl = text.find('\n', pos);
+    std::string_view para = nl == std::string_view::npos
+                                ? text.substr(pos)
+                                : text.substr(pos, nl - pos);
+    if (!para.empty() && para.back() == '\r') para.remove_suffix(1);
+
+    if (para.empty()) {
+      lines.push_back(TextLine{std::string(), base_m});
+    } else if (layout.wrap == WrapMode::NONE || max_w <= 0.0f) {
+      lines.push_back(TextLine{std::string(para), font.measure(para, style)});
+    } else if (layout.wrap == WrapMode::CHAR) {
+      append_char_wrapped(para, font, style, max_w, line_cap, lines);
+    } else {
+      wrap_paragraph_word(para, font, style, max_w, line_cap, lines);
+    }
+
+    if (nl == std::string_view::npos) break;
+    pos = nl + 1;
+  }
+
+  if (max_lines > 0 && static_cast<int>(lines.size()) > max_lines) {
+    lines.resize(static_cast<size_t>(max_lines));
+    if (layout.ellipsis && !lines.empty()) {
+      static constexpr std::string_view kEllipsis = "...";
+      std::string cand = std::move(lines.back().text);
+      trim_trailing_spaces(cand);
+      if (max_w > 0.0f) {
+        while (!cand.empty()) {
+          std::string test = cand;
+          test.append(kEllipsis);
+          if (font.measure(test, style).width <= max_w) break;
+          pop_utf8_char(cand);
+          trim_trailing_spaces(cand);
+        }
+      }
+      cand.append(kEllipsis);
+      lines.back().metrics = font.measure(cand, style);
+      lines.back().text = std::move(cand);
+    }
+  }
+
+  TextMetrics total{};
+  if (lines.empty()) return base_m;
+
+  const float spacing =
+      std::isfinite(layout.line_spacing) ? layout.line_spacing : 0.0f;
+  float total_h = 0.0f;
+  float max_line_w = 0.0f;
+  for (size_t i = 0; i < lines.size(); ++i) {
+    max_line_w = std::max(max_line_w, lines[i].metrics.width);
+    total_h += line_height_for(lines[i].metrics, base_m);
+    if (i + 1 < lines.size()) total_h += spacing;
+  }
+  total.width = max_line_w;
+  total.height = std::max(0.0f, total_h);
+  total.ascent = lines.front().metrics.ascent;
+  total.descent = lines.back().metrics.descent;
+  total.x_offset = lines.front().metrics.x_offset;
+  return total;
+}
+
+void draw_layout(Canvas& canvas, float x, float y, std::string_view text,
+                 const TextFont& font, const TextStyle& style,
+                 const TextLayout& layout,
+                 const TextMetrics* premeasured_bounds,
+                 const std::vector<TextLine>* premeasured_lines) {
+  if (canvas.is_empty() || text.empty()) return;
+
+  std::vector<TextLine> owned_lines;
+  const std::vector<TextLine>* lines_ptr = premeasured_lines;
+  TextMetrics total{};
+  if (premeasured_bounds != nullptr && premeasured_lines != nullptr) {
+    total = *premeasured_bounds;
+  } else {
+    total = measure_layout(text, font, style, layout, &owned_lines);
+    lines_ptr = &owned_lines;
+  }
+  const std::vector<TextLine>& lines = *lines_ptr;
+  if (lines.empty()) return;
+
+  const float weight_pad = std::max(0.0f, style.weight);
+  const float outline_pad = std::max(0.0f, style.outline_width);
+  const float glow_pad =
+      style.glow_alpha > 0.0f ? std::max(0.0f, style.glow_radius) : 0.0f;
+  const float pad = weight_pad + std::max(outline_pad, glow_pad) + 1.0f;
+  if (!canvas.is_visible(Rect<float>{x - pad, y - pad, total.width + 2.0f * pad,
+                                     total.height + 2.0f * pad})) {
+    return;
+  }
+
+  if (style.background.has_value()) {
+    canvas.fill_rect(Rect<float>{x, y, total.width, total.height},
+                     *style.background);
+  }
+  if (style.fill.is_invisible() && !(style.outline_width > 0.0f) &&
+      !(style.glow_alpha > 0.0f && style.glow_radius > 0.0f)) {
+    return;
+  }
+
+  TextStyle resolved = style;
+  const Rect<float> block_bounds{x, y, total.width, total.height};
+  if (resolved.fill.scheme != nullptr &&
+      resolved.fill.gradient_bounds.empty()) {
+    resolved.fill.gradient_bounds = block_bounds;
+  }
+  if (resolved.outline_paint.scheme != nullptr &&
+      resolved.outline_paint.gradient_bounds.empty()) {
+    resolved.outline_paint.gradient_bounds = block_bounds;
+  }
+
+  const Align h_align = layout.align & Align::HORIZONTAL_MASK;
+  const TextMetrics base_m = font.measure("", resolved);
+  const float spacing =
+      std::isfinite(layout.line_spacing) ? layout.line_spacing : 0.0f;
+
+  float cur_y = y;
+  for (size_t i = 0; i < lines.size(); ++i) {
+    const TextLine& line = lines[i];
+    if (!line.text.empty()) {
+      float lx = x;
+      if (h_align == Align::CENTER_HORIZONTAL) {
+        lx += 0.5f * (total.width - line.metrics.width);
+      } else if (h_align == Align::RIGHT) {
+        lx += total.width - line.metrics.width;
+      }
+      font.draw_measured(canvas, lx, cur_y, line.text, resolved, line.metrics);
+    }
+    cur_y += line_height_for(line.metrics, base_m) + spacing;
+  }
+}
+
 }  // namespace esphome::elements

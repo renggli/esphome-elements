@@ -32,6 +32,7 @@ class Element {
  public:
   Element(ElementComponent* component, Element* parent)
       : component_(component), parent_(parent) {}
+  virtual ~Element() = default;
 
   /// Returns the type name of this element as a string.
   virtual const char* get_type_name() const = 0;

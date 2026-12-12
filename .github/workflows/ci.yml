@@ -72,6 +72,8 @@ jobs:
             esphome-version: stable
           - file: example_blends.yaml
             esphome-version: stable
+          - file: example_charts.yaml
+            esphome-version: stable
           - file: example_composition.yaml
             esphome-version: stable
           - file: example_text.yaml

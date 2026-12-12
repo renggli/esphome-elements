@@ -107,7 +107,7 @@ The elements fall into four roles:
 
 | Role | Types | What They Do |
 | :--- | :--- | :--- |
-| Content | `text`, `image`, `icon`, `rectangle`, `bar`, `clock`, `weather`, `custom`, 26 procedural animations | Render content onto `Canvas` within parent bounds |
+| Content | `text`, `image`, `icon`, `rectangle`, `bar`, `gauge`, `graph`, `clock`, `weather`, `custom`, 26 procedural animations | Render content onto `Canvas` within parent bounds |
 | Composition | `flex` (`horizontal`, `vertical`), `overlay` | Arrange or stack multiple children and roll up activeness and completions |
 | Selection | `priority`, `sequence`, `random` | Show one active child at a time and skip inactive ones |
 | Delegates | `timeout`, `repeat`, `padding` | Wrap one child to constrain timing, repeat counts, or drawing bounds |

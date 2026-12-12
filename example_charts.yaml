@@ -1,0 +1,107 @@
+# Charts showcase covering radial gauges (arcs, needles, ticks, gradients) and sparkline graphs (line, area, bars).
+
+external_components:
+  - source:
+      type: local
+      path: components
+
+packages:
+  hardware_config: !include common/hardware.yaml
+  display_config: !include common/display.yaml
+
+esphome:
+  merge_warnings: false
+
+elements:
+  - id: !extend elements_display
+    sdf_fonts: !include common/fonts.yaml
+    color_maps:
+      - id: chart_severity
+        mode: interpolate
+        color_scheme:
+          type: gradient
+          from: "#00e676"
+          to: "#ff5252"
+        min: 0
+        max: 100
+    element:
+      type: sequence
+      id: primary_elements
+      transition: slide_left
+      transition_duration: 400ms
+      reverse_on_prev: true
+      elements:
+        # 1. Radial arc gauge with needle and ticks
+        - type: timeout
+          duration: 5s
+          element:
+            type: padding
+            all: 2
+            element:
+              type: gauge
+              min: 0
+              max: 100
+              value: 72
+              thickness: 3.5
+              ticks: 7
+              needle: true
+              color:
+                type: gradient
+                from: "#00e5ff"
+                to: "#ff5252"
+        # 2. Twin compact radial gauges + value labels
+        - type: timeout
+          duration: 5s
+          element:
+            type: horizontal
+            gap: 2
+            elements:
+              - type: gauge
+                min: 0
+                max: 100
+                value: 35
+                thickness: 2.5
+                color: "#69f0ae"
+              - type: gauge
+                min: 0
+                max: 100
+                value: 85
+                thickness: 2.5
+                color: "#ff9100"
+        # 3. Area sparkline with subtle grid
+        - type: timeout
+          duration: 5s
+          element:
+            type: padding
+            all: 2
+            element:
+              type: graph
+              style: area
+              sample_interval: 250ms
+              max_samples: 24
+              min: 0
+              max: 100
+              line_width: 1.5
+              fill_alpha: 0.35
+              grid_color: "#1b263b"
+              color:
+                type: gradient
+                from: "#ff5252"
+                to: "#00e5ff"
+              lambda: "return 50.0f + 40.0f * sinf(millis() * 0.002f);"
+        # 4. Vertical bar history sparkline
+        - type: timeout
+          duration: 5s
+          element:
+            type: padding
+            all: 2
+            element:
+              type: graph
+              style: bars
+              sample_interval: 250ms
+              max_samples: 12
+              min: 0
+              max: 100
+              color:
+                color_map: chart_severity
+              lambda: "return 50.0f + 45.0f * cosf(millis() * 0.0025f);"

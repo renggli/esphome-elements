@@ -19,6 +19,8 @@ from . import (
     container_element,
     delegate_element,
     font as elements_font,
+    gauge_element,
+    graph_element,
     icon_element,
     image_element,
     rectangle_element,

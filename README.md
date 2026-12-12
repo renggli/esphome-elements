@@ -484,6 +484,59 @@ fill: "#ff9800"
 background: "#202024"
 ```
 
+### Gauge Element
+
+Draws a radial arc meter inside its bounding square with optional background track, end caps, tick marks, indicator needle, `FloatBinding` smoothing, and `ColorScheme` / `ColorMap` coloring:
+
+- **value** / **sensor** / **lambda** (Optional, FloatBinding): Static value, bound `sensor`, or lambda (`GaugeElement& element`) with optional `curve` and `smoothing`.
+- **min** / **max** (Optional, float): Scale endpoints (`max > min`, defaults `0.0` and `100.0`).
+- **start_angle** / **sweep_angle** (Optional, float): Starting angle in degrees clockwise from 3 o'clock (default `135.0`) and arc sweep (`1.0..360.0`, default `270.0`).
+- **thickness** (Optional, float): Arc stroke width in pixels (`> 0`, default `3.0`).
+- **color** / **color_direction** (Optional): Color, `ColorScheme`, `ColorMap` binding, and gradient direction (`HORIZONTAL` default).
+- **track_color** (Optional, Color or `null`): Unfilled track arc color (default `#1a1d24`, `null` hides).
+- **cap** (Optional, `ROUND` | `BUTT`): Arc end-cap style (default `ROUND`).
+- **needle** / **needle_color** (Optional): Render tapered pointer from center (`false` default, `#ffffff`).
+- **ticks** / **tick_color** (Optional): Number of inner rim tick marks (`0..24`, default `0`, `#666677`).
+
+```yaml
+type: gauge
+sensor: wind_speed
+min: 0
+max: 60
+thickness: 3
+ticks: 7
+needle: true
+color:
+  type: gradient
+  from: "#00e5ff"
+  to: "#ff5252"
+```
+
+### Graph Element
+
+Maintains a PSRAM-aware history ring buffer sampled continuously in the background via `ElementComponent::add_background_updater` (even while off-screen or while display output is disabled) and plots `line`, `area`, or `bars` charts:
+
+- **value** / **sensor** / **lambda** (Optional, FloatBinding): Numeric data source with optional `curve`.
+- **sample_interval** (Optional, time): Sampling period (default `60s`).
+- **max_samples** / **duration** (Optional, mutually exclusive): Ring buffer length (`2..256`, default `32`; `duration` computes `duration / sample_interval`).
+- **min** / **max** (Optional, float): Fixed vertical bounds (specify both together; omitted auto-scales over buffered history).
+- **min_span** (Optional, float): Minimum auto-scaled vertical range centered around data (default `1.0`).
+- **style** (Optional, `LINE` | `AREA` | `BARS`): Plot style (default `LINE`).
+- **line_width** (Optional, float): Stroke width in `LINE`/`AREA` modes (default `1.25`).
+- **fill_alpha** (Optional, float): Shaded area alpha in `AREA` mode (`0.0..1.0`, default `0.35`).
+- **color** / **color_direction** (Optional): Solid color, `ColorScheme`, or `ColorMap` binding (`VERTICAL` default).
+- **background** / **grid_color** / **show_current_dot**: Optional fill backdrop, midline/baseline grid, and latest-point dot (`true` default).
+
+```yaml
+type: graph
+sensor: outside_temperature
+style: area
+sample_interval: 10min
+duration: 4h
+fill_alpha: 0.35
+color: "#00e5ff"
+```
+
 ### Custom Element
 
 Allows for user-defined, highly specific visual elements or behaviors beyond the built-in options. Both `type: custom` and `type: custom_animation` are supported.

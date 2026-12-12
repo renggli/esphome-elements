@@ -829,59 +829,71 @@ elements:
               id: temperature_element
               duration: 10s
               element:
-                type: flex
-                direction: column
+                type: overlay
                 elements:
-                  - type: horizontal
-                    flex_basis: 15
+                  - type: graph
+                    sensor: outside_temperature
+                    style: area
+                    sample_interval: 10min
+                    max_samples: 32
+                    min_span: 4.0
+                    line_width: 1.0
+                    fill_alpha: 0.35
+                    show_current_dot: false
+                    color: "#0b3b52"
+                  - type: flex
+                    direction: column
                     elements:
-                      - type: icon
-                        flex_basis: 8
-                        icon: icon_tree
-                        size: 8
-                        color: green_a400
-                      - type: text
-                        id: outside_temperature_text_element
-                        sensor: outside_temperature
-                        format: "%.1f°"
-                        color:
-                          color_map: temp_color_map
+                      - type: horizontal
+                        flex_basis: 15
+                        elements:
+                          - type: icon
+                            flex_basis: 8
+                            icon: icon_tree
+                            size: 8
+                            color: green_a400
+                          - type: text
+                            id: outside_temperature_text_element
+                            sensor: outside_temperature
+                            format: "%.1f°"
+                            color:
+                              color_map: temp_color_map
+                            flex: 1
+                            font: font_roboto_condensed_sdf
+                            font_size: 10.5
+                            align: CENTER_RIGHT
+                            anchor:
+                              offset: { x: -1, y: 0 }
+                              fraction: { x: 1.0, y: 0.5 }
+                            scroll_mode: LEFT_TO_RIGHT
+                            scroll_overflow_only: true
+                      - type: rectangle
+                        flex_basis: 1
+                        fill: "#222222"
+                        border_width: 0
+                      - type: horizontal
                         flex: 1
-                        font: font_roboto_condensed_sdf
-                        font_size: 10.5
-                        align: CENTER_RIGHT
-                        anchor:
-                          offset: { x: -1, y: 0 }
-                          fraction: { x: 1.0, y: 0.5 }
-                        scroll_mode: LEFT_TO_RIGHT
-                        scroll_overflow_only: true
-                  - type: rectangle
-                    flex_basis: 1
-                    fill: "#222222"
-                    border_width: 0
-                  - type: horizontal
-                    flex: 1
-                    elements:
-                      - type: icon
-                        flex_basis: 8
-                        icon: icon_house
-                        size: 8
-                        color: light_blue_300
-                      - type: text
-                        id: inside_temperature_text_element
-                        sensor: inside_temperature
-                        format: "%.1f°"
-                        color:
-                          color_map: temp_color_map
-                        flex: 1
-                        font: font_roboto_condensed_sdf
-                        font_size: 10.5
-                        align: CENTER_RIGHT
-                        anchor:
-                          offset: { x: -1, y: 0 }
-                          fraction: { x: 1.0, y: 0.5 }
-                        scroll_mode: LEFT_TO_RIGHT
-                        scroll_overflow_only: true
+                        elements:
+                          - type: icon
+                            flex_basis: 8
+                            icon: icon_house
+                            size: 8
+                            color: light_blue_300
+                          - type: text
+                            id: inside_temperature_text_element
+                            sensor: inside_temperature
+                            format: "%.1f°"
+                            color:
+                              color_map: temp_color_map
+                            flex: 1
+                            font: font_roboto_condensed_sdf
+                            font_size: 10.5
+                            align: CENTER_RIGHT
+                            anchor:
+                              offset: { x: -1, y: 0 }
+                              fraction: { x: 1.0, y: 0.5 }
+                            scroll_mode: LEFT_TO_RIGHT
+                            scroll_overflow_only: true
             # Air Quality
             - type: timeout
               duration: 10s

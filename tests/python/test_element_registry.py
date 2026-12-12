@@ -15,7 +15,8 @@ class ElementRegistryTests(unittest.TestCase):
         expected = {
             "bar", "blackhole_animation", "caustics_animation", "clock",
             "clockwork_animation", "custom", "custom_animation",
-            "fire_animation", "flex", "frizzle_animation", "horizontal", "icon",
+            "fire_animation", "flex", "frizzle_animation", "gauge", "graph",
+            "horizontal", "icon",
             "image",
             "interference_animation", "julia_animation",
             "kaleidoscope_animation", "lavalamp_animation", "lorenz_animation",

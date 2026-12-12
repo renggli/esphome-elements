@@ -60,8 +60,21 @@ sensor:
     name: "Illuminance"
     platform: bh1750
     address: 0x23
-  # Measure the temperature.
+  # Measure the temperature (manually polled via interval below while display is off).
   - id: temperature
     name: "Temperature"
     platform: dallas_temp
     address: 0xbd00000051c98a28
+    update_interval: never
+
+# Poll 1-Wire temperature only while the LED matrix is off: the DS18B20 reset
+# pulse holds InterruptLock on Core 1 for ~510-780 us, exceeding the 160 us RMT
+# half-buffer runway of the 512-LED strips and causing mid-frame glitches.
+interval:
+  - interval: 60s
+    then:
+      - if:
+          condition:
+            lambda: "return id(elements_display).power_state() == elements::PowerState::DISABLED;"
+          then:
+            - component.update: temperature

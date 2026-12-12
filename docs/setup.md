@@ -1,8 +1,11 @@
-[← Back to README](../README.md)
+[← README](../README.md) · **Concepts:** [Setup](setup.md) · [Events & Bindings](events_and_bindings.md) · [Colors](colors.md) · [Positioning & Transitions](positioning_and_transitions.md)  
+**Elements:** [Text & Icons](text_and_icons.md) · [Images, Weather & Clocks](media_and_widgets.md) · [Shapes & Charts](shapes_and_charts.md) · [Animations](animations.md) · [Layouts & Selection](layout_and_selection.md) · [Delegates](delegates.md) · [Custom & Canvas](canvas.md)
 
 # Setup, Output & Web Preview
 
-Configure the top-level `elements:` component to drive either an addressable LED grid directly (`light:`) or an ESPHome `display::Display` (`display:`), optionally adding enable/disable power transitions and live web/Home Assistant previews.
+> **Concept Guide** — Top-level `elements:` configuration, direct linear-light `light:` output, `display:` output for LCDs, power lifecycle actions, and `/preview` + Home Assistant preview card integration.
+
+---
 
 ## Top-Level `elements:` Options
 
@@ -13,16 +16,18 @@ Configure the top-level `elements:` component to drive either an addressable LED
 | `display` | ID | — | Target `display::Display` component for LCDs or buffered displays (mutually exclusive with `light`) |
 | `element` | Element | **Required** | Root element of the display tree |
 | `enabled` | boolean | `true` | Initial power state on boot (`false` skips drawing until `elements.enable`) |
-| `enable_transition` | TransitionType | `NONE` | Transition played from black to the active root element on `elements.enable` |
-| `disable_transition` | TransitionType | inverse | Transition played to black on `elements.disable`; defaults to the spatial/directional inverse of `enable_transition` (`iris_out` → `iris_in`) |
+| `enable_transition` | [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype) | `NONE` | Transition played from black to the active root element on `elements.enable` |
+| `disable_transition` | [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype) | inverse | Transition played to black on `elements.disable`; defaults to the spatial/directional inverse of `enable_transition` (`iris_out` → `iris_in`) |
 | `transition_duration` | time | `300ms` | Duration of enable/disable transitions |
-| `transition_easing` | TransitionEasing | `EASE_IN_OUT` | Easing curve (`LINEAR`, `EASE_IN`, `EASE_OUT`, `EASE_IN_OUT`, `EASE_IN_OUT_CUBIC`, `EASE_OUT_BACK`) |
-| `sdf_fonts` | list | `[]` | Pre-rendered FreeType SDF font definitions ([see Text & Icons](text_and_icons.md#sdf-fonts-sdf_fonts)) |
-| `sdf_icons` | list | `[]` | Pre-rendered MDI / SVG vector icon definitions ([see Text & Icons](text_and_icons.md#icon-element--sdf-icons-sdf_icons)) |
-| `color_maps` | list | `[]` | Reusable severity/value-to-color LUTs ([see Bindings](bindings.md#color-maps-color_maps)) |
+| `transition_easing` | [`TransitionEasing`](positioning_and_transitions.md#easing-curves-transitioneasing) | `EASE_IN_OUT` | Easing curve for power transitions |
+| `sdf_fonts` | list | `[]` | Pre-rendered FreeType SDF font definitions ([see `sdf_fonts:`](text_and_icons.md#sdf-fonts-sdf_fonts)) |
+| `sdf_icons` | list | `[]` | Pre-rendered MDI / SVG vector icon definitions ([see `sdf_icons:`](text_and_icons.md#sdf-icons-sdf_icons)) |
+| `color_maps` | list | `[]` | Reusable severity/value-to-color LUTs ([see `color_maps:`](colors.md#color-maps-color_maps)) |
 
 > [!IMPORTANT]
-> You must configure exactly one of `light:` or `display:` on `elements:`.
+> Configure exactly one of `light:` or `display:` on `elements:`.
+
+---
 
 ## Direct Addressable Light Output (`light:`)
 
@@ -37,10 +42,10 @@ Direct `light:` mode renders into an internal `Surface` and flushes once per fra
 | `pixel_mapper` | lambda | `(x, y) -> y * width + x` | Maps `(int x, int y)` display coordinates to linear LED strip index (`return int`) |
 | `dither` | enum | `TEMPORAL` | `TEMPORAL` (4-frame spatial/temporal Bayer dithering) or `NONE` |
 | `color_balance` | list[3 floats/pct] | `[100%, 100%, 100%]` | Per-channel `[R, G, B]` linear gain applied in one pass alongside brightness |
-| `brightness` | FloatBinding / pct | `0.5` | Static `0.0..1.0` (`0%..100%`) or dynamic `sensor`/`lambda` (`curve`, `smoothing`) |
+| `brightness` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) / pct | `0.5` | Static `0.0..1.0` (`0%..100%`) or dynamic `sensor`/`lambda` (`curve`, `smoothing`) |
 | `gamma` | float (`0.5..4.0`) | `2.2` | Shared Flash `LinearLut` gamma used for both anti-aliasing and LED output |
 
-Final compile-time validation requires the referenced `light:` to use raw linear passthrough:
+Compile-time validation requires the referenced `light:` to use raw linear passthrough:
 - `gamma_correct: 1.0`
 - `default_transition_length: 0s`
 - No `color_correct` or `power_estimation`
@@ -78,11 +83,13 @@ elements:
   element: ...
 ```
 
-At runtime, scripts and sliders can multiply the configured `brightness` with `id(elements_display).set_brightness_scale(scale)`.
+At runtime scripts and Home Assistant sliders can multiply configured `brightness` using `id(elements_display).set_brightness_scale(scale)`.
 
 ### Using `display:` Mode (LCDs & Buffered Displays)
 
-For SPI/I2C LCD panels or custom display components, omit `light:` and pass `display: <display_id>`. Do not add an ESPHome `lambda:` on that `display:` component — `ElementComponent` owns flushing each frame via `Surface::flush_to()`.
+For SPI/I2C LCD panels or custom display components, omit `light:` and pass `display: <display_id>`. Do not add an ESPHome `lambda:` on that `display:` component — `ElementComponent` flushes each frame via `Surface::flush_to()`.
+
+---
 
 ## Power Lifecycle Actions
 
@@ -90,8 +97,8 @@ Control display power transitions cleanly without toggling power rails or trigge
 
 | Action | Fields | Behavior |
 | :--- | :--- | :--- |
-| `elements.enable` | `id` (Required), `transition` (Optional, templatable `TransitionType`) | Marks component enabled, plays `enable_transition` from black to the active tree |
-| `elements.disable` | `id` (Required), `transition` (Optional, templatable `TransitionType`) | Plays `disable_transition` to black, flushes an all-black frame, hides children (`on_hide`), and pauses frame ticks |
+| `elements.enable` | `id` (Required), `transition` (Optional, templatable [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Marks component enabled and plays `enable_transition` from black to the active tree |
+| `elements.disable` | `id` (Required), `transition` (Optional, templatable [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Plays `disable_transition` to black, flushes an all-black frame, hides children (`on_hide`), and pauses frame ticks |
 
 ```yaml
 binary_sensor:
@@ -106,6 +113,8 @@ binary_sensor:
           id: elements_display
 ```
 
+---
+
 ## Web Preview & Home Assistant
 
 When ESPHome's `web_server:` component is enabled, `elements` exposes a single-pass live web preview with zero idle CPU or memory overhead until a viewer connects:
@@ -115,13 +124,18 @@ When ESPHome's `web_server:` component is enabled, `elements` exposes a single-p
 | `/preview` | Dark, frameless HTML `<canvas>` viewer scaled via `devicePixelRatio` | `fps` (`1..50`, default `25`), `pad` (`0..0.5`, default `0.2`), `shape` (`circle` default or `square`) |
 | `/stream` | Binary little-endian RGB565 stream with PackBits RLE compression and identical-frame skipping | `fps` (`1..50`, default `25`) |
 
-### Home Assistant over HTTPS (`elements_preview`)
+### Home Assistant Preview Card (`elements_preview`)
 
-Browsers block `http://<device-ip>/preview` iframes inside HTTPS Home Assistant dashboards. Use [homeassistant/custom_components/elements_preview](../homeassistant/custom_components/elements_preview) to proxy `/stream` over authenticated Home Assistant endpoints:
+Display a live preview of your LED matrix on any Home Assistant dashboard using the bundled [ESPHome Elements Preview](../homeassistant/custom_components/elements_preview) Lovelace card:
 
 1. Copy `homeassistant/custom_components/elements_preview` into Home Assistant's `/config/custom_components/elements_preview` folder and restart Home Assistant.
-2. Add the **ESPHome Elements Preview** integration in **Settings → Devices & Services → Add Integration** (auto-discovers ESPHome hosts).
+2. Add the **ESPHome Elements Preview** integration in **Settings → Devices & Services → Add Integration** (auto-discovers ESPHome devices).
 3. Add the `custom:elements-preview-card` card to any Lovelace dashboard:
+
+```yaml
+type: custom:elements-preview-card
+device: elements
+```
 
 | Card Field | Type | Default | Description |
 | :--- | :--- | :--- | :--- |

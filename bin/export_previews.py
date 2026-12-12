@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Render preview tiles for all ESPHome Elements using the real C++ element
-implementations and export individual rounded PNG/animated WebP files into
-assets/previews/.
+implementations and export individual rounded WebP files into docs/images/.
 
 Usage:
   ./bin/export_previews.py
@@ -9,6 +8,7 @@ Usage:
 
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import subprocess
@@ -58,9 +58,9 @@ from elements import font as font_mod  # noqa: E402
 from elements import icon_element as icon_mod  # noqa: E402
 
 
-ANIM_FRAMES = 24
+ANIM_FRAMES = 32
 ANIM_DT_MS = 65
-TEXT_FRAMES = 32
+TEXT_FRAMES = 36
 TEXT_DT_MS = 65
 
 
@@ -336,11 +336,14 @@ COMPOSITION_GROUPS = [
             ("comp_space_between", "space between"),
             ("comp_overlay", "overlay"),
             ("comp_overlay_placement", "overlay placement"),
+            ("anchor_align", "anchor & align"),
         ],
     ),
     (
         "Overlay Blend Modes",
         [
+            ("blend_target", "target"),
+            ("blend_source", "source"),
             ("blend_normal", "normal"),
             ("blend_add", "add"),
             ("blend_screen", "screen"),
@@ -481,36 +484,94 @@ GRAPH_GROUPS = [
     ),
 ]
 
-# Short name -> (C++ class, warmup frame count at 30 fps)
+COLOR_SCHEME_GROUPS = [
+    (
+        "Color Schemes",
+        [
+            ("scheme_static", "static"),
+            ("scheme_gradient", "gradient"),
+            ("scheme_sequence", "sequence"),
+            ("scheme_mirror", "mirror"),
+            ("scheme_inverse", "inverse"),
+            ("scheme_rainbow", "rainbow"),
+            ("scheme_monochromatic", "monochromatic"),
+            ("scheme_analogous", "analogous"),
+            ("scheme_complementary", "complementary"),
+            ("scheme_split_complementary", "split complementary"),
+            ("scheme_triadic", "triadic"),
+            ("scheme_square", "square"),
+        ],
+    ),
+]
+
+COLOR_MAP_GROUPS = [
+    (
+        "Color Maps",
+        [
+            ("cmap_stepped", "stepped"),
+            ("cmap_interpolate", "interpolate"),
+            ("cmap_cases", "cases"),
+        ],
+    ),
+]
+
+# Short name -> (C++ class, warmup_frames, rec_frames, dt_ms, speed)
 ANIMATION_SPECS = {
-    "caustics": ("CausticsAnimationElement", 40),
-    "clockwork": ("ClockworkAnimationElement", 60),
-    "interference": ("InterferenceAnimationElement", 75),
-    "julia": ("JuliaAnimationElement", 790),
-    "meatballs": ("MetaballsAnimationElement", 155),
-    "plasma": ("PlasmaAnimationElement", 75),
-    "ripples": ("RipplesAnimationElement", 95),
-    "spectral": ("SpectralAnimationElement", 105),
-    "spiral": ("SpiralAnimationElement", 65),
-    "tunnel": ("TunnelAnimationElement", 65),
-    "voronoi": ("VoronoiAnimationElement", 70),
-    "wave": ("WaveAnimationElement", 70),
-    "kaleidoscope": ("KaleidoscopeAnimationElement", 88),
-    "lavalamp": ("LavaLampAnimationElement", 85),
-    "morph": ("MorphAnimationElement", 60),
-    "shadows": ("ShadowsAnimationElement", 75),
-    "topo": ("TopoAnimationElement", 85),
-    "truchet": ("TruchetAnimationElement", 85),
-    "blackhole": ("BlackholeAnimationElement", 85),
-    "fire": ("FireAnimationElement", 140),
-    "frizzle": ("FrizzleAnimationElement", 90),
-    "lorenz": ("LorenzAnimationElement", 240),
-    "matrix": ("MatrixAnimationElement", 110),
-    "splatter": ("SplatterAnimationElement", 180),
-    "stars": ("StarsAnimationElement", 90),
+    "caustics": ("CausticsAnimationElement", 40, 36, 75, 2.67 / 2.70),
+    "clockwork": ("ClockworkAnimationElement", 60, 32, 65, 1.0),
+    "interference": ("InterferenceAnimationElement", 75, 48, 85, 10.0 / 4.08),
+    "julia": ("JuliaAnimationElement", 790, 32, 65, 1.0),
+    "meatballs": ("MetaballsAnimationElement", 155, 40, 80, 5.0 / 3.20),
+    "plasma": ("PlasmaAnimationElement", 75, 48, 85, 10.0 / 4.08),
+    "ripples": ("RipplesAnimationElement", 95, 48, 85, 5.0 / 4.08),
+    "spectral": ("SpectralAnimationElement", 105, 44, 85, 7.5 / 3.74),
+    "spiral": ("SpiralAnimationElement", 65, 40, 80, 5.0 / 3.20),
+    "tunnel": ("TunnelAnimationElement", 65, 20, 50, 1.0),
+    "voronoi": ("VoronoiAnimationElement", 70, 40, 85, 5.0 / 3.40),
+    "wave": ("WaveAnimationElement", 70, 48, 90, 6.0 / 4.32),
+    "kaleidoscope": ("KaleidoscopeAnimationElement", 88, 32, 65, 1.0),
+    "lavalamp": ("LavaLampAnimationElement", 85, 32, 65, 1.0),
+    "morph": ("MorphAnimationElement", 60, 32, 65, 1.0),
+    "shadows": ("ShadowsAnimationElement", 75, 32, 65, 1.0),
+    "topo": ("TopoAnimationElement", 85, 32, 65, 1.0),
+    "truchet": ("TruchetAnimationElement", 85, 32, 65, 1.0),
+    "blackhole": ("BlackholeAnimationElement", 85, 32, 65, 1.0),
+    "fire": ("FireAnimationElement", 140, 32, 65, 1.0),
+    "frizzle": ("FrizzleAnimationElement", 90, 32, 65, 1.0),
+    "lorenz": ("LorenzAnimationElement", 240, 32, 65, 1.0),
+    "matrix": ("MatrixAnimationElement", 110, 32, 65, 1.0),
+    "splatter": ("SplatterAnimationElement", 180, 32, 65, 1.0),
+    "stars": ("StarsAnimationElement", 90, 32, 65, 1.0),
 }
 
 SOLID_FRAMES = 40  # ~1.3s -> time = 0.165 (clean 3/4 view: ax~24 deg, ay~60 deg)
+SOLID_ANIM_REC_FRAMES = 48
+SOLID_ANIM_DT_MS = 80
+SOLID_ANIM_SPEED = (2.5189 * 8.0) / (SOLID_ANIM_REC_FRAMES * SOLID_ANIM_DT_MS * 0.001)
+
+# (condition, night) -> (period_s, num_frames, dt_ms, t_start_s)
+WEATHER_LOOP_SPECS: dict[tuple[str, bool], tuple[float, int, int, float]] = {
+    ("sunny", False): (2.0 * math.pi / 1.4, 44, 100, 1.0),
+    ("clear-night", True): (2.0 * math.pi / 1.05, 48, 100, 1.0),
+    ("partlycloudy", False): (2.0 * math.pi / 0.85, 48, 110, 1.0),
+    ("cloudy", False): (2.0 * math.pi / 0.85, 48, 110, 1.0),
+    ("fog", False): (2.0 * math.pi / 0.9, 48, 110, 1.0),
+    ("rainy", False): (6.9628, 52, 100, 1.0),
+    ("pouring", False): (5.7131, 48, 100, 1.0),
+    ("hail", False): (7.0 / 0.95, 52, 100, 1.0),
+    ("snowy", False): (2.0 * math.pi / 0.85, 48, 100, 1.0),
+    ("snowy-rainy", False): (2.0 * math.pi / 0.85, 48, 100, 1.0),
+    ("lightning", False): (4.400, 44, 90, 1.6),
+    ("lightning-rainy", False): (4.400, 44, 90, 1.6),
+    ("windy", False): (2.0 * math.pi / 3.2, 32, 60, 1.0),
+    ("windy-variant", False): (3.850, 40, 80, 1.0),
+    ("exceptional", False): (2.0 * math.pi / 2.6, 32, 75, 1.0),
+}
+
+
+def weather_loop_spec(cond: str, night: bool) -> tuple[float, int, int, float]:
+    spec = WEATHER_LOOP_SPECS.get((cond, night))
+    return spec if spec is not None else WEATHER_LOOP_SPECS[(cond, False)]
 
 
 def find_preview_ttf() -> Path | None:
@@ -667,7 +728,7 @@ def generate_cpp_renderer(
         return (out_dir / f"{key}.rgb").as_posix()
 
     # 1. Animations & 3D shapes
-    for name, (cpp_class, frames) in ANIMATION_SPECS.items():
+    for name, (cpp_class, warmup, rec_frames, anim_dt_ms, anim_speed) in ANIMATION_SPECS.items():
         add_palette_raw = ", ".join(f"{{{r}, {g}, {b}}}" for r, g, b in anim_palettes[name])
         palette_defs.append(
             f"const Color kPal_{name}[256] = {{{add_palette_raw}}};\n"
@@ -675,7 +736,8 @@ def generate_cpp_renderer(
         )
         out_path = reg(name)
         render_calls.append(
-            f'  render_animation<{cpp_class}>("{out_path}", kScheme_{name}, {frames});'
+            f'  render_animation<{cpp_class}>("{out_path}", "{name}", kScheme_{name}, '
+            f"{warmup}, {rec_frames}, {anim_dt_ms}u, {anim_speed:.6f}f);"
         )
 
     for shape_name, (mode, lut) in shape_configs.items():
@@ -700,22 +762,23 @@ def generate_cpp_renderer(
         )
         out_path = reg(f"shape_{shape_name}")
         render_calls.append(
-            f'  render_solid("{out_path}", kShapeScheme_{shape_name}, SolidMode::{mode},\n'
+            f'  render_solid("{out_path}", "shape_{shape_name}", kShapeScheme_{shape_name}, SolidMode::{mode},\n'
             f"               kVerts_{shape_name}, {len(mesh['verts'])},\n"
             f"               kEdges_{shape_name}, {len(mesh['edges'])},\n"
             f"               kFaces_{shape_name}, kNorms_{shape_name}, kFEdges_{shape_name},\n"
-            f"               {len(mesh['faces'])}, {SOLID_FRAMES});"
+            f"               {len(mesh['faces'])}, {SOLID_FRAMES}, 0, {ANIM_DT_MS}u, 1.0f);"
         )
 
     ico_mesh = animation_data.SHAPE_DATA["icosahedron"]
     for mode_key, cpp_mode in (("wire", "WIRE"), ("hidden", "HIDDEN"), ("solid", "SOLID")):
         out_path = reg(f"solid_{mode_key}")
         render_calls.append(
-            f'  render_solid("{out_path}", kShapeScheme_icosahedron, SolidMode::{cpp_mode},\n'
+            f'  render_solid("{out_path}", "solid_{mode_key}", kShapeScheme_icosahedron, SolidMode::{cpp_mode},\n'
             f"               kVerts_icosahedron, {len(ico_mesh['verts'])},\n"
             f"               kEdges_icosahedron, {len(ico_mesh['edges'])},\n"
             f"               kFaces_icosahedron, kNorms_icosahedron, kFEdges_icosahedron,\n"
-            f"               {len(ico_mesh['faces'])}, {SOLID_FRAMES});"
+            f"               {len(ico_mesh['faces'])}, {SOLID_FRAMES}, {SOLID_ANIM_REC_FRAMES}, "
+            f"{SOLID_ANIM_DT_MS}u, {SOLID_ANIM_SPEED:.6f}f);"
         )
 
     # Extra palettes for Rectangle, Composition, Transitions, Delegates
@@ -740,6 +803,7 @@ def generate_cpp_renderer(
 
     add_palette("grad_cyan", {"type": "gradient", "from": "#001030", "to": "#00e5ff"})
     add_palette("grad_amber", {"type": "gradient", "from": "#3e1000", "to": "#ff8f00"})
+    add_palette("grad_red", {"type": "gradient", "from": "#33050a", "to": "#ff2424"})
     add_palette("grad_magenta", {"type": "gradient", "from": "#1a0033", "to": "#ff00aa"})
     add_palette("grad_sun", {"type": "gradient", "from": "#ffe066", "to": "#c92a2a"})
     add_palette("grad_sky", {"type": "gradient", "from": "#4fc3f7", "to": "#0d47a1"})
@@ -754,7 +818,69 @@ def generate_cpp_renderer(
             ],
         },
     )
+    add_palette(
+        "blend_dst",
+        {
+            "type": "sequence",
+            "schemes": [
+                {"type": "gradient", "from": "#140404", "to": "#ff3300"},
+                {"type": "gradient", "from": "#ff3300", "to": "#ffe066"},
+            ],
+        },
+    )
+    add_palette(
+        "blend_src",
+        {
+            "type": "sequence",
+            "schemes": [
+                {"type": "gradient", "from": "#081428", "to": "#00c8ff"},
+                {"type": "gradient", "from": "#00c8ff", "to": "#ffffff"},
+            ],
+        },
+    )
     add_palette("rainbow_conic", {"type": "rainbow"})
+
+    # ColorScheme gallery swatches
+    add_palette("scheme_static", "#00c8ff")
+    add_palette("scheme_gradient", {"type": "gradient", "from": "#001030", "to": "#00e5ff"})
+    add_palette(
+        "scheme_sequence",
+        {
+            "type": "sequence",
+            "schemes": [
+                {"type": "gradient", "from": "#001030", "to": "#00e5ff"},
+                {"type": "gradient", "from": "#00e5ff", "to": "#ffffff"},
+            ],
+        },
+    )
+    add_palette(
+        "scheme_mirror",
+        {"type": "mirror", "scheme": {"type": "gradient", "from": "#0d47a1", "to": "#ff8f00"}},
+    )
+    add_palette(
+        "scheme_inverse",
+        {"type": "inverse", "scheme": {"type": "gradient", "from": "#001030", "to": "#00e5ff"}},
+    )
+    add_palette("scheme_rainbow", {"type": "rainbow"})
+    add_palette("scheme_monochromatic", {"type": "monochromatic", "color": "#00b0ff"})
+    add_palette("scheme_analogous", {"type": "analogous", "color": "#ff6d00", "sweep": 45})
+    add_palette("scheme_complementary", {"type": "complementary", "color": "#00b0ff"})
+    add_palette(
+        "scheme_split_complementary",
+        {"type": "split_complementary", "color": "#ff3d00"},
+    )
+    add_palette("scheme_triadic", {"type": "triadic", "color": "#00e676"})
+    add_palette("scheme_square", {"type": "square", "color": "#2979ff"})
+    add_palette(
+        "cmap_interp_grad",
+        {
+            "type": "sequence",
+            "schemes": [
+                {"type": "gradient", "from": "#40c4ff", "to": "#ffd54f"},
+                {"type": "gradient", "from": "#ffd54f", "to": "#ff5252"},
+            ],
+        },
+    )
 
     fonts_block = emit_sdf_font_cpp()
     icons_block = emit_sdf_icons_cpp()
@@ -800,15 +926,28 @@ def generate_cpp_renderer(
     for _, items in GRAPH_GROUPS:
         for key, _ in items:
             reg(key)
+    for _, items in COLOR_SCHEME_GROUPS:
+        for key, _ in items:
+            reg(key)
+    for _, items in COLOR_MAP_GROUPS:
+        for key, _ in items:
+            reg(key)
+
+    def _weather_call(cond: str, night: bool, prefix: str) -> str:
+        period_s, num_frames, w_dt_ms, t_start_s = weather_loop_spec(cond, night)
+        key = f"{prefix}_{cond}"
+        path = (out_dir / f"{key}.rgb").as_posix()
+        return (
+            f'  render_weather("{path}", "{key}", "{cond}", {"true" if night else "false"}, '
+            f"{period_s:.6f}f, {num_frames}, {w_dt_ms}u, {t_start_s:.3f}f);"
+        )
 
     weather_day_calls = "\n".join(
-        f'  render_weather("{ (out_dir / f"weather_day_{cond}.rgb").as_posix() }", '
-        f'"{cond}", false);'
+        _weather_call(cond, False, "weather_day")
         for cond, _ in WEATHER_CONDITIONS_DAY
     )
     weather_night_calls = "\n".join(
-        f'  render_weather("{ (out_dir / f"weather_night_{cond}.rgb").as_posix() }", '
-        f'"{cond}", true);'
+        _weather_call(cond, True, "weather_night")
         for cond, _ in WEATHER_CONDITIONS_NIGHT
     )
 
@@ -873,6 +1012,9 @@ using esphome::elements::CausticsAnimationElement;
 using esphome::elements::ClockElement;
 using esphome::elements::ClockOptions;
 using esphome::elements::ClockworkAnimationElement;
+using esphome::elements::ColorMap;
+using esphome::elements::ColorMapCase;
+using esphome::elements::ColorMapStop;
 using esphome::elements::ColorScheme;
 using esphome::elements::CustomAnimationElement;
 using esphome::elements::TextElement;
@@ -931,6 +1073,8 @@ using esphome::elements::StarsAnimationElement;
 using esphome::elements::StrokeFont;
 using esphome::elements::Surface;
 using esphome::elements::SurfacePool;
+using esphome::elements::TextMetrics;
+using esphome::elements::TextStyle;
 using esphome::elements::TopoAnimationElement;
 using esphome::elements::TransformElement;
 using esphome::elements::TransitionEasing;
@@ -952,6 +1096,14 @@ using esphome::time::RealTimeClock;
 {palettes_block}
 
 {meshes_block}
+
+FILE* g_timings_file = nullptr;
+
+void record_timing(const char* key, uint32_t dt_ms) {{
+  if (g_timings_file != nullptr && key != nullptr) {{
+    std::fprintf(g_timings_file, "%s %u\\n", key, static_cast<unsigned>(dt_ms));
+  }}
+}}
 
 void append_surface_rgb(std::vector<uint8_t>& rgb, const Surface& surf, int size) {{
   const size_t base = rgb.size();
@@ -979,8 +1131,9 @@ void write_surface_rgb(const char* out_path, const Surface& surf, int size) {{
   write_rgb_bytes(out_path, rgb);
 }}
 
-void render_element_frames(const char* out_path, Element& elem, int num_frames = 1,
-                           uint32_t dt_ms = {ANIM_DT_MS}, uint32_t start_ms = 1000) {{
+void render_element_frames(const char* out_path, const char* key, Element& elem,
+                           int num_frames = 1, uint32_t dt_ms = {ANIM_DT_MS},
+                           uint32_t start_ms = 1000, int warmup_frames = 0) {{
   constexpr int kSize = {tile_px};
   const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
   Surface surf;
@@ -991,8 +1144,20 @@ void render_element_frames(const char* out_path, Element& elem, int num_frames =
 
   esphome::test::g_mock_millis = start_ms;
   elem.update_visibility(true);
+  for (int i = 0; i < warmup_frames; ++i) {{
+    const uint32_t ms = start_ms + static_cast<uint32_t>(i) * dt_ms;
+    esphome::test::g_mock_millis = ms;
+    surf.clear({{0, 0, 0, 255}});
+    Canvas canvas(surf, &pool);
+    FrameContext ctx;
+    ctx.frame_time = ms;
+    ctx.dt = static_cast<float>(dt_ms) * 0.001f;
+    elem.update_state(ctx);
+    elem.draw(canvas, bounds, ctx);
+  }}
+  const uint32_t rec_start = start_ms + static_cast<uint32_t>(warmup_frames) * dt_ms;
   for (int f = 0; f < num_frames; ++f) {{
-    const uint32_t ms = start_ms + static_cast<uint32_t>(f) * dt_ms;
+    const uint32_t ms = rec_start + static_cast<uint32_t>(f) * dt_ms;
     esphome::test::g_mock_millis = ms;
     surf.clear({{0, 0, 0, 255}});
     Canvas canvas(surf, &pool);
@@ -1004,19 +1169,25 @@ void render_element_frames(const char* out_path, Element& elem, int num_frames =
     append_surface_rgb(rgb, surf, kSize);
   }}
   write_rgb_bytes(out_path, rgb);
+  if (num_frames > 1) {{
+    record_timing(key, dt_ms);
+  }}
 }}
 
 void render_element_once(const char* out_path, Element& elem, uint32_t ms = 1000) {{
-  render_element_frames(out_path, elem, 1, {ANIM_DT_MS}, ms);
+  render_element_frames(out_path, nullptr, elem, 1, {ANIM_DT_MS}, ms);
 }}
 
 template <typename T>
-void render_animation(const char* out_path, const ColorScheme& scheme, int warmup_frames) {{
+void render_animation(const char* out_path, const char* key,
+                      const ColorScheme& scheme, int warmup_frames,
+                      int rec_frames, uint32_t dt_ms, float speed) {{
   esphome::test::g_mock_millis = 1000;
   esphome::test::g_mock_random_state = 42;
 
   T anim(nullptr, nullptr);
   anim.set_color_scheme(&scheme);
+  anim.set_speed(speed);
   anim.update_visibility(true);
 
   constexpr int kSize = {tile_px};
@@ -1038,32 +1209,35 @@ void render_animation(const char* out_path, const ColorScheme& scheme, int warmu
   }}
 
   std::vector<uint8_t> rgb;
-  rgb.reserve({ANIM_FRAMES}u * kSize * kSize * 3u);
+  rgb.reserve(static_cast<size_t>(rec_frames) * kSize * kSize * 3u);
   const uint32_t rec_start = 1000u + static_cast<uint32_t>(warmup_frames) * 33u;
-  for (int f = 0; f < {ANIM_FRAMES}; ++f) {{
-    esphome::test::g_mock_millis = rec_start + static_cast<uint32_t>(f) * {ANIM_DT_MS}u;
+  for (int f = 0; f < rec_frames; ++f) {{
+    esphome::test::g_mock_millis = rec_start + static_cast<uint32_t>(f) * dt_ms;
     surf.clear({{0, 0, 0, 255}});
     FrameContext ctx;
     ctx.frame_time = esphome::test::g_mock_millis;
-    ctx.dt = {ANIM_DT_MS} * 0.001f;
+    ctx.dt = static_cast<float>(dt_ms) * 0.001f;
     static_cast<Element&>(anim).update_state(ctx);
     static_cast<Element&>(anim).draw(canvas, bounds, ctx);
     append_surface_rgb(rgb, surf, kSize);
   }}
   write_rgb_bytes(out_path, rgb);
+  record_timing(key, dt_ms);
 }}
 
-void render_solid(const char* out_path, const ColorScheme& scheme, SolidMode mode,
-                  const Vec3* verts, size_t num_verts,
+void render_solid(const char* out_path, const char* key, const ColorScheme& scheme,
+                  SolidMode mode, const Vec3* verts, size_t num_verts,
                   const Edge* edges, size_t num_edges,
                   const Face* faces, const Vec3* norms, const FaceEdges* fedges,
-                  size_t num_faces, int warmup_frames) {{
+                  size_t num_faces, int warmup_frames,
+                  int rec_frames, uint32_t dt_ms, float speed) {{
   esphome::test::g_mock_millis = 1000;
   esphome::test::g_mock_random_state = 42;
 
   SolidAnimationElement anim(nullptr, nullptr);
   anim.set_color_scheme(&scheme);
   anim.set_mode(mode);
+  anim.set_speed(speed);
   anim.set_points(verts, num_verts);
   anim.set_edges(edges, num_edges);
   anim.set_faces(faces, norms, num_faces);
@@ -1086,31 +1260,64 @@ void render_solid(const char* out_path, const ColorScheme& scheme, SolidMode mod
     ctx.dt = 0.033f;
     static_cast<Element&>(anim).draw(canvas, bounds, ctx);
   }}
-  if (warmup_frames > 0 && std::string(out_path).find("/solid_") != std::string::npos) {{
+  if (rec_frames > 1) {{
     std::vector<uint8_t> rgb;
-    rgb.reserve({ANIM_FRAMES}u * kSize * kSize * 3u);
+    rgb.reserve(static_cast<size_t>(rec_frames) * kSize * kSize * 3u);
     const uint32_t rec_start = 1000u + static_cast<uint32_t>(warmup_frames) * 33u;
-    for (int f = 0; f < {ANIM_FRAMES}; ++f) {{
-      esphome::test::g_mock_millis = rec_start + static_cast<uint32_t>(f) * {ANIM_DT_MS}u;
+    for (int f = 0; f < rec_frames; ++f) {{
+      esphome::test::g_mock_millis = rec_start + static_cast<uint32_t>(f) * dt_ms;
       surf.clear({{0, 0, 0, 255}});
       FrameContext ctx;
       ctx.frame_time = esphome::test::g_mock_millis;
-      ctx.dt = {ANIM_DT_MS} * 0.001f;
+      ctx.dt = static_cast<float>(dt_ms) * 0.001f;
       static_cast<Element&>(anim).draw(canvas, bounds, ctx);
       append_surface_rgb(rgb, surf, kSize);
     }}
     write_rgb_bytes(out_path, rgb);
+    record_timing(key, dt_ms);
     return;
   }}
   write_surface_rgb(out_path, surf, kSize);
 }}
 
-void render_weather(const char* out_path, const char* condition, bool night) {{
+void render_weather(const char* out_path, const char* key, const char* condition,
+                    bool night, float period_s, int num_frames, uint32_t dt_ms,
+                    float t_start_s) {{
+  const uint32_t start_ms = 1000u;
+  esphome::test::g_mock_millis = start_ms;
   WeatherElement w(nullptr, nullptr);
   w.set_condition(std::string(condition));
   w.set_night(night);
-  w.set_speed(1.0f);
-  render_element_frames(out_path, w, {ANIM_FRAMES}, {ANIM_DT_MS}, 1000);
+  const float total_playback_s =
+      static_cast<float>(num_frames) * static_cast<float>(dt_ms) * 0.001f;
+  const float speed = period_s / total_playback_s;
+  w.set_speed(speed);
+  w.update_visibility(true);
+
+  constexpr int kSize = {tile_px};
+  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+  Surface surf;
+  surf.resize(kSize, kSize, Surface::Format::RGB888);
+  SurfacePool pool;
+  std::vector<uint8_t> rgb;
+  rgb.reserve(static_cast<size_t>(num_frames) * kSize * kSize * 3u);
+
+  const uint32_t rec_start =
+      start_ms + static_cast<uint32_t>(std::lround((t_start_s / speed) * 1000.0f));
+  for (int f = 0; f < num_frames; ++f) {{
+    const uint32_t ms = rec_start + static_cast<uint32_t>(f) * dt_ms;
+    esphome::test::g_mock_millis = ms;
+    surf.clear({{0, 0, 0, 255}});
+    Canvas canvas(surf, &pool);
+    FrameContext ctx;
+    ctx.frame_time = ms;
+    ctx.dt = static_cast<float>(dt_ms) * 0.001f;
+    static_cast<Element&>(w).update_state(ctx);
+    static_cast<Element&>(w).draw(canvas, bounds, ctx);
+    append_surface_rgb(rgb, surf, kSize);
+  }}
+  write_rgb_bytes(out_path, rgb);
+  record_timing(key, dt_ms);
 }}
 
 // ---------------------------------------------------------------------------
@@ -1226,16 +1433,23 @@ void render_text_previews() {{
     ov.add_element(&btm);
     render_element_once("{out_dir_str}/text_align.rgb", ov);
   }}
-  // 6. scrolling (animated)
+  // 6. scrolling (animated, exact RESET cycle)
   {{
     TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(9.0f);
     el.set_color(Color(206, 147, 216));
     el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
-    el.set_scroll_speed(34.0f);
+    TextStyle ts;
+    ts.size = 9.0f;
+    const TextMetrics m = kFont_roboto_sdf.measure("HELLO WORLD", ts);
+    const float k_reset = std::floor(32.0f + m.width) + 1.0f;
+    constexpr int kScrollFrames = 44;
+    el.set_scroll_speed((k_reset + 0.002f) /
+                        (static_cast<float>(kScrollFrames) * 0.065f));
     el.set_text("HELLO WORLD");
-    render_element_frames("{out_dir_str}/text_scroll.rgb", el, {TEXT_FRAMES}, {TEXT_DT_MS});
+    render_element_frames("{out_dir_str}/text_scroll.rgb", "text_scroll", el,
+                          kScrollFrames, 65, 1000, 12);
   }}
   // 7. stroke font
   {{
@@ -1332,7 +1546,7 @@ void render_text_previews() {{
     el.set_text("ZURICH MAIN STATION");
     render_element_once("{out_dir_str}/text_wrap_ellipsis.rgb", el);
   }}
-  // 14. marquee (animated)
+  // 14. marquee (animated, exact period)
   {{
     TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
@@ -1340,12 +1554,17 @@ void render_text_previews() {{
     el.set_color(Color(105, 240, 174));
     el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
     el.set_scroll_style(ScrollStyle::MARQUEE);
-    el.set_scroll_speed(22.0f);
     el.set_scroll_gap(8.0f);
+    TextStyle ts;
+    ts.size = 9.0f;
+    const TextMetrics m = kFont_roboto_sdf.measure("MARQUEE", ts);
+    const float period = std::max(1.0f, m.width + 8.0f);
+    el.set_scroll_speed(period / (static_cast<float>({TEXT_FRAMES}) * ({TEXT_DT_MS} * 0.001f)));
     el.set_text("MARQUEE");
-    render_element_frames("{out_dir_str}/text_marquee.rgb", el, {TEXT_FRAMES}, {TEXT_DT_MS});
+    render_element_frames("{out_dir_str}/text_marquee.rgb", "text_marquee", el,
+                          {TEXT_FRAMES}, {TEXT_DT_MS});
   }}
-  // 15. bounce (animated)
+  // 15. bounce (animated, exact symmetric cycle)
   {{
     TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
@@ -1353,12 +1572,20 @@ void render_text_previews() {{
     el.set_color(Color(255, 138, 101));
     el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
     el.set_scroll_style(ScrollStyle::BOUNCE);
-    el.set_scroll_speed(26.0f);
-    el.set_scroll_pause(300);
+    TextStyle ts;
+    ts.size = 9.0f;
+    const TextMetrics m = kFont_roboto_sdf.measure("BOUNCE TEXT", ts);
+    const float travel = std::max(1.0f, m.width - 32.0f);
+    constexpr int kBounceFrames = 40;
+    constexpr uint32_t kBounceDt = 65;
+    // 5 frames pause at each end (325ms), 15 frames moving each way (975ms).
+    el.set_scroll_pause(325);
+    el.set_scroll_speed(travel / (15.0f * (kBounceDt * 0.001f)));
     el.set_text("BOUNCE TEXT");
-    render_element_frames("{out_dir_str}/text_bounce.rgb", el, {TEXT_FRAMES}, {TEXT_DT_MS});
+    render_element_frames("{out_dir_str}/text_bounce.rgb", "text_bounce", el,
+                          kBounceFrames, kBounceDt);
   }}
-  // 16. edge fade over card (animated)
+  // 16. edge fade over card (animated, exact period)
   {{
     RectangleElement card(nullptr, nullptr);
     card.set_fill_color(Color(5, 22, 51));
@@ -1370,15 +1597,20 @@ void render_text_previews() {{
     el.set_color(Color::WHITE);
     el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
     el.set_scroll_style(ScrollStyle::MARQUEE);
-    el.set_scroll_speed(22.0f);
     el.set_scroll_gap(8.0f);
     el.set_scroll_edge_fade(4.0f);
+    TextStyle ts;
+    ts.size = 9.0f;
+    const TextMetrics m = kFont_roboto_sdf.measure("EDGE FADE", ts);
+    const float period = std::max(1.0f, m.width + 8.0f);
+    el.set_scroll_speed(period / (static_cast<float>({TEXT_FRAMES}) * ({TEXT_DT_MS} * 0.001f)));
     el.set_text("EDGE FADE");
 
     OverlayElement ov(nullptr, nullptr);
     ov.add_element(&card);
     ov.add_element(&el);
-    render_element_frames("{out_dir_str}/text_edge_fade.rgb", ov, {TEXT_FRAMES}, {TEXT_DT_MS});
+    render_element_frames("{out_dir_str}/text_edge_fade.rgb", "text_edge_fade", ov,
+                          {TEXT_FRAMES}, {TEXT_DT_MS});
   }}
 }}
 
@@ -1449,6 +1681,78 @@ void apply_default_clock(ClockElement& c, RealTimeClock& rtc) {{
   c.set_hour_hand(make_clock_opt(-0.22f, 0.62f, 0.115f, 0.085f, 0.0f, Color::WHITE, true));
 }}
 
+void render_clock_seconds(const char* out_path, const char* key,
+                          ClockElement& c, RealTimeClock& rtc,
+                          bool top_pause) {{
+  constexpr int kSize = {tile_px};
+  constexpr uint32_t kClockDt = 70;
+  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+  Surface surf;
+  surf.resize(kSize, kSize, Surface::Format::RGB888);
+  SurfacePool pool;
+
+  std::vector<uint8_t> secs;
+  secs.reserve(64);
+  if (top_pause) {{
+    for (int s = 35; s <= 58; ++s) secs.push_back(static_cast<uint8_t>(s));
+    for (int p = 0; p < 5; ++p) secs.push_back(59);
+    for (int s = 0; s <= 34; ++s) secs.push_back(static_cast<uint8_t>(s));
+  }} else {{
+    for (int f = 0; f < 60; ++f) secs.push_back(static_cast<uint8_t>((35 + f) % 60));
+  }}
+
+  std::vector<uint8_t> rgb;
+  rgb.reserve(secs.size() * kSize * kSize * 3u);
+  esphome::test::g_mock_millis = 1000;
+  c.update_visibility(true);
+  for (size_t f = 0; f < secs.size(); ++f) {{
+    rtc.set_time(ESPTime{{.second = secs[f], .minute = 9, .hour = 10, .valid = true}});
+    const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kClockDt;
+    esphome::test::g_mock_millis = ms;
+    surf.clear({{0, 0, 0, 255}});
+    Canvas canvas(surf, &pool);
+    FrameContext ctx;
+    ctx.frame_time = ms;
+    ctx.dt = static_cast<float>(kClockDt) * 0.001f;
+    static_cast<Element&>(c).update_state(ctx);
+    static_cast<Element&>(c).draw(canvas, bounds, ctx);
+    append_surface_rgb(rgb, surf, kSize);
+  }}
+  write_rgb_bytes(out_path, rgb);
+  record_timing(key, kClockDt);
+}}
+
+void render_clock_minutes(const char* out_path, const char* key,
+                          ClockElement& c, RealTimeClock& rtc) {{
+  constexpr int kSize = {tile_px};
+  constexpr uint32_t kClockDt = 70;
+  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+  Surface surf;
+  surf.resize(kSize, kSize, Surface::Format::RGB888);
+  SurfacePool pool;
+
+  std::vector<uint8_t> rgb;
+  rgb.reserve(60u * kSize * kSize * 3u);
+  esphome::test::g_mock_millis = 1000;
+  c.update_visibility(true);
+  for (int f = 0; f < 60; ++f) {{
+    const uint8_t m = static_cast<uint8_t>((9 + f) % 60);
+    rtc.set_time(ESPTime{{.second = 0, .minute = m, .hour = 10, .valid = true}});
+    const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kClockDt;
+    esphome::test::g_mock_millis = ms;
+    surf.clear({{0, 0, 0, 255}});
+    Canvas canvas(surf, &pool);
+    FrameContext ctx;
+    ctx.frame_time = ms;
+    ctx.dt = static_cast<float>(kClockDt) * 0.001f;
+    static_cast<Element&>(c).update_state(ctx);
+    static_cast<Element&>(c).draw(canvas, bounds, ctx);
+    append_surface_rgb(rgb, surf, kSize);
+  }}
+  write_rgb_bytes(out_path, rgb);
+  record_timing(key, kClockDt);
+}}
+
 void render_clock_previews() {{
   RealTimeClock rtc;
   rtc.set_time(ESPTime{{.second = 35, .minute = 9, .hour = 10, .valid = true}});
@@ -1457,7 +1761,7 @@ void render_clock_previews() {{
   {{
     ClockElement c(nullptr, nullptr);
     apply_default_clock(c, rtc);
-    render_element_once("{out_dir_str}/clock_default.rgb", c);
+    render_clock_seconds("{out_dir_str}/clock_default.rgb", "clock_default", c, rtc, false);
   }}
   // 2. dial & border
   {{
@@ -1466,7 +1770,7 @@ void render_clock_previews() {{
     c.set_background_color(Color(13, 27, 42));
     c.set_border_color(Color(79, 195, 247));
     c.set_border_width(0.06f);
-    render_element_once("{out_dir_str}/clock_dial_border.rgb", c);
+    render_clock_seconds("{out_dir_str}/clock_dial_border.rgb", "clock_dial_border", c, rtc, false);
   }}
   // 3. minute ticks (elements.yaml theme)
   {{
@@ -1480,9 +1784,9 @@ void render_clock_previews() {{
     c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(198, 40, 40), true));
     c.set_minute_hand(make_clock_opt(-0.24f, 0.90f, 0.095f, 0.062f, 0.0f, gray300, true));
     c.set_hour_hand(make_clock_opt(-0.22f, 0.62f, 0.115f, 0.085f, 0.0f, gray300, true));
-    render_element_once("{out_dir_str}/clock_minute_ticks.rgb", c);
+    render_clock_seconds("{out_dir_str}/clock_minute_ticks.rgb", "clock_minute_ticks", c, rtc, false);
   }}
-  // 4. light dial (railway style)
+  // 4. light dial with top-of-minute pause
   {{
     ClockElement c(nullptr, nullptr);
     apply_default_clock(c, rtc);
@@ -1492,11 +1796,14 @@ void render_clock_previews() {{
     c.set_border_width(0.06f);
     c.set_hour_markers(make_clock_opt(0.72f, 0.94f, 0.070f, 0.070f, 0.0f, dark, true));
     c.set_quarter_markers(make_clock_opt(0.70f, 0.94f, 0.080f, 0.080f, 0.0f, dark, true));
+    auto pause_sec = make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true);
+    pause_sec.pause_ms = 1500;
+    c.set_second_hand(pause_sec);
     c.set_minute_hand(make_clock_opt(-0.24f, 0.88f, 0.095f, 0.062f, 0.0f, dark, true));
     c.set_hour_hand(make_clock_opt(-0.22f, 0.60f, 0.115f, 0.085f, 0.0f, dark, true));
-    render_element_once("{out_dir_str}/clock_light.rgb", c);
+    render_clock_seconds("{out_dir_str}/clock_light.rgb", "clock_light", c, rtc, true);
   }}
-  // 5. minimal amber/gold
+  // 5. minimal amber/gold (smooth minute sweep)
   {{
     ClockElement c(nullptr, nullptr);
     apply_default_clock(c, rtc);
@@ -1511,7 +1818,7 @@ void render_clock_previews() {{
     c.set_minute_hand(make_clock_opt(-0.20f, 0.86f, 0.090f, 0.055f, 0.0f, warm, true));
     c.set_hour_hand(make_clock_opt(-0.18f, 0.58f, 0.110f, 0.080f, 0.0f, warm, true));
     c.set_center_color(gold);
-    render_element_once("{out_dir_str}/clock_minimal.rgb", c);
+    render_clock_minutes("{out_dir_str}/clock_minimal.rgb", "clock_minimal", c, rtc);
   }}
 }}
 
@@ -1603,27 +1910,42 @@ void render_rectangle_previews() {{
 }}
 
 void render_bar_previews() {{
-  auto render_h = [](const char* out_path, BarElement& b) {{
+  auto sweep_unit = []() -> float {{
+    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                     (esphome::elements::TWO_PI_F / 1560.0f);
+    return 0.50f + 0.45f * std::sin(ph);
+  }};
+  auto sweep_seg5 = []() -> float {{
+    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                     (esphome::elements::TWO_PI_F / 1560.0f);
+    return 2.5f + 2.5f * std::sin(ph);
+  }};
+  auto sweep_seg8 = []() -> float {{
+    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                     (esphome::elements::TWO_PI_F / 1560.0f);
+    return 4.0f + 4.0f * std::sin(ph);
+  }};
+  auto render_h = [](const char* out_path, const char* key, BarElement& b) {{
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{12, 2, 12, 2}});
     pad.set_element(&b);
-    render_element_once(out_path, pad);
+    render_element_frames(out_path, key, pad, 24, 65);
   }};
   // 1. solid
   {{
     BarElement b(nullptr, nullptr);
     b.set_fill_scheme(&kScheme_cyan_solid);
     b.set_background_scheme(&kScheme_bar_track);
-    b.set_value(0.65f);
-    render_h("{out_dir_str}/bar_solid.rgb", b);
+    b.set_value_fn(sweep_unit);
+    render_h("{out_dir_str}/bar_solid.rgb", "bar_solid", b);
   }}
   // 2. gradient
   {{
     BarElement b(nullptr, nullptr);
     b.set_fill_scheme(&kScheme_grad_cyan_white);
     b.set_background_scheme(&kScheme_bar_track);
-    b.set_value(0.75f);
-    render_h("{out_dir_str}/bar_gradient.rgb", b);
+    b.set_value_fn(sweep_unit);
+    render_h("{out_dir_str}/bar_gradient.rgb", "bar_gradient", b);
   }}
   // 3. leading tip
   {{
@@ -1632,8 +1954,8 @@ void render_bar_previews() {{
     b.set_background_scheme(&kScheme_bar_track);
     b.set_tip_color(Color::WHITE);
     b.set_tip_width(2.0f);
-    b.set_value(0.68f);
-    render_h("{out_dir_str}/bar_tip.rgb", b);
+    b.set_value_fn(sweep_unit);
+    render_h("{out_dir_str}/bar_tip.rgb", "bar_tip", b);
   }}
   // 4. vertical
   {{
@@ -1644,11 +1966,11 @@ void render_bar_previews() {{
     b.set_background_scheme(&kScheme_bar_track);
     b.set_tip_color(Color::WHITE);
     b.set_tip_width(2.0f);
-    b.set_value(0.70f);
+    b.set_value_fn(sweep_unit);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{2, 12, 2, 12}});
     pad.set_element(&b);
-    render_element_once("{out_dir_str}/bar_vertical.rgb", pad);
+    render_element_frames("{out_dir_str}/bar_vertical.rgb", "bar_vertical", pad, 24, 65);
   }}
   // 5. reversed
   {{
@@ -1658,8 +1980,8 @@ void render_bar_previews() {{
     b.set_background_scheme(&kScheme_bar_track);
     b.set_tip_color(Color::WHITE);
     b.set_tip_width(2.0f);
-    b.set_value(0.60f);
-    render_h("{out_dir_str}/bar_reversed.rgb", b);
+    b.set_value_fn(sweep_unit);
+    render_h("{out_dir_str}/bar_reversed.rgb", "bar_reversed", b);
   }}
   // 6. rounded pill
   {{
@@ -1667,11 +1989,11 @@ void render_bar_previews() {{
     b.set_fill_scheme(&kScheme_grad_cyan);
     b.set_background_scheme(&kScheme_bar_track);
     b.set_border_radius(4);
-    b.set_value(0.72f);
+    b.set_value_fn(sweep_unit);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{11, 2, 11, 2}});
     pad.set_element(&b);
-    render_element_once("{out_dir_str}/bar_rounded.rgb", pad);
+    render_element_frames("{out_dir_str}/bar_rounded.rgb", "bar_rounded", pad, 24, 65);
   }}
   // 7. 5-seg danger meter
   {{
@@ -1682,11 +2004,11 @@ void render_bar_previews() {{
     b.set_gap(1);
     b.set_fill_scheme(&kScheme_bar_danger_orange);
     b.set_background_scheme(&kScheme_bar_seg_bg);
-    b.set_value(3.0f);
+    b.set_value_fn(sweep_seg5);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{11, 2, 11, 2}});
     pad.set_element(&b);
-    render_element_once("{out_dir_str}/bar_seg_danger.rgb", pad);
+    render_element_frames("{out_dir_str}/bar_seg_danger.rgb", "bar_seg_danger", pad, 24, 65);
   }}
   // 8. 8-seg vertical gradient meter
   {{
@@ -1699,11 +2021,11 @@ void render_bar_previews() {{
     b.set_gap(1);
     b.set_fill_scheme(&kScheme_rainbow_conic);
     b.set_background_scheme(&kScheme_bar_seg_bg);
-    b.set_value(6.0f);
+    b.set_value_fn(sweep_seg8);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{2, 10, 2, 10}});
     pad.set_element(&b);
-    render_element_once("{out_dir_str}/bar_seg_grad.rgb", pad);
+    render_element_frames("{out_dir_str}/bar_seg_grad.rgb", "bar_seg_grad", pad, 24, 65);
   }}
 }}
 
@@ -1942,8 +2264,62 @@ void render_composition_previews() {{
 
     render_element_once("{out_dir_str}/comp_overlay_placement.rgb", ov);
   }}
+  // 9. anchor & align reference pips (corners + center)
+  {{
+    RectangleElement bg(nullptr, nullptr);
+    bg.set_fill_color(Color(5, 22, 51));
+    bg.set_border_color(Color(69, 90, 100));
+    bg.set_border_width(1);
 
-  // Blend modes matching example_blends.yaml (wave + padded diagonal rect at 75% alpha)
+    RectangleElement tl(nullptr, nullptr), tr(nullptr, nullptr),
+        c(nullptr, nullptr), bl(nullptr, nullptr), br(nullptr, nullptr);
+    tl.set_fill_color(Color(0, 229, 255));
+    tr.set_fill_color(Color(105, 240, 174));
+    c.set_fill_color(Color::WHITE);
+    bl.set_fill_color(Color(255, 213, 79));
+    br.set_fill_color(Color(255, 112, 67));
+    for (RectangleElement* pip : {{&tl, &tr, &c, &bl, &br}}) {{
+      pip->set_border_width(0);
+      pip->set_border_radius(1);
+    }}
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    auto place_pip = [&](RectangleElement* pip, float fx, float fy, int ox, int oy,
+                         Align align) {{
+      OverlayItem item;
+      item.width = 5;
+      item.height = 5;
+      item.anchor = Anchor{{.offset = {{ox, oy}}, .fraction = {{fx, fy}}}};
+      item.align = align;
+      item.has_placement = true;
+      ov.add_element(pip, item);
+    }};
+    place_pip(&tl, 0.0f, 0.0f, 2, 2, Align::TOP_LEFT);
+    place_pip(&tr, 1.0f, 0.0f, -2, 2, Align::TOP_RIGHT);
+    place_pip(&c, 0.5f, 0.5f, 0, 0, Align::CENTER);
+    place_pip(&bl, 0.0f, 1.0f, 2, -2, Align::BOTTOM_LEFT);
+    place_pip(&br, 1.0f, 1.0f, -2, -2, Align::BOTTOM_RIGHT);
+    render_element_once("{out_dir_str}/anchor_align.rgb", ov);
+  }}
+
+  // Target & Source base tiles + Blend modes sweeping alpha 0 -> 1 in 2.0s then holding 1.0s.
+  RectangleElement dst(nullptr, nullptr);
+  dst.set_fill_scheme(&kScheme_blend_dst);
+  dst.set_fill_direction(GradientDirection::HORIZONTAL);
+  dst.set_border_width(0);
+  render_element_once("{out_dir_str}/blend_target.rgb", dst);
+
+  RectangleElement src_rect(nullptr, nullptr);
+  src_rect.set_fill_scheme(&kScheme_blend_src);
+  src_rect.set_fill_direction(GradientDirection::VERTICAL);
+  src_rect.set_border_radius(5);
+  src_rect.set_border_width(0);
+  PaddingElement src(nullptr, nullptr);
+  src.set_insets(Insets{{3, 3, 3, 3}});
+  src.set_element(&src_rect);
+  render_element_once("{out_dir_str}/blend_source.rgb", src);
+
   struct BlendSpec {{
     const char* name;
     BlendMode mode;
@@ -1956,38 +2332,43 @@ void render_composition_previews() {{
       {{"lighten", BlendMode::LIGHTEN}},
       {{"darken", BlendMode::DARKEN}},
   }};
+  constexpr uint32_t kBlendDt = 100;
+  constexpr int kFadeSteps = 20;
+  constexpr int kBlendFrames = 30;
   for (const auto& spec : kBlends) {{
-    WaveAnimationElement wave(nullptr, nullptr);
-    wave.set_color_scheme(&kScheme_grad_amber);
-
-    RectangleElement rect(nullptr, nullptr);
-    rect.set_fill_scheme(&kScheme_grad_cyan_white);
-    rect.set_fill_direction(GradientDirection::DIAGONAL);
-    rect.set_border_radius(4);
-    PaddingElement padded(nullptr, nullptr);
-    padded.set_insets(Insets{{4, 4, 4, 4}});
-    padded.set_element(&rect);
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&wave, OverlayItem{{BlendMode::NORMAL, 1.0f}});
-    ov.add_element(&padded, OverlayItem{{spec.mode, 192.0f / 255.0f}});
-
-    esphome::test::g_mock_millis = 1000;
-    ov.update_visibility(true);
-    esphome::test::g_mock_millis = 2500;
     constexpr int kSize = {tile_px};
     const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
     Surface surf;
     surf.resize(kSize, kSize, Surface::Format::RGB888);
-    surf.clear({{0, 0, 0, 255}});
     SurfacePool pool;
-    Canvas canvas(surf, &pool);
-    FrameContext ctx;
-    ctx.frame_time = 2500;
-    ctx.dt = 0.033f;
-    ov.draw(canvas, bounds, ctx);
-    std::string out = std::string("{out_dir_str}/blend_") + spec.name + ".rgb";
-    write_surface_rgb(out.c_str(), surf, kSize);
+    std::vector<uint8_t> rgb;
+    rgb.reserve(static_cast<size_t>(kBlendFrames) * kSize * kSize * 3u);
+
+    for (int f = 0; f < kBlendFrames; ++f) {{
+      const float alpha = f < kFadeSteps
+                              ? static_cast<float>(f) / static_cast<float>(kFadeSteps)
+                              : 1.0f;
+      OverlayElement ov(nullptr, nullptr);
+      ov.add_element(&dst, OverlayItem{{BlendMode::NORMAL, 1.0f}});
+      ov.add_element(&src, OverlayItem{{spec.mode, alpha}});
+
+      const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kBlendDt;
+      esphome::test::g_mock_millis = ms;
+      ov.update_visibility(true);
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
+      FrameContext ctx;
+      ctx.frame_time = ms;
+      ctx.dt = static_cast<float>(kBlendDt) * 0.001f;
+      ov.update_state(ctx);
+      ov.draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
+
+    std::string blend_key = std::string("blend_") + spec.name;
+    std::string out = std::string("{out_dir_str}/") + blend_key + ".rgb";
+    write_rgb_bytes(out.c_str(), rgb);
+    record_timing(blend_key.c_str(), kBlendDt);
   }}
 }}
 
@@ -2044,15 +2425,43 @@ void render_transition_previews() {{
   }};
 
   for (const auto& spec : kTransitions) {{
-    PlasmaAnimationElement from_el(nullptr, nullptr);
-    from_el.set_color_scheme(&kScheme_grad_plasma);
+    constexpr uint32_t kTransDt = 100;
+    constexpr uint32_t kTransDur = 20u * kTransDt;
+    constexpr int kTransFrames = 60;
 
-    WaveAnimationElement to_el(nullptr, nullptr);
-    to_el.set_color_scheme(&kScheme_grad_amber);
+    MetaballsAnimationElement from_bg(nullptr, nullptr);
+    from_bg.set_color_scheme(&kScheme_grad_plasma);
+    from_bg.set_speed(5.0f / (static_cast<float>(kTransFrames) *
+                              (static_cast<float>(kTransDt) * 0.001f)));
+    TextElement from_lbl(nullptr, nullptr);
+    from_lbl.set_font(&kFont_roboto_sdf);
+    from_lbl.set_font_size(22.0f);
+    from_lbl.set_weight(0.35f);
+    from_lbl.set_color(Color::WHITE);
+    from_lbl.set_outline_color(Color(4, 10, 24));
+    from_lbl.set_outline_width(1.2f);
+    from_lbl.set_text("A");
+    OverlayElement from_el(nullptr, nullptr);
+    from_el.add_element(&from_bg);
+    from_el.add_element(&from_lbl);
+
+    WaveAnimationElement to_bg(nullptr, nullptr);
+    to_bg.set_color_scheme(&kScheme_grad_red);
+    TextElement to_lbl(nullptr, nullptr);
+    to_lbl.set_font(&kFont_roboto_sdf);
+    to_lbl.set_font_size(22.0f);
+    to_lbl.set_weight(0.35f);
+    to_lbl.set_color(Color::WHITE);
+    to_lbl.set_outline_color(Color(28, 4, 8));
+    to_lbl.set_outline_width(1.2f);
+    to_lbl.set_text("B");
+    OverlayElement to_el(nullptr, nullptr);
+    to_el.add_element(&to_bg);
+    to_el.add_element(&to_lbl);
 
     SequenceElement seq(nullptr, nullptr);
     seq.set_auto_advance(false);
-    seq.set_transition(spec.type, 1000, TransitionEasing::LINEAR, true);
+    seq.set_transition(spec.type, kTransDur, TransitionEasing::LINEAR, true);
     seq.add_element(&from_el);
     seq.add_element(&to_el);
 
@@ -2064,41 +2473,38 @@ void render_transition_previews() {{
 
     esphome::test::g_mock_millis = 1000;
     seq.update_visibility(true);
-    // Warm up from_el
-    for (int i = 0; i < 40; ++i) {{
-      esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(i) * 33u;
-      surf.clear({{0, 0, 0, 255}});
-      Canvas canvas(surf, &pool);
-      FrameContext ctx;
-      ctx.frame_time = esphome::test::g_mock_millis;
-      ctx.dt = 0.033f;
-      seq.update_state(ctx);
-      seq.draw(canvas, bounds, ctx);
+    {{
+      FrameContext init_ctx;
+      init_ctx.frame_time = 1000;
+      init_ctx.dt = 0.0f;
+      seq.update_state(init_ctx);
     }}
 
-    // Animate transition across hold -> 0..1 sweep -> hold ({ANIM_FRAMES} frames).
+    // Seamless 6.0s loop: 1.0s hold A -> 2.0s A->B -> 1.0s hold B -> 2.0s B->A.
     std::vector<uint8_t> rgb;
-    rgb.reserve({ANIM_FRAMES}u * kSize * kSize * 3u);
-    const uint32_t t0 = 2500;
-    for (int f = 0; f < {ANIM_FRAMES}; ++f) {{
-      if (f == 3) {{
-        esphome::test::g_mock_millis = t0 + static_cast<uint32_t>(f) * {ANIM_DT_MS}u;
+    rgb.reserve(static_cast<size_t>(kTransFrames) * kSize * kSize * 3u);
+    const uint32_t t0 = 1000u + 10u * kTransDt;
+    for (int f = 0; f < kTransFrames; ++f) {{
+      const uint32_t ms = t0 + static_cast<uint32_t>(f) * kTransDt;
+      if (f == 10 || f == 40) {{
+        esphome::test::g_mock_millis = ms;
         seq.next();
       }}
-      const uint32_t ms = t0 + static_cast<uint32_t>(f) * {ANIM_DT_MS}u;
       esphome::test::g_mock_millis = ms;
       surf.clear({{0, 0, 0, 255}});
       Canvas canvas(surf, &pool);
       FrameContext ctx;
       ctx.frame_time = ms;
-      ctx.dt = {ANIM_DT_MS} * 0.001f;
+      ctx.dt = static_cast<float>(kTransDt) * 0.001f;
       seq.update_state(ctx);
       seq.draw(canvas, bounds, ctx);
       append_surface_rgb(rgb, surf, kSize);
     }}
 
-    std::string out = std::string("{out_dir_str}/trans_") + spec.name + ".rgb";
+    std::string trans_key = std::string("trans_") + spec.name;
+    std::string out = std::string("{out_dir_str}/") + trans_key + ".rgb";
     write_rgb_bytes(out.c_str(), rgb);
+    record_timing(trans_key.c_str(), kTransDt);
   }}
 }}
 
@@ -2149,7 +2555,7 @@ void render_delegate_previews() {{
 
     EffectElement fx(nullptr, nullptr);
     fx.set_effect(EffectType::PULSE);
-    fx.set_period(1500);
+    fx.set_period(1560);
     fx.set_min_alpha(0.15f);
     fx.set_max_alpha(1.0f);
     fx.set_element(&ic);
@@ -2157,7 +2563,7 @@ void render_delegate_previews() {{
     OverlayElement ov(nullptr, nullptr);
     ov.add_element(&bg);
     ov.add_element(&fx);
-    render_element_frames("{out_dir_str}/fx_pulse.rgb", ov, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/fx_pulse.rgb", "fx_pulse", ov, 24, 65);
   }}
   // Effect: blink
   {{
@@ -2181,7 +2587,7 @@ void render_delegate_previews() {{
     OverlayElement ov(nullptr, nullptr);
     ov.add_element(&bg);
     ov.add_element(&fx);
-    render_element_frames("{out_dir_str}/fx_blink.rgb", ov, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/fx_blink.rgb", "fx_blink", ov, 24, 65);
   }}
   // Effect: fade_in
   {{
@@ -2197,10 +2603,10 @@ void render_delegate_previews() {{
 
     EffectElement fx(nullptr, nullptr);
     fx.set_effect(EffectType::FADE_IN);
-    fx.set_duration(1200);
+    fx.set_duration(975);
     fx.set_easing(TransitionEasing::EASE_IN_OUT);
     fx.set_element(&pad);
-    render_element_frames("{out_dir_str}/fx_fade_in.rgb", fx, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/fx_fade_in.rgb", "fx_fade_in", fx, 28, 65);
   }}
   // Transform: rotate
   {{
@@ -2215,7 +2621,7 @@ void render_delegate_previews() {{
       return static_cast<float>(esphome::test::g_mock_millis - 1000u) * (360.0f / 1560.0f);
     }});
     tx.set_element(&ic);
-    render_element_frames("{out_dir_str}/tx_rotate.rgb", tx, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/tx_rotate.rgb", "tx_rotate", tx, 24, 65);
   }}
   // Transform: scale
   {{
@@ -2226,31 +2632,50 @@ void render_delegate_previews() {{
 
     TransformElement tx(nullptr, nullptr);
     tx.set_scale_fn([]() -> float {{
-      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) * 0.00402f;
+      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                       (esphome::elements::TWO_PI_F / 1560.0f);
       return 0.55f + 0.40f * std::sin(ph);
     }});
     tx.set_element(&ic);
-    render_element_frames("{out_dir_str}/tx_scale.rgb", tx, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/tx_scale.rgb", "tx_scale", tx, 24, 65);
   }}
   // Transform: pivot swing
   {{
     RectangleElement pendulum(nullptr, nullptr);
-    pendulum.set_fill_scheme(&kScheme_grad_cyan);
+    pendulum.set_fill_scheme(&kScheme_grad_sky);
+    pendulum.set_fill_direction(GradientDirection::VERTICAL);
     pendulum.set_border_radius(2);
     pendulum.set_border_width(0);
 
     PaddingElement bar(nullptr, nullptr);
-    bar.set_insets(Insets{{2, 13, 6, 13}});
+    bar.set_insets(Insets{{4, 14, 6, 14}});
     bar.set_element(&pendulum);
 
     TransformElement tx(nullptr, nullptr);
-    tx.set_pivot(Anchor{{.offset = {{0, 2}}, .fraction = {{0.5f, 0.0f}}}});
+    tx.set_pivot(Anchor{{.offset = {{0, 6}}, .fraction = {{0.5f, 0.0f}}}});
     tx.set_angle_fn([]() -> float {{
-      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) * 0.00402f;
+      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                       (esphome::elements::TWO_PI_F / 1560.0f);
       return 42.0f * std::sin(ph);
     }});
     tx.set_element(&bar);
-    render_element_frames("{out_dir_str}/tx_pivot.rgb", tx, {ANIM_FRAMES}, {ANIM_DT_MS});
+
+    RectangleElement pin(nullptr, nullptr);
+    pin.set_fill_color(Color::WHITE);
+    pin.set_border_width(0);
+    pin.set_border_radius(1);
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&tx);
+    OverlayItem pin_item;
+    pin_item.width = 2;
+    pin_item.height = 2;
+    pin_item.anchor = Anchor{{.offset = {{0, 6}}, .fraction = {{0.5f, 0.0f}}}};
+    pin_item.align = Align::CENTER;
+    pin_item.has_placement = true;
+    ov.add_element(&pin, pin_item);
+
+    render_element_frames("{out_dir_str}/tx_pivot.rgb", "tx_pivot", ov, 24, 65);
   }}
 }}
 
@@ -2321,7 +2746,8 @@ void render_icon_previews() {{
 
 void render_gauge_previews() {{
   auto sweep_fn = []() -> float {{
-    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) * 0.00402f;
+    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                     (esphome::elements::TWO_PI_F / 1560.0f);
     return 50.0f + 45.0f * std::sin(ph);
   }};
 
@@ -2330,7 +2756,7 @@ void render_gauge_previews() {{
     GaugeElement g(nullptr, nullptr);
     g.set_value_fn(sweep_fn);
     g.set_color(Color(0, 229, 255));
-    render_element_frames("{out_dir_str}/gauge_arc.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/gauge_arc.rgb", "gauge_arc", g, 24, 65);
   }}
   // 2. semi-circle
   {{
@@ -2339,7 +2765,7 @@ void render_gauge_previews() {{
     g.set_start_angle(180.0f);
     g.set_sweep_angle(180.0f);
     g.set_color(Color(105, 240, 174));
-    render_element_frames("{out_dir_str}/gauge_semi.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/gauge_semi.rgb", "gauge_semi", g, 24, 65);
   }}
   // 3. 360 ring
   {{
@@ -2349,7 +2775,7 @@ void render_gauge_previews() {{
     g.set_sweep_angle(360.0f);
     g.set_thickness(4.0f);
     g.set_color(Color(255, 167, 38));
-    render_element_frames("{out_dir_str}/gauge_ring.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/gauge_ring.rgb", "gauge_ring", g, 24, 65);
   }}
   // 4. gradient
   {{
@@ -2358,7 +2784,7 @@ void render_gauge_previews() {{
     g.set_color_scheme(&kScheme_rainbow_conic);
     g.set_color_direction(GradientDirection::CONIC);
     g.set_thickness(4.0f);
-    render_element_frames("{out_dir_str}/gauge_gradient.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/gauge_gradient.rgb", "gauge_gradient", g, 24, 65);
   }}
   // 5. needle + ticks
   {{
@@ -2369,30 +2795,30 @@ void render_gauge_previews() {{
     g.set_needle(true);
     g.set_needle_color(Color::WHITE);
     g.set_thickness(3.0f);
-    render_element_frames("{out_dir_str}/gauge_needle.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/gauge_needle.rgb", "gauge_needle", g, 24, 65);
   }}
-  // 6. smoothed step jump
+  // 6. smoothed step jump (32-frame warmup so SPRING state wraps seamlessly)
   {{
     GaugeElement g(nullptr, nullptr);
     g.set_value_fn([]() -> float {{
-      return ((esphome::test::g_mock_millis - 1000u) % 1560u) < 780u ? 15.0f : 92.0f;
+      return ((esphome::test::g_mock_millis - 1000u) % 2080u) < 1040u ? 15.0f : 92.0f;
     }});
     g.set_smoothing(SmoothingConfig{{.mode = SmoothingMode::SPRING, .duration_s = 0.45f}});
     g.set_color(Color(206, 147, 216));
     g.set_thickness(3.5f);
-    render_element_frames("{out_dir_str}/gauge_smooth.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+    render_element_frames("{out_dir_str}/gauge_smooth.rgb", "gauge_smooth", g, 32, 65, 1000, 32);
   }}
 }}
 
 void render_graph_previews() {{
   auto sample_wave = [](uint32_t step) -> float {{
-    const float t = static_cast<float>(step) * 0.42f;
-    return 18.0f + 5.0f * std::sin(t) + 2.0f * std::cos(t * 2.1f);
+    const float t = esphome::elements::TWO_PI_F * static_cast<float>(step % 24u) / 24.0f;
+    return 18.0f + 5.0f * std::sin(t) + 2.0f * std::cos(t * 2.0f);
   }};
 
-  auto seed_and_capture = [&](const char* path, GraphElement& g, float base_min,
-                              bool fixed_range) {{
-    g.set_sample_interval({ANIM_DT_MS});
+  auto seed_and_capture = [&](const char* path, const char* key, GraphElement& g,
+                              float base_min, bool fixed_range) {{
+    g.set_sample_interval(65);
     g.set_max_samples(24);
     if (fixed_range) {{
       g.set_min(base_min);
@@ -2400,12 +2826,36 @@ void render_graph_previews() {{
     }}
     g.set_background_color(Color(6, 14, 24));
     g.set_grid_color(Color(30, 44, 64));
-    for (uint32_t i = 0; i < 20; ++i) {{
+    for (uint32_t i = 0; i < 24; ++i) {{
       g.push_sample(sample_wave(i));
     }}
-    uint32_t seq = 20;
-    g.set_value_fn([&]() -> float {{ return sample_wave(seq++); }});
-    render_element_frames(path, g, {ANIM_FRAMES}, {ANIM_DT_MS});
+    constexpr int kSize = {tile_px};
+    constexpr int kGraphFrames = 24;
+    constexpr uint32_t kGraphDt = 65;
+    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+    Surface surf;
+    surf.resize(kSize, kSize, Surface::Format::RGB888);
+    SurfacePool pool;
+    std::vector<uint8_t> rgb;
+    rgb.reserve(static_cast<size_t>(kGraphFrames) * kSize * kSize * 3u);
+
+    esphome::test::g_mock_millis = 1000;
+    g.update_visibility(true);
+    for (int f = 0; f < kGraphFrames; ++f) {{
+      g.push_sample(sample_wave(24u + static_cast<uint32_t>(f)));
+      const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kGraphDt;
+      esphome::test::g_mock_millis = ms;
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
+      FrameContext ctx;
+      ctx.frame_time = ms;
+      ctx.dt = static_cast<float>(kGraphDt) * 0.001f;
+      static_cast<Element&>(g).update_state(ctx);
+      static_cast<Element&>(g).draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
+    write_rgb_bytes(path, rgb);
+    record_timing(key, kGraphDt);
   }};
 
   // 1. line
@@ -2414,7 +2864,7 @@ void render_graph_previews() {{
     g.set_style(GraphStyle::LINE);
     g.set_line_width(1.5f);
     g.set_color(Color(0, 229, 255));
-    seed_and_capture("{out_dir_str}/graph_line.rgb", g, 10.0f, true);
+    seed_and_capture("{out_dir_str}/graph_line.rgb", "graph_line", g, 10.0f, true);
   }}
   // 2. area
   {{
@@ -2423,14 +2873,14 @@ void render_graph_previews() {{
     g.set_line_width(1.25f);
     g.set_fill_alpha(0.40f);
     g.set_color(Color(105, 240, 174));
-    seed_and_capture("{out_dir_str}/graph_area.rgb", g, 10.0f, true);
+    seed_and_capture("{out_dir_str}/graph_area.rgb", "graph_area", g, 10.0f, true);
   }}
   // 3. bars
   {{
     GraphElement g(nullptr, nullptr);
     g.set_style(GraphStyle::BARS);
     g.set_color(Color(255, 167, 38));
-    seed_and_capture("{out_dir_str}/graph_bars.rgb", g, 10.0f, true);
+    seed_and_capture("{out_dir_str}/graph_bars.rgb", "graph_bars", g, 10.0f, true);
   }}
   // 4. gradient area
   {{
@@ -2439,7 +2889,7 @@ void render_graph_previews() {{
     g.set_fill_alpha(0.45f);
     g.set_color_scheme(&kScheme_grad_sun);
     g.set_color_direction(GradientDirection::VERTICAL);
-    seed_and_capture("{out_dir_str}/graph_gradient.rgb", g, 10.0f, true);
+    seed_and_capture("{out_dir_str}/graph_gradient.rgb", "graph_gradient", g, 10.0f, true);
   }}
   // 5. auto range (tight spread)
   {{
@@ -2447,13 +2897,115 @@ void render_graph_previews() {{
     g.set_style(GraphStyle::LINE);
     g.set_line_width(1.5f);
     g.set_color(Color(206, 147, 216));
-    seed_and_capture("{out_dir_str}/graph_autorange.rgb", g, 0.0f, false);
+    seed_and_capture("{out_dir_str}/graph_autorange.rgb", "graph_autorange", g, 0.0f, false);
+  }}
+}}
+
+void render_color_previews() {{
+  struct SchemeSpec {{
+    const char* key;
+    const ColorScheme* scheme;
+  }};
+  const SchemeSpec kSchemes[] = {{
+      {{"scheme_static", &kScheme_scheme_static}},
+      {{"scheme_gradient", &kScheme_scheme_gradient}},
+      {{"scheme_sequence", &kScheme_scheme_sequence}},
+      {{"scheme_mirror", &kScheme_scheme_mirror}},
+      {{"scheme_inverse", &kScheme_scheme_inverse}},
+      {{"scheme_rainbow", &kScheme_scheme_rainbow}},
+      {{"scheme_monochromatic", &kScheme_scheme_monochromatic}},
+      {{"scheme_analogous", &kScheme_scheme_analogous}},
+      {{"scheme_complementary", &kScheme_scheme_complementary}},
+      {{"scheme_split_complementary", &kScheme_scheme_split_complementary}},
+      {{"scheme_triadic", &kScheme_scheme_triadic}},
+      {{"scheme_square", &kScheme_scheme_square}},
+  }};
+  for (const auto& s : kSchemes) {{
+    RectangleElement r(nullptr, nullptr);
+    r.set_fill_scheme(s.scheme);
+    r.set_fill_direction(GradientDirection::HORIZONTAL);
+    r.set_border_width(0);
+    std::string out = std::string("{out_dir_str}/") + s.key + ".rgb";
+    render_element_once(out.c_str(), r);
+  }}
+
+  auto sweep_100 = []() -> float {{
+    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                     (esphome::elements::TWO_PI_F / (32.0f * 80.0f));
+    return 50.0f + 48.0f * std::sin(ph);
+  }};
+
+  // ColorMap: stepped thresholds
+  {{
+    static const ColorMapStop kStops[] = {{
+        {{25.0f, Color(0, 229, 255)}},
+        {{55.0f, Color(105, 240, 174)}},
+        {{80.0f, Color(255, 213, 79)}},
+        {{100.0f, Color(255, 82, 82)}},
+    }};
+    static const ColorMap kSteppedMap(kStops, 4);
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(100.0f);
+    b.set_value_fn(sweep_100);
+    b.set_fill_map(&kSteppedMap);
+    b.set_background_scheme(&kScheme_bar_track);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{10, 2, 10, 2}});
+    pad.set_element(&b);
+    render_element_frames("{out_dir_str}/cmap_stepped.rgb", "cmap_stepped", pad, 32, 80);
+  }}
+
+  // ColorMap: continuous gradient interpolation
+  {{
+    static const ColorMap kInterpMap(&kScheme_cmap_interp_grad, 0.0f, 100.0f);
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(100.0f);
+    b.set_value_fn(sweep_100);
+    b.set_fill_map(&kInterpMap);
+    b.set_background_scheme(&kScheme_bar_track);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{10, 2, 10, 2}});
+    pad.set_element(&b);
+    render_element_frames("{out_dir_str}/cmap_interpolate.rgb", "cmap_interpolate", pad, 32, 80);
+  }}
+
+  // ColorMap: exact string cases
+  {{
+    static const ColorMapCase kCases[] = {{
+        {{"GOOD", Color(105, 240, 174)}},
+        {{"MOD", Color(255, 213, 79)}},
+        {{"POOR", Color(255, 82, 82)}},
+    }};
+    static const ColorMap kCasesMap(kCases, 3, Color::WHITE);
+
+    RectangleElement bg(nullptr, nullptr);
+    bg.set_fill_color(Color(5, 22, 51));
+    bg.set_border_width(0);
+
+    TextElement txt(nullptr, nullptr);
+    txt.set_font(&kFont_roboto_sdf);
+    txt.set_font_size(8.5f);
+    txt.set_color_map(&kCasesMap);
+    txt.set_text_fn([]() -> std::string {{
+      const uint32_t step = ((esphome::test::g_mock_millis - 1000u) / 100u) % 36u;
+      if (step < 12u) return "GOOD";
+      if (step < 24u) return "MOD";
+      return "POOR";
+    }});
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    ov.add_element(&txt);
+    render_element_frames("{out_dir_str}/cmap_cases.rgb", "cmap_cases", ov, 36, 100);
   }}
 }}
 
 }}  // namespace
 
 int main() {{
+  g_timings_file = std::fopen("{out_dir_str}/timings.txt", "w");
 {calls_block}
 {weather_day_calls}
 {weather_night_calls}
@@ -2469,6 +3021,11 @@ int main() {{
   render_icon_previews();
   render_gauge_previews();
   render_graph_previews();
+  render_color_previews();
+  if (g_timings_file != nullptr) {{
+    std::fclose(g_timings_file);
+    g_timings_file = nullptr;
+  }}
   return 0;
 }}
 """
@@ -2480,8 +3037,8 @@ def render_all_via_cpp(
     shape_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
     out_dir: Path,
     tile_px: int = 32,
-) -> dict[str, list[Image.Image]]:
-    """Compile and execute the C++ renderer, returning all rendered 32x32 frame lists."""
+) -> tuple[dict[str, list[Image.Image]], dict[str, int]]:
+    """Compile and execute the C++ renderer, returning frames and per-tile dt_ms."""
     cpp_path = out_dir / "render_previews.cpp"
     bin_path = out_dir / "render_previews"
     cpp_src, output_keys = generate_cpp_renderer(
@@ -2531,6 +3088,14 @@ def render_all_via_cpp(
     subprocess.run(cmd, check=True)
     subprocess.run([str(bin_path)], check=True)
 
+    timings: dict[str, int] = {}
+    timings_path = out_dir / "timings.txt"
+    if timings_path.is_file():
+        for line in timings_path.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) == 2:
+                timings[parts[0]] = int(parts[1])
+
     frame_bytes = tile_px * tile_px * 3
     result: dict[str, list[Image.Image]] = {}
     for key in output_keys:
@@ -2542,7 +3107,7 @@ def render_all_via_cpp(
             )
             for i in range(n)
         ]
-    return result
+    return result, timings
 
 
 # ---------------------------------------------------------------------------
@@ -2590,9 +3155,9 @@ def export_tile(
     tile_border: Image.Image,
     dt_ms: int = ANIM_DT_MS,
 ) -> Path:
-    """Export one individual static PNG or animated WebP tile."""
+    """Export one individual static or animated lossless WebP tile."""
+    out_path = out_dir / f"{key}.webp"
     if len(seq) > 1:
-        out_path = out_dir / f"{key}.webp"
         rendered = [
             make_rounded_tile(frame, tile_size, tile_mask, tile_border)
             for frame in seq
@@ -2607,7 +3172,7 @@ def export_tile(
             lossless=True,
             method=4,
         )
-        if out_path.stat().st_size > 150_000:
+        if out_path.stat().st_size > 75_000:
             rendered[0].save(
                 out_path,
                 format="WEBP",
@@ -2616,25 +3181,24 @@ def export_tile(
                 duration=dt_ms,
                 loop=0,
                 lossless=False,
-                quality=92,
+                quality=82,
                 method=4,
             )
         return out_path
 
-    out_path = out_dir / f"{key}.png"
     tile_img = make_rounded_tile(seq[0], tile_size, tile_mask, tile_border)
-    tile_img.save(out_path, format="PNG", optimize=True)
+    tile_img.save(out_path, format="WEBP", lossless=True, method=4)
     return out_path
 
 
 def main() -> None:
     anim_palettes, shape_configs = load_configs()
     with tempfile.TemporaryDirectory() as tmp_dir:
-        frames = render_all_via_cpp(
+        frames, timings = render_all_via_cpp(
             anim_palettes, shape_configs, Path(tmp_dir), tile_px=32
         )
 
-    out_dir = PROJECT_ROOT / "assets" / "previews"
+    out_dir = PROJECT_ROOT / "docs" / "images"
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -2642,10 +3206,9 @@ def main() -> None:
     tile_size = 96  # Crisp 3x pixel-art scale of 32x32
     tile_mask, tile_border = build_tile_chrome(tile_size, corner_radius=8)
 
-    text_keys = {key for _, items in TEXT_GROUPS for key, _ in items}
     total_bytes = 0
     for key in sorted(frames.keys()):
-        dt_ms = TEXT_DT_MS if key in text_keys else ANIM_DT_MS
+        dt_ms = timings.get(key, ANIM_DT_MS)
         out_path = export_tile(
             frames[key], out_dir, key, tile_size, tile_mask, tile_border, dt_ms=dt_ms
         )

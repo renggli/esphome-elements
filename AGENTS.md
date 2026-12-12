@@ -10,7 +10,7 @@ Authoritative guide for coding agents working in this repository. Keep documenta
 - **Format C++ code**: `./bin/format.sh` (runs `clang-format -i` across `components/` and `tests/cpp/`).
 - **Verify zero `double` usage**: `rg -n '\bdouble\b' components/elements/*.h components/elements/*.cpp` (must return 0 matches).
 - **Check code duplication**: `npx --yes jscpd components/elements --ignore "**/animation_data.py" --min-lines 6 --min-tokens 40`.
-- **Regenerate element preview tiles**: `./bin/export_previews.py` (renders 225 individual 96×96 rounded PNG and animated WebP tiles into `assets/previews/` for embedded use in `docs/*.md` tables). Re-run after visual/rendering changes and verify whether `git diff assets/previews/` matches intent.
+- **Regenerate element preview tiles**: `./bin/export_previews.py` (renders individual 96×96 rounded WebP tiles into `docs/images/` for embedded use in `docs/*.md` tables). Re-run after visual/rendering changes and verify whether `git diff docs/images/` matches intent.
 - **Compile firmware configs**: `esphome compile <config.yaml>` (`elements.yaml`, `example_text.yaml`, `example_composition.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_weather.yaml`).
 - **Blender mesh inspection export**: `./bin/export_blender.py` (writes `build/shapes.blend`).
 - **CI**: `.github/workflows/ci.yml` runs `./bin/test.sh python`, `./bin/test.sh cpp`, and the firmware matrix build.
@@ -104,8 +104,8 @@ When implementing or modifying elements, animations, typography, or transitions,
 - `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`
 - `tests/` — Parallel `tests/python/test_*.py`, `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`
 - `common/` — Shared YAML configs (`animations.yaml`, `display.yaml`, `fonts.yaml`, `hardware.yaml`), `weather_day_night.h`, `compatibility.h`
-- `docs/` — Modular user guides (`setup.md`, `bindings.md`, `text_and_icons.md`, `media_and_widgets.md`, `shapes_and_charts.md`, `animations.md`, `layout_and_selection.md`, `delegates.md`) paired with `ARCHITECTURE.md` (engine internals).
-- `assets/` — Color palettes, SVG icons, hero animation, and generated preview tiles (`assets/previews/*.{png,webp}`).
+- `docs/` — Modular user guides (`setup.md`, `events_and_bindings.md`, `colors.md`, `positioning_and_transitions.md`, `text_and_icons.md`, `media_and_widgets.md`, `shapes_and_charts.md`, `animations.md`, `layout_and_selection.md`, `delegates.md`, `canvas.md`) and generated WebP preview tiles (`docs/images/*.webp`), paired with `ARCHITECTURE.md` (engine internals).
+- `assets/` — Color palettes, SVG icons, and hero animation.
 - `*.yaml` — `elements.yaml` (`32x32` primary) and `example_*.yaml` showcases
 
 ## Local Development

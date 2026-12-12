@@ -6,16 +6,16 @@
 [![GitHub Stars](https://img.shields.io/github/stars/renggli/esphome-elements.svg)](https://github.com/renggli/esphome-elements/stargazers)
 [![GitHub License](https://img.shields.io/badge/license-MIT-blue.svg)](https://raw.githubusercontent.com/renggli/esphome-elements/main/LICENSE)
 
-Personalize LED matrices and embedded displays in [ESPHome](https://esphome.io) by composing modular text, icons, gauges, graphs, weather widgets, clocks, procedural animations, layouts, and transitions in YAML.
+Build expressive LED matrix displays in [ESPHome](https://esphome.io) by composing crisp text, vector icons, weather animations, analog clocks, gauges, graphs, layouts, and transitions right in YAML.
 
 ![ESPHome Elements Example](assets/frame.gif)
 
 ## Highlights
 
-- **Single-pass linear-light LED output (`light:`)**: Writes directly to `AddressableLight` with 16-bit Flash `LinearLut` gamma mapping, optional 4-frame temporal Bayer dithering, zero dark-pixel clamping, and zero double gamma grading (`display:` remains supported for LCDs).
-- **Resolution-independent vector rendering**: Analytic signed-distance-field (`SDF`) primitives, outline/glow typography (`sdf_fonts:`, built-in `font: stroke`), and build-time SVG/MDI vector icons (`sdf_icons:`).
-- **Declarative reactivity**: Built-in `when` conditions, Home Assistant / sensor bindings (`FloatBinding`, `ColorMap`, `curve`, `smoothing`), automatic screen rotation via `on_complete`, and 44 smooth transitions.
-- **Live Web & Home Assistant preview**: Built-in `/preview` HTML canvas + `/stream` RLE RGB565 feed with zero idle cost, plus a bundled Home Assistant Lovelace integration for HTTPS setups.
+- **Vibrant, smooth LED colors**: Drives addressable LED matrices directly for smooth low-brightness fades and crisp visuals (`display:` panels are also supported for LCDs).
+- **Rich widgets & animations**: Glowing or outlined text, Material Design & SVG icons, animated day/night weather, analog clocks, gauges, bars, sparkline graphs, and 26 live animations.
+- **Built for Home Assistant**: Show live sensor values, trigger priority alerts with `when:`, color-code readings, and rotate screens with 44 smooth transitions.
+- **Live preview anywhere**: Watch your matrix live in a browser or on a Home Assistant dashboard with the bundled preview card.
 
 ## Quick Start
 
@@ -26,7 +26,7 @@ external_components:
   - source: github://renggli/esphome-elements
 ```
 
-2. Configure an addressable light with raw linear passthrough (`elements` owns gamma correction and temporal dithering):
+2. Configure your LED matrix:
 
 ```yaml
 light:
@@ -37,7 +37,7 @@ light:
     ...
 ```
 
-3. Declare the `elements:` component pointing at `led_light`:
+3. Connect it to `elements:` and build your first screen:
 
 ```yaml
 elements:
@@ -73,47 +73,84 @@ See the runnable configs for complete setups:
 [example_blends.yaml](example_blends.yaml), and
 [example_weather.yaml](example_weather.yaml).
 
-## Architecture & Building Your Own Display
+## Building Your Display
 
-Every screen in _ESPHome Elements_ is a tree of nodes sharing one lifecycle (`is_active`, `update_visibility`, `update_state`, `draw`) and rendering into continuous bounds (`Rect<float>`) on an offscreen `Canvas`:
+Every display is a tree of visual building blocks arranged and switched declaratively in YAML:
 
 | Role | Element Types | Purpose |
 | :--- | :--- | :--- |
-| **Content** | `text`, `icon`, `image`, `weather`, `clock`, `rectangle`, `bar`, `gauge`, `graph`, `custom`, 26 animations | Render content within parent bounds and report activeness / completion |
-| **Composition** | `flex`, `horizontal`, `vertical`, `overlay` | Arrange or layer multiple children and roll up activeness and completions |
-| **Selection** | `priority`, `sequence`, `random` | Display one active child at a time, skip inactive ones, and run transitions |
-| **Delegates** | `timeout`, `repeat`, `padding`, `effect`, `transform` | Modify timing, insets, opacity effects, or 2D transforms around one child |
+| **Content** | `text`, `icon`, `image`, `weather`, `clock`, `rectangle`, `bar`, `gauge`, `graph`, `custom`, 26 animations | Draw text, icons, widgets, charts, or live animations |
+| **Layouts** | `flex`, `horizontal`, `vertical`, `overlay` | Split the screen into rows/columns or stack layers cleanly |
+| **Screen Selection** | `priority`, `sequence`, `random` | Switch or rotate screens one at a time with smooth transitions |
+| **Timing & Effects** | `timeout`, `repeat`, `padding`, `effect`, `transform` | Control screen durations, margins, pulsing/blinking, or motion |
 
-A typical multi-screen display nests a `priority` root (so urgent alerts preempt normal rotation) over a `sequence` or `random` carousel:
+A typical multi-screen display uses a `priority` root (so urgent alerts immediately take over) above a `sequence` or `random` carousel:
 
 ```mermaid
 flowchart TD
-    Root["elements.light (32x32, dither: temporal)"] --> Priority["priority (Alerts pre-empt Carousel)"]
-    Priority -->|"when: smoke_alarm"| Alert["overlay: effect (blink) + text"]
-    Priority -->|"default"| Carousel["random (transition: fade)"]
-    Carousel --> Screen1["timeout (10s) -> clock"]
-    Carousel --> Screen2["timeout (10s) -> vertical: icon + text + graph"]
-    Carousel --> Screen3["timeout (10s) -> weather"]
+    Root["LED Matrix (32x32)"] --> Priority["priority (Alerts take over first)"]
+    Priority -->|"when: smoke_alarm"| Alert["overlay: blinking badge + alert text"]
+    Priority -->|"default"| Carousel["random (fade transition)"]
+    Carousel --> Screen1["10s timeout -> analog clock"]
+    Carousel --> Screen2["10s timeout -> column: icon + temp + graph"]
+    Carousel --> Screen3["10s timeout -> live weather"]
 ```
 
-### How Screens React & Rotate Automatically
-
-- **Activeness (`when` & empty states)**: Any element can declare `when:` (`binary_sensor`, `sensor` thresholds, `text_sensor`, boolean logic, or lambda). Content elements with missing/empty data (empty text, `NaN` sensor, unknown weather, unsynced clock) also report inactive automatically so `priority`/`sequence`/`random` skip them without custom scripts.
-- **Completion bubbling (`on_complete`)**: Finite elements (like `timeout`, `repeat`, scrolling `text`, or `fade_in`/`fade_out` `effect`) notify their parent on completion. `sequence` and `random` advance to the next active screen automatically by default (`auto_advance: true`).
-- **Reusable resources (`color_maps`, `sdf_fonts`, `sdf_icons`, `curve`, `smoothing`)**: Declare severity color palettes, FreeType glyphs, vector icons, calibration curves, and exponential/spring smoothing once and bind them across elements.
-- **Engine internals**: For the C++ `Canvas`/`Surface`/`LinearLut`/SDF pipeline and strict header layering, see [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Smart hiding (`when:` & empty data)**: Gate any screen with `when:` (`binary_sensor`, sensor thresholds, or text state). Widgets with unavailable data or empty text also hide automatically so carousels skip straight past them.
+- **Hands-free rotation**: Use `timeout`, `repeat`, or scrolling `text` inside `sequence` or `random` to advance automatically to the next active screen.
+- **Reusable styles (`color_maps`, `sdf_fonts`, `sdf_icons`)**: Define severity color palettes, fonts, and vector icons once and share them across every screen.
 
 ## Documentation
 
+### Concepts & Configuration
+
 | Guide | Topics Covered |
 | :--- | :--- |
-| [Setup, Output & Preview](docs/setup.md) | `elements:` component options, direct `light:` output, `display:` mode, enable/disable transitions, `/preview` & Home Assistant Lovelace integration |
-| [Bindings, Conditions & Color Maps](docs/bindings.md) | Universal `when` conditions, triggers (`on_show`, `on_hide`, `on_complete`), `FloatBinding` (`curve`, `smoothing`), `color_maps`, `ColorScheme`, `Anchor`, and `Align` |
-| [Text & Vector Icons](docs/text_and_icons.md) | `text` sources, styling, multi-line `wrap`/`ellipsis`, scrolling (`marquee`, `bounce`, `scroll_edge_fade`), `sdf_fonts`, `font: stroke`, `icon`, and `sdf_icons` (`mdi:*`, `.svg`) |
-| [Images, Weather & Clocks](docs/media_and_widgets.md) | `image` alignment/scaling, `weather` (all 15 Home Assistant day/night conditions), and configurable analog `clock` |
-| [Shapes, Bars, Gauges & Graphs](docs/shapes_and_charts.md) | `rectangle`, continuous/segmented `bar`, radial `gauge`, and PSRAM-buffered sparkline `graph` |
-| [Animations & Custom Drawing](docs/animations.md) | All 26 procedural animations (`2D Shaders`, `2D SDF`, `Simulations`, `3D`), all 37 `solid_animation` shapes, and `custom` / `custom_animation` `Canvas` drawing |
-| [Layouts, Selection & Transitions](docs/layout_and_selection.md) | `flex` (`horizontal`, `vertical`), `overlay` (placement & blend modes), `priority`/`sequence`/`random`, navigation actions, and all 44 transitions |
-| [Delegates (Timing, Effects & Transforms)](docs/delegates.md) | `timeout`, `repeat`, `padding`, `effect` (`pulse`, `blink`, `fade_in`, `fade_out`), and `transform` (`offset`, `scale`, `angle`, `pivot`) |
+| [Setup, Output & Web Preview](docs/setup.md) | Configuring `elements:`, LED matrix `light:` setup, LCD `display:` mode, power on/off transitions, and live web / Home Assistant preview |
+| [Events, Bindings & Conditions](docs/events_and_bindings.md) | Showing screens conditionally with `when:`, sensor value curves & smoothing, dynamic text, and lifecycle triggers |
+| [Colors, Gradients & Color Maps](docs/colors.md) | Color formats, palettes & gradients (`color_scheme`), gradient directions, and dynamic value-based colors (`color_maps:`) |
+| [Positioning & Screen Transitions](docs/positioning_and_transitions.md) | [`anchor` & `align`](docs/positioning_and_transitions.md#positioning-anchor--align), all 44 animated screen transitions, and easing curves |
 
-[![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
+### Elements Reference
+
+| Guide | Elements Covered |
+| :--- | :--- |
+| [Text & Vector Icons](docs/text_and_icons.md) | `text`, fonts (`sdf_fonts:`, built-in `font: stroke`), `icon`, `sdf_icons:` |
+| [Images, Weather & Clocks](docs/media_and_widgets.md) | `image`, animated day/night `weather`, analog `clock` |
+| [Shapes, Bars, Gauges & Graphs](docs/shapes_and_charts.md) | `rectangle`, continuous/segmented `bar`, radial `gauge`, sparkline `graph` |
+| [Procedural Animations](docs/animations.md) | All 26 live `*_animation` backgrounds/effects and 37 spinning `solid_animation` 3D shapes |
+| [Layouts & Screen Selection](docs/layout_and_selection.md) | `flex`, `horizontal`, `vertical`, `overlay`, `priority`, `sequence`, `random`, and next/prev actions |
+| [Delegates](docs/delegates.md) | `timeout`, `repeat`, `padding`, `effect`, `transform` |
+| [Custom Elements & Canvas Drawing](docs/canvas.md) | `custom`, `custom_animation`, and writing custom C++ drawing lambdas |
+
+### Element Index (A–Z)
+
+| YAML `type:` | Category | Summary |
+| :--- | :--- | :--- |
+| [`bar`](docs/shapes_and_charts.md#bar-element-type-bar) | Shape / Chart | Continuous progress bar or segmented level meter |
+| [`blackhole_animation`](docs/animations.md#3d-raymarching--polyhedra-blackhole_animation-solid_animation) | Animation (3D) | Swirling glowing accretion disc |
+| [`clock`](docs/media_and_widgets.md#clock-element-type-clock) | Widget | Configurable analog clock with sweeping second hand and top-of-minute pause |
+| [`custom`](docs/canvas.md#custom-element-type-custom-custom_animation) / [`custom_animation`](docs/canvas.md#custom-element-type-custom-custom_animation) | Custom | Custom C++ drawing lambda |
+| [`effect`](docs/delegates.md#effect-delegate-type-effect) | Delegate | Smooth pulsing, blinking, fade-in, or fade-out effects |
+| [`flex`](docs/layout_and_selection.md#flex-containers-type-flex-horizontal-vertical) / [`horizontal`](docs/layout_and_selection.md#flex-containers-type-flex-horizontal-vertical) / [`vertical`](docs/layout_and_selection.md#flex-containers-type-flex-horizontal-vertical) | Layout | Flexible rows and columns with gaps and proportional sizing |
+| [`gauge`](docs/shapes_and_charts.md#gauge-element-type-gauge) | Shape / Chart | Circular arc dial with optional needle, ticks, and smoothing |
+| [`graph`](docs/shapes_and_charts.md#graph-element-type-graph) | Shape / Chart | Line, shaded area, or bar history sparkline chart |
+| [`icon`](docs/text_and_icons.md#icon-element-type-icon) | Vector Icon | Crisp scalable `mdi:*` or `.svg` icon (`sdf_icons:`) |
+| [`image`](docs/media_and_widgets.md#image-element-type-image) | Media | Static or animated `image:` graphic with clean scaling |
+| [`overlay`](docs/layout_and_selection.md#overlay-container-type-overlay) | Layout | Layered stack with corner/badge placement, opacity, and blend modes |
+| [`padding`](docs/delegates.md#padding-delegate-type-padding) | Delegate | Pixel margins around any element |
+| [`priority`](docs/layout_and_selection.md#selection-containers-type-priority-sequence-random) | Selection | Shows the highest-priority active screen (alerts override carousels) |
+| [`random`](docs/layout_and_selection.md#selection-containers-type-priority-sequence-random) | Selection | Rotates through active screens in shuffled non-repeating order |
+| [`rectangle`](docs/shapes_and_charts.md#rectangle-element-type-rectangle) | Shape / Chart | Filled or bordered rectangle with rounded corners and gradients |
+| [`repeat`](docs/delegates.md#repeat-delegate-type-repeat) | Delegate | Plays a completing element N times before advancing |
+| [`sequence`](docs/layout_and_selection.md#selection-containers-type-priority-sequence-random) | Selection | Cycles through active screens in order |
+| [`solid_animation`](docs/animations.md#3d-raymarching--polyhedra-blackhole_animation-solid_animation) | Animation (3D) | Spinning 3D shapes across 37 polyhedra (`wire`, `hidden`, `solid`) |
+| [`text`](docs/text_and_icons.md#text-element-type-text) | Typography | Multi-line, wrapped, or smoothly scrolling text |
+| [`timeout`](docs/delegates.md#timeout-delegate-type-timeout) | Delegate | Caps or guarantees how long a screen stays visible |
+| [`transform`](docs/delegates.md#transform-delegate-type-transform) | Delegate | Static or live movement, scaling, and rotation around a pivot |
+| [`weather`](docs/media_and_widgets.md#weather-element-type-weather) | Widget | Animated day and night scenes for all 15 weather states |
+| [**2D Shaders (12)**](docs/animations.md#2d-shader-animations) | Animation (2D) | `caustics`, `clockwork`, `interference`, `julia`, `meatballs`, `plasma`, `ripples`, `spectral`, `spiral`, `tunnel`, `voronoi`, `wave` (`*_animation`) |
+| [**2D SDF (6)**](docs/animations.md#2d-sdf-animations) | Animation (2D) | `kaleidoscope`, `lavalamp`, `morph`, `shadows`, `topo`, `truchet` (`*_animation`) |
+| [**Simulations (6)**](docs/animations.md#simulations) | Animation (Sim) | `fire`, `frizzle`, `lorenz`, `matrix`, `splatter`, `stars` (`*_animation`) |
+
+> For contributors interested in the rendering engine internals, see [ARCHITECTURE.md](ARCHITECTURE.md).

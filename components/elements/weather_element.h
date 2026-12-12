@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "element.h"
 
@@ -51,27 +53,41 @@ class WeatherElement : public Element {
 
   void set_condition(WeatherCondition condition) {
     auto guard = lock_component_();
+    condition_binding_.set_static("");
     condition_ = condition;
     condition_forces_night_ = (condition == WeatherCondition::CLEAR_NIGHT);
   }
 
   void set_condition(const std::string& condition) {
     auto guard = lock_component_();
+    condition_binding_.set_static("");
     const ParsedWeatherCondition parsed =
         parse_weather_condition_detail(condition);
     condition_ = parsed.condition;
     condition_forces_night_ = parsed.force_night;
   }
 
+  void set_condition_fn(std::function<std::string()> fn) {
+    auto guard = lock_component_();
+    condition_binding_.set_fn(std::move(fn));
+  }
+
   void clear_condition() {
     auto guard = lock_component_();
+    condition_binding_.set_static("");
     condition_ = WeatherCondition::NONE;
     condition_forces_night_ = false;
   }
 
   void set_night(bool night) {
     auto guard = lock_component_();
+    night_fn_ = nullptr;
     night_ = night;
+  }
+
+  void set_night_fn(std::function<bool()> fn) {
+    auto guard = lock_component_();
+    night_fn_ = std::move(fn);
   }
 
   void set_speed(float speed) {
@@ -84,6 +100,7 @@ class WeatherElement : public Element {
 
   bool is_active_self() override;
   void on_show() override;
+  void update_state(const FrameContext& ctx) override;
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
@@ -91,6 +108,8 @@ class WeatherElement : public Element {
   WeatherCondition condition_ = WeatherCondition::NONE;
   bool night_ = false;
   bool condition_forces_night_ = false;
+  TextBinding condition_binding_{};
+  std::function<bool()> night_fn_;
   float speed_ = 1.0f;
   uint32_t start_time_ = 0;
 };

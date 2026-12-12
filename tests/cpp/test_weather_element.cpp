@@ -318,4 +318,57 @@ TEST(WeatherElement, PartlyCloudyUpperLeftCelestials) {
   EXPECT_GT(night_star_ur, 0);
 }
 
+TEST(WeatherElement, DynamicConditionAndNightBindings) {
+  std::string cond_str;
+  bool night_flag = false;
+
+  WeatherElement elem(nullptr, nullptr);
+  elem.set_condition_fn([&]() -> std::string { return cond_str; });
+  elem.set_night_fn([&]() -> bool { return night_flag; });
+
+  // Empty/unknown condition makes element inactive.
+  EXPECT_FALSE(elem.is_active());
+  cond_str = "unavailable";
+  EXPECT_FALSE(elem.is_active());
+
+  // Valid condition activates element and updates on update_state/draw.
+  cond_str = "rainy";
+  EXPECT_TRUE(elem.is_active());
+  elem.update_visibility(true);
+  elem.update_state(make_ctx(0));
+  EXPECT_EQ(elem.get_condition(), WeatherCondition::RAINY);
+  EXPECT_FALSE(elem.is_night());
+
+  // Switching to "clear-night" sets nocturnal state automatically.
+  cond_str = "clear-night";
+  elem.update_state(make_ctx(100));
+  EXPECT_EQ(elem.get_condition(), WeatherCondition::CLEAR_NIGHT);
+  EXPECT_TRUE(elem.is_night());
+
+  // Read-only draw evaluates new dynamic values without mutating cached state.
+  cond_str = "sunny";
+  night_flag = false;
+  TestCanvas canvas(32, 32);
+  elem.draw(canvas, Rect<float>{0, 0, 32, 32}, make_ctx(200, 0.016f, true));
+  EXPECT_EQ(elem.get_condition(), WeatherCondition::CLEAR_NIGHT);
+  EXPECT_TRUE(elem.is_night());
+  EXPECT_TRUE(has_close_color(
+      [&]() {
+        std::vector<Color> px;
+        px.reserve(32 * 32);
+        for (int y = 0; y < 32; ++y) {
+          for (int x = 0; x < 32; ++x) px.push_back(canvas.get_pixel(x, y));
+        }
+        return px;
+      }(),
+      253, 217, 60));
+
+  // Non-readonly draw updates cached condition & dynamic night flag.
+  night_flag = true;
+  TestCanvas canvas2(32, 32);
+  elem.draw(canvas2, Rect<float>{0, 0, 32, 32}, make_ctx(300));
+  EXPECT_EQ(elem.get_condition(), WeatherCondition::SUNNY);
+  EXPECT_TRUE(elem.is_night());
+}
+
 }  // namespace esphome::elements::test

@@ -2,6 +2,8 @@ import unittest
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
+from esphome.components import binary_sensor, text_sensor
+from esphome.core import Lambda
 
 import test_helpers
 from elements import element_registry
@@ -83,6 +85,47 @@ class WeatherElementTests(unittest.TestCase):
             {"type": "weather", "id": "w_bad2", "speed": -0.1},
             {"type": "weather", "id": "w_bad3", "speed": float("inf")},
             {"type": "weather", "id": "w_bad4", "speed": float("nan")},
+            {"type": "weather", "id": "w_bad5", "condition": {"value": "tornado"}},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)
+
+    def test_dynamic_condition_and_night_bindings(self):
+        ts_id = test_helpers.register_var("ha_weather", text_sensor.TextSensor)
+        bs_id = test_helpers.register_var("night_bs", binary_sensor.BinarySensor)
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "weather",
+                "id": "w_dyn",
+                "condition": {"text_sensor": str(ts_id), "fallback": "cloudy"},
+                "night": str(bs_id),
+            }
+        )
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, parent)
+        )
+        self.assertIn("w_dyn->set_condition_fn(", cpp)
+        self.assertIn("(ha_weather)->state", cpp)
+        self.assertIn("cloudy", cpp)
+        self.assertIn("w_dyn->set_night_fn(", cpp)
+        self.assertIn("(night_bs)->has_state()", cpp)
+
+        test_helpers.reset_core()
+        bs_id = test_helpers.register_var("night_bs", binary_sensor.BinarySensor)
+        cfg_lam = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "weather",
+                "id": "w_lam",
+                "condition": Lambda('return "rainy";'),
+                "night": {"binary_sensor": str(bs_id), "state": False},
+            }
+        )
+        _, cpp_lam, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg_lam, comp, parent)
+        )
+        self.assertIn("w_lam->set_condition_fn(", cpp_lam)
+        self.assertIn("w_lam->set_night_fn(", cpp_lam)
+        self.assertIn("== false", cpp_lam)

@@ -119,3 +119,67 @@ class BindingTests(unittest.TestCase):
         )
         self.assertIn("r_lam->set_condition(", cpp_lam)
         self.assertIn("return true;", cpp_lam)
+
+    def test_text_binding_schema_and_codegen(self):
+        s_id = test_helpers.register_var("temp_s", sensor.Sensor)
+        ts_id = test_helpers.register_var("msg_ts", text_sensor.TextSensor)
+
+        cfg_str = binding.TEXT_BINDING_SCHEMA("HELLO")
+        self.assertEqual(cfg_str, {"value": "HELLO"})
+
+        cfg_ts = binding.TEXT_BINDING_SCHEMA(
+            {"text_sensor": str(ts_id), "fallback": "N/A"}
+        )
+        cfg_s = binding.TEXT_BINDING_SCHEMA(
+            {"sensor": str(s_id), "format": "%.0f%%", "fallback": "--"}
+        )
+        cfg_lam = binding.TEXT_BINDING_SCHEMA(Lambda('return "dyn";'))
+
+        mock_target = cg.MockObj("txt", "->")
+        _, cpp_str, _ = test_helpers.run_to_code(
+            binding.apply_text_binding(
+                cfg_str, mock_target.set_text, mock_target.set_text_fn
+            )
+        )
+        self.assertIn('txt->set_text("HELLO")', cpp_str)
+
+        _, cpp_ts, _ = test_helpers.run_to_code(
+            binding.apply_text_binding(
+                cfg_ts, mock_target.set_text, mock_target.set_text_fn
+            )
+        )
+        self.assertIn("txt->set_text_fn(", cpp_ts)
+        self.assertIn("(msg_ts)->state.empty()", cpp_ts)
+        self.assertIn("N/A", cpp_ts)
+
+        _, cpp_s, _ = test_helpers.run_to_code(
+            binding.apply_text_binding(
+                cfg_s,
+                mock_target.set_text,
+                mock_target.set_text_fn,
+                set_float_source_fn=mock_target.set_color_float_source,
+            )
+        )
+        self.assertIn("txt->set_text_fn(", cpp_s)
+        self.assertIn("format_sensor_value", cpp_s)
+        self.assertIn("--", cpp_s)
+        self.assertIn("txt->set_color_float_source(", cpp_s)
+
+        _, cpp_lam, _ = test_helpers.run_to_code(
+            binding.apply_text_binding(
+                cfg_lam,
+                mock_target.set_text,
+                mock_target.set_text_fn,
+                set_lambda_fn=mock_target.set_lambda,
+            )
+        )
+        self.assertIn("txt->set_lambda(", cpp_lam)
+
+        for bad in (
+            {},
+            {"value": "A", "text_sensor": str(ts_id)},
+            {"value": "A", "format": "%.1f"},
+            {"value": "A", "fallback": "--"},
+        ):
+            with self.assertRaises(cv.Invalid):
+                binding.TEXT_BINDING_SCHEMA(bad)

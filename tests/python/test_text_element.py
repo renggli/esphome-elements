@@ -340,6 +340,7 @@ class TextElementTests(unittest.TestCase):
             {"scroll_edge_fade": -0.5},
             {"scroll_style": "INVALID"},
             {"wrap": "UNKNOWN"},
+            {"fallback": "--"},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(
@@ -350,3 +351,42 @@ class TextElementTests(unittest.TestCase):
                         **bad_kwargs,
                     }
                 )
+
+    def test_structured_text_binding_and_fallback(self):
+        s_id = test_helpers.register_var("hum_s", sensor.Sensor)
+        ts_id = test_helpers.register_var("status_ts", text_sensor.TextSensor)
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        cfg_struct = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "text",
+                "id": "t_struct",
+                "font": "stroke",
+                "text": {"sensor": str(s_id), "format": "%.0f%%", "fallback": "--"},
+            }
+        )
+        _, cpp_struct, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg_struct, comp, parent)
+        )
+        self.assertIn("t_struct->set_text_fn(", cpp_struct)
+        self.assertIn("format_sensor_value", cpp_struct)
+        self.assertIn("--", cpp_struct)
+        self.assertIn("t_struct->set_color_float_source(", cpp_struct)
+
+        test_helpers.reset_core()
+        ts_id = test_helpers.register_var("status_ts", text_sensor.TextSensor)
+        cfg_top_fb = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "text",
+                "id": "t_top_fb",
+                "font": "stroke",
+                "text_sensor": str(ts_id),
+                "fallback": "WAIT",
+            }
+        )
+        _, cpp_top_fb, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg_top_fb, comp, parent)
+        )
+        self.assertIn("t_top_fb->set_text_fn(", cpp_top_fb)
+        self.assertIn("WAIT", cpp_top_fb)

@@ -10,9 +10,8 @@ CONF_ANCHOR = "anchor"
 CONF_BACKGROUND_COLOR = "background_color"
 CONF_COLOR = "color"
 CONF_COLOR_DIRECTION = "color_direction"
-CONF_FONT = "font"
-CONF_FONT_SIZE = "font_size"
 CONF_ELLIPSIS = "ellipsis"
+CONF_FALLBACK = "fallback"
 CONF_FONT = "font"
 CONF_FONT_SIZE = "font_size"
 CONF_FORMAT = "format"
@@ -87,6 +86,14 @@ def _validate_text(config):
         )
     if CONF_FORMAT in config and CONF_SENSOR not in config:
         raise cv.Invalid(f"'{CONF_FORMAT}' requires '{CONF_SENSOR}'")
+    if (
+        CONF_FALLBACK in config
+        and CONF_SENSOR not in config
+        and CONF_TEXT_SENSOR not in config
+    ):
+        raise cv.Invalid(
+            f"'{CONF_FALLBACK}' requires '{CONF_SENSOR}' or '{CONF_TEXT_SENSOR}'"
+        )
     return config
 
 
@@ -95,11 +102,12 @@ TEXT_ELEMENT_SCHEMA = cv.All(
         {
             cv.GenerateID(CONF_ID): cv.declare_id(TextElement),
             cv.Required(CONF_FONT): validate_font_ref,
-            cv.Optional(CONF_TEXT): cv.string,
+            cv.Optional(CONF_TEXT): binding.TEXT_BINDING_SCHEMA,
             cv.Optional(CONF_LAMBDA): cv.returning_lambda,
             cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
             cv.Optional(CONF_FORMAT): cv.string,
             cv.Optional(CONF_TEXT_SENSOR): cv.use_id(text_sensor.TextSensor),
+            cv.Optional(CONF_FALLBACK): cv.string,
             cv.Optional(CONF_COLOR, default="#ffffff"): binding.color_binding_schema(
                 allow_scheme=True
             ),
@@ -157,34 +165,26 @@ async def text_element_to_code(config, component, parent):
         value = await cg.get_variable(conf)
         cg.add(var.set_font(value))
     if CONF_TEXT in config:
-        cg.add(var.set_text(config[CONF_TEXT]))
-    if conf := config.get(CONF_LAMBDA):
-        value = await cg.process_lambda(
-            conf,
-            [(TextElementRef, "element")],
-            return_type=cg.std_string,
+        await binding.apply_text_binding(
+            config[CONF_TEXT],
+            var.set_text,
+            var.set_text_fn,
+            set_float_source_fn=var.set_color_float_source,
+            set_lambda_fn=var.set_lambda,
+            lambda_args=[(TextElementRef, "element")],
         )
-        cg.add(var.set_lambda(value))
-    if CONF_SENSOR in config:
-        sens = await cg.get_variable(config[CONF_SENSOR])
-        fmt = config.get(CONF_FORMAT, "%.1f")
-        fmt_lit = cg.safe_exp(fmt)
-        cg.add(
-            var.set_text_fn(
-                cg.RawExpression(
-                    f"[]() -> std::string {{ return ({sens})->has_state() ? esphome::elements::format_sensor_value({fmt_lit}, static_cast<float>(({sens})->state)) : std::string(); }}"
-                )
-            )
-        )
-        cg.add(var.set_color_float_source(binding.sensor_float_lambda(sens)))
-    if CONF_TEXT_SENSOR in config:
-        ts = await cg.get_variable(config[CONF_TEXT_SENSOR])
-        cg.add(
-            var.set_text_fn(
-                cg.RawExpression(
-                    f"[]() -> std::string {{ return ({ts})->has_state() ? ({ts})->state : std::string(); }}"
-                )
-            )
+    elif CONF_LAMBDA in config or CONF_SENSOR in config or CONF_TEXT_SENSOR in config:
+        text_cfg = {}
+        for key in (CONF_LAMBDA, CONF_SENSOR, CONF_FORMAT, CONF_TEXT_SENSOR, CONF_FALLBACK):
+            if key in config:
+                text_cfg[key] = config[key]
+        await binding.apply_text_binding(
+            text_cfg,
+            var.set_text,
+            var.set_text_fn,
+            set_float_source_fn=var.set_color_float_source,
+            set_lambda_fn=var.set_lambda,
+            lambda_args=[(TextElementRef, "element")],
         )
     if conf := config.get(CONF_COLOR):
         if binding.is_color_map_binding(conf):

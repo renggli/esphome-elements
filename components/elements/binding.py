@@ -17,6 +17,7 @@ CONF_COLOR_MAPS = "color_maps"
 CONF_COLOR_SCHEME = "color_scheme"
 CONF_CURVE = "curve"
 CONF_DEFAULT = "default"
+CONF_FALLBACK = "fallback"
 CONF_FORMAT = "format"
 CONF_MAX = "max"
 CONF_MIN = "min"
@@ -238,6 +239,98 @@ def sensor_float_lambda(sensor_var):
     )
 
 
+def text_sensor_lambda(ts_var, fallback=""):
+    if not fallback:
+        return cg.RawExpression(
+            f"[]() -> std::string {{ return ({ts_var})->has_state() ? ({ts_var})->state : std::string(); }}"
+        )
+    fb_lit = cg.safe_exp(fallback)
+    return cg.RawExpression(
+        f"[]() -> std::string {{ return ({ts_var})->has_state() && !({ts_var})->state.empty() ? ({ts_var})->state : std::string({fb_lit}); }}"
+    )
+
+
+def sensor_text_lambda(sens_var, fmt="%.1f", fallback=""):
+    fmt_lit = cg.safe_exp(fmt)
+    fb_expr = f"std::string({cg.safe_exp(fallback)})" if fallback else "std::string()"
+    return cg.RawExpression(
+        f"[]() -> std::string {{ return ({sens_var})->has_state() ? esphome::elements::format_sensor_value({fmt_lit}, static_cast<float>(({sens_var})->state)) : {fb_expr}; }}"
+    )
+
+
+def _validate_text_binding(value):
+    if isinstance(value, cv.Lambda):
+        return {CONF_LAMBDA: value}
+    if not isinstance(value, dict):
+        return {CONF_VALUE: cv.string(value)}
+
+    cfg = cv.Schema(
+        {
+            cv.Optional(CONF_VALUE): cv.string,
+            cv.Optional(CONF_TEXT_SENSOR): cv.use_id(text_sensor.TextSensor),
+            cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
+            cv.Optional(CONF_FORMAT): cv.string,
+            cv.Optional(CONF_LAMBDA): cv.returning_lambda,
+            cv.Optional(CONF_FALLBACK): cv.string,
+        }
+    )(value)
+    sources = [
+        k for k in (CONF_VALUE, CONF_TEXT_SENSOR, CONF_SENSOR, CONF_LAMBDA) if k in cfg
+    ]
+    if len(sources) != 1:
+        raise cv.Invalid(
+            f"Text binding must specify exactly one of '{CONF_VALUE}', '{CONF_TEXT_SENSOR}', '{CONF_SENSOR}', or '{CONF_LAMBDA}'"
+        )
+    if CONF_FORMAT in cfg and CONF_SENSOR not in cfg:
+        raise cv.Invalid(f"'{CONF_FORMAT}' requires '{CONF_SENSOR}'")
+    if CONF_FALLBACK in cfg and CONF_SENSOR not in cfg and CONF_TEXT_SENSOR not in cfg:
+        raise cv.Invalid(
+            f"'{CONF_FALLBACK}' requires '{CONF_SENSOR}' or '{CONF_TEXT_SENSOR}'"
+        )
+    return cfg
+
+
+TEXT_BINDING_SCHEMA = _validate_text_binding
+
+
+async def apply_text_binding(
+    config,
+    set_static_fn,
+    set_fn_fn,
+    set_float_source_fn=None,
+    set_lambda_fn=None,
+    lambda_args=(),
+):
+    if CONF_VALUE in config:
+        cg.add(set_static_fn(config[CONF_VALUE]))
+    elif CONF_TEXT_SENSOR in config:
+        ts = await cg.get_variable(config[CONF_TEXT_SENSOR])
+        cg.add(set_fn_fn(text_sensor_lambda(ts, config.get(CONF_FALLBACK, ""))))
+    elif CONF_SENSOR in config:
+        sens = await cg.get_variable(config[CONF_SENSOR])
+        cg.add(
+            set_fn_fn(
+                sensor_text_lambda(
+                    sens,
+                    config.get(CONF_FORMAT, "%.1f"),
+                    config.get(CONF_FALLBACK, ""),
+                )
+            )
+        )
+        if set_float_source_fn is not None:
+            cg.add(set_float_source_fn(sensor_float_lambda(sens)))
+    elif CONF_LAMBDA in config:
+        lam = await cg.process_lambda(
+            config[CONF_LAMBDA],
+            list(lambda_args),
+            return_type=cg.std_string,
+        )
+        if set_lambda_fn is not None:
+            cg.add(set_lambda_fn(lam))
+        else:
+            cg.add(set_fn_fn(lam))
+
+
 async def apply_float_binding(
     config,
     set_static_fn,
@@ -436,3 +529,10 @@ async def condition_to_code(config):
     return cg.RawExpression(
         f"[](esphome::elements::Element& element) -> bool {{ (void) element; return {expr}; }}"
     )
+
+
+async def bool_condition_to_code(config):
+    if CONF_LAMBDA in config:
+        return await cg.process_lambda(config[CONF_LAMBDA], [], return_type=cg.bool_)
+    expr = await _condition_expr(config)
+    return cg.RawExpression(f"[]() -> bool {{ return {expr}; }}")

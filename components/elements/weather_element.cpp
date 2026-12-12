@@ -401,6 +401,10 @@ WeatherCondition parse_weather_condition(std::string_view state) {
 }
 
 bool WeatherElement::is_active_self() {
+  if (condition_binding_.is_dynamic()) {
+    return parse_weather_condition(condition_binding_.eval()) !=
+           WeatherCondition::NONE;
+  }
   return condition_ != WeatherCondition::NONE;
 }
 
@@ -409,9 +413,42 @@ void WeatherElement::on_show() {
   Element::on_show();
 }
 
+void WeatherElement::update_state(const FrameContext& ctx) {
+  Element::update_state(ctx);
+  if (condition_binding_.is_dynamic()) {
+    const ParsedWeatherCondition parsed =
+        parse_weather_condition_detail(condition_binding_.eval());
+    condition_ = parsed.condition;
+    condition_forces_night_ = parsed.force_night;
+  }
+  if (night_fn_) {
+    night_ = night_fn_();
+  }
+}
+
 void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
                           const FrameContext& ctx) {
-  if (condition_ == WeatherCondition::NONE || bounds.empty() ||
+  WeatherCondition active_cond = condition_;
+  bool forces_night = condition_forces_night_;
+  if (condition_binding_.is_dynamic()) {
+    const ParsedWeatherCondition parsed =
+        parse_weather_condition_detail(condition_binding_.eval());
+    active_cond = parsed.condition;
+    forces_night = parsed.force_night;
+    if (!ctx.read_only) {
+      condition_ = active_cond;
+      condition_forces_night_ = forces_night;
+    }
+  }
+  bool active_night = night_;
+  if (night_fn_) {
+    active_night = night_fn_();
+    if (!ctx.read_only) {
+      night_ = active_night;
+    }
+  }
+
+  if (active_cond == WeatherCondition::NONE || bounds.empty() ||
       !canvas.is_visible(bounds)) {
     return;
   }
@@ -425,12 +462,12 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const float scale_to_svg = kSvgSize / size;
   const float aa = scale_to_svg;
 
-  const bool night = night_ || condition_forces_night_ ||
-                     condition_ == WeatherCondition::CLEAR_NIGHT;
+  const bool night = active_night || forces_night ||
+                     active_cond == WeatherCondition::CLEAR_NIGHT;
   const WeatherCondition effective_cond =
-      (condition_ == WeatherCondition::SUNNY && night)
+      (active_cond == WeatherCondition::SUNNY && night)
           ? WeatherCondition::CLEAR_NIGHT
-          : condition_;
+          : active_cond;
   const Palette pal = resolve_palette(night);
 
   const float elapsed_s =
@@ -445,8 +482,8 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (t > 0.0f) {
     switch (effective_cond) {
       case WeatherCondition::FOG:
-        cloud_back_dx = 0.35f * std::sin(t * 0.7f);
-        cloud_front_dx = -0.45f * std::sin(t * 0.7f + 0.6f);
+        cloud_back_dx = 0.35f * std::sin(t * 0.9f);
+        cloud_front_dx = -0.45f * std::sin(t * 0.9f + 0.6f);
         break;
       case WeatherCondition::POURING:
         cloud_back_dx = 0.35f * std::sin(t * 1.1f);
@@ -456,12 +493,22 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
         break;
       case WeatherCondition::RAINY:
       case WeatherCondition::HAIL:
-      case WeatherCondition::LIGHTNING_RAINY:
         cloud_back_dx = 0.30f * std::sin(t * 0.9f);
         cloud_back_dy = 0.18f * std::sin(t * 1.8f);
         cloud_front_dx = 0.40f * std::sin(t * 0.9f + 0.8f);
         cloud_front_dy = 0.20f * std::sin(t * 1.8f + 0.4f);
         break;
+      case WeatherCondition::LIGHTNING:
+      case WeatherCondition::LIGHTNING_RAINY: {
+        constexpr float kLightningOmega = kTwoPi / 4.4f;
+        cloud_back_dx = 0.30f * std::sin(t * kLightningOmega);
+        cloud_front_dx = 0.40f * std::sin(t * kLightningOmega + 0.8f);
+        if (effective_cond == WeatherCondition::LIGHTNING_RAINY) {
+          cloud_back_dy = 0.18f * std::sin(t * 2.0f * kLightningOmega);
+          cloud_front_dy = 0.20f * std::sin(t * 2.0f * kLightningOmega + 0.4f);
+        }
+        break;
+      }
       case WeatherCondition::WINDY_VARIANT:
         cloud_back_dx = 0.38f + 0.45f * std::sin(t * 1.6f);
         cloud_front_dx = 0.50f + 0.55f * std::sin(t * 1.6f + 0.7f);
@@ -521,9 +568,9 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const float night_tilt = t > 0.0f ? 0.065f * std::sin(t * 1.05f) : 0.0f;
   const float night_cos_tilt = night_tilt == 0.0f ? 1.0f : std::cos(night_tilt);
   const float night_sin_tilt = night_tilt == 0.0f ? 0.0f : std::sin(night_tilt);
-  const float night_bob = t > 0.0f ? 0.18f * std::sin(t * 0.9f) : 0.0f;
+  const float night_bob = t > 0.0f ? 0.18f * std::sin(t * 1.05f) : 0.0f;
   const float night_halo_amp =
-      t > 0.0f ? (0.14f + 0.05f * std::sin(t * 1.1f)) : 0.0f;
+      t > 0.0f ? (0.14f + 0.05f * std::sin(t * 1.05f)) : 0.0f;
 
   // Stars placed well outside the lunar disk (center (8.263, 8.551 ± 0.18),
   // radius 5.954) so stars never shine through the dark side of the moon.
@@ -543,11 +590,11 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
     }
   }
 
-  const float partly_cel_bob = t > 0.0f ? 0.18f * std::sin(t * 1.2f) : 0.0f;
+  const float partly_cel_bob = t > 0.0f ? 0.18f * std::sin(t * 0.85f) : 0.0f;
   const float partly_star_tw =
-      t > 0.0f ? 0.45f + 0.45f * std::sin(t * 2.0f + 1.0f) : 0.65f;
+      t > 0.0f ? 0.45f + 0.45f * std::sin(t * 1.70f + 1.0f) : 0.65f;
   const float partly_sun_r =
-      4.0f + (t > 0.0f ? 0.12f * std::sin(t * 1.4f) : 0.0f);
+      4.0f + (t > 0.0f ? 0.12f * std::sin(t * 1.70f) : 0.0f);
 
   constexpr float kCloudStars[2][3] = {
       {13.0f, 2.7f, 0.4f},
@@ -557,7 +604,7 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (effective_cond == WeatherCondition::CLOUDY && night) {
     for (int i = 0; i < 2; ++i) {
       cloudy_star_tw[i] =
-          t > 0.0f ? 0.40f + 0.45f * std::sin(t * 1.9f + kCloudStars[i][2])
+          t > 0.0f ? 0.40f + 0.45f * std::sin(t * 1.70f + kCloudStars[i][2])
                    : 0.60f;
     }
   }
@@ -583,7 +630,7 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
                    : 0.0f;
       mist_cx[i] = kMist[i].cx + dx;
       mist_alpha[i] = t > 0.0f
-                          ? 0.72f + 0.22f * std::sin(t * 1.1f + kMist[i].phase)
+                          ? 0.72f + 0.22f * std::sin(t * 0.9f + kMist[i].phase)
                           : 0.85f;
     }
   }
@@ -601,7 +648,11 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
     const bool pouring = (effective_cond == WeatherCondition::POURING);
     const RainSpec* drops = pouring ? kPouringDrops : kRainyDrops;
     rain_count = pouring ? 6 : 4;
-    const float fall_speed = pouring ? 1.05f : 0.72f;
+    const float fall_speed =
+        pouring ? 1.05f
+                : (effective_cond == WeatherCondition::LIGHTNING_RAINY
+                       ? (3.0f / 4.4f)
+                       : 0.72f);
     for (int i = 0; i < rain_count; ++i) {
       prepare_rain_capsule(drops[i], t, fall_speed, 4.2f, 0.58f, 0.82f,
                            rain_caps[i], rain_fade[i]);
@@ -645,7 +696,9 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
       snow_fy[i] = kSnowFlakes[i].base_y;
       snow_fade[i] = 1.0f;
       if (t > 0.0f) {
-        const float prog = std::fmod(kSnowFlakes[i].phase + t * 0.36f, 1.0f);
+        constexpr float kSnowFall = 3.0f * (0.85f / kTwoPi);
+        const float prog =
+            std::fmod(kSnowFlakes[i].phase + t * kSnowFall, 1.0f);
         snow_fx[i] =
             kSnowFlakes[i].base_x +
             0.55f * std::sin(prog * kTwoPi + static_cast<float>(i) * 1.7f);
@@ -671,10 +724,13 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
   float mixed_flake_fade[2]{};
   if (effective_cond == WeatherCondition::SNOWY_RAINY) {
     for (int i = 0; i < 2; ++i) {
-      prepare_rain_capsule(kMixedDrops[i], t, 0.72f, 4.0f, 0.55f, 0.80f,
-                           mixed_caps[i], mixed_drop_fade[i]);
+      constexpr float kMixedDropFall = 5.0f * (0.85f / kTwoPi);
+      constexpr float kMixedSnowFall = 3.0f * (0.85f / kTwoPi);
+      prepare_rain_capsule(kMixedDrops[i], t, kMixedDropFall, 4.0f, 0.55f,
+                           0.80f, mixed_caps[i], mixed_drop_fade[i]);
       if (t > 0.0f) {
-        const float prog_d = std::fmod(kMixedDrops[i].phase + t * 0.72f, 1.0f);
+        const float prog_d =
+            std::fmod(kMixedDrops[i].phase + t * kMixedDropFall, 1.0f);
         mixed_drop_fade[i] = sdf_smoothstep(0.0f, 0.20f, prog_d) *
                              sdf_smoothstep(1.0f, 0.74f, prog_d);
       }
@@ -682,7 +738,8 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
       mixed_fy[i] = kMixedFlakes[i].base_y;
       mixed_flake_fade[i] = 1.0f;
       if (t > 0.0f) {
-        const float prog_f = std::fmod(kMixedFlakes[i].phase + t * 0.38f, 1.0f);
+        const float prog_f =
+            std::fmod(kMixedFlakes[i].phase + t * kMixedSnowFall, 1.0f);
         mixed_fx[i] =
             kMixedFlakes[i].base_x +
             0.48f * std::sin(prog_f * kTwoPi + static_cast<float>(i) * 2.1f);
@@ -715,7 +772,7 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
   float windy_star_tw = 0.65f;
   if (effective_cond == WeatherCondition::WINDY) {
     if (night && t > 0.0f) {
-      windy_star_tw = 0.45f + 0.45f * std::sin(t * 2.0f);
+      windy_star_tw = 0.45f + 0.45f * std::sin(t * 3.2f);
     }
     for (int i = 0; i < 3; ++i) {
       const float phase =
@@ -731,8 +788,9 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
                         kRibbons[i].curl_a0, kRibbons[i].curl_a1, 0.48f);
       }
       if (t > 0.0f) {
-        windy_wave_x[i] =
-            std::fmod(t * 9.0f + static_cast<float>(i) * 4.0f, 17.0f);
+        constexpr float kWindParticleSpeed = 17.0f * (3.2f / kTwoPi);
+        windy_wave_x[i] = std::fmod(
+            t * kWindParticleSpeed + static_cast<float>(i) * 4.0f, 17.0f);
       }
     }
   }

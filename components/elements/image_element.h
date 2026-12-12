@@ -39,7 +39,7 @@ class ImageElement : public Element {
 
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
-  bool is_active() override;
+  bool is_active_self() override;
   void on_hide() override;
 
  protected:

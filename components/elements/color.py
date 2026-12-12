@@ -440,6 +440,14 @@ _TYPED_COLOR_SCHEME_SCHEMA = cv.typed_schema(
 )
 
 
+def is_solid_static_scheme(config) -> bool:
+    return (
+        isinstance(config, dict)
+        and config.get("type") == "static"
+        and config.get(CONF_CS_STEPS, 32) == 1
+    )
+
+
 def COLOR_SCHEME_SCHEMA(value):
     if isinstance(value, dict) and "type" in value:
         return _TYPED_COLOR_SCHEME_SCHEMA(value)

@@ -28,6 +28,7 @@ class TextElement : public Element {
   void set_text(std::string text) {
     auto guard = lock_component_();
     lambda_ = nullptr;
+    text_fn_ = nullptr;
     if (text_ != text) {
       text_ = std::move(text);
       has_measured_extent_ = false;
@@ -37,8 +38,20 @@ class TextElement : public Element {
   }
   void set_lambda(std::function<std::string(TextElement&)> lambda) {
     auto guard = lock_component_();
+    text_fn_ = nullptr;
     lambda_ = std::move(lambda);
     if (!lambda_ && !text_.empty()) {
+      text_.clear();
+      has_measured_extent_ = false;
+      request_measurement_ = true;
+    }
+    invalidate_text_cache_();
+  }
+  void set_text_fn(std::function<std::string()> fn) {
+    auto guard = lock_component_();
+    lambda_ = nullptr;
+    text_fn_ = std::move(fn);
+    if (!text_fn_ && !text_.empty()) {
       text_.clear();
       has_measured_extent_ = false;
       request_measurement_ = true;
@@ -66,12 +79,21 @@ class TextElement : public Element {
   }
   void set_color(Color color) {
     auto guard = lock_component_();
-    color_ = color;
+    color_.set_color(color);
   }
   void set_color_scheme(const ColorScheme* scheme) {
     auto guard = lock_component_();
-    color_scheme_ = scheme;
+    color_.set_scheme(scheme);
   }
+  void set_color_map(const ColorMap* map) {
+    auto guard = lock_component_();
+    color_.set_map(map);
+  }
+  void set_color_float_source(std::function<float()> fn) {
+    auto guard = lock_component_();
+    color_float_src_ = std::move(fn);
+  }
+  ColorBinding& color_binding() { return color_; }
   void set_color_direction(GradientDirection dir) {
     auto guard = lock_component_();
     color_direction_ = dir;
@@ -154,7 +176,7 @@ class TextElement : public Element {
   }
 
   /// Property indicating whether this element has text to display.
-  bool is_active() override;
+  bool is_active_self() override;
 
   bool can_complete() const override;
 
@@ -167,7 +189,9 @@ class TextElement : public Element {
   void on_hide() override;
 
  protected:
-  bool is_dynamic_() const { return static_cast<bool>(lambda_); }
+  bool is_dynamic_() const {
+    return static_cast<bool>(lambda_) || static_cast<bool>(text_fn_);
+  }
   void refresh_text_(uint32_t frame_time);
   void invalidate_text_cache_() {
     text_cached_ = false;
@@ -176,8 +200,12 @@ class TextElement : public Element {
 
   BitmapFont bitmap_font_;
   const TextFont* font_ = nullptr;
-  Color color_ = Color::WHITE;
-  const ColorScheme* color_scheme_ = nullptr;
+  ColorBinding color_{[] {
+    ColorBinding b;
+    b.set_color(Color::WHITE);
+    return b;
+  }()};
+  std::function<float()> color_float_src_;
   GradientDirection color_direction_ = GradientDirection::HORIZONTAL;
   std::optional<Color> background_color_{};
   float font_size_ = 0.0f;
@@ -205,6 +233,7 @@ class TextElement : public Element {
 
   std::string text_;
   std::function<std::string(TextElement&)> lambda_;
+  std::function<std::string()> text_fn_;
   bool text_cached_ = false;
   uint32_t text_cache_frame_ = 0;
   bool request_measurement_ = true;

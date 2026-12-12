@@ -68,7 +68,7 @@ elements:
                     font: font_roboto_sdf
                     font_size: 9
                     scroll_mode: NONE
-                    color_scheme:
+                    color:
                       type: gradient
                       from: "#ffe066"
                       to: "#ff6b6b"
@@ -274,7 +274,7 @@ elements:
             - type: text
               font: font_roboto_sdf
               font_size: 11
-              color_scheme:
+              color:
                 type: rainbow
               color_direction: horizontal
               scroll_mode: LEFT_TO_RIGHT
@@ -283,7 +283,7 @@ elements:
             - type: text
               font: font_roboto_mono_sdf
               font_size: 9
-              color_scheme:
+              color:
                 type: gradient
                 from: "#69f0ae"
                 to: "#00b0ff"
@@ -299,7 +299,7 @@ elements:
           type: text
           font: font_roboto_sdf
           font_size: 11
-          color_scheme:
+          color:
             type: gradient
             from: "#ff8a65"
             to: "#ffd54f"
@@ -315,7 +315,7 @@ elements:
           type: text
           font: font_roboto_sdf
           font_size: 9
-          color_scheme:
+          color:
             type: rainbow
           color_direction: conic
           scroll_mode: TOP_TO_BOTTOM
@@ -331,7 +331,7 @@ elements:
             font_size: 9
             weight: 0.12
             background_color: "#0b192c"
-            color_scheme:
+            color:
               type: gradient
               from: "#80d8ff"
               to: "#ffffff"

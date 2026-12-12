@@ -115,10 +115,10 @@ TEST(AnimationElement, TimingAndDefaultColorScheme) {
   EXPECT_NEAR(captured_time, 3.0f, 0.01f);
   EXPECT_EQ(canvas.get_pixel(0, 0), Color::WHITE);
 
-  // Default custom draw (Lissajous) and is_active predicate
+  // Default custom draw (Lissajous) and when condition predicate
   CustomAnimationElement lissajous(nullptr, nullptr);
   EXPECT_TRUE(lissajous.is_active());
-  lissajous.set_is_active([](const CustomAnimationElement&) { return false; });
+  lissajous.set_condition([](Element&) { return false; });
   EXPECT_FALSE(lissajous.is_active());
   verify_animation_bounds(_ctx, lissajous, true);
 }

@@ -115,12 +115,12 @@ class AnimationElementTests(unittest.TestCase):
                 "type": "custom_animation",
                 "id": "cust1",
                 "draw": Lambda("canvas.clear();"),
-                "is_active": Lambda("return false;"),
+                "when": Lambda("return false;"),
             }
         )
         _, custom_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(custom_cfg, comp, parent))
         self.assertIn("cust1->set_draw(", custom_cpp)
-        self.assertIn("cust1->set_is_active(", custom_cpp)
+        self.assertIn("cust1->set_condition(", custom_cpp)
 
     def test_solid_animation_rejects_excessive_vertex_count(self):
         fake_shape = {

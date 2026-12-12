@@ -184,4 +184,35 @@ TEST(BarElement, LambdaGradientAndRoundedCorners) {
   EXPECT_FALSE(bar.is_active());
 }
 
+TEST(BarElement, SmoothingAndColorMap) {
+  static constexpr ColorMapStop kStops[] = {
+      {50.0f, Color(0, 255, 0)},
+      {100.0f, Color(255, 0, 0)},
+  };
+  const ColorMap cmap(kStops, 2);
+
+  float live = 0.0f;
+  BarElement bar(nullptr, nullptr);
+  bar.set_min(0.0f);
+  bar.set_max(100.0f);
+  bar.set_value_fn([&]() { return live; });
+  bar.set_smoothing({SmoothingMode::LINEAR, 1.0f, false});
+  bar.set_fill_map(&cmap);
+
+  bar.update_visibility(true);  // Seeds at min (0) since snap_on_show=false.
+  live = 100.0f;
+
+  TestCanvas c1(10, 2);
+  bar.update_state(make_ctx(500, 0.5f));
+  bar.draw(c1, Rect<float>{0, 0, 10, 2}, make_ctx(500, 0.5f));
+  // At 50% (5 px), color is green from ColorMapStop(50.0f).
+  EXPECT_EQ(c1.get_pixel(4, 0), Color(0, 255, 0));
+  EXPECT_EQ(c1.get_pixel(5, 0), Color::BLACK);
+
+  TestCanvas c2(10, 2);
+  bar.update_state(make_ctx(1000, 0.5f));
+  bar.draw(c2, Rect<float>{0, 0, 10, 2}, make_ctx(1000, 0.5f));
+  EXPECT_EQ(c2.get_pixel(9, 0), Color(255, 0, 0));
+}
+
 }  // namespace esphome::elements::test

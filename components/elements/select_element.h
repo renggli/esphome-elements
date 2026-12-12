@@ -93,7 +93,7 @@ class SelectElement : public Element {
 
   void add_element(Element* element);
 
-  bool is_active() override;
+  bool is_active_self() override;
   void update_state(const FrameContext& ctx) override;
   void update_visibility(bool now_visible) override;
   void draw(Canvas& canvas, const Rect<float>& bounds,

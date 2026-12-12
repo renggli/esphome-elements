@@ -43,13 +43,6 @@ void CustomAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 }
 
-bool CustomAnimationElement::is_active() {
-  if (is_active_) {
-    return is_active_(*this);
-  }
-  return AnimationElement::is_active();
-}
-
 void CustomAnimationElement::test_draw_(CustomAnimationElement& /*element*/,
                                         Canvas& canvas,
                                         const Rect<float>& bounds, float time) {

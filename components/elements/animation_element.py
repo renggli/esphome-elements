@@ -15,7 +15,6 @@ CONF_COUNT = "count"
 CONF_DENSITY = "density"
 CONF_DRAW = "draw"
 CONF_ELEMENT = "element"
-CONF_IS_ACTIVE = "is_active"
 CONF_LENGTH = "length"
 CONF_RHO = "rho"
 CONF_SIGMA = "sigma"
@@ -210,7 +209,6 @@ CUSTOM_ANIMATION_ELEMENT_SCHEMA = ANIMATION_ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(CustomAnimationElement),
         cv.Optional(CONF_DRAW): cv.lambda_,
-        cv.Optional(CONF_IS_ACTIVE): cv.returning_lambda,
     }
 )
 
@@ -229,13 +227,6 @@ async def custom_animation_to_code(config, component, parent):
             return_type=cg.void,
         )
         cg.add(var.set_draw(value))
-    if conf := config.get(CONF_IS_ACTIVE):
-        value = await cg.process_lambda(
-            conf,
-            [(shared.ElementConstRef, CONF_ELEMENT)],
-            return_type=cg.bool_,
-        )
-        cg.add(var.set_is_active(value))
     return var
 
 

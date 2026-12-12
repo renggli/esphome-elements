@@ -1,15 +1,13 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
+from esphome.components import sensor
 from esphome.const import CONF_ID
 
-from . import color
-from . import element
-from . import element_registry
-from . import rectangle_element
-from . import shared
+from . import binding, color, element, element_registry, rectangle_element, shared, smoothing
 
 CONF_BACKGROUND = "background"
 CONF_BORDER_RADIUS = "border_radius"
+CONF_CURVE = "curve"
 CONF_DIRECTION = "direction"
 CONF_FILL = "fill"
 CONF_FILL_DIRECTION = "fill_direction"
@@ -19,6 +17,8 @@ CONF_MAX = "max"
 CONF_MIN = "min"
 CONF_REVERSE = "reverse"
 CONF_SEGMENTS = "segments"
+CONF_SENSOR = "sensor"
+CONF_SMOOTHING = "smoothing"
 CONF_TIP_COLOR = "tip_color"
 CONF_TIP_WIDTH = "tip_width"
 CONF_VALUE = "value"
@@ -35,9 +35,10 @@ BarElementRef = BarElement.operator("ref")
 
 
 def _validate_bar(config):
-    if CONF_VALUE in config and CONF_LAMBDA in config:
+    sources = [k for k in (CONF_VALUE, CONF_LAMBDA, CONF_SENSOR) if k in config]
+    if len(sources) > 1:
         raise cv.Invalid(
-            f"'{CONF_VALUE}' cannot be combined with '{CONF_LAMBDA}'"
+            f"At most one of '{CONF_VALUE}', '{CONF_LAMBDA}', or '{CONF_SENSOR}' may be specified"
         )
     if config[CONF_MAX] <= config[CONF_MIN]:
         raise cv.Invalid(
@@ -51,18 +52,25 @@ BAR_ELEMENT_SCHEMA = cv.All(
         {
             cv.GenerateID(CONF_ID): cv.declare_id(BarElement),
             cv.Optional(CONF_VALUE): shared.finite_float,
+            cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
             cv.Optional(CONF_LAMBDA): cv.returning_lambda,
+            cv.Optional(CONF_CURVE): binding.CURVE_SCHEMA,
+            cv.Optional(CONF_SMOOTHING): smoothing.SMOOTHING_SCHEMA,
             cv.Optional(CONF_MIN, default=0.0): shared.finite_float,
             cv.Optional(CONF_MAX, default=1.0): shared.finite_float,
             cv.Optional(CONF_DIRECTION, default="HORIZONTAL"): cv.enum(
                 BAR_DIRECTION, upper=True
             ),
             cv.Optional(CONF_REVERSE, default=False): cv.boolean,
-            cv.Optional(CONF_FILL, default="#ffffff"): color.COLOR_SCHEME_SCHEMA,
+            cv.Optional(CONF_FILL, default="#ffffff"): binding.color_binding_schema(
+                allow_scheme=True
+            ),
             cv.Optional(CONF_FILL_DIRECTION): cv.enum(
                 rectangle_element.GRADIENT_DIRECTION, upper=True
             ),
-            cv.Optional(CONF_BACKGROUND): color.COLOR_SCHEME_SCHEMA,
+            cv.Optional(CONF_BACKGROUND): binding.color_binding_schema(
+                allow_scheme=True
+            ),
             cv.Optional(CONF_SEGMENTS, default=0): cv.int_range(min=0, max=64),
             cv.Optional(CONF_GAP, default=1): cv.int_range(min=0),
             cv.Optional(CONF_TIP_COLOR): color.COLOR_SCHEMA,
@@ -78,6 +86,9 @@ async def bar_element_to_code(config, component, parent):
     var = await element.element_to_code(config, component, parent)
     if CONF_VALUE in config:
         cg.add(var.set_value(config[CONF_VALUE]))
+    if CONF_SENSOR in config:
+        sens = await cg.get_variable(config[CONF_SENSOR])
+        cg.add(var.set_value_fn(binding.sensor_float_lambda(sens)))
     if conf := config.get(CONF_LAMBDA):
         value = await cg.process_lambda(
             conf,
@@ -85,6 +96,11 @@ async def bar_element_to_code(config, component, parent):
             return_type=cg.float_,
         )
         cg.add(var.set_lambda(value))
+    if conf := config.get(CONF_CURVE):
+        arr_expr, count = binding.curve_to_code(conf)
+        cg.add(var.set_value_curve(arr_expr, count))
+    if conf := config.get(CONF_SMOOTHING):
+        cg.add(var.set_smoothing(smoothing.smoothing_to_code(conf)))
     if (min_val := config[CONF_MIN]) != 0.0:
         cg.add(var.set_min(min_val))
     if (max_val := config[CONF_MAX]) != 1.0:
@@ -94,14 +110,30 @@ async def bar_element_to_code(config, component, parent):
     if config[CONF_REVERSE]:
         cg.add(var.set_reverse(True))
     if conf := config.get(CONF_FILL):
-        cg.add(var.set_fill_scheme(await color.color_scheme_to_code(conf)))
+        await binding.apply_color_binding(
+            conf,
+            var.set_fill_color,
+            var.set_fill_scheme,
+            var.set_fill_map,
+            lambda src: cg.RawExpression(
+                f"esphome::elements::bind_color_source({var}->fill_binding(), {src})"
+            ),
+        )
     fill_dir = config.get(CONF_FILL_DIRECTION)
     if fill_dir is None and direction == "VERTICAL":
         fill_dir = "VERTICAL"
     if fill_dir is not None and fill_dir != "HORIZONTAL":
         cg.add(var.set_fill_direction(rectangle_element.GRADIENT_DIRECTION[fill_dir]))
     if conf := config.get(CONF_BACKGROUND):
-        cg.add(var.set_background_scheme(await color.color_scheme_to_code(conf)))
+        await binding.apply_color_binding(
+            conf,
+            var.set_background_color,
+            var.set_background_scheme,
+            var.set_background_map,
+            lambda src: cg.RawExpression(
+                f"esphome::elements::bind_color_source({var}->background_binding(), {src})"
+            ),
+        )
     if (segments := config[CONF_SEGMENTS]) != 0:
         cg.add(var.set_segments(segments))
     if (gap := config[CONF_GAP]) != 1:

@@ -4,10 +4,9 @@ import esphome.config_validation as cv
 from esphome.const import CONF_ID
 from esphome.components import display
 
-from . import shared
-from . import element_registry
-from . import font as elements_font
+from . import binding, element_registry, font as elements_font, shared
 
+CONF_COLOR_MAPS = binding.CONF_COLOR_MAPS
 CONF_ELEMENT = "element"
 CONF_DISPLAY = "display"
 CONF_ENABLED = "enabled"
@@ -25,6 +24,9 @@ ELEMENT_COMPONENT_SCHEMA = cv.COMPONENT_SCHEMA.extend(
         cv.Optional(CONF_SDF_FONTS, default=[]): cv.ensure_list(
             elements_font.SDF_FONT_SCHEMA
         ),
+        cv.Optional(CONF_COLOR_MAPS, default=[]): cv.ensure_list(
+            binding.COLOR_MAP_SCHEMA
+        ),
         cv.Required(CONF_ELEMENT): element_registry.TYPED_ELEMENT_SCHEMA,
     }
 )
@@ -36,6 +38,8 @@ async def element_component_to_code(config):
 
     for sdf_cfg in config.get(CONF_SDF_FONTS, []):
         await elements_font.sdf_font_to_code(sdf_cfg)
+    for cmap_cfg in config.get(CONF_COLOR_MAPS, []):
+        await binding.color_map_to_code(cmap_cfg)
     if conf := config.get(CONF_DISPLAY):
         value = await cg.get_variable(conf)
         cg.add(var.set_display(value))

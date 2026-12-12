@@ -82,7 +82,7 @@ class WeatherElement : public Element {
   WeatherCondition get_condition() const { return condition_; }
   bool is_night() const { return night_ || condition_forces_night_; }
 
-  bool is_active() override;
+  bool is_active_self() override;
   void on_show() override;
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;

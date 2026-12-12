@@ -4,7 +4,7 @@
 
 namespace esphome::elements {
 
-bool ImageElement::is_active() { return image_ != nullptr; }
+bool ImageElement::is_active_self() { return image_ != nullptr; }
 
 void ImageElement::on_hide() {
   scaled_cache_.reset();

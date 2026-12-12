@@ -281,7 +281,7 @@ inline void rasterize_hand(Canvas& canvas, const PreparedHand& hand,
 
 }  // namespace
 
-bool ClockElement::is_active() {
+bool ClockElement::is_active_self() {
   return time_ != nullptr && time_->now().is_valid();
 }
 

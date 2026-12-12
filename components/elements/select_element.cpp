@@ -869,7 +869,7 @@ void SelectElement::dump_config(int level) {
   }
 }
 
-bool SelectElement::is_active() {
+bool SelectElement::is_active_self() {
   for (Element* element : elements_) {
     if (element->is_active()) return true;
   }

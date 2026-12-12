@@ -284,7 +284,7 @@ class MockElement : public Element {
         completable_(completable) {}
 
   const char* get_type_name() const override { return "mock"; }
-  bool is_active() override { return active_; }
+  bool is_active_self() override { return active_; }
   bool can_complete() const override { return completable_; }
 
   void update_state(const FrameContext& ctx) override {

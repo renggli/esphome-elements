@@ -4,11 +4,12 @@ import esphome.automation as automation
 from esphome.const import CONF_ID, CONF_TRIGGER_ID
 from esphome.core import CORE, CoroPriority, coroutine_with_priority
 
-from . import shared
+from . import binding, shared
 
 CONF_ON_SHOW = "on_show"
 CONF_ON_HIDE = "on_hide"
 CONF_ON_COMPLETE = "on_complete"
+CONF_WHEN = "when"
 
 # Abstract Element
 Element = shared.elements_ns.class_("Element")
@@ -40,6 +41,7 @@ ELEMENT_SCHEMA = cv.Schema(
                 cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(ElementCompleteTrigger),
             }
         ),
+        cv.Optional(CONF_WHEN): binding.CONDITION_SCHEMA,
     }
 )
 
@@ -59,6 +61,8 @@ async def _build_element_automations(config, var):
 
 async def element_to_code(config, component, parent):
     var = cg.new_Pvariable(config.get(CONF_ID), component, parent)
+    if CONF_WHEN in config:
+        cg.add(var.set_condition(await binding.condition_to_code(config[CONF_WHEN])))
     if any(key in config for key in _TRIGGER_KEYS):
         CORE.add_job(_build_element_automations, config, var)
     return var

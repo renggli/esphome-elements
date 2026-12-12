@@ -102,65 +102,14 @@ sensor:
   - id: outside_temperature
     platform: homeassistant
     entity_id: sensor.meteo_swiss_temperature
-    on_value:
-      - lambda: |-
-          if (!std::isnan(x)) {
-            const Color col =
-              x <= 5.0f ? Color(64, 196, 255) :
-              x <= 14.0f ? Color(38, 198, 218) :
-              x <= 23.0f ? Color(105, 240, 174) :
-              x <= 28.0f ? Color(255, 213, 79) :
-              Color(255, 112, 67);
-            id(outside_temperature_text_element).set_color(col);
-            id(outside_temperature_text_element).set_text(str_snprintf("%.1f°", 12, x));
-          } else {
-            id(outside_temperature_text_element).set_text("");
-          }
   - id: inside_temperature
     platform: homeassistant
     entity_id: sensor.average_home_temperature
-    on_value:
-      - lambda: |-
-          if (!std::isnan(x)) {
-            const Color col =
-              x <= 5.0f ? Color(64, 196, 255) :
-              x <= 14.0f ? Color(38, 198, 218) :
-              x <= 23.0f ? Color(105, 240, 174) :
-              x <= 28.0f ? Color(255, 213, 79) :
-              Color(255, 112, 67);
-            id(inside_temperature_text_element).set_color(col);
-            id(inside_temperature_text_element).set_text(str_snprintf("%.1f°", 12, x));
-          } else {
-            id(inside_temperature_text_element).set_text("");
-          }
   # Weather Warning Level
   - id: weather_warning_level
     platform: homeassistant
     entity_id: sensor.weather_warning
     attribute: level
-    on_value:
-      - lambda: |-
-          if (std::isnan(x)) return;
-          const Color bg =
-            x >= 5.0f ? Color(44, 0, 21) :
-            x >= 4.0f ? Color(46, 6, 6) :
-            x >= 3.0f ? Color(43, 19, 0) :
-            Color(36, 30, 0);
-          const Color accent =
-            x >= 5.0f ? id(pink_a400) :
-            x >= 4.0f ? id(red_500) :
-            x >= 3.0f ? id(orange_500) :
-            id(yellow_500);
-          const Color hdr_fg =
-            x >= 5.0f ? id(pink_a200) :
-            x >= 4.0f ? id(red_400) :
-            x >= 3.0f ? id(orange_400) :
-            id(yellow_400);
-          id(weather_warning_header_bg).set_fill_color(bg);
-          id(weather_warning_stripe).set_fill_color(accent);
-          id(weather_warning_header_text_element).set_color(hdr_fg);
-          id(weather_warning_meter).set_fill_color(accent);
-          id(weather_warning_meter).set_value(x);
   # Sun
   - id: sun_azimuth
     platform: homeassistant
@@ -270,97 +219,59 @@ text_sensor:
   - id: calendar_current_event
     platform: homeassistant
     entity_id: sensor.current_event
-    on_value:
-      - lambda: id(calendar_current_event_text_element).set_text(x);
   - id: calendar_upcoming_event
     platform: homeassistant
     entity_id: sensor.upcoming_event
-    on_value:
-      - lambda: id(calendar_next_event_text_element).set_text(x);
   # Dishwasher
   - id: dishwasher_status
     platform: homeassistant
     entity_id: sensor.dishwasher_status
-    on_value:
-      - lambda: id(dishwasher_status_text_element).set_text(x);
   - id: dishwasher_notification
     platform: homeassistant
     entity_id: sensor.dishwasher_notification
-    on_value:
-      - lambda: id(dishwasher_notification_text_element).set_text(x);
   # Flights
   - id: flight_current_flight_number
     platform: homeassistant
     entity_id: sensor.flight_current_flight_number
-    on_value:
-      - lambda: id(flight_current_flight_number_text_element).set_text(x);
   - id: flight_current_origin
     platform: homeassistant
     entity_id: sensor.flight_current_origin
-    on_value:
-      - lambda: id(flight_current_origin_text_element).set_text(x);
   - id: flight_current_destination
     platform: homeassistant
     entity_id: sensor.flight_current_destination
-    on_value:
-      - lambda: id(flight_current_destination_text_element).set_text(x);
   - id: flight_current_aircraft_code
     platform: homeassistant
     entity_id: sensor.flight_current_aircraft_code
-    on_value:
-      - lambda: id(flight_current_aircraft_code_text_element).set_text(x);
   # Hardware Faults
   - id: hardware_fault_header
     platform: homeassistant
     entity_id: sensor.hardware_faults
     attribute: header
-    on_value:
-      - lambda: id(hardware_fault_header_text_element).set_text(x);
   - id: hardware_faults
     platform: homeassistant
     entity_id: sensor.hardware_faults
-    on_value:
-      - lambda: id(hardware_faults_text_element).set_text(x);
   # Weather Warning
   - id: weather_warning_header
     platform: homeassistant
     entity_id: sensor.weather_warning
     attribute: header
-    on_value:
-      - lambda: id(weather_warning_header_text_element).set_text(x);
   - id: weather_warning
     platform: homeassistant
     entity_id: sensor.weather_warning
-    on_value:
-      - lambda: id(weather_warning_text_element).set_text(x);
   # Air Quality
   - id: air_quality_label
     platform: homeassistant
     entity_id: sensor.air_quality_label
-    on_value:
-      - lambda: |-
-          id(air_quality_label_text_element).set_color(
-            x == "AIR" ? id(cyan_400) :
-            x == "CO2" ? id(orange_500) :
-            x == "VOC" ? id(amber_500) :
-            id(red_400));
-          id(air_quality_label_text_element).set_text(x);
   - id: air_quality_value
     platform: homeassistant
     entity_id: sensor.air_quality_value
-    on_value:
-      - lambda: id(air_quality_value_text_element).set_text(x);
   # Pollen
   - id: pollen_type
     platform: homeassistant
     entity_id: sensor.pollen_type
-    on_value:
-      - lambda: id(pollen_type_text_element).set_text(x);
   - id: pollen_value
     platform: homeassistant
     entity_id: sensor.pollen_value
-    on_value:
-      - lambda: id(pollen_value_text_element).set_text(x);
 
 # Icons
 image:
@@ -395,13 +306,49 @@ elements:
   id: elements_display
   display: led_display
   sdf_fonts: !include common/fonts.yaml
+  color_maps:
+    - id: temp_color_map
+      mode: stepped
+      stops:
+        - { value: 5, color: "#40c4ff" }
+        - { value: 14, color: "#26c6da" }
+        - { value: 23, color: "#69f0ae" }
+        - { value: 28, color: "#ffd54f" }
+        - { value: 99, color: "#ff7043" }
+    - id: warning_bg_colors
+      mode: stepped
+      stops:
+        - { value: 2.99, color: "#241e00" }
+        - { value: 3.99, color: "#2b1300" }
+        - { value: 4.99, color: "#2e0606" }
+        - { value: 99, color: "#2c0015" }
+    - id: warning_accent_colors
+      mode: stepped
+      stops:
+        - { value: 2.99, color: yellow_500 }
+        - { value: 3.99, color: orange_500 }
+        - { value: 4.99, color: red_500 }
+        - { value: 99, color: pink_a400 }
+    - id: warning_hdr_colors
+      mode: stepped
+      stops:
+        - { value: 2.99, color: yellow_400 }
+        - { value: 3.99, color: orange_400 }
+        - { value: 4.99, color: red_400 }
+        - { value: 99, color: pink_a200 }
+    - id: aq_label_colors
+      cases:
+        AIR: cyan_400
+        CO2: orange_500
+        VOC: amber_500
+      default: red_400
   element:
     type: priority
     elements:
       # Smoke Alarm
       - type: custom
         id: smoke_alert_element
-        is_active: return id(smoke_alarm).has_state() && id(smoke_alarm).state;
+        when: smoke_alarm
         draw: |-
           bool invert = (static_cast<int>(time * 2.0f) % 2) == 0;
           Color bg = invert ? id(red_600) : id(black);
@@ -424,6 +371,7 @@ elements:
         elements:
           - type: text
             id: hardware_fault_header_text_element
+            text_sensor: hardware_fault_header
             font: font_roboto_sdf
             font_size: 9
             color: red_500
@@ -432,6 +380,7 @@ elements:
             scroll_overflow_only: true
           - type: text
             id: hardware_faults_text_element
+            text_sensor: hardware_faults
             font: font_roboto_sdf
             font_size: 9
             color: orange_400
@@ -461,27 +410,35 @@ elements:
                   elements:
                     - type: rectangle
                       id: weather_warning_header_bg
-                      fill: "#241e00"
+                      fill:
+                        color_map: warning_bg_colors
+                        source: weather_warning_level
                       border_width: 0
                     - type: horizontal
                       elements:
                         - type: rectangle
                           id: weather_warning_stripe
                           flex_basis: 2
-                          fill: yellow_500
+                          fill:
+                            color_map: warning_accent_colors
+                            source: weather_warning_level
                           border_width: 0
                         - type: text
                           id: weather_warning_header_text_element
+                          text_sensor: weather_warning_header
                           flex: 1
                           font: font_roboto_condensed_sdf
                           font_size: 9
                           weight: 0.06
-                          color: yellow_400
+                          color:
+                            color_map: warning_hdr_colors
+                            source: weather_warning_level
                           scroll_mode: LEFT_TO_RIGHT
                           scroll_speed: 20
                           scroll_overflow_only: true
                 - type: text
                   id: weather_warning_text_element
+                  text_sensor: weather_warning
                   flex: 1
                   font: font_roboto_condensed_sdf
                   font_size: 10.5
@@ -493,12 +450,13 @@ elements:
                 - type: bar
                   id: weather_warning_meter
                   flex_basis: 3
-                  value: 0
+                  sensor: weather_warning_level
                   min: 0
                   max: 5
                   segments: 5
                   gap: 1
-                  fill: yellow_500
+                  fill:
+                    color_map: warning_accent_colors
                   background: "#202024"
           # Message
           - type: text
@@ -507,7 +465,7 @@ elements:
             font_size: 11
             scroll_mode: LEFT_TO_RIGHT
             scroll_speed: 24 # pixel per second
-            color_scheme:
+            color:
               type: rainbow
           # Time and Date
           - type: timeout
@@ -687,6 +645,7 @@ elements:
                             text: "•"
                           - type: text
                             id: calendar_current_event_text_element
+                            text_sensor: calendar_current_event
                             flex: 1
                             font: font_roboto_condensed_sdf
                             font_size: 9.5
@@ -709,6 +668,7 @@ elements:
                             text: ">"
                           - type: text
                             id: calendar_next_event_text_element
+                            text_sensor: calendar_upcoming_event
                             flex: 1
                             font: font_roboto_condensed_sdf
                             font_size: 9.5
@@ -766,6 +726,7 @@ elements:
                               border_width: 0
                             - type: text
                               id: dishwasher_status_text_element
+                              text_sensor: dishwasher_status
                               flex: 1
                               font: font_roboto_condensed_sdf
                               font_size: 9.5
@@ -786,6 +747,7 @@ elements:
                               border_width: 0
                             - type: text
                               id: dishwasher_notification_text_element
+                              text_sensor: dishwasher_notification
                               flex: 1
                               font: font_roboto_condensed_sdf
                               font_size: 9.5
@@ -819,6 +781,7 @@ elements:
                           image: icon_airplane
                         - type: text
                           id: flight_current_flight_number_text_element
+                          text_sensor: flight_current_flight_number
                           flex: 1
                           font: font_roboto_condensed_sdf
                           font_size: 8.5
@@ -832,6 +795,7 @@ elements:
                   elements:
                     - type: text
                       id: flight_current_origin_text_element
+                      text_sensor: flight_current_origin
                       flex: 1
                       font: font_roboto_condensed_sdf
                       font_size: 7
@@ -847,6 +811,7 @@ elements:
                         return (has_orig || has_dest) ? ">" : "";
                     - type: text
                       id: flight_current_destination_text_element
+                      text_sensor: flight_current_destination
                       flex: 1
                       font: font_roboto_condensed_sdf
                       font_size: 7
@@ -860,6 +825,7 @@ elements:
                       border_width: 0
                     - type: text
                       id: flight_current_aircraft_code_text_element
+                      text_sensor: flight_current_aircraft_code
                       font: stroke
                       font_size: 6.5
                       color: blue_gray_200
@@ -879,6 +845,10 @@ elements:
                       image: icon_tree
                     - type: text
                       id: outside_temperature_text_element
+                      sensor: outside_temperature
+                      format: "%.1f°"
+                      color:
+                        color_map: temp_color_map
                       flex: 1
                       font: font_roboto_condensed_sdf
                       font_size: 10.5
@@ -900,6 +870,10 @@ elements:
                       image: icon_house
                     - type: text
                       id: inside_temperature_text_element
+                      sensor: inside_temperature
+                      format: "%.1f°"
+                      color:
+                        color_map: temp_color_map
                       flex: 1
                       font: font_roboto_condensed_sdf
                       font_size: 10.5
@@ -917,14 +891,17 @@ elements:
               elements:
                 - type: text
                   id: air_quality_label_text_element
+                  text_sensor: air_quality_label
                   font: font_roboto_sdf
                   font_size: 9
-                  color: orange_400
+                  color:
+                    color_map: aq_label_colors
                   scroll_mode: LEFT_TO_RIGHT
                   scroll_speed: 20
                   scroll_overflow_only: true
                 - type: text
                   id: air_quality_value_text_element
+                  text_sensor: air_quality_value
                   font: font_roboto_sdf
                   font_size: 11
                   color: white
@@ -952,6 +929,7 @@ elements:
                           image: icon_flower
                         - type: text
                           id: pollen_type_text_element
+                          text_sensor: pollen_type
                           flex: 1
                           font: font_roboto_condensed_sdf
                           font_size: 9
@@ -961,6 +939,7 @@ elements:
                           scroll_overflow_only: true
                 - type: text
                   id: pollen_value_text_element
+                  text_sensor: pollen_value
                   flex: 1
                   font: font_roboto_condensed_sdf
                   font_size: 11.5
@@ -985,7 +964,7 @@ elements:
             duration: 10s
             element:
               type: custom
-              is_active: |-
+              when: !lambda |-
                 auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
                 return (valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f)
                     || (valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f)

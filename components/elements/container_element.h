@@ -48,7 +48,7 @@ class ContainerElement : public Element {
 
   void dump_config(int level) override;
 
-  bool is_active() override;
+  bool is_active_self() override;
   bool can_complete() const override;
 
   void update_visibility(bool now_visible) override;

@@ -86,13 +86,37 @@ For a complete configuration example demonstrating various features, refer to [e
 
 _ESPHome Elements_ provides a variety of configurable elements to dynamically compose and sequence content on your LED matrix, allowing for sophisticated displays with text, images, and advanced visualizations.
 
-### Common Element Triggers
+### Common Element Options & Triggers
 
-All elements support the following triggers out-of-the-box:
+All elements support the following condition and trigger options out-of-the-box:
 
+- **when** (Optional, Condition): Declaratively gates element activeness (`is_active()`). Accepts a `binary_sensor` ID, a lambda returning `bool`, or a structured condition object (`binary_sensor`, `sensor` with `above`/`below`, `text_sensor` with `state`/`non_empty`, `all`, `any`, `not`).
 - **on_show** (Optional, Action): An automation to perform when the element becomes visible on the display. This is useful for performing setup tasks or starting other actions.
 - **on_hide** (Optional, Action): An automation to perform when the element is no longer visible on the display. This can be used to clean up resources or stop actions.
 - **on_complete** (Optional, Action): An automation to perform when the element finishes displaying (supported on elements that can complete, such as scrolling text, composition containers, `timeout`, and `repeat`). Completions also bubble up to parent elements (for example, `sequence` and `random` auto-advance by default when their active child completes).
+
+### Reusable Bindings, Color Maps & Smoothing
+
+Top-level `color_maps:` on `elements:` define reusable Flash-backed palettes for dynamic severity coloring across `text`, `rectangle`, and `bar` elements:
+
+```yaml
+elements:
+  display: led_display
+  color_maps:
+    - id: temp_colors
+      mode: stepped
+      stops:
+        - { value: 5, color: "#40c4ff" }
+        - { value: 23, color: "#69f0ae" }
+        - { value: 35, color: "#ff7043" }
+    - id: aq_colors
+      cases:
+        AIR: "#26c6da"
+        CO2: "#ff9800"
+      default: "#ff5252"
+```
+
+Numeric bindings (`bar` `sensor:` / `lambda:`) also accept `curve:` (piecewise-linear `[x, y]` knots) and `smoothing:` (`mode: none | exponential | linear | spring`, `duration`, `snap_on_show`).
 
 ### Text Element
 
@@ -100,9 +124,12 @@ _Displays static or dynamically computed textual information, labels, or message
 
 ![Text Element Overview](assets/text.png)
 
-The `text` element supports either a fixed string or a dynamic lambda (mutually exclusive):
+The `text` element supports one of a fixed string, a `sensor` + `format`, a `text_sensor`, or a dynamic `lambda` (mutually exclusive):
 
 - **text** (Optional, string): Fixed string to be displayed (can be omitted when updated at runtime via `id(...).set_text(...)`).
+- **sensor** (Optional, ID): ESPHome numeric `sensor` formatted via `format` (returns inactive when unavailable/`NaN`).
+- **format** (Optional, string): `printf` format string used with `sensor` (defaults to `"%.1f"`).
+- **text_sensor** (Optional, ID): ESPHome `text_sensor` bound directly without helper lambdas.
 - **lambda** (Optional, lambda): Lambda function returning `std::string` (`TextElement& element`). Return an empty string when no content should be displayed (the element reports inactive and is skipped by selection elements).
 
 The `text` element supports ESPHome bitmap fonts, bundled `sdf_fonts:` FreeType atlases, or the built-in analytic vector `stroke` font (`font: stroke`), with the following configuration variables:
@@ -111,8 +138,7 @@ The `text` element supports ESPHome bitmap fonts, bundled `sdf_fonts:` FreeType 
 - **font_size** (Optional, float): Target em height in pixels (`>= 1.0`, scaling SDF/stroke fonts cleanly across display resolutions).
 - **weight** (Optional, float): Stroke/contour weight adjustment in pixels (`-4.0..4.0`).
 - **letter_spacing** (Optional, float): Extra horizontal tracking between glyphs in pixels (`-8.0..16.0`).
-- **color** (Optional, ID or #rrggbb): Solid text color (used when `color_scheme` is omitted). Defaults to white.
-- **color_scheme** (Optional, ColorScheme): Gradient or animated palette mapped across the text bounds.
+- **color** (Optional, Color, ColorScheme, or ColorMap binding): Solid color, `ColorScheme` gradient/palette, or `{ color_map: <id>, source?: <sensor_id> }` mapping. Defaults to white.
 - **color_direction** (Optional, enum): Gradient direction (`HORIZONTAL` default, `VERTICAL`, `DIAGONAL`, `RADIAL`, `CONIC`).
 - **background_color** (Optional, ID or #rrggbb): Optional rectangular background fill behind the text box.
 - **outline_color** (Optional, ID or #rrggbb): Outline color for SDF and stroke fonts (defaults to black).
@@ -154,7 +180,7 @@ elements:
     type: text
     font: font_roboto_sdf
     font_size: 11
-    color_scheme:
+    color:
       type: gradient
       from: "#ffe066"
       to: "#ff6b6b"
@@ -359,8 +385,8 @@ Draws a rectangle with an optional `fill`, an optional inset `border`, and optio
 
 ![Rectangle Element Overview](assets/rectangles.png)
 
-- **fill** (Optional, Color or ColorScheme): Interior fill color or gradient palette.
-- **border** (Optional, Color or ColorScheme): Inset border color or gradient palette.
+- **fill** (Optional, Color, ColorScheme, or ColorMap binding): Interior fill color, gradient palette, or `{ color_map, source? }`.
+- **border** (Optional, Color, ColorScheme, or ColorMap binding): Inset border color, gradient palette, or `{ color_map, source? }`.
 - **fill_direction** (Optional, enum): Gradient axis for `fill` gradients: `horizontal` (default), `vertical`, `diagonal`, `radial`, or `conic`.
 - **border_direction** (Optional, enum): Gradient axis for `border` gradients: `horizontal` (default), `vertical`, `diagonal`, `radial`, or `conic`.
 - **border_width** (Optional, int): Border thickness in pixels (`>= 0`, default `1`).
@@ -388,14 +414,17 @@ Draws a continuous progress bar or discrete segmented meter along a horizontal o
 
 ![Bar Element Overview](assets/bars.png)
 
-- **value** (Optional, float): Static value (mutually exclusive with `lambda`).
+- **value** (Optional, float): Static value (mutually exclusive with `sensor` and `lambda`).
+- **sensor** (Optional, ID): ESPHome numeric `sensor` bound directly to the bar.
 - **lambda** (Optional, lambda): Lambda returning the current `float` value (receives `BarElement& element`).
+- **curve** (Optional, list of `[x, y]`): Piecewise-linear mapping applied to the evaluated value.
+- **smoothing** (Optional, Smoothing): Temporal value smoothing (`mode: none | exponential | linear | spring`, `duration`, `snap_on_show`).
 - **min** / **max** (Optional, float): Value range (`max > min`, defaults `0.0` and `1.0`).
 - **direction** (Optional, enum): Fill axis, either `horizontal` (default, left-to-right) or `vertical` (bottom-to-top).
 - **reverse** (Optional, boolean): Reverse fill direction (`right-to-left` / `top-to-bottom`, default `false`).
-- **fill** (Optional, Color or ColorScheme): Filled bar color or gradient (defaults to white).
+- **fill** (Optional, Color, ColorScheme, or ColorMap binding): Filled bar color, gradient, or `{ color_map, source? }` (defaults to white).
 - **fill_direction** (Optional, enum): Gradient axis (`horizontal`, `vertical`, `diagonal`, `radial`, `conic`; defaults to match `direction`).
-- **background** (Optional, Color or ColorScheme): Unfilled track or inactive segment color/gradient (transparent when omitted).
+- **background** (Optional, Color, ColorScheme, or ColorMap binding): Unfilled track or inactive segment color, gradient, or `{ color_map, source? }` (transparent when omitted).
 - **segments** (Optional, int): Number of discrete meter segments (`0..64`; `0` = continuous bar, default `0`).
 - **gap** (Optional, int): Pixel gap between segments when `segments > 0` (`>= 0`, default `1`).
 - **tip_color** (Optional, Color): Optional leading-edge highlight color in continuous mode.
@@ -422,14 +451,13 @@ Allows for user-defined, highly specific visual elements or behaviors beyond the
 The following configuration variables are supported:
 
 - **draw** (Optional, lambda): A lambda function that defines how the element is rendered onto the canvas. This is the core of a custom element, allowing you to draw anything you want using `Canvas` SDF and pixel drawing primitives. The variable `element` refers to the custom element, `canvas` to the `elements::Canvas`, `bounds` to the element's `elements::Rect<float>` drawing rectangle (`bounds.x`, `bounds.y`, `bounds.w`, `bounds.h`), and `time` to the pre-scaled drift-free relative elapsed time in seconds (float). If the lambda is not set, the default lissajous animation is displayed.
-- **is_active** (Optional, lambda): A lambda that returns a boolean which determines whether the element is currently active and should be displayed. The variable `element` refers to the custom element.
+- **when** (Optional, Condition): Universal element condition gating activeness (available on all elements).
 
 The following example displays a yellow circle in the center of the element's bounds when the weather is sunny, and otherwise a blue rectangle, automatically adapting to the available region:
 
 ```yaml
 type: custom
-is_active: |-
-  return id(outside_weather).has_state();
+when: !lambda 'return id(outside_weather).has_state();'
 draw: |-
   auto state = id(outside_weather).state;
   float cx = bounds.x + bounds.w * 0.5f;

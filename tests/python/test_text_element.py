@@ -2,7 +2,7 @@ import unittest
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import font
+from esphome.components import font, sensor, text_sensor
 from esphome.core import Lambda
 
 import test_helpers
@@ -27,7 +27,8 @@ class TextElementTests(unittest.TestCase):
                 "align": "top_left",
             }
         )
-        self.assertEqual(cfg["color"], (255, 255, 255, 0))
+        self.assertEqual(cfg["color"]["type"], "static")
+        self.assertEqual(cfg["color"]["color"], (255, 255, 255, 0))
         comp = cg.MockObj("comp", "->")
         _, cpp, _ = test_helpers.run_to_code(
             element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
@@ -174,7 +175,7 @@ class TextElementTests(unittest.TestCase):
                 "font_size": 10.5,
                 "weight": -0.25,
                 "letter_spacing": 1.25,
-                "color_scheme": {"type": "gradient", "from": "#ff0000", "to": "#00ff00"},
+                "color": {"type": "gradient", "from": "#ff0000", "to": "#00ff00"},
                 "color_direction": "vertical",
                 "outline_color": "#000000",
                 "outline_width": 1.5,
@@ -226,6 +227,7 @@ class TextElementTests(unittest.TestCase):
             {"outline_width": 9.0},
             {"glow_radius": -1.0},
             {"glow_alpha": 1.5},
+            {"color_scheme": {"type": "rainbow"}},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(
@@ -236,3 +238,63 @@ class TextElementTests(unittest.TestCase):
                         **bad_kwargs,
                     }
                 )
+
+    def test_sensor_text_sensor_and_color_map_bindings(self):
+        s_id = test_helpers.register_var("temp_s", sensor.Sensor)
+        ts_id = test_helpers.register_var("msg_ts", text_sensor.TextSensor)
+        from elements import binding
+
+        cmap_id = test_helpers.register_var("temp_map", binding.ColorMap)
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        cfg_s = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "text",
+                "id": "t_sens",
+                "font": "stroke",
+                "sensor": str(s_id),
+                "format": "%.1f°",
+                "color": {"color_map": str(cmap_id)},
+            }
+        )
+        _, cpp_s, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg_s, comp, parent)
+        )
+        self.assertIn("t_sens->set_text_fn(", cpp_s)
+        self.assertIn("format_sensor_value", cpp_s)
+        self.assertIn("t_sens->set_color_map(temp_map)", cpp_s)
+        self.assertIn("t_sens->set_color_float_source(", cpp_s)
+
+        test_helpers.reset_core()
+        ts_id = test_helpers.register_var("msg_ts", text_sensor.TextSensor)
+        cmap_id = test_helpers.register_var("msg_map", binding.ColorMap)
+        cfg_ts = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "text",
+                "id": "t_ts",
+                "font": "stroke",
+                "text_sensor": str(ts_id),
+                "color": {"color_map": str(cmap_id)},
+            }
+        )
+        _, cpp_ts, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg_ts, comp, parent)
+        )
+        self.assertIn("t_ts->set_text_fn(", cpp_ts)
+        self.assertIn("t_ts->set_color_map(msg_map)", cpp_ts)
+
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {"type": "text", "id": "bad_fmt", "font": "stroke", "format": "%.0f"}
+            )
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "text",
+                    "id": "bad_both",
+                    "font": "stroke",
+                    "sensor": str(s_id),
+                    "text_sensor": str(ts_id),
+                }
+            )

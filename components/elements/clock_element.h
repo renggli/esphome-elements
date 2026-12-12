@@ -89,7 +89,7 @@ class ClockElement : public Element {
   }
 
   /// Returns true when the backing clock has a valid synced time.
-  bool is_active() override;
+  bool is_active_self() override;
   void on_hide() override;
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;

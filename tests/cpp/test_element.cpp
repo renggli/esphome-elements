@@ -21,6 +21,14 @@ TEST(Element, VisibilityAndLifecycleCallbacks) {
   EXPECT_FALSE(elem.can_complete());
   EXPECT_FALSE(elem.is_visible());
 
+  bool allow = false;
+  elem.set_condition([&](Element&) { return allow; });
+  EXPECT_FALSE(elem.is_active());
+  allow = true;
+  EXPECT_TRUE(elem.is_active());
+  elem.set_condition(nullptr);
+  EXPECT_TRUE(elem.is_active());
+
   // Already hidden -> no transition
   elem.update_visibility(false);
   EXPECT_EQ(show_cb, 0);

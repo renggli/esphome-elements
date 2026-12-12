@@ -18,33 +18,37 @@ class RectangleElement : public Element {
 
   void set_fill_scheme(const ColorScheme* fill_scheme) {
     auto guard = lock_component_();
-    fill_scheme_ = fill_scheme;
-    fill_color_.reset();
+    fill_.set_scheme(fill_scheme);
   }
   void set_fill_color(Color color) {
     auto guard = lock_component_();
-    fill_color_ = color;
-    fill_scheme_ = nullptr;
+    fill_.set_color(color);
   }
+  void set_fill_map(const ColorMap* map) {
+    auto guard = lock_component_();
+    fill_.set_map(map);
+  }
+  ColorBinding& fill_binding() { return fill_; }
   void clear_fill() {
     auto guard = lock_component_();
-    fill_color_.reset();
-    fill_scheme_ = nullptr;
+    fill_.clear();
   }
   void set_border_scheme(const ColorScheme* border_scheme) {
     auto guard = lock_component_();
-    border_scheme_ = border_scheme;
-    border_color_.reset();
+    border_.set_scheme(border_scheme);
   }
   void set_border_color(Color color) {
     auto guard = lock_component_();
-    border_color_ = color;
-    border_scheme_ = nullptr;
+    border_.set_color(color);
   }
+  void set_border_map(const ColorMap* map) {
+    auto guard = lock_component_();
+    border_.set_map(map);
+  }
+  ColorBinding& border_binding() { return border_; }
   void clear_border() {
     auto guard = lock_component_();
-    border_color_.reset();
-    border_scheme_ = nullptr;
+    border_.clear();
   }
   void set_fill_direction(GradientDirection direction) {
     auto guard = lock_component_();
@@ -67,10 +71,8 @@ class RectangleElement : public Element {
             const FrameContext& ctx) override;
 
  protected:
-  const ColorScheme* fill_scheme_{nullptr};
-  std::optional<Color> fill_color_{};
-  const ColorScheme* border_scheme_{nullptr};
-  std::optional<Color> border_color_{};
+  ColorBinding fill_{};
+  ColorBinding border_{};
   GradientDirection fill_direction_{GradientDirection::HORIZONTAL};
   GradientDirection border_direction_{GradientDirection::HORIZONTAL};
   int border_width_{1};

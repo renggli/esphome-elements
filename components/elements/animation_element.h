@@ -104,25 +104,17 @@ class CustomAnimationElement : public AnimationElement {
 
   using DrawFunction = std::function<void(CustomAnimationElement&, Canvas&,
                                           const Rect<float>&, float)>;
-  using PredicateFunction = std::function<bool(const CustomAnimationElement&)>;
 
   void set_draw(DrawFunction draw) {
     auto guard = lock_component_();
     draw_ = std::move(draw);
   }
-  void set_is_active(PredicateFunction is_active) {
-    auto guard = lock_component_();
-    is_active_ = std::move(is_active);
-  }
 
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
-  bool is_active() override;
-
  protected:
   DrawFunction draw_{test_draw_};
-  PredicateFunction is_active_;
 
   static void test_draw_(CustomAnimationElement& element, Canvas& canvas,
                          const Rect<float>& bounds, float time);

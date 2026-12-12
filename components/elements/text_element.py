@@ -1,22 +1,18 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
+from esphome.components import sensor, text_sensor
 from esphome.const import CONF_ID
 
-from . import shared
-from . import element
-from . import element_registry
-from . import color
-from . import geometry
-from . import rectangle_element
+from . import binding, color, element, element_registry, geometry, rectangle_element, shared
 
 CONF_ALIGN = "align"
 CONF_ANCHOR = "anchor"
 CONF_BACKGROUND_COLOR = "background_color"
 CONF_COLOR = "color"
 CONF_COLOR_DIRECTION = "color_direction"
-CONF_COLOR_SCHEME = "color_scheme"
 CONF_FONT = "font"
 CONF_FONT_SIZE = "font_size"
+CONF_FORMAT = "format"
 CONF_GLOW_ALPHA = "glow_alpha"
 CONF_GLOW_COLOR = "glow_color"
 CONF_GLOW_RADIUS = "glow_radius"
@@ -28,7 +24,9 @@ CONF_SCROLL_MODE = "scroll_mode"
 CONF_SCROLL_OVERFLOW_ONLY = "scroll_overflow_only"
 CONF_SCROLL_OVERFLOW_PAUSE = "scroll_overflow_pause"
 CONF_SCROLL_SPEED = "scroll_speed"
+CONF_SENSOR = "sensor"
 CONF_TEXT = "text"
+CONF_TEXT_SENSOR = "text_sensor"
 CONF_WEIGHT = "weight"
 
 
@@ -56,8 +54,15 @@ TextElementRef = TextElement.operator("ref")
 
 
 def _validate_text(config):
-    if CONF_TEXT in config and CONF_LAMBDA in config:
-        raise cv.Invalid("Cannot specify both 'text' and 'lambda'")
+    sources = [
+        k for k in (CONF_TEXT, CONF_LAMBDA, CONF_SENSOR, CONF_TEXT_SENSOR) if k in config
+    ]
+    if len(sources) > 1:
+        raise cv.Invalid(
+            f"At most one of '{CONF_TEXT}', '{CONF_LAMBDA}', '{CONF_SENSOR}', or '{CONF_TEXT_SENSOR}' may be specified"
+        )
+    if CONF_FORMAT in config and CONF_SENSOR not in config:
+        raise cv.Invalid(f"'{CONF_FORMAT}' requires '{CONF_SENSOR}'")
     return config
 
 
@@ -68,8 +73,12 @@ TEXT_ELEMENT_SCHEMA = cv.All(
             cv.Required(CONF_FONT): validate_font_ref,
             cv.Optional(CONF_TEXT): cv.string,
             cv.Optional(CONF_LAMBDA): cv.returning_lambda,
-            cv.Optional(CONF_COLOR, default="#ffffff"): color.COLOR_SCHEMA,
-            cv.Optional(CONF_COLOR_SCHEME): color.COLOR_SCHEME_SCHEMA,
+            cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
+            cv.Optional(CONF_FORMAT): cv.string,
+            cv.Optional(CONF_TEXT_SENSOR): cv.use_id(text_sensor.TextSensor),
+            cv.Optional(CONF_COLOR, default="#ffffff"): binding.color_binding_schema(
+                allow_scheme=True
+            ),
             cv.Optional(CONF_COLOR_DIRECTION, default="HORIZONTAL"): cv.enum(
                 rectangle_element.GRADIENT_DIRECTION, upper=True, space="_"
             ),
@@ -118,11 +127,42 @@ async def text_element_to_code(config, component, parent):
             return_type=cg.std_string,
         )
         cg.add(var.set_lambda(value))
+    if CONF_SENSOR in config:
+        sens = await cg.get_variable(config[CONF_SENSOR])
+        fmt = config.get(CONF_FORMAT, "%.1f")
+        fmt_lit = cg.safe_exp(fmt)
+        cg.add(
+            var.set_text_fn(
+                cg.RawExpression(
+                    f"[]() -> std::string {{ return ({sens})->has_state() ? esphome::elements::format_sensor_value({fmt_lit}, static_cast<float>(({sens})->state)) : std::string(); }}"
+                )
+            )
+        )
+        cg.add(var.set_color_float_source(binding.sensor_float_lambda(sens)))
+    if CONF_TEXT_SENSOR in config:
+        ts = await cg.get_variable(config[CONF_TEXT_SENSOR])
+        cg.add(
+            var.set_text_fn(
+                cg.RawExpression(
+                    f"[]() -> std::string {{ return ({ts})->has_state() ? ({ts})->state : std::string(); }}"
+                )
+            )
+        )
     if conf := config.get(CONF_COLOR):
-        value = await color.color_to_code(conf)
-        cg.add(var.set_color(value))
-    if conf := config.get(CONF_COLOR_SCHEME):
-        cg.add(var.set_color_scheme(await color.color_scheme_to_code(conf)))
+        if binding.is_color_map_binding(conf):
+            await binding.apply_color_binding(
+                conf,
+                var.set_color,
+                var.set_color_scheme,
+                var.set_color_map,
+                lambda src: cg.RawExpression(
+                    f"esphome::elements::bind_color_source({var}->color_binding(), {src})"
+                ),
+            )
+        elif color.is_solid_static_scheme(conf):
+            cg.add(var.set_color(await color.color_to_code(conf[color.CONF_COLOR])))
+        else:
+            cg.add(var.set_color_scheme(await color.color_scheme_to_code(conf)))
     if (conf := config.get(CONF_COLOR_DIRECTION)) and conf != "HORIZONTAL":
         cg.add(var.set_color_direction(rectangle_element.GRADIENT_DIRECTION[conf]))
     if conf := config.get(CONF_BACKGROUND_COLOR):

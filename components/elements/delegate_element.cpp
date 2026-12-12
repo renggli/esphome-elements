@@ -10,7 +10,7 @@ void DelegateElement::dump_config(int level) {
   element_->dump_config(level + 1);
 }
 
-bool DelegateElement::is_active() {
+bool DelegateElement::is_active_self() {
   return element_ != nullptr && element_->is_active();
 }
 

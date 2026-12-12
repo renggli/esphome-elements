@@ -39,6 +39,7 @@ The rendering engine under `components/elements/` is organized as a strict heade
 | Allocation | `ram_buffer.h` | `RAMBuffer<T>` capacity-retaining buffer backed by ESPHome's PSRAM-aware `RAMAllocator<T>` |
 | Color & LUT | `color.h`, `color.cpp` | `ColorF`, `Rgba8`, `BlendMode`, `Paint`, `PreparedPaint`, `LinearLut`, `ColorScheme`, `float_to_u8`, `mix_color`, `blend_over` |
 | Math & SDF | `fast_math.h`, `sdf.h` | Fast `float`-only trig/exp/rsqrt approximations; pure stateless SDF evaluators, `prepare_*` / `sd_prepared_*` primitives, and `sdf_smin` / `sdf_aa_coverage` |
+| Bindings & Smoothing | `smoothing.h`, `binding.h` | `ValueSmoother` (`exponential`, `linear`, `spring`), `FloatBinding`, `TextBinding`, `ColorMap`, and `ColorBinding` |
 | Typography | `font.h`, `font.cpp` | `TextFont` interface with `SdfFont`, `StrokeFont`, and `BitmapFont` adapters |
 | Canvas & Surface | `canvas.h`, `canvas.cpp` | `Surface`, `SurfacePool`, `RowView`, `Canvas`, `ScopedClip`, `ScopedTransform`, `ScopedLayer`, vector rasterizers, and image resamplers |
 | Component & Tree | `component.h/.cpp`, `element.h/.cpp`, `*_element.*`, `animation_*.*`, `web_server.*` | Lifecycle, thread safety, element implementations, and HTTP binary streaming |
@@ -100,7 +101,7 @@ All text rendering goes through `TextFont` (`measure`, `draw`, and `draw_measure
 
 ## The Element Tree
 
-Every node in the tree participates in four behaviors: activeness (`is_active()`), visibility tracking (`update_visibility()` + `on_show()`/`on_hide()`), completion (`can_complete()` + `on_complete()` / `on_child_complete()`), and drawing (`draw(Canvas&, const Rect<float>&, const FrameContext&)`). A shared `FrameContext` (`frame_time`, `dt`, `read_only`) aligns all visible elements to a single frame clock and ensures non-live snapshot renders never mutate scroll offsets or simulation state.
+Every node in the tree participates in four behaviors: activeness (`is_active()`, gating universal `when` predicates before subclass `is_active_self()`), visibility tracking (`update_visibility()` + `on_show()`/`on_hide()`), completion (`can_complete()` + `on_complete()` / `on_child_complete()`), and drawing (`draw(Canvas&, const Rect<float>&, const FrameContext&)`). A shared `FrameContext` (`frame_time`, `dt`, `read_only`) aligns all visible elements to a single frame clock and ensures non-live snapshot renders never mutate scroll offsets, smoothers, or simulation state.
 
 The elements fall into four roles:
 

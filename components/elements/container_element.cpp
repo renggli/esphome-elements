@@ -21,7 +21,7 @@ void ContainerElement::dump_config(int level) {
   }
 }
 
-bool ContainerElement::is_active() {
+bool ContainerElement::is_active_self() {
   switch (active_mode_) {
     case ActiveMode::ALWAYS:
       return true;

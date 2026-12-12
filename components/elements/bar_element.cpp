@@ -7,21 +7,6 @@ namespace esphome::elements {
 
 namespace {
 
-bool has_paint(const ColorScheme* scheme, const std::optional<Color>& col) {
-  return scheme != nullptr || col.has_value();
-}
-
-Paint resolve_paint(const ColorScheme* scheme, const std::optional<Color>& col,
-                    GradientDirection dir, const Rect<float>& bounds) {
-  if (scheme != nullptr) {
-    return Paint::gradient(scheme, dir, bounds);
-  }
-  if (col.has_value()) {
-    return Paint::solid(*col);
-  }
-  return Paint();
-}
-
 Rect<float> make_axis_slice(const Rect<float>& bounds, bool horizontal,
                             float start, float length) {
   if (horizontal) {
@@ -59,40 +44,69 @@ void draw_clipped_rounded(Canvas& canvas, const Rect<float>& outer,
 
 }  // namespace
 
-float BarElement::eval_value_() { return lambda_ ? lambda_(*this) : value_; }
+void BarElement::on_show() {
+  has_cached_frame_ = false;
+  value_binding_.on_show(min_);
+  Element::on_show();
+}
 
-bool BarElement::is_active() {
+void BarElement::update_state(const FrameContext& ctx) {
+  Element::update_state(ctx);
+  if (value_binding_.has_smoothing()) {
+    cached_value_ = value_binding_.eval(ctx.dt, ctx.read_only);
+    cached_frame_time_ = ctx.frame_time;
+    has_cached_frame_ = true;
+  }
+}
+
+float BarElement::eval_value_(const FrameContext& ctx) {
+  if (!value_binding_.has_smoothing()) {
+    return value_binding_.eval_raw();
+  }
+  if (ctx.read_only) {
+    return has_cached_frame_ ? cached_value_
+                             : value_binding_.current_smoothed();
+  }
+  if (has_cached_frame_ && cached_frame_time_ == ctx.frame_time) {
+    return cached_value_;
+  }
+  cached_value_ = value_binding_.eval(ctx.dt, false);
+  cached_frame_time_ = ctx.frame_time;
+  has_cached_frame_ = true;
+  return cached_value_;
+}
+
+bool BarElement::is_active_self() {
   if (!std::isfinite(min_) || !std::isfinite(max_) || !(max_ > min_)) {
     return false;
   }
-  return std::isfinite(eval_value_());
+  return std::isfinite(value_binding_.eval_raw());
 }
 
 void BarElement::draw(Canvas& canvas, const Rect<float>& bounds,
-                      const FrameContext& /*ctx*/) {
+                      const FrameContext& ctx) {
   if (bounds.empty() || !canvas.is_visible(bounds)) {
     return;
   }
   if (!std::isfinite(min_) || !std::isfinite(max_) || !(max_ > min_)) {
     return;
   }
-  const float val = eval_value_();
+  const float val = eval_value_(ctx);
   if (!std::isfinite(val)) {
     return;
   }
 
   const float t = std::clamp((val - min_) / (max_ - min_), 0.0f, 1.0f);
-  const bool has_fill = has_paint(fill_scheme_, fill_color_);
-  const bool has_bg = has_paint(background_scheme_, background_color_);
+  const bool has_fill = fill_.has_value();
+  const bool has_bg = background_.has_value();
   const bool has_tip = tip_color_.has_value() && tip_width_ > 0.0f;
   if (!has_fill && !has_bg && !has_tip) {
     return;
   }
 
-  const Paint fill_paint =
-      resolve_paint(fill_scheme_, fill_color_, fill_direction_, bounds);
-  const Paint bg_paint = resolve_paint(background_scheme_, background_color_,
-                                       fill_direction_, bounds);
+  const Paint fill_paint = fill_.resolve_paint(fill_direction_, bounds, val);
+  const Paint bg_paint =
+      background_.resolve_paint(fill_direction_, bounds, val);
   const bool horizontal = direction_ == BarDirection::HORIZONTAL;
   const float axis_len = horizontal ? bounds.w : bounds.h;
   const float r = border_radius_ > 0

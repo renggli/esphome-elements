@@ -25,10 +25,12 @@ Authoritative guide for coding agents working in this repository. Keep documenta
   3. `ram_buffer.h` (`RAMBuffer<T>`)
   4. `color.h` (`ColorF`, `Rgba8`, `Paint`, `PreparedPaint`, `Stroke`, `LinearLut`, `ColorScheme`, `float_to_u8`, `mix_color`, `blend_over`)
   5. `fast_math.h` (`fast_sin`, `fast_cos`, `fast_atan2`, `fast_exp_neg`, `fast_rsqrt`)
-  6. `sdf.h` (depends ONLY on `geometry.h`; pure stateless analytic SDFs and `prepare_*` / `sd_prepared_*` primitives)
-  7. `font.h` (`TextFont`, `BitmapFont`, `SdfFont`, `StrokeFont`)
-  8. `canvas.h` (`Surface`, `SurfacePool`, `RowView`, `Canvas`, `ScopedClip`, `ScopedTransform`, `ScopedLayer`)
-  9. `component.h` → `element.h` → concrete elements (`*_element.h`, `animation_*.h`)
+  6. `smoothing.h` (`ValueSmoother`, `SmoothingMode`, `SmoothingConfig`)
+  7. `binding.h` (`FloatBinding`, `TextBinding`, `ColorMap`, `ColorBinding`, `CurvePoint`)
+  8. `sdf.h` (depends ONLY on `geometry.h`; pure stateless analytic SDFs and `prepare_*` / `sd_prepared_*` primitives)
+  9. `font.h` (`TextFont`, `BitmapFont`, `SdfFont`, `StrokeFont`)
+  10. `canvas.h` (`Surface`, `SurfacePool`, `RowView`, `Canvas`, `ScopedClip`, `ScopedTransform`, `ScopedLayer`)
+  11. `component.h` → `element.h` → concrete elements (`*_element.h`, `animation_*.h`)
 - **Include & import hygiene**:
   - Do not add redundant transitive `#include`s (elements inheriting `element.h` already get `canvas.h`, `font.h`, `sdf.h`, `color.h`, `geometry.h`, and `mutex.h`).
   - Keep `esphome/components/display/display.h` out of headers when forward declarations suffice (include it only in `.cpp` files like `component.cpp`, `canvas.cpp`, `web_server.cpp`).

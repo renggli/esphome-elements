@@ -4,38 +4,20 @@
 
 namespace esphome::elements {
 
-namespace {
-
-Paint resolve_paint(const ColorScheme* scheme, const std::optional<Color>& col,
-                    GradientDirection dir, const Rect<float>& bounds) {
-  if (scheme != nullptr) {
-    return Paint::gradient(scheme, dir, bounds);
-  }
-  if (col.has_value()) {
-    return Paint::solid(*col);
-  }
-  return Paint();
-}
-
-}  // namespace
-
 void RectangleElement::draw(Canvas& canvas, const Rect<float>& bounds,
                             const FrameContext& /*ctx*/) {
   if (bounds.empty() || !canvas.is_visible(bounds)) {
     return;
   }
 
-  const bool has_border = border_width_ > 0 && (border_scheme_ != nullptr ||
-                                                border_color_.has_value());
-  const bool has_fill = fill_scheme_ != nullptr || fill_color_.has_value();
+  const bool has_border = border_width_ > 0 && border_.has_value();
+  const bool has_fill = fill_.has_value();
   if (!has_fill && !has_border) {
     return;
   }
 
-  const Paint fill_paint =
-      resolve_paint(fill_scheme_, fill_color_, fill_direction_, bounds);
-  const Paint border_paint =
-      resolve_paint(border_scheme_, border_color_, border_direction_, bounds);
+  const Paint fill_paint = fill_.resolve_paint(fill_direction_, bounds);
+  const Paint border_paint = border_.resolve_paint(border_direction_, bounds);
   const float bw = has_border ? static_cast<float>(border_width_) : 0.0f;
 
   if (border_radius_ <= 0) {

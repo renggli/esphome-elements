@@ -53,6 +53,7 @@ bool TextElement::can_complete() const {
 
 std::string TextElement::get_text() {
   if (lambda_) return lambda_(*this);
+  if (text_fn_) return text_fn_();
   return text_;
 }
 
@@ -96,9 +97,9 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   TextStyle style;
-  style.fill = color_scheme_ != nullptr
-                   ? Paint::gradient(color_scheme_, color_direction_, {})
-                   : Paint::solid(color_);
+  const float color_val = color_float_src_ ? color_float_src_() : NAN;
+  style.fill =
+      color_.resolve_paint(color_direction_, {}, color_val, active_text);
   style.background = background_color_;
   style.outline_paint = Paint::solid(outline_color_);
   style.outline_width = outline_width_;
@@ -268,7 +269,7 @@ void TextElement::on_hide() {
   Element::on_hide();
 }
 
-bool TextElement::is_active() {
+bool TextElement::is_active_self() {
   if (!is_dynamic_() || text_cached_) return !text_.empty();
   return !get_text().empty();
 }

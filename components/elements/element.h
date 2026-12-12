@@ -3,8 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <utility>
 
+#include "binding.h"
 #include "canvas.h"
 #include "component.h"
 #include "esphome/core/automation.h"
@@ -53,7 +55,24 @@ class Element {
 
   /// Property of an element indicating if it wants to be shown. Parents
   /// might decide to skip the display of the element if it returns false.
-  virtual bool is_active() { return true; }
+  bool is_active() {
+    if (condition_ && !(*condition_)(*this)) return false;
+    return is_active_self();
+  }
+
+  /// Subclass-specific activeness check evaluated after any `when` condition.
+  virtual bool is_active_self() { return true; }
+
+  /// Sets an optional predicate gating `is_active()`.
+  void set_condition(std::function<bool(Element&)> condition) {
+    auto guard = lock_component_();
+    if (condition) {
+      condition_ =
+          std::make_unique<std::function<bool(Element&)>>(std::move(condition));
+    } else {
+      condition_.reset();
+    }
+  }
 
   /// Returns true if this element can naturally fire `on_complete`.
   virtual bool can_complete() const { return false; }
@@ -108,6 +127,7 @@ class Element {
 
   /// True while this element is drawn by the component tree.
   bool visible_ = false;
+  std::unique_ptr<std::function<bool(Element&)>> condition_;
 
   LazyCallbackManager<void(Element*)> on_show_callbacks_;
   LazyCallbackManager<void(Element*)> on_hide_callbacks_;

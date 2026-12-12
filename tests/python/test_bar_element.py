@@ -95,3 +95,28 @@ class BarElementTests(unittest.TestCase):
             element_registry.TYPED_ELEMENT_SCHEMA(
                 {"type": "bar", "id": "b4", "segments": 100}
             )
+
+    def test_sensor_smoothing_and_color_map(self):
+        from esphome.components import sensor
+        from elements import binding
+
+        s_id = test_helpers.register_var("co2", sensor.Sensor)
+        cm_id = test_helpers.register_var("co2_map", binding.ColorMap)
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "bar",
+                "id": "b_sens",
+                "sensor": str(s_id),
+                "min": 400,
+                "max": 1600,
+                "smoothing": {"mode": "spring", "duration": "400ms"},
+                "fill": {"color_map": str(cm_id)},
+            }
+        )
+        comp = cg.MockObj("comp", "->")
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
+        )
+        self.assertIn("b_sens->set_value_fn(", cpp)
+        self.assertIn("b_sens->set_smoothing(", cpp)
+        self.assertIn("b_sens->set_fill_map(co2_map)", cpp)

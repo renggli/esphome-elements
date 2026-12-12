@@ -400,7 +400,7 @@ WeatherCondition parse_weather_condition(std::string_view state) {
   return parse_weather_condition_detail(state).condition;
 }
 
-bool WeatherElement::is_active() {
+bool WeatherElement::is_active_self() {
   return condition_ != WeatherCondition::NONE;
 }
 

@@ -682,6 +682,18 @@ Changes the default behavior of elements by wrapping them.
   - **horizontal** (Optional, int): Pixel inset for `left` and `right` (overrides `all`).
   - **vertical** (Optional, int): Pixel inset for `top` and `bottom` (overrides `all`).
   - **top** / **right** / **bottom** / **left** (Optional, int): Per-side pixel insets (override `horizontal`/`vertical`/`all`).
+- `effect`: Modulates a single child element's opacity over time using pooled layer compositing.
+  - **effect** (Optional, enum): `PULSE` (default, smooth cosine oscillation), `BLINK` (square wave), `FADE_IN` (eased transition on show, fires `on_complete`), or `FADE_OUT` (eased transition on show, fires `on_complete`).
+  - **period** (Optional, time): Oscillation period for `PULSE` and `BLINK` (default `2000ms`).
+  - **min_alpha** / **max_alpha** (Optional, float): Opacity range in `0.0..1.0` (defaults `0.0` / `1.0`).
+  - **duty_cycle** (Optional, float): Active fraction in `0.0..1.0` for `BLINK` (default `0.5`).
+  - **duration** / **easing** (Optional): Transition duration (default `500ms`) and curve (`TransitionEasing`, default `ease_in_out`) for `FADE_IN` / `FADE_OUT`.
+- `transform`: Applies 2D affine transforms around a pivot anchor to a single child element (uses a zero-allocation `push_translate` fast path when unscaled and unrotated).
+  - **pivot** (Optional, Anchor): Transform origin in bounds coordinates (default `CENTER`).
+  - **offset_x** / **offset_y** (Optional, float or `FloatBinding`): Translation in pixels.
+  - **scale** / **scale_x** / **scale_y** (Optional, float or `FloatBinding`): Uniform or anisotropic scale multiplier (`scale` cannot be combined with `scale_x`/`scale_y`).
+  - **angle** (Optional, float or `FloatBinding`): Clockwise rotation in degrees.
+  - **filter** (Optional, enum): Resampling filter (`BILINEAR` default or `NEAREST`).
 
 The following configuration variable is supported:
 

@@ -337,25 +337,35 @@ elements:
       type: priority
       elements:
         # Smoke Alarm
-        - type: custom
+        - type: overlay
           id: smoke_alert_element
           when: smoke_alarm
-          draw: |-
-            bool invert = (static_cast<int>(time * 2.0f) % 2) == 0;
-            Color bg = invert ? id(red_600) : id(black);
-            Color fg = invert ? id(white) : id(red_500);
-            canvas.fill_rect(bounds, bg);
-            canvas.stroke_rounded_rect(
-                {bounds.x + 1.0f, bounds.y + 1.0f, bounds.w - 2.0f, bounds.h - 2.0f},
-                3.0f, 1.0f, fg);
-            canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 5.0f},
-                             "SMOKE", *id(font_roboto_condensed_sdf),
-                             elements::Align::TOP_CENTER,
-                             {.fill = fg, .size = 9.0f});
-            canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 17.0f},
-                             "ALARM", *id(font_roboto_condensed_sdf),
-                             elements::Align::TOP_CENTER,
-                             {.fill = fg, .size = 9.0f});
+          elements:
+            - type: rectangle
+              fill: "#360a0f"
+              border_width: 0
+            - type: effect
+              effect: blink
+              period: 1000ms
+              duty_cycle: 0.5
+              min_alpha: 0.15
+              max_alpha: 1.0
+              element:
+                type: overlay
+                elements:
+                  - type: padding
+                    all: 1
+                    element:
+                      type: rectangle
+                      border_width: 1
+                      border_radius: 3
+                      border: "#ff5252"
+                  - type: text
+                    font: font_roboto_condensed_sdf
+                    font_size: 9
+                    line_spacing: 1.0
+                    color: white
+                    text: "SMOKE\nALARM"
         # Hardware & Electrical Faults
         - type: vertical
           id: hardware_fault_element

@@ -71,6 +71,9 @@ enum class TransitionEasing : std::uint8_t {
 /// Returns the spatial/directional inverse of `type` (or `type` if symmetric).
 TransitionType reverse_transition(TransitionType type);
 
+/// Evaluates `easing` curve for normalized progress `t` in `[0, 1]`.
+float apply_easing(TransitionEasing easing, float t);
+
 /// Stateful transition runner supporting arbitrary `(from, to)` `Element*`
 /// endpoints (where `nullptr` represents an all-black empty frame).
 class TransitionRunner {

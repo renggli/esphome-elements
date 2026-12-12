@@ -799,4 +799,57 @@ TEST(Canvas, ApplyEdgeFadeAttenuatesLinearlyAndIsolatesBackdrop) {
   EXPECT_LT(edge.g, read_surface_rgb(bg, 4, 1).g);
 }
 
+TEST(Canvas, DrawSurfaceTransformedSupportsPivotScaleRotationAndSafety) {
+  Surface src;
+  EXPECT_TRUE(src.resize(6, 6, Surface::Format::RGBA8888_PREMUL));
+  src.clear({0, 0, 0, 0});
+  {
+    Canvas sc(src);
+    sc.fill_rect(Rect<float>{0.0f, 0.0f, 3.0f, 6.0f}, Color(255, 0, 0));
+    sc.fill_rect(Rect<float>{3.0f, 0.0f, 3.0f, 6.0f}, Color(0, 255, 0));
+  }
+
+  const Rect<float> bounds{5.0f, 5.0f, 6.0f, 6.0f};
+  const Vec2 pivot{3.0f, 3.0f};
+
+  // 1. Identity + translation shifts cleanly without rotation/scaling.
+  Surface dst_t;
+  EXPECT_TRUE(dst_t.resize(16, 16, Surface::Format::RGB888));
+  dst_t.clear({0, 0, 0, 255});
+  Canvas ct(dst_t);
+  ct.draw_surface_transformed(src, bounds, pivot, Vec2{2.0f, 0.0f}, 1.0f, 1.0f,
+                              0.0f);
+  EXPECT_EQ(read_surface_rgb(dst_t, 7, 7), Color(255, 0, 0));
+  EXPECT_EQ(read_surface_rgb(dst_t, 11, 7), Color(0, 255, 0));
+
+  // 2. 90 deg CW rotation moves left red half to top half (screen Y-down).
+  Surface dst_r;
+  EXPECT_TRUE(dst_r.resize(16, 16, Surface::Format::RGB888));
+  dst_r.clear({0, 0, 0, 255});
+  Canvas cr(dst_r);
+  cr.draw_surface_transformed(src, bounds, pivot, Vec2{0.0f, 0.0f}, 1.0f, 1.0f,
+                              std::numbers::pi_v<float> * 0.5f,
+                              FilterMode::NEAREST);
+  EXPECT_EQ(read_surface_rgb(dst_r, 8, 6), Color(255, 0, 0));
+  EXPECT_EQ(read_surface_rgb(dst_r, 8, 9), Color(0, 255, 0));
+
+  // 3. 2x scale around center expands outside 6x6 bounds.
+  Surface dst_s;
+  EXPECT_TRUE(dst_s.resize(16, 16, Surface::Format::RGB888));
+  dst_s.clear({0, 0, 0, 255});
+  Canvas cs(dst_s);
+  cs.draw_surface_transformed(src, bounds, pivot, Vec2{0.0f, 0.0f}, 2.0f, 2.0f,
+                              0.0f, FilterMode::BILINEAR);
+  EXPECT_GT(read_surface_rgb(dst_s, 3, 7).r, 200);
+  EXPECT_GT(read_surface_rgb(dst_s, 12, 7).g, 200);
+
+  // 4. NaN / near-zero scale safely no-ops without crashing or poisoning.
+  cs.draw_surface_transformed(src, bounds, pivot, Vec2{0.0f, 0.0f}, NAN, 1.0f,
+                              0.0f);
+  cs.draw_surface_transformed(src, bounds, pivot, Vec2{0.0f, 0.0f}, 0.0f, 1.0f,
+                              0.0f);
+  cs.draw_surface_transformed(src, bounds, pivot, Vec2{0.0f, 0.0f}, 1.0f, 1.0f,
+                              INFINITY);
+}
+
 }  // namespace esphome::elements::test

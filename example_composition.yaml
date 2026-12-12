@@ -344,3 +344,41 @@ elements:
                       from: "#ffeb3b"
                       to: "#ff5722"
                     direction: VERTICAL
+
+            # 11. Composable Effect (pulse glow) & Transform (dynamic rotation) delegates
+            - type: timeout
+              duration: 5s
+              element:
+                type: horizontal
+                gap: 2
+                elements:
+                  - type: overlay
+                    flex: 1
+                    elements:
+                      - type: rectangle
+                        fill: "#051633"
+                        border_width: 0
+                      - type: effect
+                        effect: PULSE
+                        period: 1500ms
+                        min_alpha: 0.25
+                        max_alpha: 1.0
+                        element:
+                          type: icon
+                          icon: comp_home_icon
+                          size: 14
+                          color: "#00e5ff"
+                  - type: overlay
+                    flex: 1
+                    elements:
+                      - type: rectangle
+                        fill: "#1a0b24"
+                        border_width: 0
+                      - type: transform
+                        angle:
+                          lambda: "return fmodf(millis() * 0.09f, 360.0f);"
+                        element:
+                          type: icon
+                          icon: comp_rocket_icon
+                          size: 12
+                          color: "#ffca28"

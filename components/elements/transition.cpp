@@ -496,8 +496,8 @@ int TransitionRunner::required_buffers_(TransitionType mode) {
   }
 }
 
-float TransitionRunner::apply_easing_(float t) const {
-  switch (easing_) {
+float apply_easing(TransitionEasing easing, float t) {
+  switch (easing) {
     case TransitionEasing::LINEAR:
       return t;
     case TransitionEasing::EASE_IN:
@@ -521,6 +521,10 @@ float TransitionRunner::apply_easing_(float t) const {
     }
   }
   return t;
+}
+
+float TransitionRunner::apply_easing_(float t) const {
+  return apply_easing(easing_, t);
 }
 
 TransitionType TransitionRunner::effective_type_() const {

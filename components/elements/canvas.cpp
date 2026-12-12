@@ -260,6 +260,25 @@ inline bool is_near_int(float v, int& out) {
   return false;
 }
 
+inline void composite_sampled_premul(uint8_t* dst_row, Surface::Format dfmt,
+                                     int px_i, uint32_t acc_r, uint32_t acc_g,
+                                     uint32_t acc_b, uint32_t acc_a,
+                                     uint8_t alpha_u8, uint8_t mask_u8,
+                                     BlendMode mode, const LinearLut& lut) {
+  if (acc_a == 0) return;
+  const uint8_t sa = static_cast<uint8_t>(std::min<uint32_t>(255u, acc_a));
+  const uint8_t eff_a = mul_u8(mul_u8(sa, alpha_u8), mask_u8);
+  if (eff_a == 0) return;
+  const Color sc(unpremul_channel(
+                     static_cast<uint8_t>(std::min<uint32_t>(255u, acc_r)), sa),
+                 unpremul_channel(
+                     static_cast<uint8_t>(std::min<uint32_t>(255u, acc_g)), sa),
+                 unpremul_channel(
+                     static_cast<uint8_t>(std::min<uint32_t>(255u, acc_b)), sa),
+                 0);
+  blend_pixel_ptr(dst_row, dfmt, px_i, sc, eff_a, mode, lut);
+}
+
 template <typename ReadPremulFn>
 void draw_sampled_rgba(Surface& target, const Rect<int>& vis,
                        const Rect<float>& dst, Vec2 origin, int sw, int sh,
@@ -389,20 +408,9 @@ void draw_sampled_rgba(Surface& target, const Rect<int>& vis,
         }
       }
 
-      if (acc_a == 0) continue;
-      const uint8_t sa = static_cast<uint8_t>(std::min<uint32_t>(255u, acc_a));
       const uint8_t mask_u8 = float_to_u8(mask_cov);
-      const uint8_t eff_a = mul_u8(mul_u8(sa, alpha_u8), mask_u8);
-      if (eff_a == 0) continue;
-      const Color sc(
-          unpremul_channel(
-              static_cast<uint8_t>(std::min<uint32_t>(255u, acc_r)), sa),
-          unpremul_channel(
-              static_cast<uint8_t>(std::min<uint32_t>(255u, acc_g)), sa),
-          unpremul_channel(
-              static_cast<uint8_t>(std::min<uint32_t>(255u, acc_b)), sa),
-          0);
-      blend_pixel_ptr(dst_row, dfmt, px_i, sc, eff_a, mode, lut);
+      composite_sampled_premul(dst_row, dfmt, px_i, acc_r, acc_g, acc_b, acc_a,
+                               alpha_u8, mask_u8, mode, lut);
     }
   }
 }
@@ -1495,6 +1503,133 @@ void Canvas::draw_surface(const Surface& src, const Rect<float>& dst,
         return read_pixel_rgba_premul(src.row_ptr(sy), sfmt, sx);
       },
       filter, alpha_u8, mode, corner_radius, *lut_);
+}
+
+void Canvas::draw_surface_transformed(const Surface& src,
+                                      const Rect<float>& dst_bounds, Vec2 pivot,
+                                      Vec2 offset, float scale_x, float scale_y,
+                                      float angle_rad, FilterMode filter,
+                                      float alpha, BlendMode mode) {
+  if (is_empty() || !src.valid() || dst_bounds.empty() || !(alpha > 0.0f) ||
+      !std::isfinite(alpha) || !std::isfinite(dst_bounds.x) ||
+      !std::isfinite(dst_bounds.y) || !std::isfinite(dst_bounds.w) ||
+      !std::isfinite(dst_bounds.h) || !std::isfinite(pivot.x) ||
+      !std::isfinite(pivot.y) || !std::isfinite(offset.x) ||
+      !std::isfinite(offset.y) || !std::isfinite(scale_x) ||
+      !std::isfinite(scale_y) || !std::isfinite(angle_rad) ||
+      std::abs(scale_x) < 1e-4f || std::abs(scale_y) < 1e-4f) {
+    return;
+  }
+  const uint8_t alpha_u8 = float_to_u8(alpha);
+  if (alpha_u8 == 0) return;
+
+  const int sw = src.width();
+  const int sh = src.height();
+  if (std::abs(scale_x - 1.0f) < 1e-4f && std::abs(scale_y - 1.0f) < 1e-4f &&
+      std::abs(angle_rad) < 1e-4f) {
+    draw_surface(src,
+                 Rect<float>{dst_bounds.x + offset.x, dst_bounds.y + offset.y,
+                             static_cast<float>(sw), static_cast<float>(sh)},
+                 filter, alpha, mode, 0.0f);
+    return;
+  }
+
+  const float cos_a = std::cos(angle_rad);
+  const float sin_a = std::sin(angle_rad);
+  const float inv_sx = 1.0f / scale_x;
+  const float inv_sy = 1.0f / scale_y;
+  const float dst_px = pivot.x + offset.x;
+  const float dst_py = pivot.y + offset.y;
+
+  auto map_pt = [&](float x, float y) -> Vec2 {
+    const float sx = (x - pivot.x) * scale_x;
+    const float sy = (y - pivot.y) * scale_y;
+    return Vec2{
+        .x = dst_bounds.x + dst_px + sx * cos_a - sy * sin_a,
+        .y = dst_bounds.y + dst_py + sx * sin_a + sy * cos_a,
+    };
+  };
+  const Vec2 c0 = map_pt(0.0f, 0.0f);
+  const Vec2 c1 = map_pt(static_cast<float>(sw), 0.0f);
+  const Vec2 c2 = map_pt(0.0f, static_cast<float>(sh));
+  const Vec2 c3 = map_pt(static_cast<float>(sw), static_cast<float>(sh));
+  const float min_x = std::min({c0.x, c1.x, c2.x, c3.x}) - 1.0f;
+  const float min_y = std::min({c0.y, c1.y, c2.y, c3.y}) - 1.0f;
+  const float max_x = std::max({c0.x, c1.x, c2.x, c3.x}) + 1.0f;
+  const float max_y = std::max({c0.y, c1.y, c2.y, c3.y}) + 1.0f;
+  const Rect<int> vis =
+      visible_rect({min_x, min_y, max_x - min_x, max_y - min_y});
+  if (vis.empty()) return;
+
+  const Surface::Format sfmt = src.format();
+  const Surface::Format dfmt = target_->format();
+  const LinearLut& lut = *lut_;
+  const float origin_dx = dst_bounds.x + origin_.x;
+  const float origin_dy = dst_bounds.y + origin_.y;
+
+  auto sample_src = [&](int x, int y) -> Rgba8 {
+    if (x < 0 || x >= sw || y < 0 || y >= sh) return {0, 0, 0, 0};
+    return read_pixel_rgba_premul(src.row_ptr(y), sfmt, x);
+  };
+
+  for (int py_i = vis.y; py_i < vis.y2(); ++py_i) {
+    uint8_t* dst_row = target_->row_ptr(py_i);
+    const float local_y = static_cast<float>(py_i) + 0.5f - origin_dy;
+    const float uy = local_y - dst_py;
+
+    for (int px_i = vis.x; px_i < vis.x2(); ++px_i) {
+      const float local_x = static_cast<float>(px_i) + 0.5f - origin_dx;
+      const float ux = local_x - dst_px;
+      const float rx = ux * cos_a + uy * sin_a;
+      const float ry = -ux * sin_a + uy * cos_a;
+      const float u_src = pivot.x + rx * inv_sx;
+      const float v_src = pivot.y + ry * inv_sy;
+
+      uint32_t acc_r = 0, acc_g = 0, acc_b = 0, acc_a = 0;
+      if (filter == FilterMode::NEAREST) {
+        if (u_src < 0.0f || u_src >= static_cast<float>(sw) || v_src < 0.0f ||
+            v_src >= static_cast<float>(sh)) {
+          continue;
+        }
+        const Rgba8 p = sample_src(static_cast<int>(std::floor(u_src)),
+                                   static_cast<int>(std::floor(v_src)));
+        acc_r = p.r;
+        acc_g = p.g;
+        acc_b = p.b;
+        acc_a = p.a;
+      } else {
+        const float fu = u_src - 0.5f;
+        const float fv = v_src - 0.5f;
+        if (fu <= -1.0f || fu >= static_cast<float>(sw) || fv <= -1.0f ||
+            fv >= static_cast<float>(sh)) {
+          continue;
+        }
+        const int x0 = static_cast<int>(std::floor(fu));
+        const int y0 = static_cast<int>(std::floor(fv));
+        const float tx = fu - static_cast<float>(x0);
+        const float ty = fv - static_cast<float>(y0);
+        const float w00 = (1.0f - tx) * (1.0f - ty);
+        const float w10 = tx * (1.0f - ty);
+        const float w01 = (1.0f - tx) * ty;
+        const float w11 = tx * ty;
+        const Rgba8 p00 = sample_src(x0, y0);
+        const Rgba8 p10 = sample_src(x0 + 1, y0);
+        const Rgba8 p01 = sample_src(x0, y0 + 1);
+        const Rgba8 p11 = sample_src(x0 + 1, y0 + 1);
+        acc_r = static_cast<uint32_t>(
+            std::lround(p00.r * w00 + p10.r * w10 + p01.r * w01 + p11.r * w11));
+        acc_g = static_cast<uint32_t>(
+            std::lround(p00.g * w00 + p10.g * w10 + p01.g * w01 + p11.g * w11));
+        acc_b = static_cast<uint32_t>(
+            std::lround(p00.b * w00 + p10.b * w10 + p01.b * w01 + p11.b * w11));
+        acc_a = static_cast<uint32_t>(
+            std::lround(p00.a * w00 + p10.a * w10 + p01.a * w01 + p11.a * w11));
+      }
+
+      composite_sampled_premul(dst_row, dfmt, px_i, acc_r, acc_g, acc_b, acc_a,
+                               alpha_u8, 255u, mode, lut);
+    }
+  }
 }
 
 void Canvas::draw_image(const image::Image& img, const Rect<float>& dst,

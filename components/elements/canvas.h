@@ -348,6 +348,17 @@ class Canvas {
                     float alpha = 1.0f, BlendMode mode = BlendMode::NORMAL,
                     float corner_radius = 0.0f);
 
+  /// Draws `src` transformed around `dst_bounds`-local `pivot` with translation
+  /// `offset`, anisotropic scale `(scale_x, scale_y)`, and clockwise rotation
+  /// `angle_rad` in radians.
+  void draw_surface_transformed(const Surface& src,
+                                const Rect<float>& dst_bounds, Vec2 pivot,
+                                Vec2 offset, float scale_x, float scale_y,
+                                float angle_rad,
+                                FilterMode filter = FilterMode::BILINEAR,
+                                float alpha = 1.0f,
+                                BlendMode mode = BlendMode::NORMAL);
+
   /// Draws an ESPHome `image::Image` into continuous rectangle `dst` with
   /// filtering (`NEAREST`, `BILINEAR`, or `BOX`), `alpha` in `[0, 1]`,
   /// `BlendMode`, and optional SDF `corner_radius` mask.

@@ -15,6 +15,7 @@ class ElementRegistryTests(unittest.TestCase):
         expected = {
             "bar", "blackhole_animation", "caustics_animation", "clock",
             "clockwork_animation", "custom", "custom_animation",
+            "effect",
             "fire_animation", "flex", "frizzle_animation", "gauge", "graph",
             "horizontal", "icon",
             "image",
@@ -27,7 +28,7 @@ class ElementRegistryTests(unittest.TestCase):
             "solid_animation",
             "spectral_animation", "spiral_animation", "splatter_animation",
             "stars_animation", "text", "timeout", "timeout",
-            "topo_animation", "truchet_animation",
+            "topo_animation", "transform", "truchet_animation",
             "tunnel_animation", "vertical", "voronoi_animation",
             "wave_animation", "weather",
         }

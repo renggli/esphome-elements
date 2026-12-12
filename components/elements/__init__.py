@@ -18,6 +18,7 @@ from . import (
     clock_element,
     container_element,
     delegate_element,
+    effect_element,
     font as elements_font,
     gauge_element,
     graph_element,

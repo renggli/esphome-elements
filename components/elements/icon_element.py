@@ -335,7 +335,9 @@ async def icon_element_to_code(config, component, parent):
         var.set_color,
         var.set_color_scheme,
         var.set_color_map,
-        var.color_binding(),
+        lambda src: cg.RawExpression(
+            f"esphome::elements::bind_color_source({var}->color_binding(), {src})"
+        ),
     )
     if (d := config.get(CONF_DIRECTION)) is not None:
         cg.add(var.set_gradient_direction(rectangle_element.GRADIENT_DIRECTION[d]))

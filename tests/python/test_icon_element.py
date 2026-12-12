@@ -127,3 +127,7 @@ class IconElementTests(unittest.TestCase):
             self.assertIn("my_icon->set_glow_radius(2.5f)", main_cpp)
             self.assertIn("my_icon->set_glow_alpha(0.7f)", main_cpp)
             self.assertIn("my_icon->set_color_map(temp_cmap)", main_cpp)
+            self.assertIn(
+                "esphome::elements::bind_color_source(my_icon->color_binding(), temp_s)",
+                main_cpp,
+            )

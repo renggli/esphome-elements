@@ -5,6 +5,7 @@
 #include "animation_3d.h"
 #include "component.h"
 #include "container_element.h"
+#include "esphome/components/light/addressable_light.h"
 #include "image_element.h"
 #include "mocks/test_helpers.h"
 #include "rectangle_element.h"
@@ -508,6 +509,98 @@ TEST(ComponentTests, EnableDisableTransitionsAndLifecycle) {
   enable_override.play();
   EXPECT_EQ(comp.power_state(), PowerState::ENABLED);
   EXPECT_TRUE(comp.is_enabled());
+}
+
+TEST(ComponentTests, DirectAddressableLightOutputAndDithering) {
+  esphome::test::g_mock_millis = 7000;
+  light::AddressableLight mock_light(16);
+  light::AddressableLightState light_state(&mock_light);
+
+  ElementComponent comp;
+  OverlayElement root(&comp, nullptr);
+  RectangleElement bg(&comp, &root);
+  bg.set_fill_color(Color(1, 1, 1));
+  root.add_element(&bg);
+
+  // Remap rows in serpentine/mirrored order and verify pixel placement.
+  comp.set_light(&light_state);
+  comp.set_light_dimensions(4, 4);
+  comp.set_update_interval(20);
+  comp.set_dither_mode(DitherMode::NONE);
+  comp.set_brightness(0.25f);
+  comp.set_color_balance(1.0f, 1.0f, 1.0f);
+  comp.set_pixel_mapper([](int x, int y) { return y * 4 + (3 - x); });
+  comp.set_root(&root);
+  comp.setup();
+
+  EXPECT_TRUE(mock_light.is_effect_active());
+  EXPECT_EQ(comp.get_width(), 4);
+  EXPECT_EQ(comp.get_height(), 4);
+
+  // Near-black sRGB (1,1,1) at 25% brightness maps to strictly 0 (no clamp to
+  // 1).
+  comp.loop();
+  EXPECT_EQ(comp.get_width(), 4);
+  EXPECT_EQ(mock_light.raw_pixel(0), Color::BLACK);
+  EXPECT_EQ(mock_light.show_count(), 0);
+
+  // Add a partial-column bright strip on x=0 and verify pixel_mapper maps x=0
+  // -> index 3 on row 0, and identical next frame skips schedule_show().
+  RectangleElement col(&comp, &root);
+  col.set_fill_color(Color(255, 128, 0));
+  OverlayItem col_item;
+  col_item.width = 1;
+  col_item.height = 4;
+  col_item.anchor.fraction = {.x = 0.0f, .y = 0.0f};
+  col_item.align = Align::TOP_LEFT;
+  col_item.has_placement = true;
+  root.add_element(&col, col_item);
+
+  esphome::test::g_mock_millis = 7020;
+  comp.loop();
+  EXPECT_EQ(mock_light.show_count(), 1);
+  EXPECT_GT(mock_light.raw_pixel(3).r, 0);
+  EXPECT_LT(mock_light.raw_pixel(3).r,
+            128);  // 25% linear brightness of 255 (~64)
+  EXPECT_EQ(mock_light.raw_pixel(0), Color::BLACK);
+
+  esphome::test::g_mock_millis = 7040;
+  comp.loop();
+  EXPECT_EQ(mock_light.show_count(), 1);
+
+  // Temporal dithering across 4 frames modulates fractional LSBs without ever
+  // lighting pure-black pixels.
+  bg.set_fill_color(Color::BLACK);
+  col.set_fill_color(Color(90, 0, 0));
+  comp.set_brightness(0.2f);
+  comp.set_dither_mode(DitherMode::TEMPORAL);
+  int sum_r = 0;
+  for (int f = 0; f < 4; ++f) {
+    esphome::test::g_mock_millis = 7060 + static_cast<uint32_t>(f * 20);
+    comp.loop();
+    sum_r += mock_light.raw_pixel(3).r;
+    EXPECT_EQ(mock_light.raw_pixel(0), Color::BLACK);
+  }
+  EXPECT_GT(sum_r, 0);
+
+  // set_brightness_scale(0.0f) forces strictly zero output on all LEDs.
+  comp.set_brightness_scale(0.0f);
+  esphome::test::g_mock_millis = 7200;
+  comp.loop();
+  for (int i = 0; i < 16; ++i) {
+    EXPECT_EQ(mock_light.raw_pixel(i), Color::BLACK);
+  }
+
+  // Restore scale -> lights up, then set_enabled(false) zeroes LEDs cleanly.
+  comp.set_brightness_scale(1.0f);
+  esphome::test::g_mock_millis = 7220;
+  comp.loop();
+  EXPECT_GT(mock_light.raw_pixel(3).r, 0);
+
+  comp.set_enabled(false);
+  for (int i = 0; i < 16; ++i) {
+    EXPECT_EQ(mock_light.raw_pixel(i), Color::BLACK);
+  }
 }
 
 }  // namespace esphome::elements::test

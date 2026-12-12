@@ -303,389 +303,111 @@ image:
 
 # Elements
 elements:
-  id: elements_display
-  display: led_display
-  sdf_fonts: !include common/fonts.yaml
-  color_maps:
-    - id: temp_color_map
-      mode: stepped
-      stops:
-        - { value: 5, color: "#40c4ff" }
-        - { value: 14, color: "#26c6da" }
-        - { value: 23, color: "#69f0ae" }
-        - { value: 28, color: "#ffd54f" }
-        - { value: 99, color: "#ff7043" }
-    - id: warning_bg_colors
-      mode: stepped
-      stops:
-        - { value: 2.99, color: "#241e00" }
-        - { value: 3.99, color: "#2b1300" }
-        - { value: 4.99, color: "#2e0606" }
-        - { value: 99, color: "#2c0015" }
-    - id: warning_accent_colors
-      mode: stepped
-      stops:
-        - { value: 2.99, color: yellow_500 }
-        - { value: 3.99, color: orange_500 }
-        - { value: 4.99, color: red_500 }
-        - { value: 99, color: pink_a400 }
-    - id: warning_hdr_colors
-      mode: stepped
-      stops:
-        - { value: 2.99, color: yellow_400 }
-        - { value: 3.99, color: orange_400 }
-        - { value: 4.99, color: red_400 }
-        - { value: 99, color: pink_a200 }
-    - id: aq_label_colors
-      cases:
-        AIR: cyan_400
-        CO2: orange_500
-        VOC: amber_500
-      default: red_400
-  element:
-    type: priority
-    elements:
-      # Smoke Alarm
-      - type: custom
-        id: smoke_alert_element
-        when: smoke_alarm
-        draw: |-
-          bool invert = (static_cast<int>(time * 2.0f) % 2) == 0;
-          Color bg = invert ? id(red_600) : id(black);
-          Color fg = invert ? id(white) : id(red_500);
-          canvas.fill_rect(bounds, bg);
-          canvas.stroke_rounded_rect(
-              {bounds.x + 1.0f, bounds.y + 1.0f, bounds.w - 2.0f, bounds.h - 2.0f},
-              3.0f, 1.0f, fg);
-          canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 5.0f},
-                           "SMOKE", *id(font_roboto_condensed_sdf),
-                           elements::Align::TOP_CENTER,
-                           {.fill = fg, .size = 9.0f});
-          canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 17.0f},
-                           "ALARM", *id(font_roboto_condensed_sdf),
-                           elements::Align::TOP_CENTER,
-                           {.fill = fg, .size = 9.0f});
-      # Hardware & Electrical Faults
-      - type: vertical
-        id: hardware_fault_element
-        elements:
-          - type: text
-            id: hardware_fault_header_text_element
-            text_sensor: hardware_fault_header
-            font: font_roboto_sdf
-            font_size: 9
-            color: red_500
-            scroll_mode: LEFT_TO_RIGHT
-            scroll_speed: 20
-            scroll_overflow_only: true
-          - type: text
-            id: hardware_faults_text_element
-            text_sensor: hardware_faults
-            font: font_roboto_sdf
-            font_size: 9
-            color: orange_400
-            scroll_mode: LEFT_TO_RIGHT
-            scroll_speed: 20
-            scroll_overflow_only: true
-      # Primary Carousel
-      - type: random
-        id: primary_elements
-        transition: slide_left
-        transition_duration: 450ms
-        transition_easing: ease_in_out
-        reverse_on_prev: true
-        elements:
-          # MeteoSwiss Weather Warning (8003)
-          - type: timeout
-            id: weather_warning_element
-            min_duration: 10s
-            max_duration: 20s
-            element:
-              type: flex
-              direction: column
-              elements:
-                - type: overlay
-                  flex_basis: 10
-                  active_mode: all
-                  elements:
-                    - type: rectangle
-                      id: weather_warning_header_bg
-                      fill:
-                        color_map: warning_bg_colors
-                        source: weather_warning_level
-                      border_width: 0
-                    - type: horizontal
-                      elements:
-                        - type: rectangle
-                          id: weather_warning_stripe
-                          flex_basis: 2
-                          fill:
-                            color_map: warning_accent_colors
-                            source: weather_warning_level
-                          border_width: 0
-                        - type: text
-                          id: weather_warning_header_text_element
-                          text_sensor: weather_warning_header
-                          flex: 1
-                          font: font_roboto_condensed_sdf
-                          font_size: 9
-                          weight: 0.06
-                          color:
-                            color_map: warning_hdr_colors
-                            source: weather_warning_level
-                          scroll_mode: LEFT_TO_RIGHT
-                          scroll_speed: 20
-                          scroll_overflow_only: true
-                - type: text
-                  id: weather_warning_text_element
-                  text_sensor: weather_warning
-                  flex: 1
-                  font: font_roboto_condensed_sdf
-                  font_size: 10.5
-                  color: white
-                  scroll_mode: LEFT_TO_RIGHT
-                  scroll_speed: 20
-                  scroll_overflow_only: true
-                  scroll_overflow_pause: 10s
-                - type: bar
-                  id: weather_warning_meter
-                  flex_basis: 3
-                  sensor: weather_warning_level
-                  min: 0
-                  max: 5
-                  segments: 5
-                  gap: 1
-                  fill:
-                    color_map: warning_accent_colors
-                  background: "#202024"
-          # Message
-          - type: text
-            id: message_text_element
-            font: font_roboto_sdf
-            font_size: 11
-            scroll_mode: LEFT_TO_RIGHT
-            scroll_speed: 24 # pixel per second
-            color:
-              type: rainbow
-          # Time and Date
-          - type: timeout
-            id: time_element
-            duration: 10s
-            on_hide:
-              - elements.go_to:
-                  id: time_header_sequence
-                  index: 0
-                  transition: none
-            element:
-              type: flex
-              direction: column
-              elements:
-                - type: overlay
-                  flex_basis: 10
-                  elements:
-                    - type: rectangle
-                      fill: "#051633"
-                    - type: sequence
-                      id: time_header_sequence
-                      transition: slide_up
-                      transition_duration: 350ms
-                      transition_easing: ease_in_out
-                      elements:
-                        - type: timeout
-                          duration: 2500ms
-                          element:
-                            type: text
-                            font: font_roboto_condensed_sdf
-                            font_size: 10
-                            weight: 0.08
-                            color: white
-                            lambda: |-
-                              auto t = id(current_time).now();
-                              if (!t.is_valid()) return "";
-                              std::string day = t.strftime("%a");
-                              for (char& c : day) {
-                                if (c >= 'a' && c <= 'z') c -= 32;
-                              }
-                              return str_snprintf("%s %d", 16, day.c_str(), t.day_of_month);
-                        - type: timeout
-                          duration: 2500ms
-                          element:
-                            type: text
-                            font: font_roboto_condensed_sdf
-                            font_size: 10
-                            weight: 0.08
-                            color: white
-                            lambda: |-
-                              auto t = id(current_time).now();
-                              if (!t.is_valid()) return "";
-                              std::string mon = t.strftime("%b");
-                              for (char& c : mon) {
-                                if (c >= 'a' && c <= 'z') c -= 32;
-                              }
-                              return str_snprintf("%s %02d", 16, mon.c_str(), t.year % 100);
-                - type: text
-                  flex: 1
-                  font: font_roboto_condensed_sdf
-                  font_size: 13
-                  color: "#00e5ff"
-                  lambda: |-
-                    auto t = id(current_time).now();
-                    return t.is_valid() ? t.strftime("%H:%M") : "";
-                - type: bar
-                  flex_basis: 2
-                  min: 0
-                  max: 60
-                  fill: cyan_400
-                  background: "#0a2233"
-                  tip_color: "#80f7ff"
-                  tip_width: 2
-                  lambda: |-
-                    const auto t = id(current_time).now();
-                    if (!t.is_valid()) return NAN;
-                    static int last_sec = -1;
-                    static uint32_t last_sec_ms = 0;
-                    const uint32_t now_ms = millis();
-                    if (t.second != last_sec || now_ms < last_sec_ms) {
-                      last_sec = t.second;
-                      last_sec_ms = now_ms;
-                    }
-                    const float frac = clamp(static_cast<float>(now_ms - last_sec_ms) / 1000.0f, 0.0f, 1.0f);
-                    return clamp(static_cast<float>(t.second) + frac, 0.0f, 60.0f);
-          # Weather
-          - type: timeout
-            id: weather_element
-            duration: 10s
-            on_show:
-              - script.execute: update_weather_day_night
-            on_hide:
-              - elements.next: weather_sequence
-            element:
-              type: sequence
-              id: weather_sequence
-              elements:
-                - type: weather
-                  id: weather_condition_0h_element
-                - type: vertical
-                  elements:
-                    - type: horizontal
-                      elements:
-                        - type: weather
-                          id: weather_condition_1h_element
-                        - type: weather
-                          id: weather_condition_2h_element
-                        - type: weather
-                          id: weather_condition_3h_element
-                    - type: horizontal
-                      elements:
-                        - type: weather
-                          id: weather_condition_4h_element
-                        - type: weather
-                          id: weather_condition_5h_element
-                        - type: weather
-                          id: weather_condition_6h_element
-                - type: vertical
-                  elements:
-                    - type: horizontal
-                      elements:
-                        - type: weather
-                          id: weather_condition_1d_element
-                        - type: weather
-                          id: weather_condition_2d_element
-                    - type: horizontal
-                      elements:
-                        - type: weather
-                          id: weather_condition_3d_element
-                        - type: weather
-                          id: weather_condition_4d_element
-          # Calendar
-          - type: timeout
-            min_duration: 10s
-            max_duration: 30s
-            element:
-              type: flex
-              direction: column
-              elements:
-                - type: overlay
-                  flex_basis: 9
-                  active_mode: all
-                  elements:
-                    - type: rectangle
-                      fill: "#360a0f"
-                      border_width: 0
-                    - type: text
-                      font: font_roboto_condensed_sdf
-                      font_size: 8.5
-                      weight: 0.08
-                      color: white
-                      lambda: |-
-                        auto t = id(current_time).now();
-                        if (!t.is_valid()) return "CAL";
-                        return str_snprintf("CAL %d", 12, t.day_of_month);
-                - type: rectangle
-                  flex_basis: 1
-                  fill: red_400
-                  border_width: 0
-                - type: padding
-                  flex: 1
-                  all: 1
-                  element:
-                    type: vertical
-                    active_mode: any
-                    gap: 1
-                    elements:
-                      - type: horizontal
-                        active_mode: all
-                        elements:
-                          - type: text
-                            flex_basis: 5
-                            font: font_roboto_sdf
-                            font_size: 13
-                            weight: 0.25
-                            color: red_400
-                            text: "•"
-                          - type: text
-                            id: calendar_current_event_text_element
-                            text_sensor: calendar_current_event
-                            flex: 1
-                            font: font_roboto_condensed_sdf
-                            font_size: 9.5
-                            color: white
-                            align: CENTER_LEFT
-                            anchor:
-                              offset: { x: 1, y: 0 }
-                              fraction: { x: 0.0, y: 0.5 }
-                            scroll_mode: LEFT_TO_RIGHT
-                            scroll_speed: 14
-                            scroll_overflow_only: true
-                      - type: horizontal
-                        active_mode: all
-                        elements:
-                          - type: text
-                            flex_basis: 5
-                            font: stroke
-                            font_size: 6.5
-                            color: blue_gray_300
-                            text: ">"
-                          - type: text
-                            id: calendar_next_event_text_element
-                            text_sensor: calendar_upcoming_event
-                            flex: 1
-                            font: font_roboto_condensed_sdf
-                            font_size: 9.5
-                            color: blue_gray_200
-                            align: CENTER_LEFT
-                            anchor:
-                              offset: { x: 1, y: 0 }
-                              fraction: { x: 0.0, y: 0.5 }
-                            scroll_mode: LEFT_TO_RIGHT
-                            scroll_speed: 14
-                            scroll_overflow_only: true
-          # Dishwasher
-          - type: timeout
-            max_duration: 30s
-            element:
-              type: repeat
-              count: 2
+  - id: !extend elements_display
+    enable_transition: iris_out
+    disable_transition: iris_in
+    light:
+      brightness:
+        sensor: illuminance
+        curve: [[0, 0.08], [30, 0.25], [200, 0.50], [600, 0.65]]
+        smoothing:
+          mode: exponential
+          duration: 1500ms
+    sdf_fonts: !include common/fonts.yaml
+    color_maps:
+      - id: temp_color_map
+        mode: stepped
+        stops:
+          - { value: 5, color: "#40c4ff" }
+          - { value: 14, color: "#26c6da" }
+          - { value: 23, color: "#69f0ae" }
+          - { value: 28, color: "#ffd54f" }
+          - { value: 99, color: "#ff7043" }
+      - id: warning_bg_colors
+        mode: stepped
+        stops:
+          - { value: 2.99, color: "#241e00" }
+          - { value: 3.99, color: "#2b1300" }
+          - { value: 4.99, color: "#2e0606" }
+          - { value: 99, color: "#2c0015" }
+      - id: warning_accent_colors
+        mode: stepped
+        stops:
+          - { value: 2.99, color: yellow_500 }
+          - { value: 3.99, color: orange_500 }
+          - { value: 4.99, color: red_500 }
+          - { value: 99, color: pink_a400 }
+      - id: warning_hdr_colors
+        mode: stepped
+        stops:
+          - { value: 2.99, color: yellow_400 }
+          - { value: 3.99, color: orange_400 }
+          - { value: 4.99, color: red_400 }
+          - { value: 99, color: pink_a200 }
+      - id: aq_label_colors
+        cases:
+          AIR: cyan_400
+          CO2: orange_500
+          VOC: amber_500
+        default: red_400
+    element:
+      type: priority
+      elements:
+        # Smoke Alarm
+        - type: custom
+          id: smoke_alert_element
+          when: smoke_alarm
+          draw: |-
+            bool invert = (static_cast<int>(time * 2.0f) % 2) == 0;
+            Color bg = invert ? id(red_600) : id(black);
+            Color fg = invert ? id(white) : id(red_500);
+            canvas.fill_rect(bounds, bg);
+            canvas.stroke_rounded_rect(
+                {bounds.x + 1.0f, bounds.y + 1.0f, bounds.w - 2.0f, bounds.h - 2.0f},
+                3.0f, 1.0f, fg);
+            canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 5.0f},
+                             "SMOKE", *id(font_roboto_condensed_sdf),
+                             elements::Align::TOP_CENTER,
+                             {.fill = fg, .size = 9.0f});
+            canvas.draw_text({bounds.x + bounds.w * 0.5f, bounds.y + 17.0f},
+                             "ALARM", *id(font_roboto_condensed_sdf),
+                             elements::Align::TOP_CENTER,
+                             {.fill = fg, .size = 9.0f});
+        # Hardware & Electrical Faults
+        - type: vertical
+          id: hardware_fault_element
+          elements:
+            - type: text
+              id: hardware_fault_header_text_element
+              text_sensor: hardware_fault_header
+              font: font_roboto_sdf
+              font_size: 9
+              color: red_500
+              scroll_mode: LEFT_TO_RIGHT
+              scroll_speed: 20
+              scroll_overflow_only: true
+            - type: text
+              id: hardware_faults_text_element
+              text_sensor: hardware_faults
+              font: font_roboto_sdf
+              font_size: 9
+              color: orange_400
+              scroll_mode: LEFT_TO_RIGHT
+              scroll_speed: 20
+              scroll_overflow_only: true
+        # Primary Carousel
+        - type: random
+          id: primary_elements
+          transition: slide_left
+          transition_duration: 450ms
+          transition_easing: ease_in_out
+          reverse_on_prev: true
+          elements:
+            # MeteoSwiss Weather Warning (8003)
+            - type: timeout
+              id: weather_warning_element
+              min_duration: 10s
+              max_duration: 20s
               element:
                 type: flex
                 direction: column
@@ -695,20 +417,222 @@ elements:
                     active_mode: all
                     elements:
                       - type: rectangle
-                        fill: "#04242b"
+                        id: weather_warning_header_bg
+                        fill:
+                          color_map: warning_bg_colors
+                          source: weather_warning_level
                         border_width: 0
                       - type: horizontal
                         elements:
-                          - type: image
-                            flex_basis: 10
-                            image: icon_dishwasher
+                          - type: rectangle
+                            id: weather_warning_stripe
+                            flex_basis: 2
+                            fill:
+                              color_map: warning_accent_colors
+                              source: weather_warning_level
+                            border_width: 0
                           - type: text
+                            id: weather_warning_header_text_element
+                            text_sensor: weather_warning_header
                             flex: 1
                             font: font_roboto_condensed_sdf
-                            font_size: 8.5
-                            weight: 0.08
-                            color: cyan_200
-                            text: "DISH"
+                            font_size: 9
+                            weight: 0.06
+                            color:
+                              color_map: warning_hdr_colors
+                              source: weather_warning_level
+                            scroll_mode: LEFT_TO_RIGHT
+                            scroll_speed: 20
+                            scroll_overflow_only: true
+                  - type: text
+                    id: weather_warning_text_element
+                    text_sensor: weather_warning
+                    flex: 1
+                    font: font_roboto_condensed_sdf
+                    font_size: 10.5
+                    color: white
+                    scroll_mode: LEFT_TO_RIGHT
+                    scroll_speed: 20
+                    scroll_overflow_only: true
+                    scroll_overflow_pause: 10s
+                  - type: bar
+                    id: weather_warning_meter
+                    flex_basis: 3
+                    sensor: weather_warning_level
+                    min: 0
+                    max: 5
+                    segments: 5
+                    gap: 1
+                    fill:
+                      color_map: warning_accent_colors
+                    background: "#202024"
+            # Message
+            - type: text
+              id: message_text_element
+              font: font_roboto_sdf
+              font_size: 11
+              scroll_mode: LEFT_TO_RIGHT
+              scroll_speed: 24 # pixel per second
+              color:
+                type: rainbow
+            # Time and Date
+            - type: timeout
+              id: time_element
+              duration: 10s
+              on_hide:
+                - elements.go_to:
+                    id: time_header_sequence
+                    index: 0
+                    transition: none
+              element:
+                type: flex
+                direction: column
+                elements:
+                  - type: overlay
+                    flex_basis: 10
+                    elements:
+                      - type: rectangle
+                        fill: "#051633"
+                      - type: sequence
+                        id: time_header_sequence
+                        transition: slide_up
+                        transition_duration: 350ms
+                        transition_easing: ease_in_out
+                        elements:
+                          - type: timeout
+                            duration: 2500ms
+                            element:
+                              type: text
+                              font: font_roboto_condensed_sdf
+                              font_size: 10
+                              weight: 0.08
+                              color: white
+                              lambda: |-
+                                auto t = id(current_time).now();
+                                if (!t.is_valid()) return "";
+                                std::string day = t.strftime("%a");
+                                for (char& c : day) {
+                                  if (c >= 'a' && c <= 'z') c -= 32;
+                                }
+                                return str_snprintf("%s %d", 16, day.c_str(), t.day_of_month);
+                          - type: timeout
+                            duration: 2500ms
+                            element:
+                              type: text
+                              font: font_roboto_condensed_sdf
+                              font_size: 10
+                              weight: 0.08
+                              color: white
+                              lambda: |-
+                                auto t = id(current_time).now();
+                                if (!t.is_valid()) return "";
+                                std::string mon = t.strftime("%b");
+                                for (char& c : mon) {
+                                  if (c >= 'a' && c <= 'z') c -= 32;
+                                }
+                                return str_snprintf("%s %02d", 16, mon.c_str(), t.year % 100);
+                  - type: text
+                    flex: 1
+                    font: font_roboto_condensed_sdf
+                    font_size: 13
+                    color: "#00e5ff"
+                    lambda: |-
+                      auto t = id(current_time).now();
+                      return t.is_valid() ? t.strftime("%H:%M") : "";
+                  - type: bar
+                    flex_basis: 2
+                    min: 0
+                    max: 60
+                    fill: cyan_400
+                    background: "#0a2233"
+                    tip_color: "#80f7ff"
+                    tip_width: 2
+                    lambda: |-
+                      const auto t = id(current_time).now();
+                      if (!t.is_valid()) return NAN;
+                      static int last_sec = -1;
+                      static uint32_t last_sec_ms = 0;
+                      const uint32_t now_ms = millis();
+                      if (t.second != last_sec || now_ms < last_sec_ms) {
+                        last_sec = t.second;
+                        last_sec_ms = now_ms;
+                      }
+                      const float frac = clamp(static_cast<float>(now_ms - last_sec_ms) / 1000.0f, 0.0f, 1.0f);
+                      return clamp(static_cast<float>(t.second) + frac, 0.0f, 60.0f);
+            # Weather
+            - type: timeout
+              id: weather_element
+              duration: 10s
+              on_show:
+                - script.execute: update_weather_day_night
+              on_hide:
+                - elements.next: weather_sequence
+              element:
+                type: sequence
+                id: weather_sequence
+                elements:
+                  - type: weather
+                    id: weather_condition_0h_element
+                  - type: vertical
+                    elements:
+                      - type: horizontal
+                        elements:
+                          - type: weather
+                            id: weather_condition_1h_element
+                          - type: weather
+                            id: weather_condition_2h_element
+                          - type: weather
+                            id: weather_condition_3h_element
+                      - type: horizontal
+                        elements:
+                          - type: weather
+                            id: weather_condition_4h_element
+                          - type: weather
+                            id: weather_condition_5h_element
+                          - type: weather
+                            id: weather_condition_6h_element
+                  - type: vertical
+                    elements:
+                      - type: horizontal
+                        elements:
+                          - type: weather
+                            id: weather_condition_1d_element
+                          - type: weather
+                            id: weather_condition_2d_element
+                      - type: horizontal
+                        elements:
+                          - type: weather
+                            id: weather_condition_3d_element
+                          - type: weather
+                            id: weather_condition_4d_element
+            # Calendar
+            - type: timeout
+              min_duration: 10s
+              max_duration: 30s
+              element:
+                type: flex
+                direction: column
+                elements:
+                  - type: overlay
+                    flex_basis: 9
+                    active_mode: all
+                    elements:
+                      - type: rectangle
+                        fill: "#360a0f"
+                        border_width: 0
+                      - type: text
+                        font: font_roboto_condensed_sdf
+                        font_size: 8.5
+                        weight: 0.08
+                        color: white
+                        lambda: |-
+                          auto t = id(current_time).now();
+                          if (!t.is_valid()) return "CAL";
+                          return str_snprintf("CAL %d", 12, t.day_of_month);
+                  - type: rectangle
+                    flex_basis: 1
+                    fill: red_400
+                    border_width: 0
                   - type: padding
                     flex: 1
                     all: 1
@@ -720,20 +644,23 @@ elements:
                         - type: horizontal
                           active_mode: all
                           elements:
-                            - type: rectangle
-                              flex_basis: 2
-                              fill: cyan_400
-                              border_width: 0
                             - type: text
-                              id: dishwasher_status_text_element
-                              text_sensor: dishwasher_status
+                              flex_basis: 5
+                              font: font_roboto_sdf
+                              font_size: 13
+                              weight: 0.25
+                              color: red_400
+                              text: "•"
+                            - type: text
+                              id: calendar_current_event_text_element
+                              text_sensor: calendar_current_event
                               flex: 1
                               font: font_roboto_condensed_sdf
                               font_size: 9.5
                               color: white
                               align: CENTER_LEFT
                               anchor:
-                                offset: { x: 2, y: 0 }
+                                offset: { x: 1, y: 0 }
                                 fraction: { x: 0.0, y: 0.5 }
                               scroll_mode: LEFT_TO_RIGHT
                               scroll_speed: 14
@@ -741,322 +668,403 @@ elements:
                         - type: horizontal
                           active_mode: all
                           elements:
-                            - type: rectangle
-                              flex_basis: 2
-                              fill: blue_400
-                              border_width: 0
                             - type: text
-                              id: dishwasher_notification_text_element
-                              text_sensor: dishwasher_notification
+                              flex_basis: 5
+                              font: stroke
+                              font_size: 6.5
+                              color: blue_gray_300
+                              text: ">"
+                            - type: text
+                              id: calendar_next_event_text_element
+                              text_sensor: calendar_upcoming_event
                               flex: 1
                               font: font_roboto_condensed_sdf
                               font_size: 9.5
-                              color: light_blue_100
+                              color: blue_gray_200
                               align: CENTER_LEFT
                               anchor:
-                                offset: { x: 2, y: 0 }
+                                offset: { x: 1, y: 0 }
                                 fraction: { x: 0.0, y: 0.5 }
                               scroll_mode: LEFT_TO_RIGHT
                               scroll_speed: 14
                               scroll_overflow_only: true
-          # Flight
-          - type: timeout
-            duration: 10s
-            element:
-              type: flex
-              direction: column
-              active_mode: any
-              elements:
-                - type: overlay
-                  flex_basis: 10
-                  active_mode: all
+            # Dishwasher
+            - type: timeout
+              max_duration: 30s
+              element:
+                type: repeat
+                count: 2
+                element:
+                  type: flex
+                  direction: column
                   elements:
-                    - type: rectangle
-                      fill: "#241800"
-                      border_width: 0
-                    - type: horizontal
+                    - type: overlay
+                      flex_basis: 10
+                      active_mode: all
                       elements:
-                        - type: image
-                          flex_basis: 8
-                          image: icon_airplane
-                        - type: text
-                          id: flight_current_flight_number_text_element
-                          text_sensor: flight_current_flight_number
-                          flex: 1
-                          font: font_roboto_condensed_sdf
-                          font_size: 8.5
-                          weight: 0.04
-                          color: amber_300
-                          scroll_mode: LEFT_TO_RIGHT
-                          scroll_overflow_only: true
-                - type: horizontal
-                  flex: 1
-                  active_mode: any
-                  elements:
-                    - type: text
-                      id: flight_current_origin_text_element
-                      text_sensor: flight_current_origin
+                        - type: rectangle
+                          fill: "#04242b"
+                          border_width: 0
+                        - type: horizontal
+                          elements:
+                            - type: image
+                              flex_basis: 10
+                              image: icon_dishwasher
+                            - type: text
+                              flex: 1
+                              font: font_roboto_condensed_sdf
+                              font_size: 8.5
+                              weight: 0.08
+                              color: cyan_200
+                              text: "DISH"
+                    - type: padding
                       flex: 1
-                      font: font_roboto_condensed_sdf
-                      font_size: 7
-                      color: white
-                    - type: text
-                      flex_basis: 4
-                      font: stroke
-                      font_size: 6
-                      color: amber_400
-                      lambda: |-
-                        const bool has_orig = id(flight_current_origin).has_state() && !id(flight_current_origin).state.empty();
-                        const bool has_dest = id(flight_current_destination).has_state() && !id(flight_current_destination).state.empty();
-                        return (has_orig || has_dest) ? ">" : "";
-                    - type: text
-                      id: flight_current_destination_text_element
-                      text_sensor: flight_current_destination
-                      flex: 1
-                      font: font_roboto_condensed_sdf
-                      font_size: 7
-                      color: white
-                - type: overlay
-                  flex_basis: 8
-                  active_mode: all
-                  elements:
-                    - type: rectangle
-                      fill: "#0f1722"
-                      border_width: 0
-                    - type: text
-                      id: flight_current_aircraft_code_text_element
-                      text_sensor: flight_current_aircraft_code
-                      font: stroke
-                      font_size: 6.5
-                      color: blue_gray_200
-          # Temperature
-          - type: timeout
-            id: temperature_element
-            duration: 10s
-            element:
-              type: flex
-              direction: column
-              elements:
-                - type: horizontal
-                  flex_basis: 15
-                  elements:
-                    - type: image
-                      flex_basis: 8
-                      image: icon_tree
-                    - type: text
-                      id: outside_temperature_text_element
-                      sensor: outside_temperature
-                      format: "%.1f°"
-                      color:
-                        color_map: temp_color_map
-                      flex: 1
-                      font: font_roboto_condensed_sdf
-                      font_size: 10.5
-                      align: CENTER_RIGHT
-                      anchor:
-                        offset: { x: -1, y: 0 }
-                        fraction: { x: 1.0, y: 0.5 }
-                      scroll_mode: LEFT_TO_RIGHT
-                      scroll_overflow_only: true
-                - type: rectangle
-                  flex_basis: 1
-                  fill: "#222222"
-                  border_width: 0
-                - type: horizontal
-                  flex: 1
-                  elements:
-                    - type: image
-                      flex_basis: 8
-                      image: icon_house
-                    - type: text
-                      id: inside_temperature_text_element
-                      sensor: inside_temperature
-                      format: "%.1f°"
-                      color:
-                        color_map: temp_color_map
-                      flex: 1
-                      font: font_roboto_condensed_sdf
-                      font_size: 10.5
-                      align: CENTER_RIGHT
-                      anchor:
-                        offset: { x: -1, y: 0 }
-                        fraction: { x: 1.0, y: 0.5 }
-                      scroll_mode: LEFT_TO_RIGHT
-                      scroll_overflow_only: true
-          # Air Quality
-          - type: timeout
-            duration: 10s
-            element:
-              type: vertical
-              elements:
-                - type: text
-                  id: air_quality_label_text_element
-                  text_sensor: air_quality_label
-                  font: font_roboto_sdf
-                  font_size: 9
-                  color:
-                    color_map: aq_label_colors
-                  scroll_mode: LEFT_TO_RIGHT
-                  scroll_speed: 20
-                  scroll_overflow_only: true
-                - type: text
-                  id: air_quality_value_text_element
-                  text_sensor: air_quality_value
-                  font: font_roboto_sdf
-                  font_size: 11
-                  color: white
-                  scroll_mode: LEFT_TO_RIGHT
-                  scroll_speed: 20
-                  scroll_overflow_only: true
-          # Pollen
-          - type: timeout
-            duration: 10s
-            element:
-              type: flex
-              direction: column
-              elements:
-                - type: overlay
-                  flex_basis: 10
-                  active_mode: all
-                  elements:
-                    - type: rectangle
-                      fill: "#112407"
-                      border_width: 0
-                    - type: horizontal
-                      elements:
-                        - type: image
-                          flex_basis: 9
-                          image: icon_flower
-                        - type: text
-                          id: pollen_type_text_element
-                          text_sensor: pollen_type
-                          flex: 1
-                          font: font_roboto_condensed_sdf
-                          font_size: 9
-                          weight: 0.06
-                          color: "#eeff41"
-                          scroll_mode: LEFT_TO_RIGHT
-                          scroll_overflow_only: true
-                - type: text
-                  id: pollen_value_text_element
-                  text_sensor: pollen_value
-                  flex: 1
-                  font: font_roboto_condensed_sdf
-                  font_size: 11.5
-                  color: white
-                  scroll_mode: LEFT_TO_RIGHT
-                  scroll_speed: 20
-                  scroll_overflow_only: true
-                - type: rectangle
-                  flex_basis: 2
-                  border_width: 0
-                  fill:
-                    type: sequence
-                    schemes:
-                      - type: gradient
-                        from: "#66bb6a"
-                        to: "#ffeb3b"
-                      - type: gradient
-                        from: "#ffeb3b"
-                        to: "#ff7043"
-          # Sun, Moon, and Wind
-          - type: timeout
-            duration: 10s
-            element:
-              type: custom
-              when: !lambda |-
-                auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
-                return (valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f)
-                    || (valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f)
-                    || (valid(id(wind_direction)) && valid(id(wind_speed)));
-              draw: |-
-                auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
-                const float offset = 3.0f;
-                const float center_x = bounds.x + bounds.w * 0.5f;
-                const float center_y = bounds.y + bounds.h * 0.5f;
-                const float radius = std::min(bounds.w, bounds.h) * 0.5f - offset;
-                const float ring_r = radius + 1.0f;
-                canvas.stroke_circle({center_x, center_y}, ring_r, 1.0f, Color(24, 24, 24));
-                canvas.fill_rect({center_x - 0.5f, center_y - ring_r - 1.0f, 1.0f, 2.0f},
-                                 Color(96, 96, 96));
-                bool has_sun = valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f;
-                bool has_moon = valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f;
-                bool has_wind = valid(id(wind_direction)) && valid(id(wind_speed));
-                // Sun
-                if (has_sun) {
-                  float azimuth = id(sun_azimuth).state - 90.0f;
-                  float elevation = id(sun_elevation).state;
-                  float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
-                  float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
-                  float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
-                  canvas.fill_circle({pos_x, pos_y}, offset, id(yellow_500));
-                  canvas.printf({center_x, center_y + 1.0f},
-                    elements::StrokeFont::instance(),
-                    elements::Align::TOP_CENTER,
-                    {.fill = id(yellow_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
-                    "%.0f°", elevation);
-                }
-                // Moon
-                if (has_moon) {
-                  float azimuth = id(moon_azimuth).state - 90.0f;
-                  float elevation = id(moon_elevation).state;
-                  float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
-                  float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
-                  float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
-                  if (valid(id(moon_illumination))) {
-                    uint8_t value = remap<int, float>(id(moon_illumination).state, 0.0f, 100.0f, 0x00, 0xff);
-                    canvas.fill_circle({pos_x, pos_y}, offset, ESPHSVColor(0x00, 0x00, value).to_rgb());
-                  }
-                  canvas.stroke_circle({pos_x, pos_y}, offset, 1.0f, id(gray_500));
-                  if (!has_sun) {
-                    canvas.printf({center_x, center_y - 1.0f},
+                      all: 1
+                      element:
+                        type: vertical
+                        active_mode: any
+                        gap: 1
+                        elements:
+                          - type: horizontal
+                            active_mode: all
+                            elements:
+                              - type: rectangle
+                                flex_basis: 2
+                                fill: cyan_400
+                                border_width: 0
+                              - type: text
+                                id: dishwasher_status_text_element
+                                text_sensor: dishwasher_status
+                                flex: 1
+                                font: font_roboto_condensed_sdf
+                                font_size: 9.5
+                                color: white
+                                align: CENTER_LEFT
+                                anchor:
+                                  offset: { x: 2, y: 0 }
+                                  fraction: { x: 0.0, y: 0.5 }
+                                scroll_mode: LEFT_TO_RIGHT
+                                scroll_speed: 14
+                                scroll_overflow_only: true
+                          - type: horizontal
+                            active_mode: all
+                            elements:
+                              - type: rectangle
+                                flex_basis: 2
+                                fill: blue_400
+                                border_width: 0
+                              - type: text
+                                id: dishwasher_notification_text_element
+                                text_sensor: dishwasher_notification
+                                flex: 1
+                                font: font_roboto_condensed_sdf
+                                font_size: 9.5
+                                color: light_blue_100
+                                align: CENTER_LEFT
+                                anchor:
+                                  offset: { x: 2, y: 0 }
+                                  fraction: { x: 0.0, y: 0.5 }
+                                scroll_mode: LEFT_TO_RIGHT
+                                scroll_speed: 14
+                                scroll_overflow_only: true
+            # Flight
+            - type: timeout
+              duration: 10s
+              element:
+                type: flex
+                direction: column
+                active_mode: any
+                elements:
+                  - type: overlay
+                    flex_basis: 10
+                    active_mode: all
+                    elements:
+                      - type: rectangle
+                        fill: "#241800"
+                        border_width: 0
+                      - type: horizontal
+                        elements:
+                          - type: image
+                            flex_basis: 8
+                            image: icon_airplane
+                          - type: text
+                            id: flight_current_flight_number_text_element
+                            text_sensor: flight_current_flight_number
+                            flex: 1
+                            font: font_roboto_condensed_sdf
+                            font_size: 8.5
+                            weight: 0.04
+                            color: amber_300
+                            scroll_mode: LEFT_TO_RIGHT
+                            scroll_overflow_only: true
+                  - type: horizontal
+                    flex: 1
+                    active_mode: any
+                    elements:
+                      - type: text
+                        id: flight_current_origin_text_element
+                        text_sensor: flight_current_origin
+                        flex: 1
+                        font: font_roboto_condensed_sdf
+                        font_size: 7
+                        color: white
+                      - type: text
+                        flex_basis: 4
+                        font: stroke
+                        font_size: 6
+                        color: amber_400
+                        lambda: |-
+                          const bool has_orig = id(flight_current_origin).has_state() && !id(flight_current_origin).state.empty();
+                          const bool has_dest = id(flight_current_destination).has_state() && !id(flight_current_destination).state.empty();
+                          return (has_orig || has_dest) ? ">" : "";
+                      - type: text
+                        id: flight_current_destination_text_element
+                        text_sensor: flight_current_destination
+                        flex: 1
+                        font: font_roboto_condensed_sdf
+                        font_size: 7
+                        color: white
+                  - type: overlay
+                    flex_basis: 8
+                    active_mode: all
+                    elements:
+                      - type: rectangle
+                        fill: "#0f1722"
+                        border_width: 0
+                      - type: text
+                        id: flight_current_aircraft_code_text_element
+                        text_sensor: flight_current_aircraft_code
+                        font: stroke
+                        font_size: 6.5
+                        color: blue_gray_200
+            # Temperature
+            - type: timeout
+              id: temperature_element
+              duration: 10s
+              element:
+                type: flex
+                direction: column
+                elements:
+                  - type: horizontal
+                    flex_basis: 15
+                    elements:
+                      - type: image
+                        flex_basis: 8
+                        image: icon_tree
+                      - type: text
+                        id: outside_temperature_text_element
+                        sensor: outside_temperature
+                        format: "%.1f°"
+                        color:
+                          color_map: temp_color_map
+                        flex: 1
+                        font: font_roboto_condensed_sdf
+                        font_size: 10.5
+                        align: CENTER_RIGHT
+                        anchor:
+                          offset: { x: -1, y: 0 }
+                          fraction: { x: 1.0, y: 0.5 }
+                        scroll_mode: LEFT_TO_RIGHT
+                        scroll_overflow_only: true
+                  - type: rectangle
+                    flex_basis: 1
+                    fill: "#222222"
+                    border_width: 0
+                  - type: horizontal
+                    flex: 1
+                    elements:
+                      - type: image
+                        flex_basis: 8
+                        image: icon_house
+                      - type: text
+                        id: inside_temperature_text_element
+                        sensor: inside_temperature
+                        format: "%.1f°"
+                        color:
+                          color_map: temp_color_map
+                        flex: 1
+                        font: font_roboto_condensed_sdf
+                        font_size: 10.5
+                        align: CENTER_RIGHT
+                        anchor:
+                          offset: { x: -1, y: 0 }
+                          fraction: { x: 1.0, y: 0.5 }
+                        scroll_mode: LEFT_TO_RIGHT
+                        scroll_overflow_only: true
+            # Air Quality
+            - type: timeout
+              duration: 10s
+              element:
+                type: vertical
+                elements:
+                  - type: text
+                    id: air_quality_label_text_element
+                    text_sensor: air_quality_label
+                    font: font_roboto_sdf
+                    font_size: 9
+                    color:
+                      color_map: aq_label_colors
+                    scroll_mode: LEFT_TO_RIGHT
+                    scroll_speed: 20
+                    scroll_overflow_only: true
+                  - type: text
+                    id: air_quality_value_text_element
+                    text_sensor: air_quality_value
+                    font: font_roboto_sdf
+                    font_size: 11
+                    color: white
+                    scroll_mode: LEFT_TO_RIGHT
+                    scroll_speed: 20
+                    scroll_overflow_only: true
+            # Pollen
+            - type: timeout
+              duration: 10s
+              element:
+                type: flex
+                direction: column
+                elements:
+                  - type: overlay
+                    flex_basis: 10
+                    active_mode: all
+                    elements:
+                      - type: rectangle
+                        fill: "#112407"
+                        border_width: 0
+                      - type: horizontal
+                        elements:
+                          - type: image
+                            flex_basis: 9
+                            image: icon_flower
+                          - type: text
+                            id: pollen_type_text_element
+                            text_sensor: pollen_type
+                            flex: 1
+                            font: font_roboto_condensed_sdf
+                            font_size: 9
+                            weight: 0.06
+                            color: "#eeff41"
+                            scroll_mode: LEFT_TO_RIGHT
+                            scroll_overflow_only: true
+                  - type: text
+                    id: pollen_value_text_element
+                    text_sensor: pollen_value
+                    flex: 1
+                    font: font_roboto_condensed_sdf
+                    font_size: 11.5
+                    color: white
+                    scroll_mode: LEFT_TO_RIGHT
+                    scroll_speed: 20
+                    scroll_overflow_only: true
+                  - type: rectangle
+                    flex_basis: 2
+                    border_width: 0
+                    fill:
+                      type: sequence
+                      schemes:
+                        - type: gradient
+                          from: "#66bb6a"
+                          to: "#ffeb3b"
+                        - type: gradient
+                          from: "#ffeb3b"
+                          to: "#ff7043"
+            # Sun, Moon, and Wind
+            - type: timeout
+              duration: 10s
+              element:
+                type: custom
+                when: !lambda |-
+                  auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
+                  return (valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f)
+                      || (valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f)
+                      || (valid(id(wind_direction)) && valid(id(wind_speed)));
+                draw: |-
+                  auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
+                  const float offset = 3.0f;
+                  const float center_x = bounds.x + bounds.w * 0.5f;
+                  const float center_y = bounds.y + bounds.h * 0.5f;
+                  const float radius = std::min(bounds.w, bounds.h) * 0.5f - offset;
+                  const float ring_r = radius + 1.0f;
+                  canvas.stroke_circle({center_x, center_y}, ring_r, 1.0f, Color(24, 24, 24));
+                  canvas.fill_rect({center_x - 0.5f, center_y - ring_r - 1.0f, 1.0f, 2.0f},
+                                   Color(96, 96, 96));
+                  bool has_sun = valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f;
+                  bool has_moon = valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f;
+                  bool has_wind = valid(id(wind_direction)) && valid(id(wind_speed));
+                  // Sun
+                  if (has_sun) {
+                    float azimuth = id(sun_azimuth).state - 90.0f;
+                    float elevation = id(sun_elevation).state;
+                    float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
+                    float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
+                    float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
+                    canvas.fill_circle({pos_x, pos_y}, offset, id(yellow_500));
+                    canvas.printf({center_x, center_y + 1.0f},
                       elements::StrokeFont::instance(),
                       elements::Align::TOP_CENTER,
-                      {.fill = id(gray_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
+                      {.fill = id(yellow_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
                       "%.0f°", elevation);
                   }
-                }
-                // Wind
-                if (has_wind) {
-                  for (int i = -1; i <= 1; i++) {
-                    float angle_rad = radians(id(wind_direction).state + 10.0f * i - 90.0f);
-                    float ca = std::cos(angle_rad);
-                    float sa = std::sin(angle_rad);
-                    canvas.stroke_line(
-                        {center_x + (radius - offset) * ca, center_y + (radius - offset) * sa},
-                        {center_x + (radius + offset) * ca, center_y + (radius + offset) * sa},
-                        1.0f, id(light_blue_500));
+                  // Moon
+                  if (has_moon) {
+                    float azimuth = id(moon_azimuth).state - 90.0f;
+                    float elevation = id(moon_elevation).state;
+                    float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
+                    float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
+                    float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
+                    if (valid(id(moon_illumination))) {
+                      uint8_t value = remap<int, float>(id(moon_illumination).state, 0.0f, 100.0f, 0x00, 0xff);
+                      canvas.fill_circle({pos_x, pos_y}, offset, ESPHSVColor(0x00, 0x00, value).to_rgb());
+                    }
+                    canvas.stroke_circle({pos_x, pos_y}, offset, 1.0f, id(gray_500));
+                    if (!has_sun) {
+                      canvas.printf({center_x, center_y - 1.0f},
+                        elements::StrokeFont::instance(),
+                        elements::Align::TOP_CENTER,
+                        {.fill = id(gray_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
+                        "%.0f°", elevation);
+                    }
                   }
-                  canvas.printf({center_x, center_y - offset},
-                      elements::StrokeFont::instance(),
-                      elements::Align::BOTTOM_CENTER,
-                      {.fill = id(light_blue_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
-                      "%.0f", id(wind_speed).state);
-                }
-          # Analog Clock
-          - type: timeout
-            duration: 10s
-            element:
-              type: clock
-              time: current_time
-              minute_markers:
-                color: blue_800
-              hour_markers:
-                color: blue_800
-              quarter_markers:
-                color: blue_800
-              second_hand:
-                color: red_800
-              minute_hand:
-                color: gray_300
-              hour_hand:
-                color: gray_300
-          # Animations
-          - type: timeout
-            duration: 20s
-            on_hide:
-              - elements.next: animation_sequence
-            element:
-              type: random
-              id: animation_sequence
-              elements: !include common/animations.yaml
+                  // Wind
+                  if (has_wind) {
+                    for (int i = -1; i <= 1; i++) {
+                      float angle_rad = radians(id(wind_direction).state + 10.0f * i - 90.0f);
+                      float ca = std::cos(angle_rad);
+                      float sa = std::sin(angle_rad);
+                      canvas.stroke_line(
+                          {center_x + (radius - offset) * ca, center_y + (radius - offset) * sa},
+                          {center_x + (radius + offset) * ca, center_y + (radius + offset) * sa},
+                          1.0f, id(light_blue_500));
+                    }
+                    canvas.printf({center_x, center_y - offset},
+                        elements::StrokeFont::instance(),
+                        elements::Align::BOTTOM_CENTER,
+                        {.fill = id(light_blue_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
+                        "%.0f", id(wind_speed).state);
+                  }
+            # Analog Clock
+            - type: timeout
+              duration: 10s
+              element:
+                type: clock
+                time: current_time
+                minute_markers:
+                  color: blue_800
+                hour_markers:
+                  color: blue_800
+                quarter_markers:
+                  color: blue_800
+                second_hand:
+                  color: red_800
+                minute_hand:
+                  color: gray_300
+                hour_hand:
+                  color: gray_300
+            # Animations
+            - type: timeout
+              duration: 20s
+              on_hide:
+                - elements.next: animation_sequence
+              element:
+                type: random
+                id: animation_sequence
+                elements: !include common/animations.yaml

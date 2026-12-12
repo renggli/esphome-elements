@@ -331,6 +331,7 @@ def _scheme_config_to_sampler(config):
 # ---------------------------------------------------------------------------
 
 ColorScheme = shared.elements_ns.class_("ColorScheme")
+LinearLut = shared.elements_ns.struct("LinearLut")
 
 
 # ---------------------------------------------------------------------------
@@ -558,3 +559,47 @@ async def color_scheme_to_code(config):
     sampler = _scheme_config_to_sampler(config)
     scheme_data = _compute_sampled_data(sampler, steps)
     return _emit_color_scheme_from_data(scheme_data)
+
+
+def linear_lut_to_code(gamma: float):
+    """Return a pointer expression to a Flash-resident LinearLut for `gamma`.
+
+    Reuses `LinearLut::srgb_2_2()` for the default 2.2 gamma (0 bytes extra
+    Flash/RAM) and emits a deduplicated `static const LinearLut` otherwise.
+    """
+    safe_g = max(0.1, float(gamma))
+    if abs(safe_g - 2.2) < 1e-4:
+        return cg.RawExpression("&elements::LinearLut::srgb_2_2()")
+
+    cache_key = round(safe_g, 4)
+    cache = core.CORE.data.setdefault("elements_linear_luts", {})
+    if cache_key in cache:
+        return cache[cache_key]
+
+    inv_g = 1.0 / safe_g
+    to_linear = [int(round((i / 255.0) ** safe_g * 65535.0)) for i in range(256)]
+    to_linear[0] = 0
+    to_linear[255] = 65535
+    to_srgb_low = [
+        max(0, min(255, int(round((i / 65535.0) ** inv_g * 255.0))))
+        for i in range(256)
+    ]
+    to_srgb_low[0] = 0
+    to_srgb_high = [
+        max(0, min(255, int(round(((i * 64 + 32) / 65535.0) ** inv_g * 255.0))))
+        for i in range(1024)
+    ]
+    to_srgb_high[1023] = 255
+
+    lut_name = f"elements_linear_lut_{len(cache) + 1}"
+    cg.add_global(
+        cg.RawStatement(
+            f"static const elements::LinearLut {lut_name} = {{"
+            f"{{{', '.join(str(v) for v in to_linear)}}}, "
+            f"{{{', '.join(str(v) for v in to_srgb_low)}}}, "
+            f"{{{', '.join(str(v) for v in to_srgb_high)}}}}};"
+        )
+    )
+    expr = cg.RawExpression(f"&{lut_name}")
+    cache[cache_key] = expr
+    return expr

@@ -3,8 +3,9 @@ import unittest
 import esphome.automation as automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import display
-from esphome.core import CORE, ID
+from esphome.components import display, light, sensor
+from esphome.core import CORE, ID, Lambda
+import esphome.final_validate as fv
 
 import test_helpers
 import elements
@@ -153,3 +154,117 @@ class ComponentTests(unittest.TestCase):
                     "element": {"type": "custom", "id": "root_el"},
                 }
             )
+
+    def test_direct_light_output_and_final_validate(self):
+        test_helpers.reset_core()
+        light_id = test_helpers.register_var("led_grid", light.AddressableLightState)
+        disp_id = test_helpers.register_var("led_display", display.Display)
+        sens_id = test_helpers.register_var("illuminance", sensor.Sensor)
+
+        # Mutually exclusive display: and light:
+        with self.assertRaises(cv.Invalid):
+            component.ELEMENT_COMPONENT_SCHEMA(
+                {
+                    "id": "both_comp",
+                    "display": str(disp_id),
+                    "light": {
+                        "id": str(light_id),
+                        "width": 32,
+                        "height": 32,
+                    },
+                    "element": {"type": "custom", "id": "root_el"},
+                }
+            )
+
+        cfg = component.ELEMENT_COMPONENT_SCHEMA(
+            {
+                "id": "light_comp",
+                "light": {
+                    "id": str(light_id),
+                    "width": 32,
+                    "height": 16,
+                    "update_interval": "25ms",
+                    "pixel_mapper": Lambda("return y * 32 + x;"),
+                    "dither": "temporal",
+                    "color_balance": ["100%", "90%", "80%"],
+                    "gamma": 2.4,
+                    "brightness": {
+                        "sensor": str(sens_id),
+                        "curve": [[0, 0.08], [600, 0.65]],
+                        "smoothing": {"mode": "exponential", "duration": "1500ms"},
+                    },
+                },
+                "element": {"type": "custom", "id": "light_root"},
+            }
+        )
+        CORE.component_ids.add(str(cfg["id"]))
+        _, main_cpp, global_cpp = test_helpers.run_to_code(
+            component.element_component_to_code(cfg)
+        )
+        self.assertIn("light_comp->set_light(led_grid)", main_cpp)
+        self.assertIn("light_comp->set_light_dimensions(32, 16)", main_cpp)
+        self.assertIn("light_comp->set_update_interval(25)", main_cpp)
+        self.assertIn("light_comp->set_pixel_mapper(", main_cpp)
+        self.assertIn("light_comp->set_dither_mode(elements::DitherMode::TEMPORAL)", main_cpp)
+        self.assertIn("light_comp->set_color_balance(1.0f, 0.9f, 0.8f)", main_cpp)
+        self.assertIn("light_comp->set_linear_lut(&elements_linear_lut_1)", main_cpp)
+        self.assertIn("light_comp->set_brightness_fn(", main_cpp)
+        self.assertIn("light_comp->set_brightness_curve(", main_cpp)
+        self.assertIn("light_comp->set_brightness_smoothing(", main_cpp)
+        self.assertIn("static const elements::LinearLut elements_linear_lut_1", global_cpp)
+
+        # FINAL_VALIDATE_SCHEMA rejects forbidden light settings.
+        good_light = {
+            "id": light_id,
+            "gamma_correct": 1.0,
+            "default_transition_length": cv.positive_time_period_milliseconds("0s"),
+        }
+        good_fconf = {"light": [good_light]}
+        token = fv.full_config.set(good_fconf)
+        try:
+            elements.FINAL_VALIDATE_SCHEMA([cfg])
+        finally:
+            fv.full_config.reset(token)
+
+        for bad_override, msg_fragment in [
+            ({"power_estimation": {"max_current_ma": 1000}}, "power_estimation"),
+            ({"color_correct": [0.5, 0.5, 0.5]}, "color_correct"),
+            ({"gamma_correct": 2.8}, "gamma_correct: 1.0"),
+            (
+                {"default_transition_length": cv.positive_time_period_milliseconds("1s")},
+                "default_transition_length: 0s",
+            ),
+        ]:
+            bad_fconf = {"light": [{**good_light, **bad_override}]}
+            tok = fv.full_config.set(bad_fconf)
+            try:
+                with self.assertRaises(cv.FinalExternalInvalid) as ctx:
+                    elements.FINAL_VALIDATE_SCHEMA([cfg])
+                self.assertIn(msg_fragment, str(ctx.exception))
+            finally:
+                fv.full_config.reset(tok)
+
+        # Display mode warns/rejects gamma_correct != 2.2 on backing addressable_light.
+        disp_entry = component.ELEMENT_COMPONENT_SCHEMA(
+            {
+                "id": "disp_comp",
+                "display": str(disp_id),
+                "element": {"type": "custom", "id": "disp_root"},
+            }
+        )
+        disp_fconf = {
+            "display": [
+                {
+                    "id": disp_id,
+                    "platform": "addressable_light",
+                    "addressable_light_id": light_id,
+                }
+            ],
+            "light": [{"id": light_id, "gamma_correct": 2.8}],
+        }
+        tok = fv.full_config.set(disp_fconf)
+        try:
+            with self.assertRaises(cv.FinalExternalInvalid):
+                elements.FINAL_VALIDATE_SCHEMA([disp_entry])
+        finally:
+            fv.full_config.reset(tok)

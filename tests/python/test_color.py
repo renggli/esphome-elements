@@ -274,3 +274,16 @@ class ColorTests(unittest.TestCase):
         self.assertEqual(str(v_ext1), str(v_ext2))
         self.assertIn("ColorScheme(&ext_color, 1)", cpp_ext1)
         self.assertEqual(cpp_ext1, cpp_ext2)
+
+    def test_linear_lut_to_code_reuse_and_custom_gamma(self):
+        test_helpers.reset_core()
+        lut_default = color.linear_lut_to_code(2.2)
+        self.assertEqual(str(lut_default), "&elements::LinearLut::srgb_2_2()")
+        self.assertEqual(str(CORE.cpp_global_section).strip(), "")
+
+        lut_custom_1 = color.linear_lut_to_code(2.8)
+        lut_custom_2 = color.linear_lut_to_code(2.8)
+        self.assertEqual(str(lut_custom_1), str(lut_custom_2))
+        global_cpp = str(CORE.cpp_global_section)
+        self.assertEqual(global_cpp.count("static const elements::LinearLut"), 1)
+        self.assertIn("elements_linear_lut_1", global_cpp)

@@ -6,16 +6,16 @@ ESPHome Elements is a display and procedural graphics engine for ESPHome. It let
 
 The component (under `components/elements/`) splits work between build time in Python and runtime in C++. Performing heavy validation and precomputation on the host keeps startup instant and minimizes SRAM usage on constrained ESP32 microcontrollers.
 
-At build time, Python validates the recursive YAML schema, enforces finite bounds and Flash table limits, bakes color palettes and FreeType SDF glyph atlases into constant Flash tables, exports 3D polyhedral meshes, emits the C++ element tree, and wires up deferred automations. At runtime, `ElementComponent` drives that tree, renders the active branch into an internal offscreen `Surface` through `Canvas`, flushes the completed frame once to ESPHome's `display::Display`, and optionally streams changed RGB565 frames to a live browser preview.
+At build time, Python validates the recursive YAML schema, enforces finite bounds and Flash table limits, bakes color palettes and FreeType SDF glyph atlases into constant Flash tables, exports 3D polyhedral meshes, emits the C++ element tree, and wires up deferred automations. At runtime, `ElementComponent` drives that tree, renders the active branch into an internal offscreen `Surface` through `Canvas`, flushes the completed frame once to either an `AddressableLightState` (`elements.light:` with single-pass linear gain + 4-frame temporal Bayer dithering and zero dark-pixel clamping) or ESPHome's `display::Display`, and optionally streams changed RGB565 frames to a live browser preview.
 
 ```mermaid
 flowchart LR
     YAML["YAML Config"] --> Build["Build-Time Validation & Codegen"]
-    Build --> Flash["Flash Tables (ColorScheme, SdfFont, 3D Meshes)"]
+    Build --> Flash["Flash Tables (ColorScheme, LinearLut, SdfFont, 3D Meshes)"]
     Build --> Tree["Runtime Element Tree"]
     Flash --> Tree
     Loop["ESPHome Main Loop"] --> Tree
-    Render["Canvas + Surface + SurfacePool"] --> Flush["Display::flush_to()"]
+    Render["Canvas + Surface + SurfacePool"] --> Flush["AddressableLight (Dither) / Display"]
     Render --> Web["Web Preview (/preview, /stream)"]
     Tree --> Render
 ```
@@ -24,7 +24,7 @@ Five principles guide the design:
 
 1. **Uniform element tree**: Text, images, shapes, analog clock, weather icons, 26 animations, containers, selectors, and delegates all implement the same `Element` interface and compose arbitrarily.
 2. **Layout-free children**: Containers and padding delegates pass a continuous bounding rectangle (`Rect<float>`) down to children via `Canvas`, so any element behaves identically full-screen or nested inside a split pane.
-3. **Single offscreen render target (`Surface` + `Canvas`)**: Elements never talk directly to `display::Display` (or `esphome::font::Font::print`). Everything renders through `Canvas` into an adaptive offscreen `Surface`, then flushes once per frame.
+3. **Single offscreen render target (`Surface` + `Canvas`)**: Elements never talk directly to `display::Display`, `light::AddressableLight`, or `esphome::font::Font::print`. Everything renders through `Canvas` into an adaptive offscreen `Surface`, then flushes once per frame (single-pass linear gain + optional 4-frame temporal Bayer dithering directly via `set_raw()` in `light:` mode, or `Surface::flush_to()` in `display:` mode).
 4. **Analytic SDF & linear-light blending**: Vector shapes, outlines, strokes, and scalable typography evaluate signed distance fields paired with 16-bit linear-light gamma correction so curved edges and thin strokes stay crisp and free of dark fringes even at `32x32`.
 5. **Flash over heap & zero idle cost**: Color LUTs, 3D geometry, stroke fonts, and FreeType SDF atlases reside in Flash. Optional compositing layers and screen transitions allocate zero heap memory until configured and active, releasing scratch buffers in `on_hide()`.
 

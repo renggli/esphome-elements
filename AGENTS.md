@@ -34,7 +34,7 @@ Authoritative guide for coding agents working in this repository. Keep documenta
   12. `component.h` (`PowerState`, `ElementComponent`) → `element.h` → concrete elements (`*_element.h`, `animation_*.h`)
 - **Include & import hygiene**:
   - Do not add redundant transitive `#include`s (elements inheriting `element.h` already get `canvas.h`, `font.h`, `sdf.h`, `color.h`, `geometry.h`, and `mutex.h`).
-  - Keep `esphome/components/display/display.h` out of headers when forward declarations suffice (include it only in `.cpp` files like `component.cpp`, `canvas.cpp`, `web_server.cpp`).
+  - Keep `esphome/components/display/display.h` and `esphome/components/light/addressable_light.h` out of public headers when forward declarations suffice (include them only in `.cpp` files like `component.cpp`, `canvas.cpp`, `web_server.cpp`).
   - Keep single-element SDF shapes inside that element's `.cpp` anonymous namespace rather than `sdf.h`.
   - Remove unused Python imports cleanly.
 
@@ -45,7 +45,7 @@ When implementing or modifying elements, animations, typography, or transitions,
 ### 1. Never Access `display::Display` Inside Elements
 
 - Elements override `void draw(Canvas& canvas, const Rect<float>& bounds, const FrameContext& ctx)` (`animation_element` subclasses override `draw(Canvas&, const Rect<float>&, float time, const FrameContext&)`).
-- Never call `display::Display` methods or `esphome::font::Font::print` inside elements. `ElementComponent` owns the single target `Surface` (`RGB888` for `<= 4096` px, `RGB565` for larger LCDs) and calls `Surface::flush_to(display)` once per frame.
+- Never call `display::Display`, `light::AddressableLight`, or `esphome::font::Font::print` methods inside elements. `ElementComponent` owns the single target `Surface` (`RGB888` for `<= 4096` px or direct `light:` grids, `RGB565` for larger LCDs) and either flushes directly to `AddressableLight` (single-pass `LinearLut` + `brightness` + `color_balance` + temporal Bayer dithering via `set_raw()`) or calls `Surface::flush_to(display)` once per frame.
 
 ### 2. Coordinates, Visibility, Clipping & Transforms
 

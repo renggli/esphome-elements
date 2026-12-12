@@ -19,129 +19,128 @@ globals:
     initial_value: "0"
 
 elements:
-  id: elements_display
-  display: led_display
-  sdf_fonts: !include common/fonts.yaml
-  element:
-    # Full-screen 2x2 blend showcase over animated wave background
-    type: overlay
-    id: blend_stage
-    elements:
-      # Layer 0: warm animated wave background
-      - type: wave_animation
-        speed: 0.4
-        color_scheme:
-          type: gradient
-          from: "#3e1000"
-          to: "#ff8f00"
+  - id: !extend elements_display
+    sdf_fonts: !include common/fonts.yaml
+    element:
+      # Full-screen 2x2 blend showcase over animated wave background
+      type: overlay
+      id: blend_stage
+      elements:
+        # Layer 0: warm animated wave background
+        - type: wave_animation
+          speed: 0.4
+          color_scheme:
+            type: gradient
+            from: "#3e1000"
+            to: "#ff8f00"
 
-      # Layer 1 (top half): blended rotating cube (top-left) and inset gradient rectangle (top-right)
-      - type: padding
-        bottom: 16
-        blend_mode: normal
-        alpha: 0.0
-        element:
-          type: horizontal
-          elements:
-            - type: solid_animation
-              flex: 1
-              shape: cube
-              mode: solid
-              speed: 1.0
-              color_scheme:
-                type: gradient
-                from: "#002080"
-                to: "#00e5ff"
-            - type: padding
-              flex: 1
-              all: 2
-              element:
-                type: rectangle
-                border_radius: 3
-                border:
-                  type: static
-                  color: "#ffffff"
-                fill_direction: diagonal
-                fill:
-                  type: sequence
-                  schemes:
-                    - type: gradient
-                      from: "#001030"
-                      to: "#00e5ff"
-                    - type: gradient
-                      from: "#00e5ff"
-                      to: "#ffffff"
-
-      # Layer 2 (bottom half, unblended): canonical BlendMode name (row 1) and live alpha (row 2)
-      - type: padding
-        top: 16
-        element:
-          type: vertical
-          elements:
-            - type: sequence
-              flex: 1
-              id: primary_elements
-              on_change:
-                - lambda: |-
-                    static constexpr elements::BlendMode kModes[] = {
-                        elements::BlendMode::NORMAL,
-                        elements::BlendMode::ADD,
-                        elements::BlendMode::SCREEN,
-                        elements::BlendMode::MULTIPLY,
-                        elements::BlendMode::LIGHTEN,
-                        elements::BlendMode::DARKEN,
-                    };
-                    if (to_index >= 0 && to_index < 6) {
-                      id(blend_stage).set_blend_mode(1, kModes[to_index]);
-                    }
-                    id(blend_start_ms) = millis();
-              elements:
-                - type: timeout
-                  duration: 10s
-                  element: &hud_label
-                    type: text
-                    font: font_roboto_sdf
-                    font_size: 7.5
-                    outline_color: "#000000"
-                    outline_width: 0.6
-                    scroll_mode: LEFT_TO_RIGHT
-                    scroll_overflow_only: true
+        # Layer 1 (top half): blended rotating cube (top-left) and inset gradient rectangle (top-right)
+        - type: padding
+          bottom: 16
+          blend_mode: normal
+          alpha: 0.0
+          element:
+            type: horizontal
+            elements:
+              - type: solid_animation
+                flex: 1
+                shape: cube
+                mode: solid
+                speed: 1.0
+                color_scheme:
+                  type: gradient
+                  from: "#002080"
+                  to: "#00e5ff"
+              - type: padding
+                flex: 1
+                all: 2
+                element:
+                  type: rectangle
+                  border_radius: 3
+                  border:
+                    type: static
                     color: "#ffffff"
-                    text: "NORMAL"
-                - type: timeout
-                  duration: 10s
-                  element: { <<: *hud_label, text: "ADD" }
-                - type: timeout
-                  duration: 10s
-                  element: { <<: *hud_label, text: "SCREEN" }
-                - type: timeout
-                  duration: 10s
-                  element: { <<: *hud_label, letter_spacing: -0.5, text: "MULTIPLY" }
-                - type: timeout
-                  duration: 10s
-                  element: { <<: *hud_label, text: "LIGHTEN" }
-                - type: timeout
-                  duration: 10s
-                  element: { <<: *hud_label, text: "DARKEN" }
+                  fill_direction: diagonal
+                  fill:
+                    type: sequence
+                    schemes:
+                      - type: gradient
+                        from: "#001030"
+                        to: "#00e5ff"
+                      - type: gradient
+                        from: "#00e5ff"
+                        to: "#ffffff"
 
-            - type: text
-              flex: 1
-              font: font_roboto_sdf
-              font_size: 7.5
-              outline_color: "#000000"
-              outline_width: 0.6
-              color: "#ffffff"
-              lambda: |-
-                uint32_t elapsed = (millis() - id(blend_start_ms)) % 10000;
-                float alpha = 0.0f;
-                if (elapsed < 1000) {
-                  alpha = 0.0f;
-                } else if (elapsed < 4000) {
-                  alpha = (elapsed - 1000) / 3000.0f;
-                } else if (elapsed < 6000) {
-                  alpha = 1.0f;
-                } else if (elapsed < 9000) {
-                  alpha = 1.0f - (elapsed - 6000) / 3000.0f;
-                }
-                id(blend_stage).set_alpha(1, alpha);
-                return str_snprintf("%.0f%%", 8, alpha * 100.0f);
+        # Layer 2 (bottom half, unblended): canonical BlendMode name (row 1) and live alpha (row 2)
+        - type: padding
+          top: 16
+          element:
+            type: vertical
+            elements:
+              - type: sequence
+                flex: 1
+                id: primary_elements
+                on_change:
+                  - lambda: |-
+                      static constexpr elements::BlendMode kModes[] = {
+                          elements::BlendMode::NORMAL,
+                          elements::BlendMode::ADD,
+                          elements::BlendMode::SCREEN,
+                          elements::BlendMode::MULTIPLY,
+                          elements::BlendMode::LIGHTEN,
+                          elements::BlendMode::DARKEN,
+                      };
+                      if (to_index >= 0 && to_index < 6) {
+                        id(blend_stage).set_blend_mode(1, kModes[to_index]);
+                      }
+                      id(blend_start_ms) = millis();
+                elements:
+                  - type: timeout
+                    duration: 10s
+                    element: &hud_label
+                      type: text
+                      font: font_roboto_sdf
+                      font_size: 7.5
+                      outline_color: "#000000"
+                      outline_width: 0.6
+                      scroll_mode: LEFT_TO_RIGHT
+                      scroll_overflow_only: true
+                      color: "#ffffff"
+                      text: "NORMAL"
+                  - type: timeout
+                    duration: 10s
+                    element: { <<: *hud_label, text: "ADD" }
+                  - type: timeout
+                    duration: 10s
+                    element: { <<: *hud_label, text: "SCREEN" }
+                  - type: timeout
+                    duration: 10s
+                    element: { <<: *hud_label, letter_spacing: -0.5, text: "MULTIPLY" }
+                  - type: timeout
+                    duration: 10s
+                    element: { <<: *hud_label, text: "LIGHTEN" }
+                  - type: timeout
+                    duration: 10s
+                    element: { <<: *hud_label, text: "DARKEN" }
+
+              - type: text
+                flex: 1
+                font: font_roboto_sdf
+                font_size: 7.5
+                outline_color: "#000000"
+                outline_width: 0.6
+                color: "#ffffff"
+                lambda: |-
+                  uint32_t elapsed = (millis() - id(blend_start_ms)) % 10000;
+                  float alpha = 0.0f;
+                  if (elapsed < 1000) {
+                    alpha = 0.0f;
+                  } else if (elapsed < 4000) {
+                    alpha = (elapsed - 1000) / 3000.0f;
+                  } else if (elapsed < 6000) {
+                    alpha = 1.0f;
+                  } else if (elapsed < 9000) {
+                    alpha = 1.0f - (elapsed - 6000) / 3000.0f;
+                  }
+                  id(blend_stage).set_alpha(1, alpha);
+                  return str_snprintf("%.0f%%", 8, alpha * 100.0f);

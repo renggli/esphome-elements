@@ -23,30 +23,41 @@ Next, define an [Addressable Light Component](https://esphome.io/components/ligh
 
 ```yaml
 light:
-  # configuration of addressable light component
+  # configuration of addressable light component (raw linear pass handled by elements)
   - id: led_light
-    ...
-
-display:
-  # configuration of addressable light display
-  - platform: addressable_light
-    id: led_display
-    addressable_light_id: led_light
+    gamma_correct: 1.0
+    default_transition_length: 0s
     ...
 ```
 
-Finally, define the `elements` configuration block. This is where you'll bring your display to life. Here's an example showing a default animation of the [custom element](#custom-element):
+Finally, define the `elements` configuration block. Direct `light:` output renders in a single linear-light pass with temporal dithering directly to the LEDs (avoiding double gamma mapping and ESPHome's fade/dark-pixel-clamp interference); `display:` remains supported for LCD panels and display buffers. Here's an example showing a default animation of the [custom element](#custom-element):
 
 ```yaml
 elements:
   id: elements_display
-  display: led_display
+  light:
+    id: led_light
+    width: 32
+    height: 32
+    update_interval: 20ms
+    dither: temporal
+    brightness: 0.5
   element:
     type: custom
 ```
 
 The `elements` component also supports:
 
+- **display** (Optional, ID): Target `display::Display` component (mutually exclusive with `light`). If an `addressable_light` display is used, set `gamma_correct: 2.2` on the underlying `light` so linear blending matches display gamma.
+- **light** (Optional, block): Direct `AddressableLightState` output (mutually exclusive with `display`). Enforces `gamma_correct: 1.0`, `default_transition_length: 0s`, no `color_correct`, and no `power_estimation` on the referenced light via final validation:
+  - **id** (Required, ID): `AddressableLightState` ID.
+  - **width** / **height** (Required, int): Grid dimensions in pixels.
+  - **update_interval** (Optional, time): Target refresh cadence (default `20ms`).
+  - **pixel_mapper** (Optional, lambda): Maps `(int x, int y)` to linear LED strip index.
+  - **dither** (Optional, enum): `temporal` (default, 4-frame spatial/temporal Bayer dithering) or `none`.
+  - **color_balance** (Optional, list of 3 percentages): Per-channel `[R, G, B]` white balance applied once in linear light (default `[100%, 100%, 100%]`).
+  - **brightness** (Optional, float / percentage / FloatBinding): Master brightness (`0.0..1.0`, default `0.5`) or dynamic `sensor`/`lambda` binding with optional `curve` and `smoothing`. Combined with runtime `id(comp).set_brightness_scale(scale)`.
+  - **gamma** (Optional, float `0.5..4.0`): Shared Flash `LinearLut` gamma used for both `Canvas` anti-aliasing and LED output (default `2.2`).
 - **enabled** (Optional, boolean): Whether the element tree updates and draws on startup (default `true`).
 - **enable_transition** (Optional, TransitionType): Visual transition played when enabling the component (from black to the active root element; default `NONE`). See [Select transitions](#select-transitions) for all supported effects.
 - **disable_transition** (Optional, TransitionType): Visual transition played when disabling the component (from the active root element to black). Defaults to the spatial/directional inverse of `enable_transition` (for example `iris_out` → `iris_in`, `slide_left` → `slide_right`).

@@ -1,11 +1,21 @@
 import esphome.automation as automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.const import CONF_ID
-from esphome.components import display
+from esphome.components import display, light
+import esphome.config_validation as cv
+from esphome.const import (
+    CONF_BRIGHTNESS,
+    CONF_HEIGHT,
+    CONF_ID,
+    CONF_LIGHT,
+    CONF_PIXEL_MAPPER,
+    CONF_UPDATE_INTERVAL,
+    CONF_WIDTH,
+)
 
 from . import (
     binding,
+    color,
     element_registry,
     font as elements_font,
     shared,
@@ -22,34 +32,82 @@ CONF_DISABLE_TRANSITION = "disable_transition"
 CONF_TRANSITION = "transition"
 CONF_TRANSITION_DURATION = "transition_duration"
 CONF_TRANSITION_EASING = "transition_easing"
+CONF_DITHER = "dither"
+CONF_COLOR_BALANCE = "color_balance"
+CONF_GAMMA = "gamma"
+
+DitherMode = shared.elements_ns.enum("DitherMode", is_class=True)
+DITHER_MODE = {
+    "NONE": DitherMode.NONE,
+    "TEMPORAL": DitherMode.TEMPORAL,
+}
+
+
+def _validate_brightness(value):
+    if not isinstance(value, dict):
+        return {binding.CONF_VALUE: float(cv.percentage(value))}
+    if binding.CONF_VALUE in value:
+        updated = dict(value)
+        updated[binding.CONF_VALUE] = float(cv.percentage(value[binding.CONF_VALUE]))
+        return binding.FLOAT_BINDING_SCHEMA(updated)
+    return binding.FLOAT_BINDING_SCHEMA(value)
+
+
+LIGHT_OUTPUT_SCHEMA = cv.Schema(
+    {
+        cv.Required(CONF_ID): cv.use_id(light.AddressableLightState),
+        cv.Required(CONF_WIDTH): cv.positive_int,
+        cv.Required(CONF_HEIGHT): cv.positive_int,
+        cv.Optional(
+            CONF_UPDATE_INTERVAL, default="20ms"
+        ): cv.positive_time_period_milliseconds,
+        cv.Optional(CONF_PIXEL_MAPPER): cv.returning_lambda,
+        cv.Optional(CONF_DITHER, default="TEMPORAL"): cv.enum(
+            DITHER_MODE, upper=True
+        ),
+        cv.Optional(CONF_COLOR_BALANCE, default=[1.0, 1.0, 1.0]): cv.All(
+            cv.ensure_list(cv.percentage), cv.Length(min=3, max=3)
+        ),
+        cv.Optional(CONF_BRIGHTNESS, default=0.5): _validate_brightness,
+        cv.Optional(CONF_GAMMA, default=2.2): shared.finite_float_range(
+            min=0.5, max=4.0
+        ),
+    }
+)
 
 # Element Component
 
 ElementComponent = shared.elements_ns.class_("ElementComponent", cg.Component)
 
-ELEMENT_COMPONENT_SCHEMA = cv.COMPONENT_SCHEMA.extend(
-    {
-        cv.GenerateID(): cv.declare_id(ElementComponent),
-        cv.Optional(CONF_DISPLAY): cv.use_id(display.Display),
-        cv.Optional(CONF_ENABLED, default=True): cv.boolean,
-        cv.Optional(
-            CONF_ENABLE_TRANSITION, default="NONE"
-        ): transition.TRANSITION_TYPE_VALIDATOR,
-        cv.Optional(CONF_DISABLE_TRANSITION): transition.TRANSITION_TYPE_VALIDATOR,
-        cv.Optional(
-            CONF_TRANSITION_DURATION, default="300ms"
-        ): cv.positive_time_period_milliseconds,
-        cv.Optional(
-            CONF_TRANSITION_EASING, default="EASE_IN_OUT"
-        ): transition.TRANSITION_EASING_VALIDATOR,
-        cv.Optional(CONF_SDF_FONTS, default=[]): cv.ensure_list(
-            elements_font.SDF_FONT_SCHEMA
-        ),
-        cv.Optional(CONF_COLOR_MAPS, default=[]): cv.ensure_list(
-            binding.COLOR_MAP_SCHEMA
-        ),
-        cv.Required(CONF_ELEMENT): element_registry.TYPED_ELEMENT_SCHEMA,
-    }
+ELEMENT_COMPONENT_SCHEMA = cv.All(
+    cv.COMPONENT_SCHEMA.extend(
+        {
+            cv.GenerateID(): cv.declare_id(ElementComponent),
+            cv.Optional(CONF_DISPLAY): cv.use_id(display.Display),
+            cv.Optional(CONF_LIGHT): LIGHT_OUTPUT_SCHEMA,
+            cv.Optional(CONF_ENABLED, default=True): cv.boolean,
+            cv.Optional(
+                CONF_ENABLE_TRANSITION, default="NONE"
+            ): transition.TRANSITION_TYPE_VALIDATOR,
+            cv.Optional(
+                CONF_DISABLE_TRANSITION
+            ): transition.TRANSITION_TYPE_VALIDATOR,
+            cv.Optional(
+                CONF_TRANSITION_DURATION, default="300ms"
+            ): cv.positive_time_period_milliseconds,
+            cv.Optional(
+                CONF_TRANSITION_EASING, default="EASE_IN_OUT"
+            ): transition.TRANSITION_EASING_VALIDATOR,
+            cv.Optional(CONF_SDF_FONTS, default=[]): cv.ensure_list(
+                elements_font.SDF_FONT_SCHEMA
+            ),
+            cv.Optional(CONF_COLOR_MAPS, default=[]): cv.ensure_list(
+                binding.COLOR_MAP_SCHEMA
+            ),
+            cv.Required(CONF_ELEMENT): element_registry.TYPED_ELEMENT_SCHEMA,
+        }
+    ),
+    cv.has_at_most_one_key(CONF_DISPLAY, CONF_LIGHT),
 )
 
 
@@ -64,6 +122,35 @@ async def element_component_to_code(config):
     if conf := config.get(CONF_DISPLAY):
         value = await cg.get_variable(conf)
         cg.add(var.set_display(value))
+    if light_cfg := config.get(CONF_LIGHT):
+        light_var = await cg.get_variable(light_cfg[CONF_ID])
+        cg.add(var.set_light(light_var))
+        cg.add(
+            var.set_light_dimensions(
+                light_cfg[CONF_WIDTH], light_cfg[CONF_HEIGHT]
+            )
+        )
+        cg.add(var.set_update_interval(light_cfg[CONF_UPDATE_INTERVAL]))
+        if pixel_mapper := light_cfg.get(CONF_PIXEL_MAPPER):
+            mapper_lam = await cg.process_lambda(
+                pixel_mapper,
+                [(cg.int_, "x"), (cg.int_, "y")],
+                return_type=cg.int_,
+            )
+            cg.add(var.set_pixel_mapper(mapper_lam))
+        cg.add(var.set_dither_mode(light_cfg[CONF_DITHER]))
+        bal = light_cfg[CONF_COLOR_BALANCE]
+        cg.add(
+            var.set_color_balance(float(bal[0]), float(bal[1]), float(bal[2]))
+        )
+        cg.add(var.set_linear_lut(color.linear_lut_to_code(light_cfg[CONF_GAMMA])))
+        await binding.apply_float_binding(
+            light_cfg[CONF_BRIGHTNESS],
+            var.set_brightness,
+            var.set_brightness_fn,
+            var.set_brightness_curve,
+            var.set_brightness_smoothing,
+        )
     cg.add(var.set_transition_duration(config[CONF_TRANSITION_DURATION]))
     cg.add(var.set_transition_easing(config[CONF_TRANSITION_EASING]))
     cg.add(var.set_enable_transition(config[CONF_ENABLE_TRANSITION]))

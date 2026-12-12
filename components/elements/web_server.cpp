@@ -755,15 +755,10 @@ void ElementComponentHandler::handle_stream_request_(
     return;
   }
 
-  display::Display* display_component = component_->get_display();
-  const uint16_t width =
-      display_component != nullptr
-          ? static_cast<uint16_t>(display_component->get_width())
-          : 0;
-  const uint16_t height =
-      display_component != nullptr
-          ? static_cast<uint16_t>(display_component->get_height())
-          : 0;
+  const int cw = component_->get_width();
+  const int ch = component_->get_height();
+  const uint16_t width = cw > 0 ? static_cast<uint16_t>(cw) : 0;
+  const uint16_t height = ch > 0 ? static_cast<uint16_t>(ch) : 0;
 
   httpd_req_t* req = *request;
   httpd_resp_set_status(req, HTTPD_200);
@@ -819,11 +814,8 @@ void ElementComponentHandler::handle_stream_request_(
   uint32_t fps = DEFAULT_STREAM_FPS;
   if (!parse_fps_param(request, fps)) return;
 
-  display::Display* display_component = component_->get_display();
-  const int width =
-      display_component != nullptr ? display_component->get_width() : 0;
-  const int height =
-      display_component != nullptr ? display_component->get_height() : 0;
+  const int width = component_->get_width();
+  const int height = component_->get_height();
   if (width <= 0 || height <= 0) {
     request->send(400, "text/plain", "Invalid display dimensions.");
     return;

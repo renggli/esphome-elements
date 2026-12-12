@@ -127,3 +127,46 @@ class ContainerElementTests(unittest.TestCase):
         _, v_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(v_cfg, comp, parent))
         self.assertIn("FlexDirection::COLUMN", v_cpp)
         self.assertIn("set_collapse_inactive(false)", v_cpp)
+
+    def test_overlay_placement_schema_and_to_code(self):
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "overlay",
+                "id": "ov_place",
+                "elements": [
+                    _custom_child("base"),
+                    {
+                        "type": "rectangle",
+                        "id": "pip",
+                        "width": 3,
+                        "height": 3,
+                        "anchor": "TOP_RIGHT",
+                        "offset": {"x": -1, "y": 1},
+                    },
+                    {
+                        "type": "rectangle",
+                        "id": "strip",
+                        "height": 2,
+                        "anchor": "BOTTOM_CENTER",
+                    },
+                ],
+            }
+        )
+        comp = cg.MockObj("comp", "->")
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
+        )
+        self.assertIn(".width = 3", cpp)
+        self.assertIn(".height = 3", cpp)
+        self.assertIn("Align::TOP_RIGHT", cpp)
+        self.assertIn(".has_placement = true", cpp)
+        self.assertIn("Align::BOTTOM_CENTER", cpp)
+
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "overlay",
+                    "id": "ov_bad",
+                    "elements": [{"type": "custom", "id": "x", "width": 0}],
+                }
+            )

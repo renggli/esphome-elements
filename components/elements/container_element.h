@@ -64,10 +64,15 @@ class ContainerElement : public Element {
   CompleteMode complete_mode_ = CompleteMode::ALL;
 };
 
-/// Per-child compositing options for overlay containers.
+/// Per-child compositing and placement options for overlay containers.
 struct OverlayItem {
   BlendMode blend_mode = BlendMode::NORMAL;
   float alpha = 1.0f;
+  int width = 0;
+  int height = 0;
+  Anchor anchor{};
+  Align align = Align::TOP_LEFT;
+  bool has_placement = false;
 };
 
 /// Draws multiple elements on top of each other (all visible simultaneously).

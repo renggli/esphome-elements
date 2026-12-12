@@ -287,3 +287,31 @@ elements:
                         value: 0.35
                         fill: "#ff5252"
                         background: "#281010"
+
+          # 9. Overlay child placement (corner pips & bottom status strip)
+          - type: timeout
+            duration: 4s
+            element:
+              type: overlay
+              elements:
+                - type: rectangle
+                  fill: "#051633"
+                  border_width: 0
+                - type: text
+                  font: font_roboto_condensed_sdf
+                  font_size: 10
+                  color: "#ffffff"
+                  text: "PIP"
+                - type: rectangle
+                  width: 3
+                  height: 3
+                  anchor: TOP_RIGHT
+                  offset: { x: -1, y: 1 }
+                  fill: "#ff5252"
+                  border_width: 0
+                  border_radius: 1
+                - type: rectangle
+                  height: 2
+                  anchor: BOTTOM_CENTER
+                  fill: "#00e5ff"
+                  border_width: 0

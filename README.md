@@ -478,7 +478,7 @@ Arranges multiple elements within the display area to create a cohesive visual l
 1. `flex` arranges its children along a `row` (default) or `column` axis with configurable spacing, alignment, collapsing, and per-child flex sizing.
 2. `horizontal` is a shorthand for `flex` with `direction: row`.
 3. `vertical` is a shorthand for `flex` with `direction: column`.
-4. `overlay` displays its children stacked on top of each other, with optional per-layer `blend_mode` (`normal`, `add`, `screen`, `multiply`, `lighten`, `darken`) and `alpha` (`0.0..1.0`, default `1.0`). When all layers use `normal` and `1.0` alpha, children draw directly onto the canvas with zero off-screen buffering.
+4. `overlay` displays its children stacked on top of each other, with optional per-layer `blend_mode` (`normal`, `add`, `screen`, `multiply`, `lighten`, `darken`), `alpha` (`0.0..1.0`, default `1.0`), and optional sub-box placement (`width`, `height`, `anchor`, `align`, `offset`) for corner pips, floating badges, or edge status strips. When all layers use `normal`, `1.0` alpha, and full-bounds placement, children draw directly onto the canvas with zero off-screen buffering.
 
 The following configuration variables are supported on all composition elements:
 

@@ -338,4 +338,57 @@ TEST(OverlayElement,
   EXPECT_EQ(canvas.get_pixel(4, 2), Color(50, 100, 150));
 }
 
+TEST(ContainerElement, OverlayPlacementSubBoxesAndClipping) {
+  TestCanvas canvas(16, 16);
+  MockElement bg;
+  bg.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(10, 10, 10));
+  };
+  MockElement corner_pip;
+  corner_pip.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    // Attempt to draw outside child bounds; OverlayElement clip should guard.
+    c.fill_rect({b.x - 2, b.y - 2, b.w + 4, b.h + 4}, Color(255, 0, 0));
+  };
+  MockElement bottom_strip;
+  bottom_strip.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(0, 255, 0));
+  };
+
+  OverlayElement overlay(nullptr, nullptr);
+  overlay.add_element(&bg);
+  overlay.add_element(
+      &corner_pip, {
+                       .width = 3,
+                       .height = 3,
+                       .anchor = {.offset = {-1, 1}, .fraction = {1.0f, 0.0f}},
+                       .align = Align::TOP_RIGHT,
+                       .has_placement = true,
+                   });
+  overlay.add_element(
+      &bottom_strip, {
+                         .width = 0,  // inherit parent width
+                         .height = 2,
+                         .anchor = {.offset = {0, 0}, .fraction = {0.5f, 1.0f}},
+                         .align = Align::BOTTOM_CENTER,
+                         .has_placement = true,
+                     });
+
+  overlay.draw(canvas, Rect<float>{0, 0, 16, 16}, make_ctx());
+
+  // Corner pip occupies [12, 15) x [1, 4).
+  ASSERT_TRUE(corner_pip.draw_bounds.size() == 1);
+  EXPECT_EQ(corner_pip.draw_bounds[0], (Rect<float>{12, 1, 3, 3}));
+  EXPECT_EQ(canvas.get_pixel(12, 1), Color(255, 0, 0));
+  EXPECT_EQ(canvas.get_pixel(14, 3), Color(255, 0, 0));
+  EXPECT_EQ(canvas.get_pixel(11, 1), Color(10, 10, 10));
+  EXPECT_EQ(canvas.get_pixel(15, 1), Color(10, 10, 10));
+
+  // Bottom strip inherits full width 16 at y = [14, 16).
+  ASSERT_TRUE(bottom_strip.draw_bounds.size() == 1);
+  EXPECT_EQ(bottom_strip.draw_bounds[0], (Rect<float>{0, 14, 16, 2}));
+  EXPECT_EQ(canvas.get_pixel(0, 14), Color(0, 255, 0));
+  EXPECT_EQ(canvas.get_pixel(15, 15), Color(0, 255, 0));
+  EXPECT_EQ(canvas.get_pixel(0, 13), Color(10, 10, 10));
+}
+
 }  // namespace esphome::elements::test

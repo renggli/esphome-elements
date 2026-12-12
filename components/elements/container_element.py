@@ -2,9 +2,7 @@ import esphome.config_validation as cv
 import esphome.codegen as cg
 from esphome.const import CONF_ID
 
-from . import shared
-from . import element
-from . import element_registry
+from . import element, element_registry, geometry, shared
 
 CONF_ELEMENTS = "elements"
 CONF_ELEMENT = "element"
@@ -16,6 +14,11 @@ CONF_JUSTIFY_CONTENT = "justify_content"
 CONF_COLLAPSE_INACTIVE = "collapse_inactive"
 CONF_BLEND_MODE = "blend_mode"
 CONF_ALPHA = "alpha"
+CONF_WIDTH = "width"
+CONF_HEIGHT = "height"
+CONF_ANCHOR = "anchor"
+CONF_ALIGN = "align"
+CONF_OFFSET = "offset"
 CONF_FLEX = "flex"
 CONF_FLEX_GROW = "flex_grow"
 CONF_FLEX_SHRINK = "flex_shrink"
@@ -106,6 +109,23 @@ BLEND_MODE = {
 OverlayItem = shared.elements_ns.class_("OverlayItem")
 
 
+_OVERLAY_ANCHOR_FRACTIONS = {
+    "TOP_LEFT": (0.0, 0.0),
+    "TOP_CENTER": (0.5, 0.0),
+    "TOP_RIGHT": (1.0, 0.0),
+    "CENTER_LEFT": (0.0, 0.5),
+    "CENTER": (0.5, 0.5),
+    "CENTER_RIGHT": (1.0, 0.5),
+    "BOTTOM_LEFT": (0.0, 1.0),
+    "BOTTOM_CENTER": (0.5, 1.0),
+    "BOTTOM_RIGHT": (1.0, 1.0),
+    "TOP": (0.5, 0.0),
+    "BOTTOM": (0.5, 1.0),
+    "LEFT": (0.0, 0.5),
+    "RIGHT": (1.0, 0.5),
+}
+
+
 def _validate_overlay_child(value):
     if not isinstance(value, dict):
         return element_registry.TYPED_ELEMENT_SCHEMA(value)
@@ -113,16 +133,73 @@ def _validate_overlay_child(value):
     child = dict(value)
     blend_mode = child.pop(CONF_BLEND_MODE, "NORMAL")
     alpha = child.pop(CONF_ALPHA, 1.0)
+    width = child.pop(CONF_WIDTH, None)
+    height = child.pop(CONF_HEIGHT, None)
+    anchor_raw = child.pop(CONF_ANCHOR, None)
+    align_raw = child.pop(CONF_ALIGN, None)
+    offset_raw = child.pop(CONF_OFFSET, None)
 
     blend_mode = cv.enum(BLEND_MODE, upper=True, space="_")(blend_mode)
     alpha = cv.float_range(min=0.0, max=1.0)(alpha)
+
+    has_placement = any(
+        x is not None for x in (width, height, anchor_raw, align_raw, offset_raw)
+    )
+    if width is not None:
+        width = cv.int_range(min=1)(width)
+    if height is not None:
+        height = cv.int_range(min=1)(height)
+
+    anchor_cfg = None
+    default_align = "TOP_LEFT"
+    if anchor_raw is not None:
+        if isinstance(anchor_raw, str):
+            preset = cv.one_of(*_OVERLAY_ANCHOR_FRACTIONS, upper=True, space="_")(
+                anchor_raw
+            )
+            fx, fy = _OVERLAY_ANCHOR_FRACTIONS[preset]
+            anchor_cfg = {
+                geometry.CONF_OFFSET: {geometry.CONF_POINT_X: 0, geometry.CONF_POINT_Y: 0},
+                geometry.CONF_FRACTION: {geometry.CONF_POINT_X: fx, geometry.CONF_POINT_Y: fy},
+            }
+            if preset in geometry.IMAGE_ALIGN:
+                default_align = preset
+        else:
+            anchor_cfg = geometry.anchor_schema(fraction_x=0.0, fraction_y=0.0)(
+                anchor_raw
+            )
+    elif has_placement:
+        anchor_cfg = geometry.anchor_schema(fraction_x=0.0, fraction_y=0.0)({})
+
+    if offset_raw is not None:
+        off = geometry.point_schema(0, 0, cv.int_)(offset_raw)
+        anchor_cfg[geometry.CONF_OFFSET] = {
+            geometry.CONF_POINT_X: anchor_cfg[geometry.CONF_OFFSET][geometry.CONF_POINT_X]
+            + off[geometry.CONF_POINT_X],
+            geometry.CONF_POINT_Y: anchor_cfg[geometry.CONF_OFFSET][geometry.CONF_POINT_Y]
+            + off[geometry.CONF_POINT_Y],
+        }
+
+    align = (
+        cv.enum(geometry.IMAGE_ALIGN, upper=True, space="_")(align_raw)
+        if align_raw is not None
+        else default_align
+    )
+
     validated_child = element_registry.TYPED_ELEMENT_SCHEMA(child)
 
-    return {
+    res = {
         CONF_ELEMENT: validated_child,
         CONF_BLEND_MODE: blend_mode,
         CONF_ALPHA: alpha,
+        "has_placement": has_placement,
     }
+    if has_placement:
+        res[CONF_WIDTH] = width or 0
+        res[CONF_HEIGHT] = height or 0
+        res[CONF_ANCHOR] = anchor_cfg
+        res[CONF_ALIGN] = align
+    return res
 
 
 OverlayElement = shared.elements_ns.class_("OverlayElement", ContainerElement)
@@ -138,14 +215,25 @@ async def overlay_element_to_code(config, component, parent):
         )
         blend_mode = conf[CONF_BLEND_MODE]
         alpha = float(conf[CONF_ALPHA])
-        if blend_mode == "NORMAL" and alpha >= 1.0:
+        has_placement = conf.get("has_placement", False)
+        if blend_mode == "NORMAL" and alpha >= 1.0 and not has_placement:
             cg.add(var.add_element(element_var))
         else:
-            item = cg.StructInitializer(
-                OverlayItem,
+            fields = [
                 ("blend_mode", blend_mode),
                 ("alpha", alpha),
-            )
+            ]
+            if has_placement:
+                fields.extend(
+                    [
+                        ("width", conf[CONF_WIDTH]),
+                        ("height", conf[CONF_HEIGHT]),
+                        ("anchor", await geometry.anchor_to_code(conf[CONF_ANCHOR])),
+                        ("align", geometry.IMAGE_ALIGN[conf[CONF_ALIGN]]),
+                        ("has_placement", True),
+                    ]
+                )
+            item = cg.StructInitializer(OverlayItem, *fields)
             cg.add(var.add_element(element_var, item))
     _apply_container_modes(config, var)
     return var

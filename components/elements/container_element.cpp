@@ -108,7 +108,10 @@ void OverlayElement::set_item(size_t index, OverlayItem item) {
   if (index >= elements_.size()) return;
   item.alpha = std::clamp(item.alpha, 0.0f, 1.0f);
   if (index >= items_.size()) {
-    if (item.blend_mode == BlendMode::NORMAL && item.alpha >= 1.0f) return;
+    if (item.blend_mode == BlendMode::NORMAL && item.alpha >= 1.0f &&
+        !item.has_placement) {
+      return;
+    }
     items_.resize(index + 1);
   }
   items_[index] = item;
@@ -142,9 +145,33 @@ void OverlayElement::draw(Canvas& canvas, const Rect<float>& bounds,
   for (size_t i = 0; i < elements_.size(); ++i) {
     const OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
     if (item.alpha <= 0.0f) continue;
-    auto layer = canvas.push_layer(bounds, item.alpha, item.blend_mode);
+    Rect<float> child_bounds = bounds;
+    if (item.has_placement) {
+      const float cw =
+          item.width > 0 ? static_cast<float>(item.width) : bounds.w;
+      const float ch =
+          item.height > 0 ? static_cast<float>(item.height) : bounds.h;
+      const Vec2 pt = item.anchor.get_float(bounds);
+      float cx = pt.x;
+      float cy = pt.y;
+      const Align ha = item.align & Align::HORIZONTAL_MASK;
+      if (ha == Align::RIGHT) {
+        cx -= cw;
+      } else if (ha == Align::CENTER_HORIZONTAL) {
+        cx -= 0.5f * cw;
+      }
+      const Align va = item.align & Align::VERTICAL_MASK;
+      if (va == Align::BOTTOM) {
+        cy -= ch;
+      } else if (va == Align::CENTER_VERTICAL) {
+        cy -= 0.5f * ch;
+      }
+      child_bounds = Rect<float>{cx, cy, cw, ch};
+      if (child_bounds.empty() || !canvas.is_visible(child_bounds)) continue;
+    }
+    auto layer = canvas.push_layer(child_bounds, item.alpha, item.blend_mode);
     if (!layer.is_empty()) {
-      elements_[i]->draw(canvas, bounds, ctx);
+      elements_[i]->draw(canvas, child_bounds, ctx);
     }
   }
 }

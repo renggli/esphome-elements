@@ -41,7 +41,7 @@ jobs:
           echo "captive_portal_password: undefined" >> secrets.yaml
       - name: Validate ESPHome configs
         run: |
-          for f in elements.yaml screen.yaml example_*.yaml; do
+          for f in elements.yaml example_*.yaml; do
             esphome config "$f"
           done
 
@@ -68,8 +68,6 @@ jobs:
           - beta
           - dev
         include:
-          - file: screen.yaml
-            esphome-version: stable
           - file: example_animations.yaml
             esphome-version: stable
           - file: example_blends.yaml

@@ -99,7 +99,7 @@ When implementing or modifying elements, animations, typography, or transitions,
 
 - `components/elements/` — Component Python schemas/codegen (`*.py`) and C++ runtime:
   - Core infra: `mutex.h`, `geometry.h`, `ram_buffer.h`, `color.*`, `fast_math.h`, `smoothing.*`, `binding.*`, `sdf.h`, `font.*`, `canvas.*`, `transition.*`, `component.*`, `element.*`, `web_server.*`
-  - Elements: `text_element.*`, `image_element.*`, `rectangle_element.*`, `bar_element.*`, `clock_element.*`, `weather_element.*`, `container_element.*`, `select_element.*`, `delegate_element.*`
+  - Elements: `text_element.*`, `image_element.*`, `icon_element.*`, `rectangle_element.*`, `bar_element.*`, `clock_element.*`, `weather_element.*`, `container_element.*`, `select_element.*`, `delegate_element.*`
   - Animations: `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, `animation_3d.*`, `animation_data.py`
 - `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`
 - `tests/` — Parallel `tests/python/test_*.py`, `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`

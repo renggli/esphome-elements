@@ -19,6 +19,7 @@ from . import (
     container_element,
     delegate_element,
     font as elements_font,
+    icon_element,
     image_element,
     rectangle_element,
     select_element,
@@ -119,14 +120,18 @@ FINAL_VALIDATE_SCHEMA = _final_validate
 
 def PREFETCH_FILES(entries):
     sdf_entries = []
+    icon_entries = []
     for entry in entries:
-        if isinstance(entry, dict) and isinstance(
-            fonts := entry.get(component.CONF_SDF_FONTS), list
-        ):
+        if not isinstance(entry, dict):
+            continue
+        if isinstance(fonts := entry.get(component.CONF_SDF_FONTS), list):
             sdf_entries.extend(f for f in fonts if isinstance(f, dict))
-    if not sdf_entries:
-        return
-    yield from esphome_font.PREFETCH_FILES(sdf_entries)
+        if isinstance(icons := entry.get(component.CONF_SDF_ICONS), list):
+            icon_entries.extend(i for i in icons if isinstance(i, dict))
+    if sdf_entries:
+        yield from esphome_font.PREFETCH_FILES(sdf_entries)
+    if icon_entries:
+        yield from icon_element.prefetch_sdf_icons(icon_entries)
 
 
 async def to_code(config):

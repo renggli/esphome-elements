@@ -180,6 +180,77 @@ inline float sample_sdf_bilinear(const uint8_t* bmp, int w, int h, float u,
   return top + (bot - top) * ty;
 }
 
+void draw_sdf_bitmap_prepared(Canvas& canvas, const uint8_t* bmp, int bw,
+                              int bh, float gx0, float gy0, float scale,
+                              float spread, float weight_px, float aa_px,
+                              float edge_pad, const PreparedTextEffects& fx) {
+  if (bmp == nullptr || bw <= 0 || bh <= 0 || !(scale > 0.0f)) return;
+  const Rect<int> clip = canvas.clip_rect();
+  const float inv_scale = 1.0f / scale;
+  const float dist_scale = (spread / 128.0f) * scale;
+  const bool use_rgss = scale < 0.75f;
+
+  static constexpr float kRgssDx[4] = {+0.125f, -0.375f, +0.375f, -0.125f};
+  static constexpr float kRgssDy[4] = {-0.375f, -0.125f, +0.125f, +0.375f};
+  const float rgss_du[4] = {
+      kRgssDx[0] * inv_scale,
+      kRgssDx[1] * inv_scale,
+      kRgssDx[2] * inv_scale,
+      kRgssDx[3] * inv_scale,
+  };
+  const float rgss_dv[4] = {
+      kRgssDy[0] * inv_scale,
+      kRgssDy[1] * inv_scale,
+      kRgssDy[2] * inv_scale,
+      kRgssDy[3] * inv_scale,
+  };
+
+  const float gw_px = static_cast<float>(bw) * scale;
+  const float gh_px = static_cast<float>(bh) * scale;
+  const int sx0 =
+      std::max(clip.x, static_cast<int>(std::floor(gx0 - edge_pad)));
+  const int sx1 =
+      std::min(clip.x2(), static_cast<int>(std::ceil(gx0 + gw_px + edge_pad)));
+  const int sy0 =
+      std::max(clip.y, static_cast<int>(std::floor(gy0 - edge_pad)));
+  const int sy1 =
+      std::min(clip.y2(), static_cast<int>(std::ceil(gy0 + gh_px + edge_pad)));
+  if (sx1 <= sx0 || sy1 <= sy0) return;
+
+  const float u_start =
+      (static_cast<float>(sx0) + 0.5f - gx0) * inv_scale - 0.5f;
+  for (int sy = sy0; sy < sy1; ++sy) {
+    const float v_row =
+        (static_cast<float>(sy) + 0.5f - gy0) * inv_scale - 0.5f;
+    const float v_tap[4] = {
+        v_row + rgss_dv[0],
+        v_row + rgss_dv[1],
+        v_row + rgss_dv[2],
+        v_row + rgss_dv[3],
+    };
+    float u_base = u_start;
+    for (int sx = sx0; sx < sx1; ++sx, u_base += inv_scale) {
+      CoverageTriple cov{};
+      if (use_rgss) {
+        for (int tap = 0; tap < 4; ++tap) {
+          const float raw = sample_sdf_bilinear(
+              bmp, bw, bh, u_base + rgss_du[tap], v_tap[tap]);
+          const float d_px = (128.0f - raw) * dist_scale - weight_px;
+          accumulate_cov(cov, d_px, aa_px, fx);
+        }
+        cov.fill *= 0.25f;
+        cov.outline *= 0.25f;
+        cov.glow *= 0.25f;
+      } else {
+        const float raw = sample_sdf_bilinear(bmp, bw, bh, u_base, v_row);
+        const float d_px = (128.0f - raw) * dist_scale - weight_px;
+        accumulate_cov(cov, d_px, aa_px, fx);
+      }
+      composite_cov(canvas, sx, sy, cov, fx);
+    }
+  }
+}
+
 inline float apply_letter_spacing(float pen_x, int glyph_count,
                                   float letter_spacing) {
   const float spacing =
@@ -716,15 +787,12 @@ void SdfFont::draw(Canvas& canvas, float x, float y, std::string_view text,
 
   const float target_size = style.size > 0.0f ? style.size : atlas_size_;
   const float scale = atlas_size_ > 0.0f ? target_size / atlas_size_ : 1.0f;
-  const float inv_scale = 1.0f / scale;
-  const float dist_scale = (spread_ / 128.0f) * scale;
   const float aa_px =
       std::clamp(0.35f + (target_size - 10.0f) * 0.025f, 0.35f, 0.75f);
   // Compensate for light-on-dark linear-light gamma thickening at small sizes
   // (<= 14px) where RGSS fringes inflate perceived stem width.
   const float small_t = std::clamp((14.0f - target_size) / 6.0f, 0.0f, 1.0f);
   const float weight_px = style.weight - 0.08f * small_t;
-  const bool use_rgss = scale < 0.75f;
   const float edge_pad = 0.5f;
 
   const float surf_y = y + canvas.origin().y;
@@ -733,24 +801,8 @@ void SdfFont::draw(Canvas& canvas, float x, float y, std::string_view text,
   const bool snap_y =
       target_size <= 16.0f && (y_frac < 1e-3f || y_frac > 1.0f - 1e-3f);
   const float baseline_y = snap_y ? std::round(raw_baseline) : raw_baseline;
-  const Rect<int> clip = canvas.clip_rect();
   const float fallback_adv =
       (static_cast<float>(glyphs_[0].advance_q6) / 64.0f) * scale;
-
-  static constexpr float kRgssDx[4] = {+0.125f, -0.375f, +0.375f, -0.125f};
-  static constexpr float kRgssDy[4] = {-0.375f, -0.125f, +0.125f, +0.375f};
-  const float rgss_du[4] = {
-      kRgssDx[0] * inv_scale,
-      kRgssDx[1] * inv_scale,
-      kRgssDx[2] * inv_scale,
-      kRgssDx[3] * inv_scale,
-  };
-  const float rgss_dv[4] = {
-      kRgssDy[0] * inv_scale,
-      kRgssDy[1] * inv_scale,
-      kRgssDy[2] * inv_scale,
-      kRgssDy[3] * inv_scale,
-  };
 
   float pen_x = x + canvas.origin().x;
   std::string_view cursor = text;
@@ -769,59 +821,49 @@ void SdfFont::draw(Canvas& canvas, float x, float y, std::string_view text,
     if (g->width > 0 && g->height > 0) {
       const float gx0 = pen_x + static_cast<float>(g->bearing_x) * scale;
       const float gy0 = baseline_y - static_cast<float>(g->bearing_y) * scale;
-      const float gw_px = static_cast<float>(g->width) * scale;
-      const float gh_px = static_cast<float>(g->height) * scale;
-
-      const int sx0 =
-          std::max(clip.x, static_cast<int>(std::floor(gx0 - edge_pad)));
-      const int sx1 = std::min(
-          clip.x2(), static_cast<int>(std::ceil(gx0 + gw_px + edge_pad)));
-      const int sy0 =
-          std::max(clip.y, static_cast<int>(std::floor(gy0 - edge_pad)));
-      const int sy1 = std::min(
-          clip.y2(), static_cast<int>(std::ceil(gy0 + gh_px + edge_pad)));
-
-      if (sx1 > sx0 && sy1 > sy0) {
-        const uint8_t* bmp = data_ + g->data_offset;
-        const int bw = g->width;
-        const int bh = g->height;
-        const float u_start =
-            (static_cast<float>(sx0) + 0.5f - gx0) * inv_scale - 0.5f;
-        for (int sy = sy0; sy < sy1; ++sy) {
-          const float v_row =
-              (static_cast<float>(sy) + 0.5f - gy0) * inv_scale - 0.5f;
-          const float v_tap[4] = {
-              v_row + rgss_dv[0],
-              v_row + rgss_dv[1],
-              v_row + rgss_dv[2],
-              v_row + rgss_dv[3],
-          };
-          float u_base = u_start;
-          for (int sx = sx0; sx < sx1; ++sx, u_base += inv_scale) {
-            CoverageTriple cov{};
-            if (use_rgss) {
-              for (int tap = 0; tap < 4; ++tap) {
-                const float raw = sample_sdf_bilinear(
-                    bmp, bw, bh, u_base + rgss_du[tap], v_tap[tap]);
-                const float d_px = (128.0f - raw) * dist_scale - weight_px;
-                accumulate_cov(cov, d_px, aa_px, fx);
-              }
-              cov.fill *= 0.25f;
-              cov.outline *= 0.25f;
-              cov.glow *= 0.25f;
-            } else {
-              const float raw = sample_sdf_bilinear(bmp, bw, bh, u_base, v_row);
-              const float d_px = (128.0f - raw) * dist_scale - weight_px;
-              accumulate_cov(cov, d_px, aa_px, fx);
-            }
-            composite_cov(canvas, sx, sy, cov, fx);
-          }
-        }
-      }
+      draw_sdf_bitmap_prepared(canvas, data_ + g->data_offset, g->width,
+                               g->height, gx0, gy0, scale, spread_, weight_px,
+                               aa_px, edge_pad, fx);
     }
 
     pen_x += adv_px + style.letter_spacing;
   }
+}
+
+void draw_sdf_bitmap(Canvas& canvas, const uint8_t* bitmap, int width,
+                     int height, const Rect<float>& dst, float spread,
+                     const TextStyle& style, float content_size) {
+  if (bitmap == nullptr || width <= 0 || height <= 0 || !std::isfinite(dst.x) ||
+      !std::isfinite(dst.y) || !std::isfinite(dst.w) || !std::isfinite(dst.h) ||
+      dst.empty() || !std::isfinite(spread) || !(spread > 0.0f) ||
+      canvas.is_empty()) {
+    return;
+  }
+
+  const PreparedTextEffects fx =
+      PreparedTextEffects::prepare(style, canvas.origin().x, canvas.origin().y);
+  if (!fx.any_visible()) return;
+
+  const float scale = (std::isfinite(content_size) && content_size > 0.0f)
+                          ? std::min(dst.w, dst.h) / content_size
+                          : std::min(dst.w / static_cast<float>(width),
+                                     dst.h / static_cast<float>(height));
+  if (!(scale > 0.0f) || !std::isfinite(scale)) return;
+
+  const float target_size = std::min(dst.w, dst.h);
+  const float aa_px =
+      std::clamp(0.35f + (target_size - 10.0f) * 0.025f, 0.35f, 0.75f);
+  const float edge_pad = std::max(0.5f, fx.max_pad(aa_px));
+  const float weight_px = std::isfinite(style.weight) ? style.weight : 0.0f;
+
+  // Clip against expanded destination bounds so glow/outline extend smoothly
+  // without leaking past an outer clip.
+  const float gw_px = static_cast<float>(width) * scale;
+  const float gh_px = static_cast<float>(height) * scale;
+  const float gx0 = canvas.origin().x + dst.x + 0.5f * (dst.w - gw_px);
+  const float gy0 = canvas.origin().y + dst.y + 0.5f * (dst.h - gh_px);
+  draw_sdf_bitmap_prepared(canvas, bitmap, width, height, gx0, gy0, scale,
+                           spread, weight_px, aa_px, edge_pad, fx);
 }
 
 // ---------------------------------------------------------------------------

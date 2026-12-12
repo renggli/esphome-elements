@@ -18,6 +18,7 @@ from . import (
     color,
     element_registry,
     font as elements_font,
+    icon_element,
     shared,
     transition,
 )
@@ -27,6 +28,7 @@ CONF_ELEMENT = "element"
 CONF_DISPLAY = "display"
 CONF_ENABLED = "enabled"
 CONF_SDF_FONTS = "sdf_fonts"
+CONF_SDF_ICONS = icon_element.CONF_SDF_ICONS
 CONF_ENABLE_TRANSITION = "enable_transition"
 CONF_DISABLE_TRANSITION = "disable_transition"
 CONF_TRANSITION = "transition"
@@ -101,6 +103,9 @@ ELEMENT_COMPONENT_SCHEMA = cv.All(
             cv.Optional(CONF_SDF_FONTS, default=[]): cv.ensure_list(
                 elements_font.SDF_FONT_SCHEMA
             ),
+            cv.Optional(CONF_SDF_ICONS, default=[]): cv.ensure_list(
+                icon_element.SDF_ICON_SCHEMA
+            ),
             cv.Optional(CONF_COLOR_MAPS, default=[]): cv.ensure_list(
                 binding.COLOR_MAP_SCHEMA
             ),
@@ -117,6 +122,8 @@ async def element_component_to_code(config):
 
     for sdf_cfg in config.get(CONF_SDF_FONTS, []):
         await elements_font.sdf_font_to_code(sdf_cfg)
+    for icon_cfg in config.get(CONF_SDF_ICONS, []):
+        await icon_element.sdf_icon_to_code(icon_cfg)
     for cmap_cfg in config.get(CONF_COLOR_MAPS, []):
         await binding.color_map_to_code(cmap_cfg)
     if conf := config.get(CONF_DISPLAY):

@@ -146,4 +146,23 @@ struct Anchor {
   }
 };
 
+/// Returns the top-left origin for a box of size `w x h` aligned around
+/// `anchor`.
+inline Point<float> align_origin(Point<float> anchor, Align align, float w,
+                                 float h) {
+  float x = anchor.x;
+  if ((align & Align::CENTER_HORIZONTAL) == Align::CENTER_HORIZONTAL) {
+    x -= 0.5f * w;
+  } else if ((align & Align::RIGHT) == Align::RIGHT) {
+    x -= w;
+  }
+  float y = anchor.y;
+  if ((align & Align::CENTER_VERTICAL) == Align::CENTER_VERTICAL) {
+    y -= 0.5f * h;
+  } else if ((align & Align::BOTTOM) == Align::BOTTOM) {
+    y -= h;
+  }
+  return {.x = x, .y = y};
+}
+
 }  // namespace esphome::elements

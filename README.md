@@ -211,6 +211,33 @@ elements:
 - **glyphs** (Optional, list of string): Explicit glyph characters (defaults to printable ASCII + `°`).
 - **glyphsets** (Optional, list of glyphset names): Named glyph sets from `esphome_glyphsets`.
 
+### Icon Element & SDF Icons (`sdf_icons`)
+
+Render crisp monochrome, gradient, or sensor-colored vector icons at any resolution without per-size PNGs using top-level `sdf_icons:` and `type: icon`:
+
+```yaml
+elements:
+  sdf_icons:
+    - id: home_icon
+      source: mdi:home          # Pictogrammers MDI (`mdi:<name>`) or local `.svg`
+      atlas_size: 32            # 16..64 (default 32)
+      spread: 4                 # 1..16 (default 4)
+  element:
+    type: icon
+    icon: home_icon
+    size: 16                    # 0 (default) fits min(bounds.w, bounds.h)
+    color: "#4fc3f7"            # Color, ColorScheme, ColorMap, or dynamic binding
+    glow_color: "#0288d1"
+    glow_radius: 2.0
+    glow_alpha: 0.4
+```
+
+- **icon** (Required, ID): References an `sdf_icons:` entry (`mdi:<name>` rendered via FreeType `FT_RENDER_MODE_SDF`, or a local `.svg` rasterized at build time via `resvg_py` + Euclidean Distance Transform).
+- **color** / **direction** (Optional): Solid color, `ColorScheme` gradient, `ColorMap` palette, or dynamic binding (`ColorBinding`); `direction` controls gradient sweep (`VERTICAL` default).
+- **size** (Optional, float): Icon edge length in pixels (`0` fits inside container bounds).
+- **anchor** / **align** (Optional): Anchor point and alignment (`CENTER` default).
+- **weight** / **outline_color** / **outline_width** / **glow_color** / **glow_radius** / **glow_alpha**: Shared SDF morphological styling.
+
 The following example displays a dynamic sensor value:
 
 ```yaml

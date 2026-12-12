@@ -134,6 +134,15 @@ class SdfFont final : public TextFont {
   float line_height_ = 24.0f;
 };
 
+/// Renders a Flash-backed 8-bit SDF bitmap (`128` = zero contour, positive
+/// inside) scaled into `dst` (canvas-local pixels) with `TextStyle` fill,
+/// weight, outline, and glow effects. When `content_size > 0`, scales uniform
+/// active content of `content_size` to fit `dst` while centering the `spread`
+/// margin outside it.
+void draw_sdf_bitmap(Canvas& canvas, const uint8_t* bitmap, int width,
+                     int height, const Rect<float>& dst, float spread,
+                     const TextStyle& style, float content_size = 0.0f);
+
 /// Built-in analytic vector SDF font covering printable ASCII + `°` with zero
 /// Flash bitmap atlas overhead.
 class StrokeFont final : public TextFont {

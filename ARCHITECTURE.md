@@ -95,7 +95,7 @@ Key optimizations keep SDF rendering fast on ESP32 and ESP32-S3:
 
 All text rendering goes through `TextFont` (`measure`, `draw`, and `draw_measured` to avoid double measurement when computing bounds and scroll offsets):
 
-- **`SdfFont`** (`sdf_fonts:`): Python pre-renders FreeType `FT_RENDER_MODE_SDF` glyph bitmaps into Flash with `advance_q6`, bearings, and metrics validated against `uint8_t` / `int16_t` bounds. At runtime, `SdfFont::draw` samples glyphs with bilinear interpolation across arbitrary `font_size` scales, supporting `weight`, `letter_spacing`, `outline`, `glow`, and gradient `color_scheme` paints in linear light.
+- **`SdfFont` & `SdfIcon`** (`sdf_fonts:`, `sdf_icons:`): Python pre-renders FreeType `FT_RENDER_MODE_SDF` glyph atlases and vector icons (`mdi:<name>` via Pictogrammers MDI, local `.svg` via `resvg_py` + 2-pass Felzenszwalb EDT) into Flash with `uint8_t` / `int16_t` bounds checks. At runtime, shared `draw_sdf_bitmap(...)` samples SDFs with bilinear interpolation across arbitrary target scales, supporting `weight`, `letter_spacing`, `outline`, `glow`, and gradient `color_scheme` / `color_map` paints in linear light.
 - **`StrokeFont`** (`font: stroke`): Built-in zero-atlas analytic polyline vector font covering printable ASCII + `°`, giving scalable vector typography with `weight`, `outline`, and `glow` at zero glyph-atlas Flash cost.
 - **`BitmapFont`**: Adapter around ESPHome's compiled `font::Font` (`1/2/4/8` bpp) supporting linear-light compositing and 2D sub-pixel horizontal and vertical (`x` + `y`) blending during sub-pixel scrolling or centered placement.
 
@@ -107,7 +107,7 @@ The elements fall into four roles:
 
 | Role | Types | What They Do |
 | :--- | :--- | :--- |
-| Content | `text`, `image`, `rectangle`, `bar`, `clock`, `weather`, `custom`, 26 procedural animations | Render content onto `Canvas` within parent bounds |
+| Content | `text`, `image`, `icon`, `rectangle`, `bar`, `clock`, `weather`, `custom`, 26 procedural animations | Render content onto `Canvas` within parent bounds |
 | Composition | `flex` (`horizontal`, `vertical`), `overlay` | Arrange or stack multiple children and roll up activeness and completions |
 | Selection | `priority`, `sequence`, `random` | Show one active child at a time and skip inactive ones |
 | Delegates | `timeout`, `repeat`, `padding` | Wrap one child to constrain timing, repeat counts, or drawing bounds |

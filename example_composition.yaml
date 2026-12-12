@@ -21,6 +21,11 @@ time:
 elements:
   - id: !extend elements_display
     sdf_fonts: !include common/fonts.yaml
+    sdf_icons:
+      - id: comp_home_icon
+        source: mdi:home
+      - id: comp_rocket_icon
+        source: mdi:rocket-launch
     element:
       type: priority
       elements:
@@ -314,3 +319,28 @@ elements:
                     anchor: BOTTOM_CENTER
                     fill: "#00e5ff"
                     border_width: 0
+
+            # 10. Scalable SDF vector icons (gradient & glow)
+            - type: timeout
+              duration: 4s
+              element:
+                type: horizontal
+                gap: 2
+                elements:
+                  - type: icon
+                    flex: 1
+                    icon: comp_home_icon
+                    size: 14
+                    color: "#4fc3f7"
+                    glow_color: "#0288d1"
+                    glow_radius: 2.0
+                    glow_alpha: 0.45
+                  - type: icon
+                    flex: 1
+                    icon: comp_rocket_icon
+                    size: 14
+                    color:
+                      type: gradient
+                      from: "#ffeb3b"
+                      to: "#ff5722"
+                    direction: VERTICAL

@@ -273,34 +273,6 @@ text_sensor:
     platform: homeassistant
     entity_id: sensor.pollen_value
 
-# Icons
-image:
-  - platform: file
-    file: assets/icons/tree.png
-    id: icon_tree
-    type: RGB
-    transparency: alpha_channel
-  - platform: file
-    file: assets/icons/house.png
-    id: icon_house
-    type: RGB
-    transparency: alpha_channel
-  - platform: file
-    file: assets/icons/flower.png
-    id: icon_flower
-    type: RGB
-    transparency: alpha_channel
-  - platform: file
-    file: assets/icons/dishwasher.png
-    id: icon_dishwasher
-    type: RGB
-    transparency: alpha_channel
-  - platform: file
-    file: assets/icons/airplane.png
-    id: icon_airplane
-    type: RGB
-    transparency: alpha_channel
-
 # Elements
 elements:
   - id: !extend elements_display
@@ -314,6 +286,17 @@ elements:
           mode: exponential
           duration: 1500ms
     sdf_fonts: !include common/fonts.yaml
+    sdf_icons:
+      - id: icon_tree
+        source: mdi:tree
+      - id: icon_house
+        source: mdi:home
+      - id: icon_flower
+        source: mdi:flower
+      - id: icon_dishwasher
+        source: mdi:dishwasher
+      - id: icon_airplane
+        source: mdi:airplane
     color_maps:
       - id: temp_color_map
         mode: stepped
@@ -707,9 +690,11 @@ elements:
                           border_width: 0
                         - type: horizontal
                           elements:
-                            - type: image
+                            - type: icon
                               flex_basis: 10
-                              image: icon_dishwasher
+                              icon: icon_dishwasher
+                              size: 8
+                              color: cyan_200
                             - type: text
                               flex: 1
                               font: font_roboto_condensed_sdf
@@ -784,9 +769,11 @@ elements:
                         border_width: 0
                       - type: horizontal
                         elements:
-                          - type: image
+                          - type: icon
                             flex_basis: 8
-                            image: icon_airplane
+                            icon: icon_airplane
+                            size: 8
+                            color: amber_300
                           - type: text
                             id: flight_current_flight_number_text_element
                             text_sensor: flight_current_flight_number
@@ -848,9 +835,11 @@ elements:
                   - type: horizontal
                     flex_basis: 15
                     elements:
-                      - type: image
+                      - type: icon
                         flex_basis: 8
-                        image: icon_tree
+                        icon: icon_tree
+                        size: 8
+                        color: green_a400
                       - type: text
                         id: outside_temperature_text_element
                         sensor: outside_temperature
@@ -873,9 +862,11 @@ elements:
                   - type: horizontal
                     flex: 1
                     elements:
-                      - type: image
+                      - type: icon
                         flex_basis: 8
-                        image: icon_house
+                        icon: icon_house
+                        size: 8
+                        color: light_blue_300
                       - type: text
                         id: inside_temperature_text_element
                         sensor: inside_temperature
@@ -932,9 +923,11 @@ elements:
                         border_width: 0
                       - type: horizontal
                         elements:
-                          - type: image
+                          - type: icon
                             flex_basis: 9
-                            image: icon_flower
+                            icon: icon_flower
+                            size: 8
+                            color: "#eeff41"
                           - type: text
                             id: pollen_type_text_element
                             text_sensor: pollen_type

@@ -399,4 +399,115 @@ TEST(ElementComponent, DisplayWriterClearsWhenDisabledAndIsEnabledSafe) {
   EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
 }
 
+TEST(ComponentTests, EnableDisableTransitionsAndLifecycle) {
+  esphome::test::g_mock_millis = 5000;
+  ElementComponent comp;
+  MockDisplay disp(16, 16);
+  RectangleElement rect(&comp, nullptr);
+  rect.set_fill_color(Color::WHITE);
+
+  comp.set_display(&disp);
+  comp.set_root(&rect);
+  comp.set_enable_transition(TransitionType::IRIS_OUT);
+  // Leaving disable_transition unset defaults to reverse_transition(IRIS_OUT).
+  EXPECT_EQ(comp.get_disable_transition(), TransitionType::IRIS_IN);
+  comp.set_transition_duration(200);
+  comp.set_transition_easing(TransitionEasing::LINEAR);
+
+  // Register a background updater and verify it runs even while disabled.
+  int updater_calls = 0;
+  uint32_t last_updater_now = 0;
+  comp.add_background_updater([&](uint32_t now) {
+    ++updater_calls;
+    last_updater_now = now;
+  });
+
+  comp.setup();
+  comp.set_enabled(false, TransitionType::NONE);
+  EXPECT_EQ(comp.power_state(), PowerState::DISABLED);
+  EXPECT_FALSE(comp.is_enabled());
+  EXPECT_FALSE(rect.is_visible());
+
+  esphome::test::g_mock_millis = 5050;
+  comp.loop();
+  EXPECT_EQ(updater_calls, 1);
+  EXPECT_EQ(last_updater_now, 5050u);
+
+  // Enable with IRIS_OUT: center lit, corner black at 50% progress.
+  esphome::test::g_mock_millis = 5100;
+  comp.set_enabled(true);
+  EXPECT_EQ(comp.power_state(), PowerState::ENABLING);
+  EXPECT_TRUE(comp.is_enabled());
+
+  esphome::test::g_mock_millis = 5200;
+  comp.loop();
+  comp.draw(disp, false);
+  EXPECT_TRUE(rect.is_visible());
+  EXPECT_EQ(disp.get_pixel(8, 8), Color::WHITE);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
+
+  // read_only snapshot mid-transition must not complete or mutate PowerState.
+  esphome::test::g_mock_millis = 5400;
+  comp.draw(disp,
+            FrameContext{.frame_time = 5400, .dt = 0.0f, .read_only = true});
+  EXPECT_EQ(comp.power_state(), PowerState::ENABLING);
+
+  // Live draw/loop at >= duration finishes ENABLING -> ENABLED cleanly.
+  comp.loop();
+  EXPECT_EQ(comp.power_state(), PowerState::ENABLED);
+  comp.draw(disp, false);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::WHITE);
+
+  // Disable with default reversed IRIS_IN: logical is_enabled becomes false
+  // immediately while PowerState::DISABLING keeps rendering until complete.
+  esphome::test::g_mock_millis = 5500;
+  comp.set_enabled(false);
+  EXPECT_EQ(comp.power_state(), PowerState::DISABLING);
+  EXPECT_FALSE(comp.is_enabled());
+  EXPECT_TRUE(comp.is_loop_enabled());
+  EXPECT_TRUE(rect.is_visible());
+
+  esphome::test::g_mock_millis = 5600;
+  comp.draw(disp, false);
+  EXPECT_EQ(disp.get_pixel(8, 8), Color::WHITE);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
+
+  // Mid-disable reversal back to enabled restarts enabling transition cleanly.
+  esphome::test::g_mock_millis = 5620;
+  comp.set_enabled(true);
+  EXPECT_EQ(comp.power_state(), PowerState::ENABLING);
+  EXPECT_TRUE(comp.is_enabled());
+
+  esphome::test::g_mock_millis = 5900;
+  comp.loop();
+  EXPECT_EQ(comp.power_state(), PowerState::ENABLED);
+
+  // Complete disable transition flushes black, hides root, and enters DISABLED.
+  esphome::test::g_mock_millis = 6000;
+  ElementDisableAction<> disable_override(&comp);
+  disable_override.set_transition(TransitionType::FADE);
+  disable_override.play();
+  EXPECT_EQ(comp.power_state(), PowerState::DISABLING);
+
+  esphome::test::g_mock_millis = 6100;
+  comp.draw(disp, false);
+  EXPECT_GT(disp.get_pixel(0, 0).r, 0);
+  EXPECT_LT(disp.get_pixel(0, 0).r, 255);
+
+  esphome::test::g_mock_millis = 6250;
+  comp.draw(disp, false);
+  EXPECT_EQ(comp.power_state(), PowerState::DISABLED);
+  EXPECT_FALSE(comp.is_enabled());
+  EXPECT_FALSE(rect.is_visible());
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
+
+  // Re-enable using action transition override.
+  esphome::test::g_mock_millis = 6300;
+  ElementEnableAction<> enable_override(&comp);
+  enable_override.set_transition(TransitionType::NONE);
+  enable_override.play();
+  EXPECT_EQ(comp.power_state(), PowerState::ENABLED);
+  EXPECT_TRUE(comp.is_enabled());
+}
+
 }  // namespace esphome::elements::test

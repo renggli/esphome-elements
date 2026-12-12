@@ -30,7 +30,8 @@ Authoritative guide for coding agents working in this repository. Keep documenta
   8. `sdf.h` (depends ONLY on `geometry.h`; pure stateless analytic SDFs and `prepare_*` / `sd_prepared_*` primitives)
   9. `font.h` (`TextFont`, `BitmapFont`, `SdfFont`, `StrokeFont`)
   10. `canvas.h` (`Surface`, `SurfacePool`, `RowView`, `Canvas`, `ScopedClip`, `ScopedTransform`, `ScopedLayer`)
-  11. `component.h` → `element.h` → concrete elements (`*_element.h`, `animation_*.h`)
+  11. `transition.h` (`TransitionType`, `TransitionEasing`, `reverse_transition`, `TransitionRunner`)
+  12. `component.h` (`PowerState`, `ElementComponent`) → `element.h` → concrete elements (`*_element.h`, `animation_*.h`)
 - **Include & import hygiene**:
   - Do not add redundant transitive `#include`s (elements inheriting `element.h` already get `canvas.h`, `font.h`, `sdf.h`, `color.h`, `geometry.h`, and `mutex.h`).
   - Keep `esphome/components/display/display.h` out of headers when forward declarations suffice (include it only in `.cpp` files like `component.cpp`, `canvas.cpp`, `web_server.cpp`).
@@ -97,7 +98,7 @@ When implementing or modifying elements, animations, typography, or transitions,
 ## Key Files
 
 - `components/elements/` — Component Python schemas/codegen (`*.py`) and C++ runtime:
-  - Core infra: `mutex.h`, `geometry.h`, `ram_buffer.h`, `color.*`, `fast_math.h`, `sdf.h`, `font.*`, `canvas.*`, `component.*`, `element.*`, `web_server.*`
+  - Core infra: `mutex.h`, `geometry.h`, `ram_buffer.h`, `color.*`, `fast_math.h`, `smoothing.*`, `binding.*`, `sdf.h`, `font.*`, `canvas.*`, `transition.*`, `component.*`, `element.*`, `web_server.*`
   - Elements: `text_element.*`, `image_element.*`, `rectangle_element.*`, `bar_element.*`, `clock_element.*`, `weather_element.*`, `container_element.*`, `select_element.*`, `delegate_element.*`
   - Animations: `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, `animation_3d.*`, `animation_data.py`
 - `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`

@@ -88,6 +88,63 @@ class ComponentTests(unittest.TestCase):
         )
         self.assertIn("new(act_dis) Action<>(el_comp)", disable_cpp)
 
+        enable_override = component.ELEMENT_COMPONENT_ACTION_SCHEMA(
+            {"id": str(comp_id), "transition": "iris_out"}
+        )
+        _, enable_ov_cpp, _ = test_helpers.run_to_code(
+            component.elements_enable_to_code(
+                enable_override,
+                ID("act_en_ov", is_declaration=True, type=automation.Action),
+                cg.TemplateArguments(),
+                [],
+            )
+        )
+        self.assertIn("act_en_ov->set_transition(", enable_ov_cpp)
+        self.assertIn("TransitionType::IRIS_OUT", enable_ov_cpp)
+
+        test_helpers.reset_core()
+        trans_cfg = component.ELEMENT_COMPONENT_SCHEMA(
+            {
+                "id": "trans_comp",
+                "enable_transition": "iris_out",
+                "transition_duration": "400ms",
+                "transition_easing": "ease_in_out",
+                "element": {"type": "custom", "id": "trans_root"},
+            }
+        )
+        CORE.component_ids.add(str(trans_cfg["id"]))
+        _, trans_cpp, _ = test_helpers.run_to_code(
+            component.element_component_to_code(trans_cfg)
+        )
+        self.assertIn(
+            "trans_comp->set_enable_transition(elements::TransitionType::IRIS_OUT)",
+            trans_cpp,
+        )
+        self.assertIn("trans_comp->set_transition_duration(400)", trans_cpp)
+        self.assertIn(
+            "trans_comp->set_transition_easing(elements::TransitionEasing::EASE_IN_OUT)",
+            trans_cpp,
+        )
+        self.assertNotIn("set_disable_transition", trans_cpp)
+
+        test_helpers.reset_core()
+        explicit_disable_cfg = component.ELEMENT_COMPONENT_SCHEMA(
+            {
+                "id": "trans_comp2",
+                "enable_transition": "slide_left",
+                "disable_transition": "fade",
+                "element": {"type": "custom", "id": "trans_root2"},
+            }
+        )
+        CORE.component_ids.add(str(explicit_disable_cfg["id"]))
+        _, explicit_cpp, _ = test_helpers.run_to_code(
+            component.element_component_to_code(explicit_disable_cfg)
+        )
+        self.assertIn(
+            "trans_comp2->set_disable_transition(elements::TransitionType::FADE)",
+            explicit_cpp,
+        )
+
         with self.assertRaises(cv.Invalid):
             component.ELEMENT_COMPONENT_SCHEMA(
                 {

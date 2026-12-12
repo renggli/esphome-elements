@@ -48,7 +48,11 @@ elements:
 The `elements` component also supports:
 
 - **enabled** (Optional, boolean): Whether the element tree updates and draws on startup (default `true`).
-- **elements.enable** / **elements.disable** (Action): Enable or disable an `elements` component by `id`. Disabling hides the root element (`on_hide` runs to release animation buffers), skips drawing, and pauses the component's main loop until re-enabled.
+- **enable_transition** (Optional, TransitionType): Visual transition played when enabling the component (from black to the active root element; default `NONE`). See [Select transitions](#select-transitions) for all supported effects.
+- **disable_transition** (Optional, TransitionType): Visual transition played when disabling the component (from the active root element to black). Defaults to the spatial/directional inverse of `enable_transition` (for example `iris_out` → `iris_in`, `slide_left` → `slide_right`).
+- **transition_duration** (Optional, time): Duration of enable/disable transitions (default `300ms`).
+- **transition_easing** (Optional, TransitionEasing): Easing curve for enable/disable transitions (default `EASE_IN_OUT`).
+- **elements.enable** / **elements.disable** (Action): Enable or disable an `elements` component by `id`, with an optional templatable `transition:` override (`TransitionType`). When a disable transition finishes, `ElementComponent` flushes an all-black frame, hides the root element (`on_hide` releases transient buffers), and pauses the loop until re-enabled.
 
 ### Web Preview & Home Assistant
 

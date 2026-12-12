@@ -6,82 +6,9 @@
 #include <vector>
 
 #include "element.h"
+#include "transition.h"
 
 namespace esphome::elements {
-
-/// Visual transition used when SelectElement switches between screens.
-enum class TransitionType : std::uint8_t {
-  NONE,
-  FADE,
-  FADE_BLACK,
-  DISSOLVE,
-  SLIDE_LEFT,
-  SLIDE_RIGHT,
-  SLIDE_UP,
-  SLIDE_DOWN,
-  COVER_LEFT,
-  COVER_RIGHT,
-  COVER_UP,
-  COVER_DOWN,
-  REVEAL_LEFT,
-  REVEAL_RIGHT,
-  REVEAL_UP,
-  REVEAL_DOWN,
-  WIPE_LEFT,
-  WIPE_RIGHT,
-  WIPE_UP,
-  WIPE_DOWN,
-  WIPE_UP_LEFT,
-  WIPE_UP_RIGHT,
-  WIPE_DOWN_LEFT,
-  WIPE_DOWN_RIGHT,
-  SPLIT_HORIZONTAL_OUT,
-  SPLIT_HORIZONTAL_IN,
-  SPLIT_VERTICAL_OUT,
-  SPLIT_VERTICAL_IN,
-  BLINDS_HORIZONTAL,
-  BLINDS_VERTICAL,
-  IRIS_OUT,
-  IRIS_IN,
-  DIAMOND_OUT,
-  DIAMOND_IN,
-  BOX_OUT,
-  BOX_IN,
-  CLOCK_CW,
-  CLOCK_CCW,
-  CHECKERBOARD,
-  ZOOM_IN,
-  ZOOM_OUT,
-  FLIP_HORIZONTAL,
-  FLIP_VERTICAL,
-  PIXELATE,
-};
-
-/// Easing curve applied to SelectElement transition progress.
-enum class TransitionEasing : std::uint8_t {
-  LINEAR,
-  EASE_IN,
-  EASE_OUT,
-  EASE_IN_OUT,
-  EASE_IN_OUT_CUBIC,
-  EASE_OUT_BACK,
-};
-
-/// Abstract helper allocated lazily by SelectElement only when a transition
-/// other than NONE is configured.
-class SelectTransition {
- public:
-  virtual ~SelectTransition() = default;
-  virtual void start(
-      int from_index, bool reversed,
-      std::optional<TransitionType> type_override = std::nullopt) = 0;
-  virtual void cancel() = 0;
-  virtual void update(uint32_t now) = 0;
-  virtual int get_from_index() const = 0;
-  virtual bool is_active() const = 0;
-  virtual void draw(Element* from, Element* to, Canvas& canvas,
-                    const Rect<float>& bounds, const FrameContext& ctx) = 0;
-};
 
 /// Base class for containers that display one active child at a time.
 class SelectElement : public Element {
@@ -146,7 +73,7 @@ class SelectElement : public Element {
   uint32_t selection_epoch_ = 0;
   bool auto_advance_ = true;
   bool next_transition_reversed_ = false;
-  std::unique_ptr<SelectTransition> transition_;
+  std::unique_ptr<TransitionRunner> transition_;
   LazyCallbackManager<void(SelectElement*, int, int)> on_change_callbacks_;
 };
 

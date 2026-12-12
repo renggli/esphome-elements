@@ -22,8 +22,6 @@ const CSS_TEXT = `
     overflow: hidden;
     background: var(--elements-bg, #0a0a0d);
     border-radius: var(--ha-card-border-radius, 12px);
-  }
-  ha-card.frameless {
     border-width: var(--ha-card-border-width, 1px);
   }
   .stage {
@@ -106,7 +104,6 @@ function validateDeviceConfig(device) {
 
 const FORM_LABELS = {
   device: "Device",
-  title: "Title",
   shape: "LED shape",
   fps: "Frame rate",
   pad: "LED spacing",
@@ -191,7 +188,6 @@ export class ElementsPreviewCard extends HTMLElement {
     this._hass = null;
     this._config = {
       device: null,
-      title: "",
       fps: 25,
       pad: 0.2,
       shape: "circle",
@@ -247,7 +243,6 @@ export class ElementsPreviewCard extends HTMLElement {
     return {
       schema: [
         { name: "device", selector: { text: {} } },
-        { name: "title", selector: { text: {} } },
         {
           name: "shape",
           default: "circle",
@@ -321,7 +316,6 @@ export class ElementsPreviewCard extends HTMLElement {
 
     const device = validateDeviceConfig(config.device);
 
-    const title = typeof config.title === "string" ? config.title.trim() : "";
     const fps = clampInt(config.fps, 1, 50, 25);
     const pad = clampFloat(config.pad, 0, 0.5, 0.2);
     const shape = config.shape === "square" ? "square" : "circle";
@@ -343,7 +337,6 @@ export class ElementsPreviewCard extends HTMLElement {
 
     this._config = {
       device,
-      title,
       fps,
       pad,
       shape,
@@ -351,14 +344,6 @@ export class ElementsPreviewCard extends HTMLElement {
       background,
       off_color: offColor,
     };
-
-    if (title) {
-      this._card.setAttribute("header", title);
-      this._card.classList.remove("frameless");
-    } else {
-      this._card.removeAttribute("header");
-      this._card.classList.add("frameless");
-    }
 
     this._card.style.setProperty("--elements-bg", background);
     this._stage.style.setProperty("--elements-bg", background);

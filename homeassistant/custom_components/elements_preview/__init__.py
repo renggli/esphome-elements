@@ -351,7 +351,6 @@ async def _async_ensure_registered(
         if getattr(hass, "state", None) == CoreState.running:
             await _register_frontend()
         else:
-            add_extra_js_url(hass, CARD_URL)
             hass.bus.async_listen_once(
                 EVENT_HOMEASSISTANT_STARTED, _register_frontend
             )

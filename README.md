@@ -76,7 +76,7 @@ pad: 0.2
 shape: circle
 ```
 
-Optional card fields: `title`, `aspect_ratio`, `background`, and `off_color`. If only one device (or a device named `elements`) is present, `device` can be omitted. Optional `elements_preview:` entries in `configuration.yaml` (`devices: { <name>: http://<host>:<port> }`) are only needed to override a non-80 `web_server` port or add a display not registered in Home Assistant's ESPHome integration.
+Optional card fields: `aspect_ratio`, `background`, and `off_color`. If only one device (or a device named `elements`) is present, `device` can be omitted. Optional `elements_preview:` entries in `configuration.yaml` (`devices: { <name>: http://<host>:<port> }`) are only needed to override a non-80 `web_server` port or add a display not registered in Home Assistant's ESPHome integration.
 
 [![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
 

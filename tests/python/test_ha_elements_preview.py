@@ -464,7 +464,7 @@ class HaElementsPreviewTests(unittest.TestCase):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         self.assertEqual(manifest["domain"], "elements_preview")
         self.assertEqual(manifest["name"], "ESPHome Elements Preview")
-        self.assertEqual(manifest["version"], "1.1.2")
+        self.assertEqual(manifest["version"], "1.1.3")
         self.assertEqual(manifest["dependencies"], ["http", "frontend"])
         self.assertEqual(manifest["after_dependencies"], ["esphome", "lovelace"])
         self.assertTrue(manifest["config_flow"])
@@ -880,12 +880,13 @@ class HaElementsPreviewTests(unittest.TestCase):
                 resource_mode="storage", resources=boot_resources
             )
             self.assertTrue(await mod.async_setup_entry(hass_boot, entry))
-            self.assertEqual(hass_boot.extra_js_urls, [mod.CARD_URL])
+            self.assertEqual(hass_boot.extra_js_urls, [])
             self.assertIn("homeassistant_started", hass_boot.bus.listeners)
             self.assertEqual(boot_resources.load_calls, 0)
 
             await hass_boot.bus.async_fire("homeassistant_started")
             self.assertEqual(boot_resources.load_calls, 1)
+            self.assertEqual(hass_boot.extra_js_urls, [])
             self.assertEqual(len(boot_resources.async_items()), 2)
             self.assertEqual(boot_resources.async_items()[1]["url"], mod.CARD_URL)
 
@@ -897,6 +898,15 @@ class HaElementsPreviewTests(unittest.TestCase):
             self.assertTrue(await mod.async_setup_entry(hass_yaml, entry))
             self.assertEqual(hass_yaml.extra_js_urls, [mod.CARD_URL])
             await mod.async_remove_entry(hass_yaml, entry)
+
+            hass_yaml_boot = FakeHass(state=FakeCoreState.starting)
+            hass_yaml_boot.data["lovelace"] = FakeLovelaceData(
+                resource_mode="yaml", resources=object()
+            )
+            self.assertTrue(await mod.async_setup_entry(hass_yaml_boot, entry))
+            self.assertEqual(hass_yaml_boot.extra_js_urls, [])
+            await hass_yaml_boot.bus.async_fire("homeassistant_started")
+            self.assertEqual(hass_yaml_boot.extra_js_urls, [mod.CARD_URL])
 
         with mock.patch.dict(sys.modules, stubs):
             asyncio.run(run_cases())

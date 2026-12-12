@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "elements_preview"
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 CONF_DEVICES = "devices"
 DEFAULT_FPS = 25
 MAX_FPS = 50

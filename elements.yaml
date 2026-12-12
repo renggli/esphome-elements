@@ -11,13 +11,6 @@ packages:
   display_config: !include common/display.yaml
 
 esphome:
-  on_boot:
-    priority: -100
-    then:
-      - lambda: |-
-          auto text = id(message)->state;
-          id(message)->publish_state(text);
-          id(message_text_element).set_text(text);
   includes:
     - common/weather_day_night.h
 
@@ -32,10 +25,9 @@ text:
     id: message
     name: "Message"
     mode: text
+    optimistic: true
     restore_value: true
     initial_value: ""
-    set_action:
-      - lambda: id(message_text_element).set_text(x);
 
 # Switch
 switch:
@@ -77,7 +69,6 @@ script:
           const bool fallback_night =
               id(sun_elevation).has_state() && id(sun_elevation).state < 0.0f;
           esphome::elements::WeatherElement* const hourly[] = {
-              id(weather_condition_0h_element),
               id(weather_condition_1h_element),
               id(weather_condition_2h_element),
               id(weather_condition_3h_element),
@@ -85,8 +76,8 @@ script:
               id(weather_condition_5h_element),
               id(weather_condition_6h_element),
           };
-          for (int h = 0; h <= 6; ++h) {
-            hourly[h]->set_night(esphome::elements::is_weather_night_at(
+          for (int h = 1; h <= 6; ++h) {
+            hourly[h - 1]->set_night(esphome::elements::is_weather_night_at(
                 now_epoch, rising, setting, h, fallback_night));
           }
 
@@ -156,65 +147,36 @@ text_sensor:
   - id: weather_condition_0h
     platform: homeassistant
     entity_id: sensor.weather_condition_0h
-    on_value:
-      - lambda: id(weather_condition_0h_element).set_condition(x);
-      - script.execute: update_weather_day_night
   - id: weather_condition_1h
     platform: homeassistant
     entity_id: sensor.weather_condition_1h
-    on_value:
-      - lambda: id(weather_condition_1h_element).set_condition(x);
-      - script.execute: update_weather_day_night
   - id: weather_condition_2h
     platform: homeassistant
     entity_id: sensor.weather_condition_2h
-    on_value:
-      - lambda: id(weather_condition_2h_element).set_condition(x);
-      - script.execute: update_weather_day_night
   - id: weather_condition_3h
     platform: homeassistant
     entity_id: sensor.weather_condition_3h
-    on_value:
-      - lambda: id(weather_condition_3h_element).set_condition(x);
-      - script.execute: update_weather_day_night
   - id: weather_condition_4h
     platform: homeassistant
     entity_id: sensor.weather_condition_4h
-    on_value:
-      - lambda: id(weather_condition_4h_element).set_condition(x);
-      - script.execute: update_weather_day_night
   - id: weather_condition_5h
     platform: homeassistant
     entity_id: sensor.weather_condition_5h
-    on_value:
-      - lambda: id(weather_condition_5h_element).set_condition(x);
-      - script.execute: update_weather_day_night
   - id: weather_condition_6h
     platform: homeassistant
     entity_id: sensor.weather_condition_6h
-    on_value:
-      - lambda: id(weather_condition_6h_element).set_condition(x);
-      - script.execute: update_weather_day_night
   - id: weather_condition_1d
     platform: homeassistant
     entity_id: sensor.weather_condition_1d
-    on_value:
-      - lambda: id(weather_condition_1d_element).set_condition(x);
   - id: weather_condition_2d
     platform: homeassistant
     entity_id: sensor.weather_condition_2d
-    on_value:
-      - lambda: id(weather_condition_2d_element).set_condition(x);
   - id: weather_condition_3d
     platform: homeassistant
     entity_id: sensor.weather_condition_3d
-    on_value:
-      - lambda: id(weather_condition_3d_element).set_condition(x);
   - id: weather_condition_4d
     platform: homeassistant
     entity_id: sensor.weather_condition_4d
-    on_value:
-      - lambda: id(weather_condition_4d_element).set_condition(x);
   # Calendar
   - id: calendar_current_event
     platform: homeassistant
@@ -277,14 +239,6 @@ text_sensor:
 elements:
   - id: !extend elements_display
     enable_transition: iris_out
-    disable_transition: iris_in
-    light:
-      brightness:
-        sensor: illuminance
-        curve: [[0, 0.08], [30, 0.25], [200, 0.50], [600, 0.65]]
-        smoothing:
-          mode: exponential
-          duration: 1500ms
     sdf_fonts: !include common/fonts.yaml
     sdf_icons:
       - id: icon_tree
@@ -338,7 +292,6 @@ elements:
       elements:
         # Smoke Alarm
         - type: overlay
-          id: smoke_alert_element
           when: smoke_alarm
           elements:
             - type: rectangle
@@ -368,25 +321,24 @@ elements:
                     text: "SMOKE\nALARM"
         # Hardware & Electrical Faults
         - type: vertical
-          id: hardware_fault_element
           elements:
             - type: text
-              id: hardware_fault_header_text_element
               text_sensor: hardware_fault_header
               font: font_roboto_sdf
               font_size: 9
               color: red_500
               scroll_mode: LEFT_TO_RIGHT
               scroll_speed: 20
+              scroll_edge_fade: 2.0
               scroll_overflow_only: true
             - type: text
-              id: hardware_faults_text_element
               text_sensor: hardware_faults
               font: font_roboto_sdf
               font_size: 9
               color: orange_400
               scroll_mode: LEFT_TO_RIGHT
               scroll_speed: 20
+              scroll_edge_fade: 2.0
               scroll_overflow_only: true
         # Primary Carousel
         - type: random
@@ -402,15 +354,13 @@ elements:
               min_duration: 10s
               max_duration: 20s
               element:
-                type: flex
-                direction: column
+                type: vertical
                 elements:
                   - type: overlay
                     flex_basis: 10
                     active_mode: all
                     elements:
                       - type: rectangle
-                        id: weather_warning_header_bg
                         fill:
                           color_map: warning_bg_colors
                           source: weather_warning_level
@@ -418,14 +368,12 @@ elements:
                       - type: horizontal
                         elements:
                           - type: rectangle
-                            id: weather_warning_stripe
                             flex_basis: 2
                             fill:
                               color_map: warning_accent_colors
                               source: weather_warning_level
                             border_width: 0
                           - type: text
-                            id: weather_warning_header_text_element
                             text_sensor: weather_warning_header
                             flex: 1
                             font: font_roboto_condensed_sdf
@@ -435,10 +383,11 @@ elements:
                               color_map: warning_hdr_colors
                               source: weather_warning_level
                             scroll_mode: LEFT_TO_RIGHT
+                            scroll_style: MARQUEE
                             scroll_speed: 20
+                            scroll_edge_fade: 2.0
                             scroll_overflow_only: true
                   - type: text
-                    id: weather_warning_text_element
                     text_sensor: weather_warning
                     flex: 1
                     font: font_roboto_condensed_sdf
@@ -451,7 +400,6 @@ elements:
                     scroll_overflow_only: true
                     scroll_overflow_pause: 10s
                   - type: bar
-                    id: weather_warning_meter
                     flex_basis: 3
                     sensor: weather_warning_level
                     min: 0
@@ -463,11 +411,12 @@ elements:
                     background: "#202024"
             # Message
             - type: text
-              id: message_text_element
               font: font_roboto_sdf
               font_size: 11
               scroll_mode: LEFT_TO_RIGHT
               scroll_speed: 24 # pixel per second
+              scroll_edge_fade: 2.0
+              text: !lambda 'return id(message).has_state() ? id(message).state : "";'
               color:
                 type: rainbow
             # Time and Date
@@ -480,14 +429,14 @@ elements:
                     index: 0
                     transition: none
               element:
-                type: flex
-                direction: column
+                type: vertical
                 elements:
                   - type: overlay
                     flex_basis: 10
                     elements:
                       - type: rectangle
                         fill: "#051633"
+                        border_width: 0
                       - type: sequence
                         id: time_header_sequence
                         transition: slide_up
@@ -567,46 +516,65 @@ elements:
                 id: weather_sequence
                 elements:
                   - type: weather
-                    id: weather_condition_0h_element
+                    condition:
+                      text_sensor: weather_condition_0h
+                    night:
+                      sensor: sun_elevation
+                      below: 0.0
                   - type: vertical
                     elements:
                       - type: horizontal
                         elements:
                           - type: weather
                             id: weather_condition_1h_element
+                            condition:
+                              text_sensor: weather_condition_1h
                           - type: weather
                             id: weather_condition_2h_element
+                            condition:
+                              text_sensor: weather_condition_2h
                           - type: weather
                             id: weather_condition_3h_element
+                            condition:
+                              text_sensor: weather_condition_3h
                       - type: horizontal
                         elements:
                           - type: weather
                             id: weather_condition_4h_element
+                            condition:
+                              text_sensor: weather_condition_4h
                           - type: weather
                             id: weather_condition_5h_element
+                            condition:
+                              text_sensor: weather_condition_5h
                           - type: weather
                             id: weather_condition_6h_element
+                            condition:
+                              text_sensor: weather_condition_6h
                   - type: vertical
                     elements:
                       - type: horizontal
                         elements:
                           - type: weather
-                            id: weather_condition_1d_element
+                            condition:
+                              text_sensor: weather_condition_1d
                           - type: weather
-                            id: weather_condition_2d_element
+                            condition:
+                              text_sensor: weather_condition_2d
                       - type: horizontal
                         elements:
                           - type: weather
-                            id: weather_condition_3d_element
+                            condition:
+                              text_sensor: weather_condition_3d
                           - type: weather
-                            id: weather_condition_4d_element
+                            condition:
+                              text_sensor: weather_condition_4d
             # Calendar
             - type: timeout
               min_duration: 10s
               max_duration: 30s
               element:
-                type: flex
-                direction: column
+                type: vertical
                 elements:
                   - type: overlay
                     flex_basis: 9
@@ -647,7 +615,6 @@ elements:
                               color: red_400
                               text: "•"
                             - type: text
-                              id: calendar_current_event_text_element
                               text_sensor: calendar_current_event
                               flex: 1
                               font: font_roboto_condensed_sdf
@@ -659,6 +626,7 @@ elements:
                                 fraction: { x: 0.0, y: 0.5 }
                               scroll_mode: LEFT_TO_RIGHT
                               scroll_speed: 14
+                              scroll_edge_fade: 2.0
                               scroll_overflow_only: true
                         - type: horizontal
                           active_mode: all
@@ -670,7 +638,6 @@ elements:
                               color: blue_gray_300
                               text: ">"
                             - type: text
-                              id: calendar_next_event_text_element
                               text_sensor: calendar_upcoming_event
                               flex: 1
                               font: font_roboto_condensed_sdf
@@ -682,6 +649,7 @@ elements:
                                 fraction: { x: 0.0, y: 0.5 }
                               scroll_mode: LEFT_TO_RIGHT
                               scroll_speed: 14
+                              scroll_edge_fade: 2.0
                               scroll_overflow_only: true
             # Dishwasher
             - type: timeout
@@ -690,8 +658,7 @@ elements:
                 type: repeat
                 count: 2
                 element:
-                  type: flex
-                  direction: column
+                  type: vertical
                   elements:
                     - type: overlay
                       flex_basis: 10
@@ -730,7 +697,6 @@ elements:
                                 fill: cyan_400
                                 border_width: 0
                               - type: text
-                                id: dishwasher_status_text_element
                                 text_sensor: dishwasher_status
                                 flex: 1
                                 font: font_roboto_condensed_sdf
@@ -742,6 +708,7 @@ elements:
                                   fraction: { x: 0.0, y: 0.5 }
                                 scroll_mode: LEFT_TO_RIGHT
                                 scroll_speed: 14
+                                scroll_edge_fade: 2.0
                                 scroll_overflow_only: true
                           - type: horizontal
                             active_mode: all
@@ -751,7 +718,6 @@ elements:
                                 fill: blue_400
                                 border_width: 0
                               - type: text
-                                id: dishwasher_notification_text_element
                                 text_sensor: dishwasher_notification
                                 flex: 1
                                 font: font_roboto_condensed_sdf
@@ -763,13 +729,13 @@ elements:
                                   fraction: { x: 0.0, y: 0.5 }
                                 scroll_mode: LEFT_TO_RIGHT
                                 scroll_speed: 14
+                                scroll_edge_fade: 2.0
                                 scroll_overflow_only: true
             # Flight
             - type: timeout
               duration: 10s
               element:
-                type: flex
-                direction: column
+                type: vertical
                 active_mode: any
                 elements:
                   - type: overlay
@@ -787,7 +753,6 @@ elements:
                             size: 8
                             color: amber_300
                           - type: text
-                            id: flight_current_flight_number_text_element
                             text_sensor: flight_current_flight_number
                             flex: 1
                             font: font_roboto_condensed_sdf
@@ -795,13 +760,13 @@ elements:
                             weight: 0.04
                             color: amber_300
                             scroll_mode: LEFT_TO_RIGHT
+                            scroll_edge_fade: 2.0
                             scroll_overflow_only: true
                   - type: horizontal
                     flex: 1
                     active_mode: any
                     elements:
                       - type: text
-                        id: flight_current_origin_text_element
                         text_sensor: flight_current_origin
                         flex: 1
                         font: font_roboto_condensed_sdf
@@ -812,12 +777,14 @@ elements:
                         font: stroke
                         font_size: 6
                         color: amber_400
-                        lambda: |-
-                          const bool has_orig = id(flight_current_origin).has_state() && !id(flight_current_origin).state.empty();
-                          const bool has_dest = id(flight_current_destination).has_state() && !id(flight_current_destination).state.empty();
-                          return (has_orig || has_dest) ? ">" : "";
+                        text: ">"
+                        when:
+                          any:
+                            - text_sensor: flight_current_origin
+                              non_empty: true
+                            - text_sensor: flight_current_destination
+                              non_empty: true
                       - type: text
-                        id: flight_current_destination_text_element
                         text_sensor: flight_current_destination
                         flex: 1
                         font: font_roboto_condensed_sdf
@@ -831,7 +798,6 @@ elements:
                         fill: "#0f1722"
                         border_width: 0
                       - type: text
-                        id: flight_current_aircraft_code_text_element
                         text_sensor: flight_current_aircraft_code
                         font: stroke
                         font_size: 6.5
@@ -853,8 +819,7 @@ elements:
                     fill_alpha: 0.35
                     show_current_dot: false
                     color: "#0b3b52"
-                  - type: flex
-                    direction: column
+                  - type: vertical
                     elements:
                       - type: horizontal
                         flex_basis: 15
@@ -865,7 +830,6 @@ elements:
                             size: 8
                             color: green_a400
                           - type: text
-                            id: outside_temperature_text_element
                             sensor: outside_temperature
                             format: "%.1f°"
                             color:
@@ -878,6 +842,7 @@ elements:
                               offset: { x: -1, y: 0 }
                               fraction: { x: 1.0, y: 0.5 }
                             scroll_mode: LEFT_TO_RIGHT
+                            scroll_edge_fade: 2.0
                             scroll_overflow_only: true
                       - type: rectangle
                         flex_basis: 1
@@ -892,7 +857,6 @@ elements:
                             size: 8
                             color: light_blue_300
                           - type: text
-                            id: inside_temperature_text_element
                             sensor: inside_temperature
                             format: "%.1f°"
                             color:
@@ -905,6 +869,7 @@ elements:
                               offset: { x: -1, y: 0 }
                               fraction: { x: 1.0, y: 0.5 }
                             scroll_mode: LEFT_TO_RIGHT
+                            scroll_edge_fade: 2.0
                             scroll_overflow_only: true
             # Air Quality
             - type: timeout
@@ -913,7 +878,6 @@ elements:
                 type: vertical
                 elements:
                   - type: text
-                    id: air_quality_label_text_element
                     text_sensor: air_quality_label
                     font: font_roboto_sdf
                     font_size: 9
@@ -921,9 +885,9 @@ elements:
                       color_map: aq_label_colors
                     scroll_mode: LEFT_TO_RIGHT
                     scroll_speed: 20
+                    scroll_edge_fade: 2.0
                     scroll_overflow_only: true
                   - type: text
-                    id: air_quality_value_text_element
                     text_sensor: air_quality_value
                     font: font_roboto_sdf
                     font_size: 11
@@ -937,8 +901,7 @@ elements:
             - type: timeout
               duration: 10s
               element:
-                type: flex
-                direction: column
+                type: vertical
                 elements:
                   - type: overlay
                     flex_basis: 10
@@ -955,7 +918,6 @@ elements:
                             size: 8
                             color: "#eeff41"
                           - type: text
-                            id: pollen_type_text_element
                             text_sensor: pollen_type
                             flex: 1
                             font: font_roboto_condensed_sdf
@@ -967,7 +929,6 @@ elements:
                             scroll_edge_fade: 2.0
                             scroll_overflow_only: true
                   - type: text
-                    id: pollen_value_text_element
                     text_sensor: pollen_value
                     flex: 1
                     font: font_roboto_condensed_sdf
@@ -995,20 +956,32 @@ elements:
               duration: 10s
               element:
                 type: custom
-                when: !lambda |-
-                  auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
-                  return (valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f)
-                      || (valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f)
-                      || (valid(id(wind_direction)) && valid(id(wind_speed)));
+                when:
+                  any:
+                    - all:
+                        - sensor: sun_azimuth
+                          above: -360
+                        - sensor: sun_elevation
+                          above: 0
+                    - all:
+                        - sensor: moon_azimuth
+                          above: -360
+                        - sensor: moon_elevation
+                          above: 0
+                    - all:
+                        - sensor: wind_direction
+                          above: -360
+                        - sensor: wind_speed
+                          above: -1
                 draw: |-
-                  auto valid = [](sensor::Sensor* s) { return s->has_state() && !std::isnan(s->state); };
+                  auto valid = [](sensor::Sensor* s) { return s->has_state() && std::isfinite(s->state); };
+                  auto to_rad = [](float deg) { return deg * (elements::PI_F / 180.0f); };
                   const float offset = 3.0f;
-                  const float center_x = bounds.x + bounds.w * 0.5f;
-                  const float center_y = bounds.y + bounds.h * 0.5f;
+                  const elements::Vec2 center = bounds.center();
                   const float radius = std::min(bounds.w, bounds.h) * 0.5f - offset;
                   const float ring_r = radius + 1.0f;
-                  canvas.stroke_circle({center_x, center_y}, ring_r, 1.0f, Color(24, 24, 24));
-                  canvas.fill_rect({center_x - 0.5f, center_y - ring_r - 1.0f, 1.0f, 2.0f},
+                  canvas.stroke_circle(center, ring_r, 1.0f, Color(24, 24, 24));
+                  canvas.fill_rect({center.x - 0.5f, center.y - ring_r - 1.0f, 1.0f, 2.0f},
                                    Color(96, 96, 96));
                   bool has_sun = valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f;
                   bool has_moon = valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f;
@@ -1017,11 +990,11 @@ elements:
                   if (has_sun) {
                     float azimuth = id(sun_azimuth).state - 90.0f;
                     float elevation = id(sun_elevation).state;
-                    float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
-                    float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
-                    float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
+                    float pos_r = radius * remap(std::cos(to_rad(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
+                    float pos_x = pos_r * std::cos(to_rad(azimuth)) + center.x;
+                    float pos_y = pos_r * std::sin(to_rad(azimuth)) + center.y;
                     canvas.fill_circle({pos_x, pos_y}, offset, id(yellow_500));
-                    canvas.printf({center_x, center_y + 1.0f},
+                    canvas.printf({center.x, center.y + 1.0f},
                       elements::StrokeFont::instance(),
                       elements::Align::TOP_CENTER,
                       {.fill = id(yellow_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
@@ -1031,16 +1004,16 @@ elements:
                   if (has_moon) {
                     float azimuth = id(moon_azimuth).state - 90.0f;
                     float elevation = id(moon_elevation).state;
-                    float pos_r = radius * remap(std::cos(radians(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
-                    float pos_x = pos_r * std::cos(radians(azimuth)) + center_x;
-                    float pos_y = pos_r * std::sin(radians(azimuth)) + center_y;
+                    float pos_r = radius * remap(std::cos(to_rad(elevation)), 0.0f, 1.0f, 0.5f, 1.0f);
+                    float pos_x = pos_r * std::cos(to_rad(azimuth)) + center.x;
+                    float pos_y = pos_r * std::sin(to_rad(azimuth)) + center.y;
                     if (valid(id(moon_illumination))) {
                       uint8_t value = remap<int, float>(id(moon_illumination).state, 0.0f, 100.0f, 0x00, 0xff);
                       canvas.fill_circle({pos_x, pos_y}, offset, ESPHSVColor(0x00, 0x00, value).to_rgb());
                     }
                     canvas.stroke_circle({pos_x, pos_y}, offset, 1.0f, id(gray_500));
                     if (!has_sun) {
-                      canvas.printf({center_x, center_y - 1.0f},
+                      canvas.printf({center.x, center.y - 1.0f},
                         elements::StrokeFont::instance(),
                         elements::Align::TOP_CENTER,
                         {.fill = id(gray_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
@@ -1050,15 +1023,15 @@ elements:
                   // Wind
                   if (has_wind) {
                     for (int i = -1; i <= 1; i++) {
-                      float angle_rad = radians(id(wind_direction).state + 10.0f * i - 90.0f);
+                      float angle_rad = to_rad(id(wind_direction).state + 10.0f * i - 90.0f);
                       float ca = std::cos(angle_rad);
                       float sa = std::sin(angle_rad);
                       canvas.stroke_line(
-                          {center_x + (radius - offset) * ca, center_y + (radius - offset) * sa},
-                          {center_x + (radius + offset) * ca, center_y + (radius + offset) * sa},
+                          {center.x + (radius - offset) * ca, center.y + (radius - offset) * sa},
+                          {center.x + (radius + offset) * ca, center.y + (radius + offset) * sa},
                           1.0f, id(light_blue_500));
                     }
-                    canvas.printf({center_x, center_y - offset},
+                    canvas.printf({center.x, center.y - offset},
                         elements::StrokeFont::instance(),
                         elements::Align::BOTTOM_CENTER,
                         {.fill = id(light_blue_500), .outline_paint = Color::BLACK, .outline_width = 0.5f, .size = 9.0f},
@@ -1070,18 +1043,22 @@ elements:
               element:
                 type: clock
                 time: current_time
-                minute_markers:
-                  color: blue_800
                 hour_markers:
                   color: blue_800
+                  width: 0.035
                 quarter_markers:
                   color: blue_800
+                  width: 0.045
                 second_hand:
                   color: red_800
                 minute_hand:
                   color: gray_300
+                  width: 0.050
+                  tip_width: 0.035
                 hour_hand:
                   color: gray_300
+                  width: 0.065
+                  tip_width: 0.045
             # Animations
             - type: timeout
               duration: 20s

@@ -27,16 +27,17 @@ switch:
       - elements.disable: elements_display
 
 number:
-  # Set the brightness scale of the display.
+  # Set the brightness of the display.
   - platform: template
     id: elements_brightness
     name: "Brightness"
     min_value: 0.0
     max_value: 1.0
     step: 0.05
-    initial_value: 1.0
+    initial_value: 0.5
+    optimistic: true
     restore_value: true
-    set_action:
+    on_value:
       - lambda: "id(elements_display).set_brightness_scale(x);"
 
 
@@ -86,7 +87,7 @@ elements:
       height: 32
       update_interval: 20ms
       dither: temporal
-      brightness: 0.5
+      brightness: 1.0
       pixel_mapper: |-
         static constexpr uint16_t PIXEL_MAPPING[32][32] PROGMEM = {
           {496, 495, 464, 463, 432, 431, 400, 399, 368, 367, 336, 335, 304, 303, 272, 271, 1008, 1007, 976, 975, 944, 943, 912, 911, 880, 879, 848, 847, 816, 815, 784, 783},

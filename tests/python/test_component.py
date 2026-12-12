@@ -207,6 +207,50 @@ class ComponentTests(unittest.TestCase):
         self.assertIn("light_comp->set_pixel_mapper(", main_cpp)
         self.assertIn("light_comp->set_dither_mode(elements::DitherMode::TEMPORAL)", main_cpp)
         self.assertIn("light_comp->set_color_balance(1.0f, 0.9f, 0.8f)", main_cpp)
+
+        spatial_cfg = component.ELEMENT_COMPONENT_SCHEMA(
+            {
+                "id": "spatial_comp",
+                "light": {
+                    "id": str(light_id),
+                    "width": 32,
+                    "height": 32,
+                    "dither": "spatial",
+                },
+                "element": {"type": "custom", "id": "spatial_root"},
+            }
+        )
+        CORE.component_ids.add(str(spatial_cfg["id"]))
+        _, spatial_cpp, _ = test_helpers.run_to_code(
+            component.element_component_to_code(spatial_cfg)
+        )
+        self.assertIn("spatial_comp->set_dither_mode(elements::DitherMode::SPATIAL)", spatial_cpp)
+
+        default_cfg = component.ELEMENT_COMPONENT_SCHEMA(
+            {
+                "id": "default_comp",
+                "light": {
+                    "id": str(light_id),
+                    "width": 32,
+                    "height": 32,
+                },
+                "element": {"type": "custom", "id": "default_root"},
+            }
+        )
+        self.assertEqual(default_cfg["light"]["dither"], "NONE")
+        self.assertAlmostEqual(default_cfg["light"]["gamma"], 2.8)
+        CORE.component_ids.add(str(default_cfg["id"]))
+        _, default_cpp, default_global = test_helpers.run_to_code(
+            component.element_component_to_code(default_cfg)
+        )
+        self.assertIn(
+            "default_comp->set_dither_mode(elements::DitherMode::NONE)",
+            default_cpp,
+        )
+        self.assertNotIn("srgb_2_2", default_cpp)
+        self.assertIn("default_comp->set_linear_lut(&elements_linear_lut_", default_cpp)
+        self.assertIn("static const elements::LinearLut elements_linear_lut_", default_global)
+
         self.assertIn("light_comp->set_linear_lut(&elements_linear_lut_1)", main_cpp)
         self.assertIn("light_comp->set_brightness_fn(", main_cpp)
         self.assertIn("light_comp->set_brightness_curve(", main_cpp)

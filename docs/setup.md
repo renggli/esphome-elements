@@ -40,10 +40,10 @@ Direct `light:` mode renders into an internal `Surface` and flushes once per fra
 | `height` | int (`>= 1`) | **Required** | Grid height in pixels |
 | `update_interval` | time | `20ms` | Target refresh cadence |
 | `pixel_mapper` | lambda | `(x, y) -> y * width + x` | Maps `(int x, int y)` display coordinates to linear LED strip index (`return int`) |
-| `dither` | enum | `TEMPORAL` | `TEMPORAL` (4-frame spatial/temporal Bayer dithering) or `NONE` |
+| `dither` | enum | `NONE` | `NONE` (rounded integer output), `TEMPORAL` (4-frame spatiotemporal Bayer dithering with dark-pixel strobe suppression), or `SPATIAL` (fixed 4×4 ordered Bayer dithering, zero flicker) |
 | `color_balance` | list[3 floats/pct] | `[100%, 100%, 100%]` | Per-channel `[R, G, B]` linear gain applied in one pass alongside brightness |
-| `brightness` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) / pct | `0.5` | Static `0.0..1.0` (`0%..100%`) or dynamic `sensor`/`lambda` (`curve`, `smoothing`) |
-| `gamma` | float (`0.5..4.0`) | `2.2` | Shared Flash `LinearLut` gamma used for both anti-aliasing and LED output |
+| `brightness` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) / pct | `0.5` | Perceptual `0.0..1.0` (`0%..100%`) brightness mapped via `gamma`, or dynamic `sensor`/`lambda` (`curve`, `smoothing`) |
+| `gamma` | float (`0.5..4.0`) | `2.8` | Shared Flash `LinearLut` gamma used for both anti-aliasing and LED output (matches ESPHome's addressable LED default) |
 
 Compile-time validation requires the referenced `light:` to use raw linear passthrough:
 - `gamma_correct: 1.0`

@@ -351,4 +351,68 @@ TEST(ClockElement, ConcurrentSetterAndDrawSafe) {
   mutator.join();
 }
 
+TEST(ClockElement, ThinHandsAndMarkersNotOverClampedOn32x32) {
+  time::RealTimeClock rtc;
+  ESPTime now;
+  now.valid = true;
+  now.hour = 10;
+  now.minute = 10;
+  now.second = 0;
+  rtc.set_time(now);
+
+  auto sum_luminance = [](const TestCanvas& c) {
+    uint64_t total = 0;
+    for (int y = 0; y < 32; ++y) {
+      for (int x = 0; x < 32; ++x) {
+        Color px = c.get_pixel(x, y);
+        total += static_cast<uint64_t>(px.r) + px.g + px.b;
+      }
+    }
+    return total;
+  };
+
+  ClockElement thin(nullptr, nullptr);
+  thin.set_time(&rtc);
+  thin.set_hour_markers({.start = 0.72f,
+                         .end = 0.96f,
+                         .width = 0.035f,
+                         .tip_width = 0.035f,
+                         .color = Color(0, 120, 255),
+                         .visible = true});
+  thin.set_minute_hand({.start = -0.24f,
+                        .end = 0.90f,
+                        .width = 0.050f,
+                        .tip_width = 0.035f,
+                        .color = Color(220, 220, 220),
+                        .visible = true,
+                        .smooth = false});
+
+  ClockElement thick(nullptr, nullptr);
+  thick.set_time(&rtc);
+  thick.set_hour_markers({.start = 0.72f,
+                          .end = 0.96f,
+                          .width = 0.070f,
+                          .tip_width = 0.070f,
+                          .color = Color(0, 120, 255),
+                          .visible = true});
+  thick.set_minute_hand({.start = -0.24f,
+                         .end = 0.90f,
+                         .width = 0.095f,
+                         .tip_width = 0.062f,
+                         .color = Color(220, 220, 220),
+                         .visible = true,
+                         .smooth = false});
+
+  TestCanvas c_thin(32, 32);
+  TestCanvas c_thick(32, 32);
+  const Rect<float> bounds{0, 0, 32, 32};
+  thin.draw(c_thin, bounds, make_ctx());
+  thick.draw(c_thick, bounds, make_ctx());
+
+  const uint64_t thin_sum = sum_luminance(c_thin);
+  const uint64_t thick_sum = sum_luminance(c_thick);
+  EXPECT_GT(thin_sum, 0u);
+  EXPECT_LT(thin_sum, thick_sum);
+}
+
 }  // namespace esphome::elements::test

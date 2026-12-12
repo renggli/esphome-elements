@@ -41,6 +41,7 @@ CONF_GAMMA = "gamma"
 DitherMode = shared.elements_ns.enum("DitherMode", is_class=True)
 DITHER_MODE = {
     "NONE": DitherMode.NONE,
+    "SPATIAL": DitherMode.SPATIAL,
     "TEMPORAL": DitherMode.TEMPORAL,
 }
 
@@ -64,14 +65,14 @@ LIGHT_OUTPUT_SCHEMA = cv.Schema(
             CONF_UPDATE_INTERVAL, default="20ms"
         ): cv.positive_time_period_milliseconds,
         cv.Optional(CONF_PIXEL_MAPPER): cv.returning_lambda,
-        cv.Optional(CONF_DITHER, default="TEMPORAL"): cv.enum(
+        cv.Optional(CONF_DITHER, default="NONE"): cv.enum(
             DITHER_MODE, upper=True
         ),
         cv.Optional(CONF_COLOR_BALANCE, default=[1.0, 1.0, 1.0]): cv.All(
             cv.ensure_list(cv.percentage), cv.Length(min=3, max=3)
         ),
         cv.Optional(CONF_BRIGHTNESS, default=0.5): _validate_brightness,
-        cv.Optional(CONF_GAMMA, default=2.2): shared.finite_float_range(
+        cv.Optional(CONF_GAMMA, default=2.8): shared.finite_float_range(
             min=0.5, max=4.0
         ),
     }

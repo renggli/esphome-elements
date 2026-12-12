@@ -15,8 +15,6 @@ esphome:
   name: "elements"
   friendly_name: "Elements"
   name_add_mac_suffix: false
-  includes:
-    - common/compatibility.h
 
 # WiFi
 wifi:

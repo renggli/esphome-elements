@@ -235,32 +235,52 @@ void ElementComponent::flush_to_light_locked_(const Surface& src,
       {3, 11, 1, 9},
       {15, 7, 13, 5},
   };
+  // Phase order (0, 128, 64, 192) ensures 50% fractional values alternate
+  // ON/OFF on every frame (25 Hz at 50 FPS) instead of two-on/two-off (12.5
+  // Hz).
+  static constexpr uint8_t kTemporal4[4] = {0u, 128u, 64u, 192u};
+
+  const LinearLut* lut = lut_ != nullptr ? lut_ : &LinearLut::srgb_2_2();
+  // Map perceptual brightness through the active gamma LUT so `brightness: 0.5`
+  // matches ESPHome's perceptual `color_correct: 50%` (`(value * b)^gamma`)
+  // and Home Assistant brightness sliders dim evenly.
+  const float b_idx = safe_b * 255.0f;
+  const int i0 = std::clamp(static_cast<int>(b_idx), 0, 255);
+  const int i1 = std::min(i0 + 1, 255);
+  const float t = b_idx - static_cast<float>(i0);
+  const float lin_b = (static_cast<float>(lut->to_linear[i0]) * (1.0f - t) +
+                       static_cast<float>(lut->to_linear[i1]) * t) /
+                      65535.0f;
 
   uint32_t gain_q16[3];
   for (int c = 0; c < 3; ++c) {
     const float bal = std::clamp(color_balance_[c], 0.0f, 1.0f);
-    gain_q16[c] = static_cast<uint32_t>(std::lround(safe_b * bal * 65536.0f));
+    gain_q16[c] = static_cast<uint32_t>(std::lround(lin_b * bal * 65536.0f));
   }
-
-  const LinearLut* lut = lut_ != nullptr ? lut_ : &LinearLut::srgb_2_2();
   const int w = std::min(light_width_, src.width());
   const int h = std::min(light_height_, src.height());
   const int total = light_->size();
-  const bool temporal = dither_mode_ == DitherMode::TEMPORAL;
-  const int phase_x = temporal ? static_cast<int>(dither_phase_ & 1u) : 0;
-  const int phase_y = temporal ? static_cast<int>(dither_phase_ >> 1) : 0;
+  const DitherMode mode = dither_mode_;
+  const uint8_t phase_offset =
+      (mode == DitherMode::TEMPORAL) ? kTemporal4[dither_phase_ & 3u] : 0u;
 
-  auto quantize = [lut, &gain_q16, temporal](uint8_t srgb, int c,
-                                             uint8_t thr) -> uint8_t {
+  auto quantize = [lut, &gain_q16, mode](uint8_t srgb, int c,
+                                         uint8_t spatial_thr,
+                                         uint8_t temporal_thr) -> uint8_t {
     const uint32_t lin = lut->to_linear[srgb];
     if (lin == 0u || gain_q16[c] == 0u) return 0u;
     const uint32_t scaled = (lin * gain_q16[c]) >> 16;
     const uint32_t q8 = (scaled * 255u + 128u) >> 8;
-    if (!temporal) {
+    if (mode == DitherMode::NONE) {
       return static_cast<uint8_t>(std::min<uint32_t>(255u, (q8 + 128u) >> 8));
     }
     const uint32_t integer = q8 >> 8;
     const uint32_t frac = q8 & 0xFFu;
+    // Keep 0 <-> 1 dark-pixel transitions strictly spatial so dim LEDs do not
+    // strobe 0 <-> 1 in temporal mode.
+    const uint8_t thr = (mode == DitherMode::SPATIAL || integer == 0u)
+                            ? spatial_thr
+                            : temporal_thr;
     return static_cast<uint8_t>(
         std::min<uint32_t>(255u, integer + (frac > thr ? 1u : 0u)));
   };
@@ -268,20 +288,21 @@ void ElementComponent::flush_to_light_locked_(const Surface& src,
   bool dirty = false;
   for (int y = 0; y < h; ++y) {
     const uint8_t* row = src.row_ptr(y);
-    const uint8_t* bayer_row = kBayer4x4[(y + phase_y) & 3];
+    const uint8_t* bayer_row = kBayer4x4[y & 3];
     for (int x = 0; x < w; ++x) {
       const int idx =
           pixel_mapper_ ? pixel_mapper_(x, y) : (y * light_width_ + x);
       if (idx < 0 || idx >= total) continue;
-      const uint8_t thr =
-          temporal
-              ? static_cast<uint8_t>(bayer_row[(x + phase_x) & 3] * 16u + 8u)
-              : 128u;
+      const uint8_t spatial_thr =
+          static_cast<uint8_t>(bayer_row[x & 3] * 16u + 8u);
+      const uint8_t temporal_thr =
+          static_cast<uint8_t>(spatial_thr + phase_offset);
       const uint8_t sr = row[x * 3 + 0];
       const uint8_t sg = row[x * 3 + 1];
       const uint8_t sb = row[x * 3 + 2];
-      const Color raw(quantize(sr, 0, thr), quantize(sg, 1, thr),
-                      quantize(sb, 2, thr), 0);
+      const Color raw(quantize(sr, 0, spatial_thr, temporal_thr),
+                      quantize(sg, 1, spatial_thr, temporal_thr),
+                      quantize(sb, 2, spatial_thr, temporal_thr), 0);
       auto view = (*light_)[idx];
       if (view.get_raw() != raw) {
         view.set_raw(raw);
@@ -289,7 +310,7 @@ void ElementComponent::flush_to_light_locked_(const Surface& src,
       }
     }
   }
-  if (temporal) {
+  if (mode == DitherMode::TEMPORAL) {
     dither_phase_ = static_cast<uint8_t>((dither_phase_ + 1u) & 3u);
   }
   if (dirty) {

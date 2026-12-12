@@ -30,7 +30,7 @@ class ElementComponentHandler;
 #endif
 
 /// Dither mode applied in direct `AddressableLight` output mode.
-enum class DitherMode : std::uint8_t { NONE, TEMPORAL };
+enum class DitherMode : std::uint8_t { NONE, SPATIAL, TEMPORAL };
 
 /// Lifecycle state for Component-level enable/disable transitions.
 enum class PowerState : std::uint8_t { DISABLED, ENABLING, ENABLED, DISABLING };
@@ -151,7 +151,7 @@ class ElementComponent : public Component {
   uint32_t last_light_draw_time_ = 0;
   bool has_light_draw_time_ = false;
   std::function<int(int, int)> pixel_mapper_;
-  DitherMode dither_mode_ = DitherMode::TEMPORAL;
+  DitherMode dither_mode_ = DitherMode::NONE;
   uint8_t dither_phase_ = 0;
   float color_balance_[3] = {1.0f, 1.0f, 1.0f};
   const LinearLut* lut_ = &LinearLut::srgb_2_2();

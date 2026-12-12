@@ -103,9 +103,9 @@ When implementing or modifying elements, animations, typography, or transitions,
   - Animations: `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, `animation_3d.*`, `animation_data.py`
 - `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`
 - `tests/` — Parallel `tests/python/test_*.py`, `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`
-- `common/` — Shared YAML configs (`animations.yaml`, `display.yaml`, `fonts.yaml`, `hardware.yaml`), `weather_day_night.h`, `compatibility.h`
+- `common/` — Shared YAML configs (`animations.yaml`, `display.yaml`, `fonts.yaml`, `hardware.yaml`) and `weather_day_night.h`
 - `docs/` — Modular user guides (`setup.md`, `events_and_bindings.md`, `colors.md`, `positioning_and_transitions.md`, `text_and_icons.md`, `media_and_widgets.md`, `shapes_and_charts.md`, `animations.md`, `layout_and_selection.md`, `delegates.md`, `canvas.md`) and generated WebP preview tiles (`docs/images/*.webp`), paired with `ARCHITECTURE.md` (engine internals).
-- `assets/` — Color palettes, SVG icons, and hero animation.
+- `assets/` — Color palettes and hero animation.
 - `*.yaml` — `elements.yaml` (`32x32` primary) and `example_*.yaml` showcases
 
 ## Local Development

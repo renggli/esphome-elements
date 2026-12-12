@@ -561,7 +561,7 @@ TEST(ComponentTests, DirectAddressableLightOutputAndDithering) {
   EXPECT_EQ(mock_light.show_count(), 1);
   EXPECT_GT(mock_light.raw_pixel(3).r, 0);
   EXPECT_LT(mock_light.raw_pixel(3).r,
-            128);  // 25% linear brightness of 255 (~64)
+            128);  // 25% perceptual brightness of 255 (~12)
   EXPECT_EQ(mock_light.raw_pixel(0), Color::BLACK);
 
   esphome::test::g_mock_millis = 7040;
@@ -601,6 +601,106 @@ TEST(ComponentTests, DirectAddressableLightOutputAndDithering) {
   for (int i = 0; i < 16; ++i) {
     EXPECT_EQ(mock_light.raw_pixel(i), Color::BLACK);
   }
+}
+
+TEST(ComponentTests, DitherModesSpatialAndTemporalAntiFlicker) {
+  esphome::test::g_mock_millis = 8000;
+  light::AddressableLight mock_light(16);
+  light::AddressableLightState light_state(&mock_light);
+
+  ElementComponent comp;
+  EXPECT_EQ(comp.get_dither_mode(), DitherMode::NONE);
+  RectangleElement fill(&comp, nullptr);
+  fill.set_border_width(0);
+  comp.set_light(&light_state);
+  comp.set_light_dimensions(4, 4);
+  comp.set_update_interval(20);
+  comp.set_brightness(0.5f);
+  comp.set_root(&fill);
+  comp.setup();
+
+  // 1. Perceptual gamma-2.8 brightness matches ESPHome's (0.5)^2.8 (~37/255).
+  const LinearLut lut28 = LinearLut::build(2.8f);
+  fill.set_fill_color(Color::WHITE);
+  comp.set_linear_lut(&lut28);
+  comp.set_dither_mode(DitherMode::NONE);
+  comp.loop();
+  EXPECT_GE(mock_light.raw_pixel(0).r, 36);
+  EXPECT_LE(mock_light.raw_pixel(0).r, 38);
+
+  // Switch back to default 2.2 LUT for deterministic Bayer fractional tests.
+  comp.set_linear_lut(&LinearLut::srgb_2_2());
+
+  // 2. SPATIAL mode distributes fractional values across the 4x4 grid with
+  // zero temporal flicker or redundant schedule_show() calls on static frames.
+  // sRGB 80 at perceptual b=0.5 (gamma 2.2) -> q8=1109 (int=4, frac=85):
+  // 5 of 16 Bayer thresholds (8, 24, 40, 56, 72) satisfy frac > thr -> 5.
+  fill.set_fill_color(Color(80, 0, 0));
+  comp.set_dither_mode(DitherMode::SPATIAL);
+  esphome::test::g_mock_millis = 8020;
+  comp.loop();
+  const int shows_after_spatial = mock_light.show_count();
+  int count_lo = 0;
+  int count_hi = 0;
+  for (int i = 0; i < 16; ++i) {
+    const uint8_t r = mock_light.raw_pixel(i).r;
+    if (r == 4) count_lo++;
+    if (r == 5) count_hi++;
+  }
+  EXPECT_EQ(count_lo, 11);
+  EXPECT_EQ(count_hi, 5);
+
+  for (int f = 1; f <= 4; ++f) {
+    esphome::test::g_mock_millis = 8020 + static_cast<uint32_t>(f * 20);
+    comp.loop();
+  }
+  EXPECT_EQ(mock_light.show_count(), shows_after_spatial);
+
+  // 3. TEMPORAL dark-pixel strobe suppression: when integer == 0 (sRGB 40 at
+  // perceptual b=0.5 -> q8=241, int=0, frac=241), pixels stay spatially
+  // dithered across all 4 frames without 0 <-> 1 blinking.
+  fill.set_fill_color(Color(40, 0, 0));
+  comp.set_dither_mode(DitherMode::TEMPORAL);
+  esphome::test::g_mock_millis = 8120;
+  comp.loop();
+  uint8_t dim_baseline[16];
+  int lit_count = 0;
+  for (int i = 0; i < 16; ++i) {
+    dim_baseline[i] = mock_light.raw_pixel(i).r;
+    EXPECT_TRUE(dim_baseline[i] == 0 || dim_baseline[i] == 1);
+    if (dim_baseline[i] == 1) lit_count++;
+  }
+  EXPECT_GT(lit_count, 0);
+  EXPECT_LT(lit_count, 16);
+
+  const int shows_after_dim_first = mock_light.show_count();
+  for (int f = 1; f < 4; ++f) {
+    esphome::test::g_mock_millis = 8120 + static_cast<uint32_t>(f * 20);
+    comp.loop();
+    for (int i = 0; i < 16; ++i) {
+      EXPECT_EQ(mock_light.raw_pixel(i).r, dim_baseline[i]);
+    }
+  }
+  EXPECT_EQ(mock_light.show_count(), shows_after_dim_first);
+
+  // 4. TEMPORAL 25 Hz cadence & spatial anti-phase for integer >= 1 (sRGB 80 at
+  // perceptual b=0.5 -> int=4, frac=85): pixel (0,0) (spatial_thr=8) alternates
+  // ON/OFF every frame while neighbor (1,0) (spatial_thr=136) stays opposite.
+  fill.set_fill_color(Color(80, 0, 0));
+  uint8_t p00[4];
+  uint8_t p10[4];
+  for (int f = 0; f < 4; ++f) {
+    esphome::test::g_mock_millis = 8220 + static_cast<uint32_t>(f * 20);
+    comp.loop();
+    p00[f] = mock_light.raw_pixel(0).r;
+    p10[f] = mock_light.raw_pixel(1).r;
+    EXPECT_TRUE(p00[f] == 4 || p00[f] == 5);
+    EXPECT_TRUE(p10[f] == 4 || p10[f] == 5);
+    EXPECT_NE(p00[f], p10[f]);
+  }
+  EXPECT_EQ(p00[0], p00[2]);
+  EXPECT_EQ(p00[1], p00[3]);
+  EXPECT_NE(p00[0], p00[1]);
 }
 
 }  // namespace esphome::elements::test

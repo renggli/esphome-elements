@@ -311,7 +311,7 @@ void ClockElement::draw(Canvas& canvas, const Rect<float>& bounds,
 
   const float inv_radius = 1.0f / radius;
   const float aa = inv_radius;
-  const float min_hw = 0.50f * aa;
+  const float min_hw = 0.20f * aa;
 
   // Compute fractional times.
   float seconds = static_cast<float>(time.second);

@@ -10,7 +10,7 @@ Authoritative guide for coding agents working in this repository. Keep documenta
 - **Format C++ code**: `./bin/format.sh` (runs `clang-format -i` across `components/` and `tests/cpp/`).
 - **Verify zero `double` usage**: `rg -n '\bdouble\b' components/elements/*.h components/elements/*.cpp` (must return 0 matches).
 - **Check code duplication**: `npx --yes jscpd components/elements --ignore "**/animation_data.py" --min-lines 6 --min-tokens 40`.
-- **Regenerate element preview sheets**: `./bin/export_previews.py` (renders animated WebP sheets `assets/text.webp`, `assets/weather.webp`, `assets/animations.webp`, `assets/gauges.webp`, `assets/graphs.webp`, `assets/transitions.webp`, and `assets/delegates.webp` plus static PNG sheets `assets/icons.png`, `assets/image.png`, `assets/clock.png`, `assets/shapes.png`, `assets/rectangles.png`, `assets/bars.png`, `assets/custom.png`, and `assets/composition.png`). Re-run after visual/rendering changes and verify whether `git diff assets/` matches intent.
+- **Regenerate element preview tiles**: `./bin/export_previews.py` (renders 225 individual 96×96 rounded PNG and animated WebP tiles into `assets/previews/` for embedded use in `docs/*.md` tables). Re-run after visual/rendering changes and verify whether `git diff assets/previews/` matches intent.
 - **Compile firmware configs**: `esphome compile <config.yaml>` (`elements.yaml`, `example_text.yaml`, `example_composition.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_weather.yaml`).
 - **Blender mesh inspection export**: `./bin/export_blender.py` (writes `build/shapes.blend`).
 - **CI**: `.github/workflows/ci.yml` runs `./bin/test.sh python`, `./bin/test.sh cpp`, and the firmware matrix build.
@@ -104,7 +104,8 @@ When implementing or modifying elements, animations, typography, or transitions,
 - `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`
 - `tests/` — Parallel `tests/python/test_*.py`, `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`
 - `common/` — Shared YAML configs (`animations.yaml`, `display.yaml`, `fonts.yaml`, `hardware.yaml`), `weather_day_night.h`, `compatibility.h`
-- `assets/` — Color assets and generated element preview PNGs (`assets/*.png`)
+- `docs/` — Modular user guides (`setup.md`, `bindings.md`, `text_and_icons.md`, `media_and_widgets.md`, `shapes_and_charts.md`, `animations.md`, `layout_and_selection.md`, `delegates.md`) paired with `ARCHITECTURE.md` (engine internals).
+- `assets/` — Color palettes, SVG icons, hero animation, and generated preview tiles (`assets/previews/*.{png,webp}`).
 - `*.yaml` — `elements.yaml` (`32x32` primary) and `example_*.yaml` showcases
 
 ## Local Development

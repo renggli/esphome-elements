@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Render preview overview images for all ESPHome Elements using the real C++
-element implementations and export grouped transparent PNGs into assets/.
+"""Render preview tiles for all ESPHome Elements using the real C++ element
+implementations and export individual rounded PNG/animated WebP files into
+assets/previews/.
 
 Usage:
   ./bin/export_previews.py
@@ -45,7 +46,7 @@ def _ensure_esphome_python() -> None:
 _ensure_esphome_python()
 
 import yaml  # noqa: E402
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "components"))
@@ -334,6 +335,7 @@ COMPOSITION_GROUPS = [
             ("comp_justify_center", "justify center"),
             ("comp_space_between", "space between"),
             ("comp_overlay", "overlay"),
+            ("comp_overlay_placement", "overlay placement"),
         ],
     ),
     (
@@ -1899,6 +1901,47 @@ void render_composition_previews() {{
     ov.draw(canvas, bounds, ctx);
     write_surface_rgb("{out_dir_str}/comp_overlay.rgb", surf, kSize);
   }}
+  // 8. overlay child placement (corner pip & bottom status strip)
+  {{
+    RectangleElement bg(nullptr, nullptr);
+    bg.set_fill_color(Color(5, 22, 51));
+    bg.set_border_width(0);
+
+    TextElement lbl(nullptr, nullptr);
+    lbl.set_font(&StrokeFont::instance());
+    lbl.set_font_size(9.0f);
+    lbl.set_color(Color::WHITE);
+    lbl.set_text("PIP");
+
+    RectangleElement pip(nullptr, nullptr);
+    pip.set_fill_color(Color(255, 82, 82));
+    pip.set_border_width(0);
+    pip.set_border_radius(1);
+
+    RectangleElement strip(nullptr, nullptr);
+    strip.set_fill_color(Color(0, 229, 255));
+    strip.set_border_width(0);
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    ov.add_element(&lbl);
+    OverlayItem pip_item;
+    pip_item.width = 4;
+    pip_item.height = 4;
+    pip_item.anchor = Anchor{{.offset = {{-2, 2}}, .fraction = {{1.0f, 0.0f}}}};
+    pip_item.align = Align::TOP_RIGHT;
+    pip_item.has_placement = true;
+    ov.add_element(&pip, pip_item);
+
+    OverlayItem strip_item;
+    strip_item.height = 2;
+    strip_item.anchor = Anchor{{.offset = {{0, 0}}, .fraction = {{0.5f, 1.0f}}}};
+    strip_item.align = Align::BOTTOM_CENTER;
+    strip_item.has_placement = true;
+    ov.add_element(&strip, strip_item);
+
+    render_element_once("{out_dir_str}/comp_overlay_placement.rgb", ov);
+  }}
 
   // Blend modes matching example_blends.yaml (wave + padded diagonal rect at 75% alpha)
   struct BlendSpec {{
@@ -2507,22 +2550,6 @@ def render_all_via_cpp(
 # ---------------------------------------------------------------------------
 
 
-def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-    """Load Gill Sans (or crisp sans fallback) at the requested point size."""
-    candidates = [
-        ("/System/Library/Fonts/Supplemental/GillSans.ttc", 1 if bold else 0),
-        ("/System/Library/Fonts/HelveticaNeue.ttc", 1 if bold else 0),
-        ("/System/Library/Fonts/Helvetica.ttc", 1 if bold else 0),
-    ]
-    for path, index in candidates:
-        if Path(path).exists():
-            try:
-                return ImageFont.truetype(path, size=size, index=index)
-            except OSError:
-                return ImageFont.truetype(path, size=size)
-    return ImageFont.load_default()
-
-
 def build_tile_chrome(
     display_size: int, corner_radius: int
 ) -> tuple[Image.Image, Image.Image]:
@@ -2536,199 +2563,68 @@ def build_tile_chrome(
     border_draw.rounded_rectangle(
         (0, 0, display_size - 1, display_size - 1),
         radius=corner_radius,
-        outline=(17, 24, 39, 48),
-        width=2,
+        outline=(17, 24, 39, 64),
+        width=1,
     )
     return mask, border
 
 
 def make_rounded_tile(
-    frame: Image.Image, display_size: int, mask: Image.Image
+    frame: Image.Image, display_size: int, mask: Image.Image, border: Image.Image
 ) -> Image.Image:
-    """Upscale a 32x32 frame nearest-neighbor and apply rounded mask."""
+    """Upscale a 32x32 frame nearest-neighbor and apply rounded mask + border."""
     upscaled = frame.resize((display_size, display_size), Image.Resampling.NEAREST).convert(
         "RGBA"
     )
     tile = Image.new("RGBA", (display_size, display_size), (0, 0, 0, 0))
     tile.paste(upscaled, (0, 0), mask)
-    return tile
+    return Image.alpha_composite(tile, border)
 
 
-def wrap_label_lines(
-    label: str, font: ImageFont.FreeTypeFont, max_width: int, draw: ImageDraw.ImageDraw
-) -> list[str]:
-    """Wrap multi-word labels onto at most 2 centered lines if wider than max_width."""
-    bbox = draw.textbbox((0, 0), label, font=font)
-    if bbox[2] - bbox[0] <= max_width or " " not in label:
-        return [label]
-
-    words = label.split(" ")
-    best_split = None
-    best_max_w = 10**9
-    for i in range(1, len(words)):
-        line1 = " ".join(words[:i])
-        line2 = " ".join(words[i:])
-        w1 = draw.textbbox((0, 0), line1, font=font)[2]
-        w2 = draw.textbbox((0, 0), line2, font=font)[2]
-        max_w = max(w1, w2)
-        if max_w < best_max_w:
-            best_max_w = max_w
-            best_split = [line1, line2]
-    return best_split or [label]
-
-
-def compose_sheet(
-    groups: list[tuple[str, list[tuple[str, str]]]],
-    frames: dict[str, list[Image.Image]],
-    output_path: Path,
-    max_cols: int = 7,
+def export_tile(
+    seq: list[Image.Image],
+    out_dir: Path,
+    key: str,
+    tile_size: int,
+    tile_mask: Image.Image,
+    tile_border: Image.Image,
     dt_ms: int = ANIM_DT_MS,
-) -> None:
-    """Arrange grouped rounded 32x32 LED tiles onto a transparent PNG or animated WebP."""
-    canvas_cols = 7  # Constant canvas width so every sheet renders at identical scale
-    tile_size = 224  # 7x crisp pixel-art scale of 32x32
-    col_gap = 64
-    col_pitch = tile_size + col_gap
-    row_gap = 58
-    label_gap = 18
-    line_height = 26
-    title_gap = 46
-    group_gap = 78
-
-    pad_x = 104
-    pad_top = 48
-    pad_bottom = 44
-
-    canvas_w = pad_x * 2 + (canvas_cols - 1) * col_pitch + tile_size
-
-    title_font = load_font(38, bold=True)
-    label_font = load_font(22, bold=False)
-    scratch_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
-    max_label_w = col_pitch - 16
-
-    wrapped_labels: dict[str, list[str]] = {}
-    y = pad_top
-    for group_idx, (group_title, items) in enumerate(groups):
-        if group_idx > 0:
-            y += group_gap
-        if group_title:
-            y += 42 + title_gap
-        chunks = [items[i : i + max_cols] for i in range(0, len(items), max_cols)]
-        for row_idx, chunk in enumerate(chunks):
-            if row_idx > 0:
-                y += row_gap
-            max_lines = 1
-            for key, label in chunk:
-                lines = wrap_label_lines(label, label_font, max_label_w, scratch_draw)
-                wrapped_labels[f"{key}:{label}"] = lines
-                max_lines = max(max_lines, len(lines))
-            y += tile_size + label_gap + max_lines * line_height
-    canvas_h = y + pad_bottom
-
-    chrome = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(chrome)
-    text_color = (17, 24, 39, 255)
-    placements: list[tuple[str, int, int]] = []
-
-    y = pad_top
-    for group_idx, (group_title, items) in enumerate(groups):
-        if group_idx > 0:
-            y += group_gap
-
-        if group_title:
-            draw.text(
-                (canvas_w / 2.0, y),
-                group_title.upper(),
-                fill=text_color,
-                font=title_font,
-                anchor="ma",
-            )
-            y += 42 + title_gap
-
-        chunks = [items[i : i + max_cols] for i in range(0, len(items), max_cols)]
-        for row_idx, chunk in enumerate(chunks):
-            if row_idx > 0:
-                y += row_gap
-            row_w = (len(chunk) - 1) * col_pitch + tile_size
-            start_x = (canvas_w - row_w) // 2
-
-            max_lines = 1
-            for col_idx, (key, label) in enumerate(chunk):
-                tile_x = start_x + col_idx * col_pitch
-                placements.append((key, tile_x, y))
-
-                lines = wrapped_labels[f"{key}:{label}"]
-                max_lines = max(max_lines, len(lines))
-                for line_idx, line in enumerate(lines):
-                    draw.text(
-                        (
-                            tile_x + tile_size / 2.0,
-                            y + tile_size + label_gap + line_idx * line_height,
-                        ),
-                        line,
-                        fill=text_color,
-                        font=label_font,
-                        anchor="ma",
-                    )
-            y += tile_size + label_gap + max_lines * line_height
-
-    tile_mask, tile_border = build_tile_chrome(tile_size, corner_radius=14)
-    total_frames = max(
-        (len(frames[key]) for key, _, _ in placements), default=1
-    )
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    if output_path.suffix.lower() == ".webp" and total_frames > 1:
-        base = chrome.copy()
-        animated_keys: list[tuple[str, int, int]] = []
-        for key, tx, ty in placements:
-            seq = frames[key]
-            if len(seq) <= 1:
-                base.alpha_composite(make_rounded_tile(seq[0], tile_size, tile_mask), (tx, ty))
-                base.alpha_composite(tile_border, (tx, ty))
-            else:
-                animated_keys.append((key, tx, ty))
-
-        sheet_frames: list[Image.Image] = []
-        for fi in range(total_frames):
-            frame_img = base.copy()
-            for key, tx, ty in animated_keys:
-                seq = frames[key]
-                frame_img.alpha_composite(
-                    make_rounded_tile(seq[fi % len(seq)], tile_size, tile_mask), (tx, ty)
-                )
-                frame_img.alpha_composite(tile_border, (tx, ty))
-            sheet_frames.append(frame_img)
-
-        sheet_frames[0].save(
-            output_path,
+) -> Path:
+    """Export one individual static PNG or animated WebP tile."""
+    if len(seq) > 1:
+        out_path = out_dir / f"{key}.webp"
+        rendered = [
+            make_rounded_tile(frame, tile_size, tile_mask, tile_border)
+            for frame in seq
+        ]
+        rendered[0].save(
+            out_path,
             format="WEBP",
             save_all=True,
-            append_images=sheet_frames[1:],
+            append_images=rendered[1:],
             duration=dt_ms,
             loop=0,
             lossless=True,
             method=4,
         )
-        if output_path.stat().st_size > 1_500_000:
-            sheet_frames[0].save(
-                output_path,
+        if out_path.stat().st_size > 150_000:
+            rendered[0].save(
+                out_path,
                 format="WEBP",
                 save_all=True,
-                append_images=sheet_frames[1:],
+                append_images=rendered[1:],
                 duration=dt_ms,
                 loop=0,
                 lossless=False,
                 quality=92,
                 method=4,
             )
-    else:
-        for key, tx, ty in placements:
-            chrome.alpha_composite(
-                make_rounded_tile(frames[key][0], tile_size, tile_mask), (tx, ty)
-            )
-            chrome.alpha_composite(tile_border, (tx, ty))
-        chrome.save(output_path, format="PNG", optimize=True)
+        return out_path
+
+    out_path = out_dir / f"{key}.png"
+    tile_img = make_rounded_tile(seq[0], tile_size, tile_mask, tile_border)
+    tile_img.save(out_path, format="PNG", optimize=True)
+    return out_path
 
 
 def main() -> None:
@@ -2738,33 +2634,27 @@ def main() -> None:
             anim_palettes, shape_configs, Path(tmp_dir), tile_px=32
         )
 
-    shape_groups = [
-        (title, [(f"shape_{name}", name.replace("_", " ")) for name in names])
-        for title, names in SHAPE_GROUPS
-    ]
+    out_dir = PROJECT_ROOT / "assets" / "previews"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-    sheets: list[tuple[str, list[tuple[str, list[tuple[str, str]]]], int, int]] = [
-        ("text.webp", TEXT_GROUPS, 7, TEXT_DT_MS),
-        ("icons.png", ICON_GROUPS, 7, ANIM_DT_MS),
-        ("image.png", IMAGE_GROUPS, 7, ANIM_DT_MS),
-        ("weather.webp", WEATHER_GROUPS, 7, ANIM_DT_MS),
-        ("clock.png", CLOCK_GROUPS, 7, ANIM_DT_MS),
-        ("animations.webp", ANIMATION_GROUPS, 7, ANIM_DT_MS),
-        ("shapes.png", shape_groups, 7, ANIM_DT_MS),
-        ("rectangles.png", RECTANGLE_GROUPS, 7, ANIM_DT_MS),
-        ("bars.png", BAR_GROUPS, 7, ANIM_DT_MS),
-        ("gauges.webp", GAUGE_GROUPS, 7, ANIM_DT_MS),
-        ("graphs.webp", GRAPH_GROUPS, 7, ANIM_DT_MS),
-        ("custom.png", CUSTOM_GROUPS, 7, ANIM_DT_MS),
-        ("composition.png", COMPOSITION_GROUPS, 7, ANIM_DT_MS),
-        ("transitions.webp", TRANSITION_GROUPS, 5, ANIM_DT_MS),
-        ("delegates.webp", DELEGATE_GROUPS, 7, ANIM_DT_MS),
-    ]
+    tile_size = 96  # Crisp 3x pixel-art scale of 32x32
+    tile_mask, tile_border = build_tile_chrome(tile_size, corner_radius=8)
 
-    for filename, groups, max_cols, dt_ms in sheets:
-        out_path = PROJECT_ROOT / "assets" / filename
-        compose_sheet(groups, frames, out_path, max_cols=max_cols, dt_ms=dt_ms)
-        print(f"Rendered preview sheet to {out_path.relative_to(PROJECT_ROOT)}")
+    text_keys = {key for _, items in TEXT_GROUPS for key, _ in items}
+    total_bytes = 0
+    for key in sorted(frames.keys()):
+        dt_ms = TEXT_DT_MS if key in text_keys else ANIM_DT_MS
+        out_path = export_tile(
+            frames[key], out_dir, key, tile_size, tile_mask, tile_border, dt_ms=dt_ms
+        )
+        total_bytes += out_path.stat().st_size
+
+    print(
+        f"Exported {len(frames)} preview tiles to {out_dir.relative_to(PROJECT_ROOT)}/ "
+        f"({total_bytes / 1024:.1f} KB total)"
+    )
 
 
 if __name__ == "__main__":

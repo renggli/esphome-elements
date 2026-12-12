@@ -3,6 +3,7 @@
 #include <thread>
 
 #include "animation_3d.h"
+#include "animation_shader.h"
 #include "component.h"
 #include "container_element.h"
 #include "esphome/components/light/addressable_light.h"
@@ -12,6 +13,7 @@
 #include "select_element.h"
 #include "test_framework.h"
 #include "text_element.h"
+#include "weather_element.h"
 #include "web_server.h"
 
 namespace esphome::elements::test {
@@ -366,7 +368,7 @@ TEST(ElementComponent, DisplayWriterClearsWhenDisabledAndIsEnabledSafe) {
   MockDisplay disp(8, 8);
   ElementComponent comp;
   RectangleElement root(&comp, nullptr);
-  root.set_fill_scheme(&white_scheme);
+  root.fill_binding()->set_scheme(&white_scheme);
   comp.set_display(&disp);
   comp.set_root(&root);
   comp.setup();
@@ -701,6 +703,64 @@ TEST(ComponentTests, DitherModesSpatialAndTemporalAntiFlicker) {
   EXPECT_EQ(p00[0], p00[2]);
   EXPECT_EQ(p00[1], p00[3]);
   EXPECT_NE(p00[0], p00[1]);
+}
+
+TEST(ComponentTests, ConcurrentAccessorsLockedSafe) {
+  MockDisplay disp(32, 32);
+  ElementComponent comp;
+  FlexElement flex(&comp, nullptr);
+  OverlayElement overlay(&comp, &flex);
+  WeatherElement weather(&comp, &overlay);
+  RandomElement random(&comp, &flex);
+  MetaballsAnimationElement anim(&comp, &random);
+  RectangleElement rect(&comp, &random);
+
+  rect.fill_binding()->set_color(Color::WHITE);
+  random.add_element(&anim);
+  random.add_element(&rect);
+  overlay.add_element(&weather);
+  flex.add_element(&overlay);
+  flex.add_element(&random);
+
+  comp.set_display(&disp);
+  comp.set_root(&flex);
+  comp.setup();
+
+  std::atomic<bool> stop{false};
+  std::thread mutator([&]() {
+    for (int i = 0; i < 200; ++i) {
+      flex.set_direction((i & 1) ? FlexDirection::ROW : FlexDirection::COLUMN);
+      flex.set_justify_content((i & 1) ? JustifyContent::START
+                                       : JustifyContent::CENTER);
+      flex.set_gap(i & 3);
+      flex.set_collapse_inactive((i & 1) == 0);
+      flex.set_active_mode((i & 1) ? ActiveMode::ALL : ActiveMode::ANY);
+      (void)flex.get_active_mode();
+      weather.set_condition((i & 1) ? "sunny" : "clear-night");
+      weather.set_night((i & 2) != 0);
+      weather.set_speed(1.0f + 0.1f * static_cast<float>(i % 5));
+      (void)weather.get_condition();
+      (void)weather.is_night();
+      anim.set_count(2 + (i % 4));
+      anim.set_speed(1.0f + 0.25f * static_cast<float>(i % 4));
+      if ((i & 1) == 0) {
+        random.push(0);
+      } else {
+        random.clear_queue();
+      }
+      (void)random.has_queue();
+      (void)random.queue_size();
+      comp.brightness_binding()->set_static(0.5f);
+      (void)comp.get_width();
+      (void)comp.get_height();
+    }
+    stop.store(true);
+  });
+
+  while (!stop.load()) {
+    comp.draw(disp, true);
+  }
+  mutator.join();
 }
 
 }  // namespace esphome::elements::test

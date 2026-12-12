@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "color.h"
+#include "mutex.h"
 #include "smoothing.h"
 
 namespace esphome::elements {
@@ -335,6 +336,12 @@ inline void bind_color_source(ColorBinding& binding, SourceT* source) {
                  : std::string();
     });
   }
+}
+
+template <typename SourceT>
+inline void bind_color_source(LockedRef<ColorBinding> binding,
+                              SourceT* source) {
+  bind_color_source(*binding, source);
 }
 
 /// Formats a finite `float` with `fmt` (returns empty string if non-finite).

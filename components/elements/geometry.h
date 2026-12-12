@@ -7,6 +7,26 @@
 
 namespace esphome::elements {
 
+/// Returns `value` if finite, otherwise `fallback`.
+inline float finite_or(float value, float fallback) {
+  return std::isfinite(value) ? value : fallback;
+}
+
+/// Returns `value` clamped to `[lo, hi]` if finite, otherwise `fallback`.
+inline float clamp_finite(float value, float lo, float hi, float fallback) {
+  return std::isfinite(value) ? std::clamp(value, lo, hi) : fallback;
+}
+
+/// Returns `std::max(lo, value)` if finite, otherwise `fallback`.
+inline float min_finite(float value, float lo, float fallback) {
+  return std::isfinite(value) ? std::max(lo, value) : fallback;
+}
+
+/// Returns `value` if finite and strictly positive, otherwise `fallback`.
+inline float positive_finite(float value, float fallback) {
+  return (std::isfinite(value) && value > 0.0f) ? value : fallback;
+}
+
 /// A 2D point or vector parameterized over scalar type (`int`, `float`, ...).
 template <typename T>
 struct Point {

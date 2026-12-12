@@ -36,7 +36,10 @@ enum class DitherMode : std::uint8_t { NONE, SPATIAL, TEMPORAL };
 enum class PowerState : std::uint8_t { DISABLED, ENABLING, ENABLED, DISABLING };
 
 /// The ESPHome component that displays elements.
-class ElementComponent : public Component {
+class ElementComponent : public Component,
+                         protected LockedAccessMixin<ElementComponent> {
+  friend class LockedAccessMixin<ElementComponent>;
+
  public:
   ElementComponent();
   void setup() override;
@@ -47,74 +50,109 @@ class ElementComponent : public Component {
   ElementLockGuard lock() const { return ElementLockGuard(&lock_); }
 
   /// The target display component.
-  void set_display(display::Display* display) { display_ = display; }
-  display::Display* get_display() const { return display_; }
+  void set_display(display::Display* display) {
+    set_locked_(display_, display);
+  }
+  display::Display* get_display() const { return get_locked_(display_); }
 
   /// Direct AddressableLight output configuration.
   void set_light(light::LightState* light_state);
-  light::LightState* get_light() const { return light_state_; }
-  void set_light_dimensions(int width, int height);
-  void set_update_interval(uint32_t interval_ms);
-  void set_pixel_mapper(std::function<int(int, int)> mapper);
-  void set_dither_mode(DitherMode mode);
-  DitherMode get_dither_mode() const {
-    auto guard = lock();
-    return dither_mode_;
+  light::LightState* get_light() const { return get_locked_(light_state_); }
+  void set_light_dimensions(int width, int height) {
+    with_lock_([&] {
+      light_width_ = std::max(0, width);
+      light_height_ = std::max(0, height);
+    });
   }
-  void set_color_balance(float r, float g, float b);
-  void set_linear_lut(const LinearLut* lut);
-  const LinearLut* get_linear_lut() const {
-    auto guard = lock();
-    return lut_;
+  void set_update_interval(uint32_t interval_ms) {
+    set_locked_(update_interval_ms_, interval_ms);
   }
-  FloatBinding& brightness_binding() { return brightness_; }
-  void set_brightness(float brightness);
-  void set_brightness_fn(std::function<float()> fn);
-  void set_brightness_curve(const CurvePoint* pts, size_t count);
-  void set_brightness_smoothing(const SmoothingConfig& cfg);
-  void set_brightness_scale(float scale);
-  float get_brightness_scale() const {
-    auto guard = lock();
-    return brightness_scale_;
+  void set_pixel_mapper(std::function<int(int, int)> mapper) {
+    set_locked_(pixel_mapper_, std::move(mapper));
   }
+  void set_dither_mode(DitherMode mode) { set_locked_(dither_mode_, mode); }
+  DitherMode get_dither_mode() const { return get_locked_(dither_mode_); }
+  void set_color_balance(float r, float g, float b) {
+    with_lock_([&] {
+      color_balance_[0] = clamp_finite(r, 0.0f, 1.0f, 1.0f);
+      color_balance_[1] = clamp_finite(g, 0.0f, 1.0f, 1.0f);
+      color_balance_[2] = clamp_finite(b, 0.0f, 1.0f, 1.0f);
+    });
+  }
+  void set_linear_lut(const LinearLut* lut) {
+    set_locked_(lut_, lut != nullptr ? lut : &LinearLut::srgb_2_2());
+  }
+  const LinearLut* get_linear_lut() const { return get_locked_(lut_); }
+  LockedRef<FloatBinding> brightness_binding() {
+    return lock_ref_(brightness_);
+  }
+  void set_brightness(float brightness) {
+    with_lock_([&] {
+      brightness_.set_static(clamp_finite(brightness, 0.0f, 1.0f, 0.5f));
+      brightness_.set_range_span(1.0f);
+    });
+  }
+  void set_brightness_scale(float scale) {
+    set_locked_(brightness_scale_, clamp_finite(scale, 0.0f, 1.0f, 0.0f));
+  }
+  float get_brightness_scale() const { return get_locked_(brightness_scale_); }
 
   /// Active target dimensions (from either `display_` or direct `light:`).
   int get_width() const;
   int get_height() const;
 
   /// The root element to be displayed.
-  void set_root(Element* root) { root_ = root; }
-  Element* get_root() const { return root_; }
+  void set_root(Element* root) { set_locked_(root_, root); }
+  Element* get_root() const { return get_locked_(root_); }
 
   /// Enable or disable updates and drawing for this component.
   void set_enabled(bool enabled,
                    std::optional<TransitionType> transition = std::nullopt);
   bool is_enabled() const { return enabled_.load(std::memory_order_acquire); }
-  PowerState power_state() const {
-    auto guard = lock();
-    return power_state_;
-  }
+  PowerState power_state() const { return get_locked_(power_state_); }
 
   /// Configure component-level enable/disable visual transitions.
-  void set_enable_transition(TransitionType type);
+  void set_enable_transition(TransitionType type) {
+    with_lock_([&] {
+      enable_transition_ = type;
+      if (!has_disable_transition_) {
+        disable_transition_ = reverse_transition(type);
+      }
+    });
+  }
   TransitionType get_enable_transition() const {
-    auto guard = lock();
-    return enable_transition_;
+    return get_locked_(enable_transition_);
   }
-  void set_disable_transition(TransitionType type);
+  void set_disable_transition(TransitionType type) {
+    with_lock_([&] {
+      has_disable_transition_ = true;
+      disable_transition_ = type;
+    });
+  }
   TransitionType get_disable_transition() const {
-    auto guard = lock();
-    return disable_transition_;
+    return get_locked_(disable_transition_);
   }
-  void set_transition_duration(uint32_t duration_ms);
+  void set_transition_duration(uint32_t duration_ms) {
+    with_lock_([&] {
+      transition_duration_ms_ = duration_ms;
+      if (transition_ != nullptr) {
+        transition_->set_duration(duration_ms);
+      }
+    });
+  }
   uint32_t get_transition_duration() const {
-    auto guard = lock();
-    return transition_duration_ms_;
+    return get_locked_(transition_duration_ms_);
   }
-  void set_transition_easing(TransitionEasing easing);
+  void set_transition_easing(TransitionEasing easing) {
+    with_lock_([&] {
+      transition_easing_ = easing;
+      if (transition_ != nullptr) {
+        transition_->set_easing(easing);
+      }
+    });
+  }
   TransitionEasing get_transition_easing() const {
-    auto guard = lock();
-    return transition_easing_;
+    return get_locked_(transition_easing_);
   }
 
   /// Registers a callback invoked every `loop()` with current `millis()`.
@@ -132,6 +170,7 @@ class ElementComponent : public Component {
   void draw(Surface& target, const FrameContext& ctx);
 
  protected:
+  ElementLockGuard lock_guard_() const { return lock(); }
   FrameContext make_frame_context_(bool read_only);
   void finish_disable_locked_(uint32_t now);
   void clear_light_locked_();

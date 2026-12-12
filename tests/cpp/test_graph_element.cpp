@@ -15,7 +15,7 @@ TEST(GraphElementTests, BackgroundSamplingRingBufferAndLifetimeSafety) {
   auto graph = std::make_unique<GraphElement>(&comp, nullptr);
   graph->set_sample_interval(100);
   graph->set_max_samples(4);
-  graph->set_value_fn([&sensor_val]() { return sensor_val; });
+  graph->value_binding()->set_fn([&sensor_val]() { return sensor_val; });
   comp.set_root(graph.get());
   comp.setup();
 

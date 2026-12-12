@@ -51,7 +51,7 @@ TEST(RectangleElement, TypeNameAndSolidFill) {
   EXPECT_EQ(canvas.pixel_count_in(bounds), 0);
 
   canvas.clear();
-  rect.set_fill_scheme(&kFillScheme);
+  rect.fill_binding()->set_scheme(&kFillScheme);
   rect.draw(canvas, bounds, make_ctx());
 
   EXPECT_EQ(canvas.pixel_count_in(bounds), 30);
@@ -60,14 +60,14 @@ TEST(RectangleElement, TypeNameAndSolidFill) {
   EXPECT_EQ(canvas.get_pixel(7, 9), kFillColor);
 
   canvas.clear();
-  rect.set_fill_scheme(nullptr);
+  rect.fill_binding()->set_scheme(nullptr);
   rect.draw(canvas, bounds, make_ctx());
   EXPECT_EQ(canvas.pixel_count_in(bounds), 0);
 }
 
 TEST(RectangleElement, EmptyAndZeroBoundsAreNoOps) {
   RectangleElement rect(nullptr, nullptr);
-  rect.set_fill_scheme(&kTestGradient);
+  rect.fill_binding()->set_scheme(&kTestGradient);
 
   TestCanvas canvas(8, 8);
   rect.draw(canvas, Rect<float>{0, 0, 0, 4}, make_ctx());
@@ -86,7 +86,7 @@ TEST(RectangleElement, GradientDirections) {
   const Color end = kGradientStops[2];
 
   RectangleElement rect(nullptr, nullptr);
-  rect.set_fill_scheme(&kTestGradient);
+  rect.fill_binding()->set_scheme(&kTestGradient);
 
   // Horizontal: left edge start, right edge end, constant vertically.
   rect.set_fill_direction(GradientDirection::HORIZONTAL);
@@ -126,7 +126,7 @@ TEST(RectangleElement, GradientDirections) {
 
   // Conic: clockwise from top-center (0.0 -> 0.25 -> 0.5 -> 0.75).
   canvas.clear();
-  rect.set_fill_scheme(&kConicGradient);
+  rect.fill_binding()->set_scheme(&kConicGradient);
   rect.set_fill_direction(GradientDirection::CONIC);
   rect.draw(canvas, bounds, make_ctx());
   EXPECT_EQ(canvas.get_pixel(4, 3), kConicStops[0]);
@@ -138,7 +138,7 @@ TEST(RectangleElement, GradientDirections) {
 
 TEST(RectangleElement, SinglePixelDimensionsDoNotDivideByZero) {
   RectangleElement rect(nullptr, nullptr);
-  rect.set_fill_scheme(&kTestGradient);
+  rect.fill_binding()->set_scheme(&kTestGradient);
   TestCanvas canvas(8, 8);
 
   for (auto dir : {GradientDirection::HORIZONTAL, GradientDirection::VERTICAL,
@@ -164,10 +164,10 @@ TEST(RectangleElement, OverlayBlendIntegration) {
   static const ColorScheme kBgScheme(&kBgCol, 1);
 
   RectangleElement bg(nullptr, nullptr);
-  bg.set_fill_scheme(&kBgScheme);
+  bg.fill_binding()->set_scheme(&kBgScheme);
 
   RectangleElement fg(nullptr, nullptr);
-  fg.set_fill_scheme(&kTestGradient);
+  fg.fill_binding()->set_scheme(&kTestGradient);
   fg.set_fill_direction(GradientDirection::HORIZONTAL);
 
   OverlayElement overlay(nullptr, nullptr);
@@ -191,7 +191,7 @@ TEST(RectangleElement, OverlayBlendIntegration) {
 
 TEST(RectangleElement, DisjointParentClipDrawsZeroPixels) {
   RectangleElement rect(nullptr, nullptr);
-  rect.set_fill_scheme(&kWhiteScheme);
+  rect.fill_binding()->set_scheme(&kWhiteScheme);
 
   TestCanvas canvas(10, 10);
   {
@@ -206,7 +206,7 @@ TEST(RectangleElement, BorderOnlyAndWidths) {
   TestCanvas canvas(12, 12);
 
   RectangleElement rect(nullptr, nullptr);
-  rect.set_border_scheme(&kRedScheme);
+  rect.border_binding()->set_scheme(&kRedScheme);
 
   // Default border_width = 1 draws only the 1px perimeter (6*5 - 4*3 = 18).
   rect.draw(canvas, bounds, make_ctx());
@@ -238,9 +238,9 @@ TEST(RectangleElement, BorderOnlyAndWidths) {
   EXPECT_EQ(canvas.pixel_count_in(bounds), 30);
   EXPECT_EQ(canvas.get_pixel(4, 5), kRedColor);
 
-  // set_border_scheme(nullptr) disables border drawing.
+  // border_binding()->set_scheme(nullptr) disables border drawing.
   canvas.clear();
-  rect.set_border_scheme(nullptr);
+  rect.border_binding()->set_scheme(nullptr);
   rect.draw(canvas, bounds, make_ctx());
   EXPECT_EQ(canvas.pixel_count_in(bounds), 0);
 }
@@ -255,8 +255,8 @@ TEST(RectangleElement, FillAndBorderCombined) {
   TestCanvas canvas(12, 12);
 
   RectangleElement rect(nullptr, nullptr);
-  rect.set_fill_scheme(&kSolidFillScheme);
-  rect.set_border_scheme(&kSolidBorderScheme);
+  rect.fill_binding()->set_scheme(&kSolidFillScheme);
+  rect.border_binding()->set_scheme(&kSolidBorderScheme);
   rect.set_border_width(2);
   rect.draw(canvas, bounds, make_ctx());
 
@@ -273,7 +273,7 @@ TEST(RectangleElement, FillAndBorderCombined) {
   // Gradient fill keeps full-bounds coordinates when masked by a border.
   canvas.clear();
   const Rect<float> grad_bounds{0, 0, 5, 5};
-  rect.set_fill_scheme(&kTestGradient);
+  rect.fill_binding()->set_scheme(&kTestGradient);
   rect.set_fill_direction(GradientDirection::HORIZONTAL);
   rect.set_border_width(1);
   rect.draw(canvas, grad_bounds, make_ctx());
@@ -286,7 +286,7 @@ TEST(RectangleElement, FillAndBorderCombined) {
 
   // Border covering the entire rect omits the fill without leaking.
   canvas.clear();
-  rect.set_fill_scheme(&kSolidFillScheme);
+  rect.fill_binding()->set_scheme(&kSolidFillScheme);
   rect.set_border_width(3);
   rect.draw(canvas, grad_bounds, make_ctx());
   for (int y = 0; y < 5; ++y) {
@@ -303,8 +303,8 @@ TEST(RectangleElement, GradientBordersSharpAndRounded) {
   // Sharp 5x5 gradient border (HORIZONTAL) with solid interior.
   {
     RectangleElement rect(nullptr, nullptr);
-    rect.set_fill_scheme(&kInnerScheme);
-    rect.set_border_scheme(&kBorderGradient);
+    rect.fill_binding()->set_scheme(&kInnerScheme);
+    rect.border_binding()->set_scheme(&kBorderGradient);
     rect.set_border_direction(GradientDirection::HORIZONTAL);
     rect.set_border_width(1);
 
@@ -322,9 +322,9 @@ TEST(RectangleElement, GradientBordersSharpAndRounded) {
   // Rounded 11x11 independent fill (VERTICAL) and border (CONIC) gradients.
   {
     RectangleElement rect(nullptr, nullptr);
-    rect.set_fill_scheme(&kTestGradient);
+    rect.fill_binding()->set_scheme(&kTestGradient);
     rect.set_fill_direction(GradientDirection::VERTICAL);
-    rect.set_border_scheme(&kConicGradient);
+    rect.border_binding()->set_scheme(&kConicGradient);
     rect.set_border_direction(GradientDirection::CONIC);
     rect.set_border_width(2);
     rect.set_border_radius(4);
@@ -356,11 +356,11 @@ TEST(RectangleElement, ZeroOverdrawUnderOverlayBlend) {
 
   for (int radius : {0, 4}) {
     RectangleElement bg(nullptr, nullptr);
-    bg.set_fill_scheme(&kBgScheme);
+    bg.fill_binding()->set_scheme(&kBgScheme);
 
     RectangleElement fg(nullptr, nullptr);
-    fg.set_fill_scheme(&kFillOverScheme);
-    fg.set_border_scheme(&kBorderScheme);
+    fg.fill_binding()->set_scheme(&kFillOverScheme);
+    fg.border_binding()->set_scheme(&kBorderScheme);
     fg.set_border_width(2);
     fg.set_border_radius(radius);
 
@@ -394,9 +394,9 @@ TEST(RectangleElement, ZeroOverdrawUnderOverlayBlend) {
 
   // Border-only overlay leaves interior pixels untouched at background color.
   RectangleElement bg(nullptr, nullptr);
-  bg.set_fill_scheme(&kBgScheme);
+  bg.fill_binding()->set_scheme(&kBgScheme);
   RectangleElement border_only(nullptr, nullptr);
-  border_only.set_border_scheme(&kBorderScheme);
+  border_only.border_binding()->set_scheme(&kBorderScheme);
   border_only.set_border_width(1);
   border_only.set_border_radius(3);
 
@@ -423,7 +423,7 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
   // pixels.
   {
     RectangleElement rect(nullptr, nullptr);
-    rect.set_fill_scheme(&kRoundedFillScheme);
+    rect.fill_binding()->set_scheme(&kRoundedFillScheme);
     rect.set_border_radius(2);
 
     TestCanvas canvas(10, 10);
@@ -449,7 +449,7 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
   // 10x10 border-only circle (border_radius = 5, border_width = 1).
   {
     RectangleElement rect(nullptr, nullptr);
-    rect.set_border_scheme(&kRoundedBorderScheme);
+    rect.border_binding()->set_scheme(&kRoundedBorderScheme);
     rect.set_border_width(1);
     rect.set_border_radius(5);
 
@@ -484,8 +484,8 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
   // 12x12 fill + border (border_width = 2, border_radius = 4).
   {
     RectangleElement rect(nullptr, nullptr);
-    rect.set_fill_scheme(&kRoundedFillScheme);
-    rect.set_border_scheme(&kRoundedBorderScheme);
+    rect.fill_binding()->set_scheme(&kRoundedFillScheme);
+    rect.border_binding()->set_scheme(&kRoundedBorderScheme);
     rect.set_border_width(2);
     rect.set_border_radius(4);
 
@@ -509,8 +509,8 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
   // fill square [4..7] x [4..7].
   {
     RectangleElement rect(nullptr, nullptr);
-    rect.set_fill_scheme(&kRoundedFillScheme);
-    rect.set_border_scheme(&kRoundedBorderScheme);
+    rect.fill_binding()->set_scheme(&kRoundedFillScheme);
+    rect.border_binding()->set_scheme(&kRoundedBorderScheme);
     rect.set_border_width(4);
     rect.set_border_radius(2);
 
@@ -530,8 +530,8 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
   // Gradient + rounded corners + border (including odd height).
   {
     RectangleElement rect(nullptr, nullptr);
-    rect.set_fill_scheme(&kTestGradient);
-    rect.set_border_scheme(&kRoundedBorderScheme);
+    rect.fill_binding()->set_scheme(&kTestGradient);
+    rect.border_binding()->set_scheme(&kRoundedBorderScheme);
     rect.set_border_width(1);
     rect.set_border_radius(4);
     for (auto dir : {GradientDirection::DIAGONAL, GradientDirection::RADIAL}) {
@@ -551,8 +551,8 @@ TEST(RectangleElement, RoundedCornersFillAndBorder) {
                       Rect<float>{1, 1, 3, 3}, Rect<float>{1, 1, 1, 5},
                       Rect<float>{1, 1, 5, 1}}) {
     RectangleElement rect(nullptr, nullptr);
-    rect.set_fill_scheme(&kRoundedFillScheme);
-    rect.set_border_scheme(&kRoundedBorderScheme);
+    rect.fill_binding()->set_scheme(&kRoundedFillScheme);
+    rect.border_binding()->set_scheme(&kRoundedBorderScheme);
     rect.set_border_width(1);
     rect.set_border_radius(5);
     TestCanvas canvas(8, 8);
@@ -567,8 +567,8 @@ TEST(RectangleElement, RuntimeColorSettersAndClearing) {
   const Color kDynBorder(210, 120, 30);
 
   RectangleElement rect(nullptr, nullptr);
-  rect.set_fill_scheme(&kTestGradient);
-  rect.set_border_scheme(&kBorderGradient);
+  rect.fill_binding()->set_scheme(&kTestGradient);
+  rect.border_binding()->set_scheme(&kBorderGradient);
 
   // Runtime color overrides scheme and clears when requested.
   rect.set_fill_color(kDynFill);
@@ -592,7 +592,7 @@ TEST(RectangleElement, RuntimeColorSettersAndClearing) {
   // disable.
   canvas.clear();
   rect.set_border_radius(0);
-  rect.set_fill_scheme(&kFillScheme);
+  rect.fill_binding()->set_scheme(&kFillScheme);
   rect.clear_border();
   rect.draw(canvas, Rect<float>{1, 1, 4, 4}, make_ctx());
   EXPECT_EQ(canvas.get_pixel(1, 1), kFillColor);

@@ -191,7 +191,7 @@ class TextElementTests(unittest.TestCase):
         self.assertIn("st_styled->set_font_size(10.5f)", cpp)
         self.assertIn("st_styled->set_weight(-0.25f)", cpp)
         self.assertIn("st_styled->set_letter_spacing(1.25f)", cpp)
-        self.assertIn("st_styled->set_color_scheme(", cpp)
+        self.assertIn("st_styled->color_binding()->set_scheme(", cpp)
         self.assertIn("GradientDirection::VERTICAL", cpp)
         self.assertIn("st_styled->set_outline_color({0, 0, 0, 0})", cpp)
         self.assertIn("st_styled->set_outline_width(1.5f)", cpp)
@@ -263,7 +263,7 @@ class TextElementTests(unittest.TestCase):
         )
         self.assertIn("t_sens->set_text_fn(", cpp_s)
         self.assertIn("format_sensor_value", cpp_s)
-        self.assertIn("t_sens->set_color_map(temp_map)", cpp_s)
+        self.assertIn("t_sens->color_binding()->set_map(temp_map)", cpp_s)
         self.assertIn("t_sens->set_color_float_source(", cpp_s)
 
         test_helpers.reset_core()
@@ -282,7 +282,7 @@ class TextElementTests(unittest.TestCase):
             element_registry.typed_element_to_code(cfg_ts, comp, parent)
         )
         self.assertIn("t_ts->set_text_fn(", cpp_ts)
-        self.assertIn("t_ts->set_color_map(msg_map)", cpp_ts)
+        self.assertIn("t_ts->color_binding()->set_map(msg_map)", cpp_ts)
 
         with self.assertRaises(cv.Invalid):
             element_registry.TYPED_ELEMENT_SCHEMA(

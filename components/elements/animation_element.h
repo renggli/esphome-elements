@@ -67,13 +67,9 @@ class AnimationElement : public Element {
   using Element::Element;
 
   void set_color_scheme(const ColorScheme* color_scheme) {
-    auto guard = lock_component_();
-    color_scheme_ = color_scheme;
+    set_locked_(color_scheme_, color_scheme);
   }
-  void set_speed(float speed) {
-    auto guard = lock_component_();
-    speed_ = speed;
-  }
+  void set_speed(float speed) { set_locked_(speed_, finite_or(speed, 1.0f)); }
 
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
@@ -105,10 +101,7 @@ class CustomAnimationElement : public AnimationElement {
   using DrawFunction = std::function<void(CustomAnimationElement&, Canvas&,
                                           const Rect<float>&, float)>;
 
-  void set_draw(DrawFunction draw) {
-    auto guard = lock_component_();
-    draw_ = std::move(draw);
-  }
+  void set_draw(DrawFunction draw) { set_locked_(draw_, std::move(draw)); }
 
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;

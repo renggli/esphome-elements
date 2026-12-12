@@ -28,7 +28,9 @@ struct FrameContext {
 };
 
 /// Abstract superclass of all elements.
-class Element {
+class Element : protected LockedAccessMixin<Element> {
+  friend class LockedAccessMixin<Element>;
+
  public:
   Element(ElementComponent* component, Element* parent)
       : component_(component), parent_(parent) {}
@@ -66,13 +68,14 @@ class Element {
 
   /// Sets an optional predicate gating `is_active()`.
   void set_condition(std::function<bool(Element&)> condition) {
-    auto guard = lock_component_();
-    if (condition) {
-      condition_ =
-          std::make_unique<std::function<bool(Element&)>>(std::move(condition));
-    } else {
-      condition_.reset();
-    }
+    with_lock_([&] {
+      if (condition) {
+        condition_ = std::make_unique<std::function<bool(Element&)>>(
+            std::move(condition));
+      } else {
+        condition_.reset();
+      }
+    });
   }
 
   /// Returns true if this element can naturally fire `on_complete`.
@@ -80,7 +83,7 @@ class Element {
 
   /// Property indicating if this element is currently visible (drawn by its
   /// parent).
-  bool is_visible() const { return visible_; }
+  bool is_visible() const { return get_locked_(visible_); }
 
   /// Called before drawing each frame to let elements update their internal
   /// state (e.g. which child to display). Must not fire any events.
@@ -122,6 +125,7 @@ class Element {
     return component_ != nullptr ? component_->lock()
                                  : ElementLockGuard(nullptr);
   }
+  ElementLockGuard lock_guard_() const { return lock_component_(); }
 
   ElementComponent* component_;
   Element* parent_;

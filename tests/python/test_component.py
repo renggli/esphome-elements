@@ -252,9 +252,9 @@ class ComponentTests(unittest.TestCase):
         self.assertIn("static const elements::LinearLut elements_linear_lut_", default_global)
 
         self.assertIn("light_comp->set_linear_lut(&elements_linear_lut_1)", main_cpp)
-        self.assertIn("light_comp->set_brightness_fn(", main_cpp)
-        self.assertIn("light_comp->set_brightness_curve(", main_cpp)
-        self.assertIn("light_comp->set_brightness_smoothing(", main_cpp)
+        self.assertIn("light_comp->brightness_binding()->set_fn(", main_cpp)
+        self.assertIn("light_comp->brightness_binding()->set_curve(", main_cpp)
+        self.assertIn("light_comp->brightness_binding()->set_smoothing(", main_cpp)
         self.assertIn("static const elements::LinearLut elements_linear_lut_1", global_cpp)
 
         # FINAL_VALIDATE_SCHEMA rejects forbidden light settings.

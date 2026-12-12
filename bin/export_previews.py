@@ -1488,7 +1488,7 @@ void render_text_previews() {{
     TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(10.5f);
-    el.set_color_scheme(&kScheme_grad_sun);
+    el.color_binding()->set_scheme(&kScheme_grad_sun);
     el.set_color_direction(GradientDirection::HORIZONTAL);
     el.set_text("21.4°");
     render_element_once("{out_dir_str}/text_sdf_gradient.rgb", el);
@@ -1496,7 +1496,7 @@ void render_text_previews() {{
   // 10. sdf outline over card
   {{
     RectangleElement card(nullptr, nullptr);
-    card.set_fill_scheme(&kScheme_grad_sky);
+    card.fill_binding()->set_scheme(&kScheme_grad_sky);
     card.set_fill_direction(GradientDirection::VERTICAL);
 
     TextElement el(nullptr, nullptr);
@@ -1826,36 +1826,36 @@ void render_rectangle_previews() {{
   // Fills & Gradients
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_cyan_solid);
+    r.fill_binding()->set_scheme(&kScheme_cyan_solid);
     render_element_once("{out_dir_str}/rect_solid.rgb", r);
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_grad_cyan);
+    r.fill_binding()->set_scheme(&kScheme_grad_cyan);
     r.set_fill_direction(GradientDirection::HORIZONTAL);
     render_element_once("{out_dir_str}/rect_horiz.rgb", r);
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_grad_amber);
+    r.fill_binding()->set_scheme(&kScheme_grad_amber);
     r.set_fill_direction(GradientDirection::VERTICAL);
     render_element_once("{out_dir_str}/rect_vert.rgb", r);
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_grad_magenta);
+    r.fill_binding()->set_scheme(&kScheme_grad_magenta);
     r.set_fill_direction(GradientDirection::DIAGONAL);
     render_element_once("{out_dir_str}/rect_diag.rgb", r);
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_grad_sun);
+    r.fill_binding()->set_scheme(&kScheme_grad_sun);
     r.set_fill_direction(GradientDirection::RADIAL);
     render_element_once("{out_dir_str}/rect_radial.rgb", r);
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_rainbow_conic);
+    r.fill_binding()->set_scheme(&kScheme_rainbow_conic);
     r.set_fill_direction(GradientDirection::CONIC);
     render_element_once("{out_dir_str}/rect_conic.rgb", r);
   }}
@@ -1863,36 +1863,36 @@ void render_rectangle_previews() {{
   // Borders & Corners
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_border_scheme(&kScheme_cyan_border);
+    r.border_binding()->set_scheme(&kScheme_cyan_border);
     r.set_border_width(1);
     render_element_once("{out_dir_str}/rect_border.rgb", r);
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_border_scheme(&kScheme_amber_border);
+    r.border_binding()->set_scheme(&kScheme_amber_border);
     r.set_border_width(3);
     render_element_once("{out_dir_str}/rect_thick_border.rgb", r);
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_grad_cyan);
+    r.fill_binding()->set_scheme(&kScheme_grad_cyan);
     r.set_fill_direction(GradientDirection::DIAGONAL);
     r.set_border_radius(8);
     render_element_once("{out_dir_str}/rect_rounded.rgb", r);
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_navy_fill);
-    r.set_border_scheme(&kScheme_cyan_border);
+    r.fill_binding()->set_scheme(&kScheme_navy_fill);
+    r.border_binding()->set_scheme(&kScheme_cyan_border);
     r.set_border_width(2);
     r.set_border_radius(6);
     render_element_once("{out_dir_str}/rect_fill_border.rgb", r);
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_grad_cyan);
+    r.fill_binding()->set_scheme(&kScheme_grad_cyan);
     r.set_fill_direction(GradientDirection::DIAGONAL);
-    r.set_border_scheme(&kScheme_rainbow_conic);
+    r.border_binding()->set_scheme(&kScheme_rainbow_conic);
     r.set_border_direction(GradientDirection::CONIC);
     r.set_border_width(2);
     r.set_border_radius(6);
@@ -1900,9 +1900,9 @@ void render_rectangle_previews() {{
   }}
   {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(&kScheme_grad_sky);
+    r.fill_binding()->set_scheme(&kScheme_grad_sky);
     r.set_fill_direction(GradientDirection::RADIAL);
-    r.set_border_scheme(&kScheme_white_solid);
+    r.border_binding()->set_scheme(&kScheme_white_solid);
     r.set_border_width(2);
     r.set_border_radius(16);
     render_element_once("{out_dir_str}/rect_circle.rgb", r);
@@ -1934,27 +1934,27 @@ void render_bar_previews() {{
   // 1. solid
   {{
     BarElement b(nullptr, nullptr);
-    b.set_fill_scheme(&kScheme_cyan_solid);
-    b.set_background_scheme(&kScheme_bar_track);
-    b.set_value_fn(sweep_unit);
+    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.value_binding()->set_fn(sweep_unit);
     render_h("{out_dir_str}/bar_solid.rgb", "bar_solid", b);
   }}
   // 2. gradient
   {{
     BarElement b(nullptr, nullptr);
-    b.set_fill_scheme(&kScheme_grad_cyan_white);
-    b.set_background_scheme(&kScheme_bar_track);
-    b.set_value_fn(sweep_unit);
+    b.fill_binding()->set_scheme(&kScheme_grad_cyan_white);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.value_binding()->set_fn(sweep_unit);
     render_h("{out_dir_str}/bar_gradient.rgb", "bar_gradient", b);
   }}
   // 3. leading tip
   {{
     BarElement b(nullptr, nullptr);
-    b.set_fill_scheme(&kScheme_cyan_solid);
-    b.set_background_scheme(&kScheme_bar_track);
+    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
     b.set_tip_color(Color::WHITE);
     b.set_tip_width(2.0f);
-    b.set_value_fn(sweep_unit);
+    b.value_binding()->set_fn(sweep_unit);
     render_h("{out_dir_str}/bar_tip.rgb", "bar_tip", b);
   }}
   // 4. vertical
@@ -1962,11 +1962,11 @@ void render_bar_previews() {{
     BarElement b(nullptr, nullptr);
     b.set_direction(BarDirection::VERTICAL);
     b.set_fill_direction(GradientDirection::VERTICAL);
-    b.set_fill_scheme(&kScheme_grad_amber);
-    b.set_background_scheme(&kScheme_bar_track);
+    b.fill_binding()->set_scheme(&kScheme_grad_amber);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
     b.set_tip_color(Color::WHITE);
     b.set_tip_width(2.0f);
-    b.set_value_fn(sweep_unit);
+    b.value_binding()->set_fn(sweep_unit);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{2, 12, 2, 12}});
     pad.set_element(&b);
@@ -1976,20 +1976,20 @@ void render_bar_previews() {{
   {{
     BarElement b(nullptr, nullptr);
     b.set_reverse(true);
-    b.set_fill_scheme(&kScheme_grad_magenta);
-    b.set_background_scheme(&kScheme_bar_track);
+    b.fill_binding()->set_scheme(&kScheme_grad_magenta);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
     b.set_tip_color(Color::WHITE);
     b.set_tip_width(2.0f);
-    b.set_value_fn(sweep_unit);
+    b.value_binding()->set_fn(sweep_unit);
     render_h("{out_dir_str}/bar_reversed.rgb", "bar_reversed", b);
   }}
   // 6. rounded pill
   {{
     BarElement b(nullptr, nullptr);
-    b.set_fill_scheme(&kScheme_grad_cyan);
-    b.set_background_scheme(&kScheme_bar_track);
+    b.fill_binding()->set_scheme(&kScheme_grad_cyan);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
     b.set_border_radius(4);
-    b.set_value_fn(sweep_unit);
+    b.value_binding()->set_fn(sweep_unit);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{11, 2, 11, 2}});
     pad.set_element(&b);
@@ -2002,9 +2002,9 @@ void render_bar_previews() {{
     b.set_max(5.0f);
     b.set_segments(5);
     b.set_gap(1);
-    b.set_fill_scheme(&kScheme_bar_danger_orange);
-    b.set_background_scheme(&kScheme_bar_seg_bg);
-    b.set_value_fn(sweep_seg5);
+    b.fill_binding()->set_scheme(&kScheme_bar_danger_orange);
+    b.background_binding()->set_scheme(&kScheme_bar_seg_bg);
+    b.value_binding()->set_fn(sweep_seg5);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{11, 2, 11, 2}});
     pad.set_element(&b);
@@ -2019,9 +2019,9 @@ void render_bar_previews() {{
     b.set_max(8.0f);
     b.set_segments(8);
     b.set_gap(1);
-    b.set_fill_scheme(&kScheme_rainbow_conic);
-    b.set_background_scheme(&kScheme_bar_seg_bg);
-    b.set_value_fn(sweep_seg8);
+    b.fill_binding()->set_scheme(&kScheme_rainbow_conic);
+    b.background_binding()->set_scheme(&kScheme_bar_seg_bg);
+    b.value_binding()->set_fn(sweep_seg8);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{2, 10, 2, 10}});
     pad.set_element(&b);
@@ -2077,9 +2077,9 @@ void render_composition_previews() {{
   // 1. horizontal
   {{
     RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.set_fill_scheme(&kScheme_flex_red);
-    b.set_fill_scheme(&kScheme_flex_green);
-    c.set_fill_scheme(&kScheme_flex_blue);
+    a.fill_binding()->set_scheme(&kScheme_flex_red);
+    b.fill_binding()->set_scheme(&kScheme_flex_green);
+    c.fill_binding()->set_scheme(&kScheme_flex_blue);
     FlexElement flex(nullptr, nullptr);
     flex.set_direction(FlexDirection::ROW);
     flex.set_gap(1);
@@ -2091,9 +2091,9 @@ void render_composition_previews() {{
   // 2. vertical
   {{
     RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.set_fill_scheme(&kScheme_flex_red);
-    b.set_fill_scheme(&kScheme_flex_green);
-    c.set_fill_scheme(&kScheme_flex_blue);
+    a.fill_binding()->set_scheme(&kScheme_flex_red);
+    b.fill_binding()->set_scheme(&kScheme_flex_green);
+    c.fill_binding()->set_scheme(&kScheme_flex_blue);
     FlexElement flex(nullptr, nullptr);
     flex.set_direction(FlexDirection::COLUMN);
     flex.set_gap(1);
@@ -2105,9 +2105,9 @@ void render_composition_previews() {{
   // 3. flex weights (1 : 2 : 1)
   {{
     RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.set_fill_scheme(&kScheme_flex_purple);
-    b.set_fill_scheme(&kScheme_flex_teal);
-    c.set_fill_scheme(&kScheme_flex_orange);
+    a.fill_binding()->set_scheme(&kScheme_flex_purple);
+    b.fill_binding()->set_scheme(&kScheme_flex_teal);
+    c.fill_binding()->set_scheme(&kScheme_flex_orange);
     FlexElement flex(nullptr, nullptr);
     flex.set_direction(FlexDirection::ROW);
     flex.set_gap(1);
@@ -2122,7 +2122,7 @@ void render_composition_previews() {{
     rtc.set_time(ESPTime{{.second = 35, .minute = 9, .hour = 10, .valid = true}});
 
     RectangleElement hdr_bg(nullptr, nullptr);
-    hdr_bg.set_fill_scheme(&kScheme_header_blue);
+    hdr_bg.fill_binding()->set_scheme(&kScheme_header_blue);
     TextElement hdr_txt(nullptr, nullptr);
     hdr_txt.set_font(&kFont_roboto_sdf);
     hdr_txt.set_font_size(9.0f);
@@ -2133,7 +2133,7 @@ void render_composition_previews() {{
     hdr.add_element(&hdr_txt);
 
     RectangleElement body_bg(nullptr, nullptr);
-    body_bg.set_fill_scheme(&kScheme_navy_fill);
+    body_bg.fill_binding()->set_scheme(&kScheme_navy_fill);
     TextElement body_txt(nullptr, nullptr);
     body_txt.set_font(&kFont_roboto_sdf);
     body_txt.set_font_size(12.0f);
@@ -2156,9 +2156,9 @@ void render_composition_previews() {{
   // 5. justify center
   {{
     RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.set_fill_scheme(&kScheme_flex_coral);
-    b.set_fill_scheme(&kScheme_flex_yellow);
-    c.set_fill_scheme(&kScheme_flex_green);
+    a.fill_binding()->set_scheme(&kScheme_flex_coral);
+    b.fill_binding()->set_scheme(&kScheme_flex_yellow);
+    c.fill_binding()->set_scheme(&kScheme_flex_green);
     FlexElement flex(nullptr, nullptr);
     flex.set_direction(FlexDirection::ROW);
     flex.set_gap(2);
@@ -2171,9 +2171,9 @@ void render_composition_previews() {{
   // 6. space between
   {{
     RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.set_fill_scheme(&kScheme_flex_coral);
-    b.set_fill_scheme(&kScheme_flex_yellow);
-    c.set_fill_scheme(&kScheme_flex_green);
+    a.fill_binding()->set_scheme(&kScheme_flex_coral);
+    b.fill_binding()->set_scheme(&kScheme_flex_yellow);
+    c.fill_binding()->set_scheme(&kScheme_flex_green);
     FlexElement flex(nullptr, nullptr);
     flex.set_direction(FlexDirection::ROW);
     flex.set_justify_content(JustifyContent::SPACE_BETWEEN);
@@ -2188,8 +2188,8 @@ void render_composition_previews() {{
     wave.set_color_scheme(&kScheme_grad_amber);
 
     RectangleElement card(nullptr, nullptr);
-    card.set_fill_scheme(&kScheme_navy_fill);
-    card.set_border_scheme(&kScheme_cyan_border);
+    card.fill_binding()->set_scheme(&kScheme_navy_fill);
+    card.border_binding()->set_scheme(&kScheme_cyan_border);
     card.set_border_width(1);
     card.set_border_radius(5);
     PaddingElement padded_card(nullptr, nullptr);
@@ -2305,13 +2305,13 @@ void render_composition_previews() {{
 
   // Target & Source base tiles + Blend modes sweeping alpha 0 -> 1 in 2.0s then holding 1.0s.
   RectangleElement dst(nullptr, nullptr);
-  dst.set_fill_scheme(&kScheme_blend_dst);
+  dst.fill_binding()->set_scheme(&kScheme_blend_dst);
   dst.set_fill_direction(GradientDirection::HORIZONTAL);
   dst.set_border_width(0);
   render_element_once("{out_dir_str}/blend_target.rgb", dst);
 
   RectangleElement src_rect(nullptr, nullptr);
-  src_rect.set_fill_scheme(&kScheme_blend_src);
+  src_rect.fill_binding()->set_scheme(&kScheme_blend_src);
   src_rect.set_fill_direction(GradientDirection::VERTICAL);
   src_rect.set_border_radius(5);
   src_rect.set_border_width(0);
@@ -2522,11 +2522,11 @@ void render_delegate_previews() {{
 
   for (const auto& spec : kPads) {{
     RectangleElement frame(nullptr, nullptr);
-    frame.set_border_scheme(&kScheme_slate_border);
+    frame.border_binding()->set_scheme(&kScheme_slate_border);
     frame.set_border_width(1);
 
     RectangleElement inner(nullptr, nullptr);
-    inner.set_fill_scheme(&kScheme_grad_cyan);
+    inner.fill_binding()->set_scheme(&kScheme_grad_cyan);
     inner.set_fill_direction(GradientDirection::DIAGONAL);
     inner.set_border_radius(3);
 
@@ -2592,7 +2592,7 @@ void render_delegate_previews() {{
   // Effect: fade_in
   {{
     RectangleElement card(nullptr, nullptr);
-    card.set_fill_scheme(&kScheme_grad_cyan);
+    card.fill_binding()->set_scheme(&kScheme_grad_cyan);
     card.set_fill_direction(GradientDirection::DIAGONAL);
     card.set_border_radius(5);
     card.set_border_width(0);
@@ -2613,11 +2613,11 @@ void render_delegate_previews() {{
     IconElement ic(nullptr, nullptr);
     ic.set_icon(&kIcon_star);
     ic.set_size(20.0f);
-    ic.set_color_scheme(&kScheme_grad_sun);
+    ic.color_binding()->set_scheme(&kScheme_grad_sun);
     ic.set_gradient_direction(GradientDirection::VERTICAL);
 
     TransformElement tx(nullptr, nullptr);
-    tx.set_angle_fn([]() -> float {{
+    tx.angle()->set_fn([]() -> float {{
       return static_cast<float>(esphome::test::g_mock_millis - 1000u) * (360.0f / 1560.0f);
     }});
     tx.set_element(&ic);
@@ -2631,18 +2631,20 @@ void render_delegate_previews() {{
     ic.set_color(Color(105, 240, 174));
 
     TransformElement tx(nullptr, nullptr);
-    tx.set_scale_fn([]() -> float {{
+    auto scale_fn = []() -> float {{
       const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
                        (esphome::elements::TWO_PI_F / 1560.0f);
       return 0.55f + 0.40f * std::sin(ph);
-    }});
+    }};
+    tx.scale_x()->set_fn(scale_fn);
+    tx.scale_y()->set_fn(scale_fn);
     tx.set_element(&ic);
     render_element_frames("{out_dir_str}/tx_scale.rgb", "tx_scale", tx, 24, 65);
   }}
   // Transform: pivot swing
   {{
     RectangleElement pendulum(nullptr, nullptr);
-    pendulum.set_fill_scheme(&kScheme_grad_sky);
+    pendulum.fill_binding()->set_scheme(&kScheme_grad_sky);
     pendulum.set_fill_direction(GradientDirection::VERTICAL);
     pendulum.set_border_radius(2);
     pendulum.set_border_width(0);
@@ -2653,7 +2655,7 @@ void render_delegate_previews() {{
 
     TransformElement tx(nullptr, nullptr);
     tx.set_pivot(Anchor{{.offset = {{0, 6}}, .fraction = {{0.5f, 0.0f}}}});
-    tx.set_angle_fn([]() -> float {{
+    tx.angle()->set_fn([]() -> float {{
       const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
                        (esphome::elements::TWO_PI_F / 1560.0f);
       return 42.0f * std::sin(ph);
@@ -2692,7 +2694,7 @@ void render_icon_previews() {{
   {{
     IconElement ic(nullptr, nullptr);
     ic.set_icon(&kIcon_bolt);
-    ic.set_color_scheme(&kScheme_grad_sun);
+    ic.color_binding()->set_scheme(&kScheme_grad_sun);
     ic.set_gradient_direction(GradientDirection::VERTICAL);
     ic.set_size(24.0f);
     render_element_once("{out_dir_str}/icon_gradient.rgb", ic);
@@ -2754,14 +2756,14 @@ void render_gauge_previews() {{
   // 1. arc 270
   {{
     GaugeElement g(nullptr, nullptr);
-    g.set_value_fn(sweep_fn);
+    g.value_binding()->set_fn(sweep_fn);
     g.set_color(Color(0, 229, 255));
     render_element_frames("{out_dir_str}/gauge_arc.rgb", "gauge_arc", g, 24, 65);
   }}
   // 2. semi-circle
   {{
     GaugeElement g(nullptr, nullptr);
-    g.set_value_fn(sweep_fn);
+    g.value_binding()->set_fn(sweep_fn);
     g.set_start_angle(180.0f);
     g.set_sweep_angle(180.0f);
     g.set_color(Color(105, 240, 174));
@@ -2770,7 +2772,7 @@ void render_gauge_previews() {{
   // 3. 360 ring
   {{
     GaugeElement g(nullptr, nullptr);
-    g.set_value_fn(sweep_fn);
+    g.value_binding()->set_fn(sweep_fn);
     g.set_start_angle(-90.0f);
     g.set_sweep_angle(360.0f);
     g.set_thickness(4.0f);
@@ -2780,8 +2782,8 @@ void render_gauge_previews() {{
   // 4. gradient
   {{
     GaugeElement g(nullptr, nullptr);
-    g.set_value_fn(sweep_fn);
-    g.set_color_scheme(&kScheme_rainbow_conic);
+    g.value_binding()->set_fn(sweep_fn);
+    g.color_binding()->set_scheme(&kScheme_rainbow_conic);
     g.set_color_direction(GradientDirection::CONIC);
     g.set_thickness(4.0f);
     render_element_frames("{out_dir_str}/gauge_gradient.rgb", "gauge_gradient", g, 24, 65);
@@ -2789,8 +2791,8 @@ void render_gauge_previews() {{
   // 5. needle + ticks
   {{
     GaugeElement g(nullptr, nullptr);
-    g.set_value_fn(sweep_fn);
-    g.set_color_scheme(&kScheme_grad_sun);
+    g.value_binding()->set_fn(sweep_fn);
+    g.color_binding()->set_scheme(&kScheme_grad_sun);
     g.set_ticks(7);
     g.set_needle(true);
     g.set_needle_color(Color::WHITE);
@@ -2800,10 +2802,10 @@ void render_gauge_previews() {{
   // 6. smoothed step jump (32-frame warmup so SPRING state wraps seamlessly)
   {{
     GaugeElement g(nullptr, nullptr);
-    g.set_value_fn([]() -> float {{
+    g.value_binding()->set_fn([]() -> float {{
       return ((esphome::test::g_mock_millis - 1000u) % 2080u) < 1040u ? 15.0f : 92.0f;
     }});
-    g.set_smoothing(SmoothingConfig{{.mode = SmoothingMode::SPRING, .duration_s = 0.45f}});
+    g.value_binding()->set_smoothing(SmoothingConfig{{.mode = SmoothingMode::SPRING, .duration_s = 0.45f}});
     g.set_color(Color(206, 147, 216));
     g.set_thickness(3.5f);
     render_element_frames("{out_dir_str}/gauge_smooth.rgb", "gauge_smooth", g, 32, 65, 1000, 32);
@@ -2887,7 +2889,7 @@ void render_graph_previews() {{
     GraphElement g(nullptr, nullptr);
     g.set_style(GraphStyle::AREA);
     g.set_fill_alpha(0.45f);
-    g.set_color_scheme(&kScheme_grad_sun);
+    g.color_binding()->set_scheme(&kScheme_grad_sun);
     g.set_color_direction(GradientDirection::VERTICAL);
     seed_and_capture("{out_dir_str}/graph_gradient.rgb", "graph_gradient", g, 10.0f, true);
   }}
@@ -2922,7 +2924,7 @@ void render_color_previews() {{
   }};
   for (const auto& s : kSchemes) {{
     RectangleElement r(nullptr, nullptr);
-    r.set_fill_scheme(s.scheme);
+    r.fill_binding()->set_scheme(s.scheme);
     r.set_fill_direction(GradientDirection::HORIZONTAL);
     r.set_border_width(0);
     std::string out = std::string("{out_dir_str}/") + s.key + ".rgb";
@@ -2947,9 +2949,9 @@ void render_color_previews() {{
     BarElement b(nullptr, nullptr);
     b.set_min(0.0f);
     b.set_max(100.0f);
-    b.set_value_fn(sweep_100);
-    b.set_fill_map(&kSteppedMap);
-    b.set_background_scheme(&kScheme_bar_track);
+    b.value_binding()->set_fn(sweep_100);
+    b.fill_binding()->set_map(&kSteppedMap);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{10, 2, 10, 2}});
     pad.set_element(&b);
@@ -2962,9 +2964,9 @@ void render_color_previews() {{
     BarElement b(nullptr, nullptr);
     b.set_min(0.0f);
     b.set_max(100.0f);
-    b.set_value_fn(sweep_100);
-    b.set_fill_map(&kInterpMap);
-    b.set_background_scheme(&kScheme_bar_track);
+    b.value_binding()->set_fn(sweep_100);
+    b.fill_binding()->set_map(&kInterpMap);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{10, 2, 10, 2}});
     pad.set_element(&b);
@@ -2987,7 +2989,7 @@ void render_color_previews() {{
     TextElement txt(nullptr, nullptr);
     txt.set_font(&kFont_roboto_sdf);
     txt.set_font_size(8.5f);
-    txt.set_color_map(&kCasesMap);
+    txt.color_binding()->set_map(&kCasesMap);
     txt.set_text_fn([]() -> std::string {{
       const uint32_t step = ((esphome::test::g_mock_millis - 1000u) / 100u) % 36u;
       if (step < 12u) return "GOOD";

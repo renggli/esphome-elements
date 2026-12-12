@@ -27,7 +27,9 @@ class SelectElement : public Element {
             const FrameContext& ctx) override;
   void on_child_complete(Element* child) override;
 
-  void set_auto_advance(bool auto_advance) { auto_advance_ = auto_advance; }
+  void set_auto_advance(bool auto_advance) {
+    set_locked_(auto_advance_, auto_advance);
+  }
   void set_transition(TransitionType type, uint32_t duration_ms = 300,
                       TransitionEasing easing = TransitionEasing::EASE_IN_OUT,
                       bool reverse_on_prev = true);
@@ -176,8 +178,12 @@ class RandomElement : public SelectElement {
   void push(int index);
   void push(Element* element);
   void clear_queue();
-  bool has_queue() const { return !queue_.empty(); }
-  size_t queue_size() const { return queue_.size(); }
+  bool has_queue() const {
+    return with_lock_([&] { return !queue_.empty(); });
+  }
+  size_t queue_size() const {
+    return with_lock_([&] { return queue_.size(); });
+  }
 
  protected:
   std::deque<int> history_;

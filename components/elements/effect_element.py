@@ -149,53 +149,22 @@ async def transform_element_to_code(config, component, parent):
     if CONF_PIVOT in config:
         anchor = await geometry.anchor_to_code(config[CONF_PIVOT])
         cg.add(var.set_pivot(anchor))
-    if CONF_OFFSET_X in config:
-        await binding.apply_float_binding(
-            config[CONF_OFFSET_X],
-            var.set_offset_x,
-            var.set_offset_x_fn,
-            var.set_offset_x_curve,
-            var.set_offset_x_smoothing,
-        )
-    if CONF_OFFSET_Y in config:
-        await binding.apply_float_binding(
-            config[CONF_OFFSET_Y],
-            var.set_offset_y,
-            var.set_offset_y_fn,
-            var.set_offset_y_curve,
-            var.set_offset_y_smoothing,
-        )
+    for conf_key, binding_name in (
+        (CONF_OFFSET_X, "offset_x"),
+        (CONF_OFFSET_Y, "offset_y"),
+        (CONF_SCALE_X, "scale_x"),
+        (CONF_SCALE_Y, "scale_y"),
+        (CONF_ANGLE, "angle"),
+    ):
+        if conf_key in config:
+            await binding.apply_float_binding(
+                config[conf_key], f"{var}->{binding_name}()"
+            )
     if CONF_SCALE in config:
         await binding.apply_float_binding(
             config[CONF_SCALE],
-            var.set_scale,
-            var.set_scale_fn,
-            var.set_scale_curve,
-            var.set_scale_smoothing,
-        )
-    if CONF_SCALE_X in config:
-        await binding.apply_float_binding(
-            config[CONF_SCALE_X],
-            var.set_scale_x,
-            var.set_scale_x_fn,
-            var.set_scale_x_curve,
-            var.set_scale_x_smoothing,
-        )
-    if CONF_SCALE_Y in config:
-        await binding.apply_float_binding(
-            config[CONF_SCALE_Y],
-            var.set_scale_y,
-            var.set_scale_y_fn,
-            var.set_scale_y_curve,
-            var.set_scale_y_smoothing,
-        )
-    if CONF_ANGLE in config:
-        await binding.apply_float_binding(
-            config[CONF_ANGLE],
-            var.set_angle,
-            var.set_angle_fn,
-            var.set_angle_curve,
-            var.set_angle_smoothing,
+            [f"{var}->scale_x()", f"{var}->scale_y()"],
+            set_static_fn=var.set_scale,
         )
     if str(config[CONF_FILTER]) != str(FilterMode.BILINEAR):
         cg.add(var.set_filter(config[CONF_FILTER]))

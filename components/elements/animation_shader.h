@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include "animation_element.h"
 
 namespace esphome::elements {
@@ -9,7 +11,7 @@ class MetaballsAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "meatballs_animation"; }
 
-  void set_count(int count) { count_ = count; }
+  void set_count(int count) { set_locked_(count_, std::max(1, count)); }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
@@ -35,7 +37,7 @@ class RipplesAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "ripples_animation"; }
 
-  void set_count(int count) { count_ = count; }
+  void set_count(int count) { set_locked_(count_, std::max(1, count)); }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
@@ -60,7 +62,7 @@ class VoronoiAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "voronoi_animation"; }
 
-  void set_count(int count) { count_ = count; }
+  void set_count(int count) { set_locked_(count_, std::max(1, count)); }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
@@ -76,7 +78,7 @@ class InterferenceAnimationElement : public AnimationElement {
     return "interference_animation";
   }
 
-  void set_count(int count) { count_ = count; }
+  void set_count(int count) { set_locked_(count_, std::max(1, count)); }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
@@ -138,7 +140,7 @@ class ClockworkAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "clockwork_animation"; }
 
-  void set_count(int count) { count_ = count; }
+  void set_count(int count) { set_locked_(count_, std::max(1, count)); }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
@@ -152,7 +154,9 @@ class SpectralAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "spectral_animation"; }
 
-  void set_length(float length) { length_ = length; }
+  void set_length(float length) {
+    set_locked_(length_, min_finite(length, 1.0f, 12.0f));
+  }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 

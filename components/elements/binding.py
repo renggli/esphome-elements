@@ -333,30 +333,48 @@ async def apply_text_binding(
 
 async def apply_float_binding(
     config,
-    set_static_fn,
-    set_fn_fn,
-    set_curve_fn=None,
-    set_smoothing_fn=None,
+    binding_expr,
     lambda_args=(),
+    set_static_fn=None,
+    set_lambda_fn=None,
 ):
+    binding_exprs = (
+        [binding_expr] if isinstance(binding_expr, str) else list(binding_expr)
+    )
+    proxies = [cg.MockObj(expr, "->") for expr in binding_exprs]
+
     if CONF_VALUE in config:
-        cg.add(set_static_fn(float(config[CONF_VALUE])))
+        val = float(config[CONF_VALUE])
+        if set_static_fn is not None:
+            cg.add(set_static_fn(val))
+        else:
+            for proxy in proxies:
+                cg.add(proxy.set_static(val))
     elif CONF_SENSOR in config:
         sens = await cg.get_variable(config[CONF_SENSOR])
-        cg.add(set_fn_fn(sensor_float_lambda(sens)))
+        fn_expr = sensor_float_lambda(sens)
+        for proxy in proxies:
+            cg.add(proxy.set_fn(fn_expr))
     elif CONF_LAMBDA in config:
         lam = await cg.process_lambda(
             config[CONF_LAMBDA],
             list(lambda_args),
             return_type=cg.float_,
         )
-        cg.add(set_fn_fn(lam))
+        if set_lambda_fn is not None:
+            cg.add(set_lambda_fn(lam))
+        else:
+            for proxy in proxies:
+                cg.add(proxy.set_fn(lam))
 
-    if CONF_CURVE in config and set_curve_fn is not None:
+    if CONF_CURVE in config:
         arr_expr, count = curve_to_code(config[CONF_CURVE])
-        cg.add(set_curve_fn(arr_expr, count))
-    if CONF_SMOOTHING in config and set_smoothing_fn is not None:
-        cg.add(set_smoothing_fn(smoothing.smoothing_to_code(config[CONF_SMOOTHING])))
+        for proxy in proxies:
+            cg.add(proxy.set_curve(arr_expr, count))
+    if CONF_SMOOTHING in config:
+        sm_expr = smoothing.smoothing_to_code(config[CONF_SMOOTHING])
+        for proxy in proxies:
+            cg.add(proxy.set_smoothing(sm_expr))
 
 
 _COLOR_MAP_REF_SCHEMA = cv.Schema(
@@ -382,26 +400,25 @@ def is_color_map_binding(config):
     return isinstance(config, dict) and CONF_COLOR_MAP in config
 
 
-async def apply_color_binding(
-    config,
-    set_color_fn,
-    set_scheme_fn,
-    set_map_fn,
-    bind_source_fn=None,
-):
+async def apply_color_binding(config, binding_expr):
+    proxy = cg.MockObj(binding_expr, "->")
     if is_color_map_binding(config):
         cmap = await cg.get_variable(config[CONF_COLOR_MAP])
-        cg.add(set_map_fn(cmap))
-        if CONF_SOURCE in config and bind_source_fn is not None:
+        cg.add(proxy.set_map(cmap))
+        if CONF_SOURCE in config:
             src = await cg.get_variable(config[CONF_SOURCE])
-            cg.add(bind_source_fn(src))
+            cg.add(
+                cg.RawExpression(
+                    f"esphome::elements::bind_color_source({binding_expr}, {src})"
+                )
+            )
         return
 
-    if set_scheme_fn is not None:
-        cg.add(set_scheme_fn(await color.color_scheme_to_code(config)))
+    if color.is_solid_static_scheme(config):
+        cg.add(proxy.set_color(await color.color_to_code(config[color.CONF_COLOR])))
         return
 
-    cg.add(set_color_fn(await color.color_to_code(config)))
+    cg.add(proxy.set_scheme(await color.color_scheme_to_code(config)))
 
 
 def _validate_condition(value):

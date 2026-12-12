@@ -76,8 +76,8 @@ TEST(IconElementTests, GradientOutlineGlowColorMapAndNaNSafety) {
   };
   ColorMap cmap(kStops, 2);
   float val = 5.0f;
-  icon.color_binding().set_map(&cmap);
-  icon.color_binding().set_float_source([&val]() { return val; });
+  icon.color_binding()->set_map(&cmap);
+  icon.color_binding()->set_float_source([&val]() { return val; });
 
   TestCanvas tc(16, 16);
   FrameContext ctx{.frame_time = 0, .dt = 0.0f, .read_only = false};
@@ -96,7 +96,7 @@ TEST(IconElementTests, GradientOutlineGlowColorMapAndNaNSafety) {
   // Gradient scheme across icon bounding box.
   static const Color kGrad[] = {Color(255, 0, 0), Color(0, 0, 255)};
   ColorScheme scheme(kGrad, 2);
-  icon.set_color_scheme(&scheme);
+  icon.color_binding()->set_scheme(&scheme);
   icon.set_gradient_direction(GradientDirection::HORIZONTAL);
   icon.set_outline_width(0.0f);
   icon.set_glow_radius(0.0f);

@@ -52,51 +52,54 @@ class WeatherElement : public Element {
   const char* get_type_name() const override { return "weather"; }
 
   void set_condition(WeatherCondition condition) {
-    auto guard = lock_component_();
-    condition_binding_.set_static("");
-    condition_ = condition;
-    condition_forces_night_ = (condition == WeatherCondition::CLEAR_NIGHT);
+    with_lock_([&] {
+      condition_binding_.set_static("");
+      condition_ = condition;
+      condition_forces_night_ = (condition == WeatherCondition::CLEAR_NIGHT);
+    });
   }
 
   void set_condition(const std::string& condition) {
-    auto guard = lock_component_();
-    condition_binding_.set_static("");
-    const ParsedWeatherCondition parsed =
-        parse_weather_condition_detail(condition);
-    condition_ = parsed.condition;
-    condition_forces_night_ = parsed.force_night;
+    with_lock_([&] {
+      condition_binding_.set_static("");
+      const ParsedWeatherCondition parsed =
+          parse_weather_condition_detail(condition);
+      condition_ = parsed.condition;
+      condition_forces_night_ = parsed.force_night;
+    });
   }
 
   void set_condition_fn(std::function<std::string()> fn) {
-    auto guard = lock_component_();
-    condition_binding_.set_fn(std::move(fn));
+    with_lock_([&] { condition_binding_.set_fn(std::move(fn)); });
   }
 
   void clear_condition() {
-    auto guard = lock_component_();
-    condition_binding_.set_static("");
-    condition_ = WeatherCondition::NONE;
-    condition_forces_night_ = false;
+    with_lock_([&] {
+      condition_binding_.set_static("");
+      condition_ = WeatherCondition::NONE;
+      condition_forces_night_ = false;
+    });
   }
 
   void set_night(bool night) {
-    auto guard = lock_component_();
-    night_fn_ = nullptr;
-    night_ = night;
+    with_lock_([&] {
+      night_fn_ = nullptr;
+      night_ = night;
+    });
   }
 
   void set_night_fn(std::function<bool()> fn) {
-    auto guard = lock_component_();
-    night_fn_ = std::move(fn);
+    set_locked_(night_fn_, std::move(fn));
   }
 
   void set_speed(float speed) {
-    auto guard = lock_component_();
-    speed_ = std::max(0.0f, speed);
+    set_locked_(speed_, min_finite(speed, 0.0f, 1.0f));
   }
 
-  WeatherCondition get_condition() const { return condition_; }
-  bool is_night() const { return night_ || condition_forces_night_; }
+  WeatherCondition get_condition() const { return get_locked_(condition_); }
+  bool is_night() const {
+    return with_lock_([&] { return night_ || condition_forces_night_; });
+  }
 
   bool is_active_self() override;
   void on_show() override;

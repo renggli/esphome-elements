@@ -154,10 +154,8 @@ async def element_component_to_code(config):
         cg.add(var.set_linear_lut(color.linear_lut_to_code(light_cfg[CONF_GAMMA])))
         await binding.apply_float_binding(
             light_cfg[CONF_BRIGHTNESS],
-            var.set_brightness,
-            var.set_brightness_fn,
-            var.set_brightness_curve,
-            var.set_brightness_smoothing,
+            f"{var}->brightness_binding()",
+            set_static_fn=var.set_brightness,
         )
     cg.add(var.set_transition_duration(config[CONF_TRANSITION_DURATION]))
     cg.add(var.set_transition_easing(config[CONF_TRANSITION_EASING]))

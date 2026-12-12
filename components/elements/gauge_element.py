@@ -91,21 +91,13 @@ GAUGE_ELEMENT_SCHEMA = cv.All(
 
 async def gauge_element_to_code(config, component, parent):
     var = await element.element_to_code(config, component, parent)
-    if CONF_VALUE in config:
-        cg.add(var.set_value(config[CONF_VALUE]))
-    if CONF_SENSOR in config:
-        sens = await cg.get_variable(config[CONF_SENSOR])
-        cg.add(var.set_value_fn(binding.sensor_float_lambda(sens)))
-    if conf := config.get(CONF_LAMBDA):
-        lam = await cg.process_lambda(
-            conf, [(GaugeElementRef, "element")], return_type=cg.float_
-        )
-        cg.add(var.set_lambda(lam))
-    if conf := config.get(CONF_CURVE):
-        arr_expr, count = binding.curve_to_code(conf)
-        cg.add(var.set_value_curve(arr_expr, count))
-    if conf := config.get(CONF_SMOOTHING):
-        cg.add(var.set_smoothing(smoothing.smoothing_to_code(conf)))
+    await binding.apply_float_binding(
+        config,
+        f"{var}->value_binding()",
+        lambda_args=[(GaugeElementRef, "element")],
+        set_static_fn=var.set_value,
+        set_lambda_fn=var.set_lambda,
+    )
     if (min_val := config[CONF_MIN]) != 0.0:
         cg.add(var.set_min(min_val))
     if (max_val := config[CONF_MAX]) != 100.0:
@@ -116,15 +108,7 @@ async def gauge_element_to_code(config, component, parent):
         cg.add(var.set_sweep_angle(sweep_a))
     if (thick := config[CONF_THICKNESS]) != 3.0:
         cg.add(var.set_thickness(thick))
-    await binding.apply_color_binding(
-        config[CONF_COLOR],
-        var.set_color,
-        var.set_color_scheme,
-        var.set_color_map,
-        lambda src: cg.RawExpression(
-            f"esphome::elements::bind_color_source({var}->color_binding(), {src})"
-        ),
-    )
+    await binding.apply_color_binding(config[CONF_COLOR], f"{var}->color_binding()")
     if (cdir := config[CONF_COLOR_DIRECTION]) != "HORIZONTAL":
         cg.add(var.set_color_direction(rectangle_element.GRADIENT_DIRECTION[cdir]))
     track = config.get(CONF_TRACK_COLOR)

@@ -26,9 +26,9 @@ TEST(GaugeElementTests, ArcSweepTrackNeedleTicksAndColorMap) {
   };
   ColorMap cmap(kStops, 2);
   float val = 25.0f;
-  gauge.set_color_map(&cmap);
-  gauge.color_binding().set_float_source([&val]() { return val; });
-  gauge.set_value_fn([&val]() { return val; });
+  gauge.color_binding()->set_map(&cmap);
+  gauge.color_binding()->set_float_source([&val]() { return val; });
+  gauge.value_binding()->set_fn([&val]() { return val; });
 
   const Rect<float> bounds{0.0f, 0.0f, 32.0f, 32.0f};
   FrameContext ctx{.frame_time = 0, .dt = 0.0f, .read_only = false};
@@ -55,10 +55,10 @@ TEST(GaugeElementTests, SmoothingReadOnlyAndNaNSafety) {
   ElementComponent comp;
   GaugeElement gauge(&comp, nullptr);
   float target = 0.0f;
-  gauge.set_value_fn([&target]() { return target; });
-  gauge.set_smoothing({.mode = SmoothingMode::LINEAR,
-                       .duration_s = 1.0f,
-                       .snap_on_show = true});
+  gauge.value_binding()->set_fn([&target]() { return target; });
+  gauge.value_binding()->set_smoothing({.mode = SmoothingMode::LINEAR,
+                                        .duration_s = 1.0f,
+                                        .snap_on_show = true});
   gauge.update_visibility(true);
 
   const Rect<float> bounds{0.0f, 0.0f, 16.0f, 16.0f};

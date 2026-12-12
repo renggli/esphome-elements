@@ -13,28 +13,25 @@ class ImageElement : public Element {
   const char* get_type_name() const override { return "image"; }
 
   void set_image(image::Image* image) {
-    auto guard = lock_component_();
-    image_ = image;
-    invalidate_cache_();
+    with_lock_([&] {
+      image_ = image;
+      invalidate_cache_();
+    });
   }
   void clear_image() {
-    auto guard = lock_component_();
-    image_ = nullptr;
-    invalidate_cache_();
+    with_lock_([&] {
+      image_ = nullptr;
+      invalidate_cache_();
+    });
   }
 
-  void set_anchor(Anchor anchor) {
-    auto guard = lock_component_();
-    anchor_ = anchor;
-  }
-  void set_align(Align align) {
-    auto guard = lock_component_();
-    align_ = align;
-  }
+  void set_anchor(Anchor anchor) { set_locked_(anchor_, anchor); }
+  void set_align(Align align) { set_locked_(align_, align); }
   void set_scale(float scale) {
-    auto guard = lock_component_();
-    scale_ = scale;
-    invalidate_cache_();
+    with_lock_([&] {
+      scale_ = scale;
+      invalidate_cache_();
+    });
   }
 
   void draw(Canvas& canvas, const Rect<float>& bounds,

@@ -545,7 +545,7 @@ TEST(TextElement, StrokeFontStylingAndSubpixelScroll) {
   el.set_font(&StrokeFont::instance());
   el.set_text("ABC");
   el.set_font_size(10.0f);
-  el.set_color_scheme(&scheme);
+  el.color_binding()->set_scheme(&scheme);
   el.set_color_direction(GradientDirection::HORIZONTAL);
   el.set_outline_color(Color(10, 10, 10));
   el.set_outline_width(0.8f);

@@ -48,7 +48,7 @@ class GaugeElementTests(unittest.TestCase):
         self.assertIn("wind_gauge->set_cap(elements::LineCap::BUTT)", main_cpp)
         self.assertIn("wind_gauge->set_needle(true)", main_cpp)
         self.assertIn("wind_gauge->set_ticks(6)", main_cpp)
-        self.assertIn("wind_gauge->set_color_map(wind_map)", main_cpp)
+        self.assertIn("wind_gauge->color_binding()->set_map(wind_map)", main_cpp)
 
         with self.assertRaises(cv.Invalid):
             gauge_element.GAUGE_ELEMENT_SCHEMA(

@@ -83,10 +83,10 @@ class EffectAndTransformTests(unittest.TestCase):
             element_registry.typed_element_to_code(cfg, comp, parent)
         )
         self.assertIn("tx_rot->set_pivot(", cpp)
-        self.assertIn("tx_rot->set_offset_x(2.0f)", cpp)
-        self.assertIn("tx_rot->set_offset_y_fn(", cpp)
+        self.assertIn("tx_rot->offset_x()->set_static(2.0f)", cpp)
+        self.assertIn("tx_rot->offset_y()->set_fn(", cpp)
         self.assertIn("tx_rot->set_scale(0.75f)", cpp)
-        self.assertIn("tx_rot->set_angle_fn(", cpp)
+        self.assertIn("tx_rot->angle()->set_fn(", cpp)
         self.assertIn("tx_rot->set_filter(elements::FilterMode::NEAREST)", cpp)
         self.assertIn("tx_rot->set_element(tx_child)", cpp)
 

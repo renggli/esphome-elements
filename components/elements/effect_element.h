@@ -29,36 +29,28 @@ class EffectElement final : public DelegateElement {
   const char* get_type_name() const override { return "effect"; }
 
   void set_effect(EffectType effect) {
-    auto guard = lock_component_();
-    effect_ = effect;
-    has_start_time_ = false;
-    completed_ = false;
+    with_lock_([&] {
+      effect_ = effect;
+      has_start_time_ = false;
+      completed_ = false;
+    });
   }
   void set_period(uint32_t period_ms) {
-    auto guard = lock_component_();
-    period_ms_ = std::max<uint32_t>(1u, period_ms);
+    set_locked_(period_ms_, std::max<uint32_t>(1u, period_ms));
   }
   void set_min_alpha(float alpha) {
-    auto guard = lock_component_();
-    min_alpha_ = std::isfinite(alpha) ? std::clamp(alpha, 0.0f, 1.0f) : 0.0f;
+    set_locked_(min_alpha_, clamp_finite(alpha, 0.0f, 1.0f, 0.0f));
   }
   void set_max_alpha(float alpha) {
-    auto guard = lock_component_();
-    max_alpha_ = std::isfinite(alpha) ? std::clamp(alpha, 0.0f, 1.0f) : 1.0f;
+    set_locked_(max_alpha_, clamp_finite(alpha, 0.0f, 1.0f, 1.0f));
   }
   void set_duty_cycle(float duty_cycle) {
-    auto guard = lock_component_();
-    duty_cycle_ =
-        std::isfinite(duty_cycle) ? std::clamp(duty_cycle, 0.0f, 1.0f) : 0.5f;
+    set_locked_(duty_cycle_, clamp_finite(duty_cycle, 0.0f, 1.0f, 0.5f));
   }
   void set_duration(uint32_t duration_ms) {
-    auto guard = lock_component_();
-    duration_ms_ = duration_ms;
+    set_locked_(duration_ms_, duration_ms);
   }
-  void set_easing(TransitionEasing easing) {
-    auto guard = lock_component_();
-    easing_ = easing;
-  }
+  void set_easing(TransitionEasing easing) { set_locked_(easing_, easing); }
 
   bool can_complete() const override;
   void on_show() override;
@@ -94,120 +86,20 @@ class TransformElement final : public DelegateElement {
 
   const char* get_type_name() const override { return "transform"; }
 
-  void set_pivot(Anchor pivot) {
-    auto guard = lock_component_();
-    pivot_ = pivot;
-  }
-  void set_filter(FilterMode filter) {
-    auto guard = lock_component_();
-    filter_ = filter;
-  }
-
-  void set_offset_x(float v) {
-    auto guard = lock_component_();
-    offset_x_.set_static(v);
-  }
-  void set_offset_x_fn(std::function<float()> fn) {
-    auto guard = lock_component_();
-    offset_x_.set_fn(std::move(fn));
-  }
-  void set_offset_x_curve(const CurvePoint* pts, size_t count) {
-    auto guard = lock_component_();
-    offset_x_.set_curve(pts, count);
-  }
-  void set_offset_x_smoothing(const SmoothingConfig& cfg) {
-    auto guard = lock_component_();
-    offset_x_.set_smoothing(cfg);
-  }
-
-  void set_offset_y(float v) {
-    auto guard = lock_component_();
-    offset_y_.set_static(v);
-  }
-  void set_offset_y_fn(std::function<float()> fn) {
-    auto guard = lock_component_();
-    offset_y_.set_fn(std::move(fn));
-  }
-  void set_offset_y_curve(const CurvePoint* pts, size_t count) {
-    auto guard = lock_component_();
-    offset_y_.set_curve(pts, count);
-  }
-  void set_offset_y_smoothing(const SmoothingConfig& cfg) {
-    auto guard = lock_component_();
-    offset_y_.set_smoothing(cfg);
-  }
-
+  void set_pivot(Anchor pivot) { set_locked_(pivot_, pivot); }
+  void set_filter(FilterMode filter) { set_locked_(filter_, filter); }
   void set_scale(float v) {
-    auto guard = lock_component_();
-    scale_x_.set_static(v);
-    scale_y_.set_static(v);
-  }
-  void set_scale_fn(std::function<float()> fn) {
-    auto guard = lock_component_();
-    scale_x_.set_fn(fn);
-    scale_y_.set_fn(std::move(fn));
-  }
-  void set_scale_curve(const CurvePoint* pts, size_t count) {
-    auto guard = lock_component_();
-    scale_x_.set_curve(pts, count);
-    scale_y_.set_curve(pts, count);
-  }
-  void set_scale_smoothing(const SmoothingConfig& cfg) {
-    auto guard = lock_component_();
-    scale_x_.set_smoothing(cfg);
-    scale_y_.set_smoothing(cfg);
+    with_lock_([&] {
+      scale_x_.set_static(v);
+      scale_y_.set_static(v);
+    });
   }
 
-  void set_scale_x(float v) {
-    auto guard = lock_component_();
-    scale_x_.set_static(v);
-  }
-  void set_scale_x_fn(std::function<float()> fn) {
-    auto guard = lock_component_();
-    scale_x_.set_fn(std::move(fn));
-  }
-  void set_scale_x_curve(const CurvePoint* pts, size_t count) {
-    auto guard = lock_component_();
-    scale_x_.set_curve(pts, count);
-  }
-  void set_scale_x_smoothing(const SmoothingConfig& cfg) {
-    auto guard = lock_component_();
-    scale_x_.set_smoothing(cfg);
-  }
-
-  void set_scale_y(float v) {
-    auto guard = lock_component_();
-    scale_y_.set_static(v);
-  }
-  void set_scale_y_fn(std::function<float()> fn) {
-    auto guard = lock_component_();
-    scale_y_.set_fn(std::move(fn));
-  }
-  void set_scale_y_curve(const CurvePoint* pts, size_t count) {
-    auto guard = lock_component_();
-    scale_y_.set_curve(pts, count);
-  }
-  void set_scale_y_smoothing(const SmoothingConfig& cfg) {
-    auto guard = lock_component_();
-    scale_y_.set_smoothing(cfg);
-  }
-
-  void set_angle(float deg) {
-    auto guard = lock_component_();
-    angle_.set_static(deg);
-  }
-  void set_angle_fn(std::function<float()> fn) {
-    auto guard = lock_component_();
-    angle_.set_fn(std::move(fn));
-  }
-  void set_angle_curve(const CurvePoint* pts, size_t count) {
-    auto guard = lock_component_();
-    angle_.set_curve(pts, count);
-  }
-  void set_angle_smoothing(const SmoothingConfig& cfg) {
-    auto guard = lock_component_();
-    angle_.set_smoothing(cfg);
-  }
+  LockedRef<FloatBinding> offset_x() { return lock_ref_(offset_x_); }
+  LockedRef<FloatBinding> offset_y() { return lock_ref_(offset_y_); }
+  LockedRef<FloatBinding> scale_x() { return lock_ref_(scale_x_); }
+  LockedRef<FloatBinding> scale_y() { return lock_ref_(scale_y_); }
+  LockedRef<FloatBinding> angle() { return lock_ref_(angle_); }
 
   void on_show() override;
   void on_hide() override;

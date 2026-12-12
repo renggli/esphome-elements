@@ -187,20 +187,7 @@ async def text_element_to_code(config, component, parent):
             lambda_args=[(TextElementRef, "element")],
         )
     if conf := config.get(CONF_COLOR):
-        if binding.is_color_map_binding(conf):
-            await binding.apply_color_binding(
-                conf,
-                var.set_color,
-                var.set_color_scheme,
-                var.set_color_map,
-                lambda src: cg.RawExpression(
-                    f"esphome::elements::bind_color_source({var}->color_binding(), {src})"
-                ),
-            )
-        elif color.is_solid_static_scheme(conf):
-            cg.add(var.set_color(await color.color_to_code(conf[color.CONF_COLOR])))
-        else:
-            cg.add(var.set_color_scheme(await color.color_scheme_to_code(conf)))
+        await binding.apply_color_binding(conf, f"{var}->color_binding()")
     if (conf := config.get(CONF_COLOR_DIRECTION)) and conf != "HORIZONTAL":
         cg.add(var.set_color_direction(rectangle_element.GRADIENT_DIRECTION[conf]))
     if conf := config.get(CONF_BACKGROUND_COLOR):

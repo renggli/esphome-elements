@@ -36,13 +36,15 @@ class ContainerElement : public Element {
                    ActiveMode active_mode)
       : Element(component, parent), active_mode_(active_mode) {}
 
-  void set_active_mode(ActiveMode active_mode) { active_mode_ = active_mode; }
-  ActiveMode get_active_mode() { return active_mode_; }
+  void set_active_mode(ActiveMode active_mode) {
+    set_locked_(active_mode_, active_mode);
+  }
+  ActiveMode get_active_mode() const { return get_locked_(active_mode_); }
 
   void set_complete_mode(CompleteMode complete_mode) {
-    complete_mode_ = complete_mode;
+    set_locked_(complete_mode_, complete_mode);
   }
-  CompleteMode get_complete_mode() const { return complete_mode_; }
+  CompleteMode get_complete_mode() const { return get_locked_(complete_mode_); }
 
   void add_element(Element* element);
 
@@ -133,13 +135,15 @@ class FlexElement : public ContainerElement {
 
   const char* get_type_name() const override { return "flex"; }
 
-  void set_direction(FlexDirection direction) { direction_ = direction; }
-  void set_justify_content(JustifyContent justify_content) {
-    justify_content_ = justify_content;
+  void set_direction(FlexDirection direction) {
+    set_locked_(direction_, direction);
   }
-  void set_gap(int gap) { gap_ = gap; }
+  void set_justify_content(JustifyContent justify_content) {
+    set_locked_(justify_content_, justify_content);
+  }
+  void set_gap(int gap) { set_locked_(gap_, gap); }
   void set_collapse_inactive(bool collapse_inactive) {
-    collapse_inactive_ = collapse_inactive;
+    set_locked_(collapse_inactive_, collapse_inactive);
   }
 
   void add_element(Element* element, FlexItem item = {});

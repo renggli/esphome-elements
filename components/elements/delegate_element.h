@@ -9,10 +9,7 @@ class DelegateElement : public Element {
  public:
   using Element::Element;
 
-  void set_element(Element* element) {
-    auto guard = lock_component_();
-    element_ = element;
-  }
+  void set_element(Element* element) { set_locked_(element_, element); }
 
   void dump_config(int level) override;
 
@@ -39,17 +36,16 @@ class TimeoutElement : public DelegateElement {
   bool can_complete() const override;
 
   void set_duration(uint32_t duration_ms) {
-    auto guard = lock_component_();
-    min_duration_ms_ = duration_ms;
-    max_duration_ms_ = duration_ms;
+    with_lock_([&] {
+      min_duration_ms_ = duration_ms;
+      max_duration_ms_ = duration_ms;
+    });
   }
   void set_min_duration(uint32_t min_duration_ms) {
-    auto guard = lock_component_();
-    min_duration_ms_ = min_duration_ms;
+    set_locked_(min_duration_ms_, min_duration_ms);
   }
   void set_max_duration(uint32_t max_duration_ms) {
-    auto guard = lock_component_();
-    max_duration_ms_ = max_duration_ms;
+    set_locked_(max_duration_ms_, max_duration_ms);
   }
 
   void update_state(const FrameContext& ctx) override;
@@ -69,10 +65,7 @@ class RepeatElement : public DelegateElement {
 
   const char* get_type_name() const override { return "repeat"; }
 
-  void set_count(uint32_t count) {
-    auto guard = lock_component_();
-    count_ = count;
-  }
+  void set_count(uint32_t count) { set_locked_(count_, count); }
 
   void on_show() override;
   void on_child_complete(Element* child) override;
@@ -89,10 +82,7 @@ class PaddingElement : public DelegateElement {
 
   const char* get_type_name() const override { return "padding"; }
 
-  void set_insets(Insets insets) {
-    auto guard = lock_component_();
-    insets_ = insets;
-  }
+  void set_insets(Insets insets) { set_locked_(insets_, insets); }
 
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;

@@ -27,10 +27,12 @@ ElementComponent::ElementComponent() {
 }
 
 int ElementComponent::get_width() const {
+  auto guard = lock();
   return display_ != nullptr ? display_->get_width() : light_width_;
 }
 
 int ElementComponent::get_height() const {
+  auto guard = lock();
   return display_ != nullptr ? display_->get_height() : light_height_;
 }
 
@@ -45,71 +47,6 @@ void ElementComponent::set_light(light::LightState* light_state) {
 #else
   light_ = nullptr;
 #endif
-}
-
-void ElementComponent::set_light_dimensions(int width, int height) {
-  auto guard = lock();
-  light_width_ = std::max(0, width);
-  light_height_ = std::max(0, height);
-}
-
-void ElementComponent::set_update_interval(uint32_t interval_ms) {
-  auto guard = lock();
-  update_interval_ms_ = interval_ms;
-}
-
-void ElementComponent::set_pixel_mapper(std::function<int(int, int)> mapper) {
-  auto guard = lock();
-  pixel_mapper_ = std::move(mapper);
-}
-
-void ElementComponent::set_dither_mode(DitherMode mode) {
-  auto guard = lock();
-  dither_mode_ = mode;
-}
-
-void ElementComponent::set_color_balance(float r, float g, float b) {
-  auto guard = lock();
-  color_balance_[0] = std::isfinite(r) ? std::clamp(r, 0.0f, 1.0f) : 1.0f;
-  color_balance_[1] = std::isfinite(g) ? std::clamp(g, 0.0f, 1.0f) : 1.0f;
-  color_balance_[2] = std::isfinite(b) ? std::clamp(b, 0.0f, 1.0f) : 1.0f;
-}
-
-void ElementComponent::set_linear_lut(const LinearLut* lut) {
-  auto guard = lock();
-  lut_ = lut != nullptr ? lut : &LinearLut::srgb_2_2();
-}
-
-void ElementComponent::set_brightness(float brightness) {
-  auto guard = lock();
-  const float safe_b =
-      std::isfinite(brightness) ? std::clamp(brightness, 0.0f, 1.0f) : 0.5f;
-  brightness_.set_static(safe_b);
-  brightness_.set_range_span(1.0f);
-}
-
-void ElementComponent::set_brightness_fn(std::function<float()> fn) {
-  auto guard = lock();
-  brightness_.set_fn(std::move(fn));
-  brightness_.set_range_span(1.0f);
-}
-
-void ElementComponent::set_brightness_curve(const CurvePoint* pts,
-                                            size_t count) {
-  auto guard = lock();
-  brightness_.set_curve(pts, count);
-}
-
-void ElementComponent::set_brightness_smoothing(const SmoothingConfig& cfg) {
-  auto guard = lock();
-  brightness_.set_smoothing(cfg);
-  brightness_.set_range_span(1.0f);
-}
-
-void ElementComponent::set_brightness_scale(float scale) {
-  auto guard = lock();
-  brightness_scale_ =
-      std::isfinite(scale) ? std::clamp(scale, 0.0f, 1.0f) : 0.0f;
 }
 
 void ElementComponent::setup() {
@@ -150,36 +87,6 @@ void ElementComponent::setup() {
     if (background_updaters_.empty()) {
       this->disable_loop();
     }
-  }
-}
-
-void ElementComponent::set_enable_transition(TransitionType type) {
-  auto guard = lock();
-  enable_transition_ = type;
-  if (!has_disable_transition_) {
-    disable_transition_ = reverse_transition(type);
-  }
-}
-
-void ElementComponent::set_disable_transition(TransitionType type) {
-  auto guard = lock();
-  has_disable_transition_ = true;
-  disable_transition_ = type;
-}
-
-void ElementComponent::set_transition_duration(uint32_t duration_ms) {
-  auto guard = lock();
-  transition_duration_ms_ = duration_ms;
-  if (transition_ != nullptr) {
-    transition_->set_duration(duration_ms);
-  }
-}
-
-void ElementComponent::set_transition_easing(TransitionEasing easing) {
-  auto guard = lock();
-  transition_easing_ = easing;
-  if (transition_ != nullptr) {
-    transition_->set_easing(easing);
   }
 }
 

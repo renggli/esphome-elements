@@ -47,25 +47,9 @@ RECTANGLE_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
 async def rectangle_element_to_code(config, component, parent):
     var = await element.element_to_code(config, component, parent)
     if conf := config.get(CONF_FILL):
-        await binding.apply_color_binding(
-            conf,
-            var.set_fill_color,
-            var.set_fill_scheme,
-            var.set_fill_map,
-            lambda src: cg.RawExpression(
-                f"esphome::elements::bind_color_source({var}->fill_binding(), {src})"
-            ),
-        )
+        await binding.apply_color_binding(conf, f"{var}->fill_binding()")
     if conf := config.get(CONF_BORDER):
-        await binding.apply_color_binding(
-            conf,
-            var.set_border_color,
-            var.set_border_scheme,
-            var.set_border_map,
-            lambda src: cg.RawExpression(
-                f"esphome::elements::bind_color_source({var}->border_binding(), {src})"
-            ),
-        )
+        await binding.apply_color_binding(conf, f"{var}->border_binding()")
     if (conf := config.get(CONF_FILL_DIRECTION)) != "HORIZONTAL":
         cg.add(var.set_fill_direction(GRADIENT_DIRECTION[conf]))
     if (conf := config.get(CONF_BORDER_DIRECTION)) != "HORIZONTAL":

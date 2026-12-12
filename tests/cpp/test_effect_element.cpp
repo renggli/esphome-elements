@@ -107,8 +107,8 @@ TEST(TransformElement, TranslationFastPathScaleRotationAndNaNSafety) {
   // 1. Translation fast path shifts drawing bounds via ScopedTransform.
   TransformElement tx(nullptr, nullptr);
   tx.set_element(&rect);
-  tx.set_offset_x(4.0f);
-  tx.set_offset_y(2.0f);
+  tx.offset_x()->set_static(4.0f);
+  tx.offset_y()->set_static(2.0f);
   tx.update_visibility(true);
   TestCanvas c_tx(16, 16);
   tx.draw(c_tx, Rect<float>{2, 2, 4, 4}, make_ctx(0));
@@ -123,7 +123,7 @@ TEST(TransformElement, TranslationFastPathScaleRotationAndNaNSafety) {
   float dynamic_angle = 0.0f;
   TransformElement rot(nullptr, nullptr);
   rot.set_element(&bar);
-  rot.set_angle_fn([&]() { return dynamic_angle; });
+  rot.angle()->set_fn([&]() { return dynamic_angle; });
   rot.set_filter(FilterMode::NEAREST);
   rot.update_visibility(true);
 

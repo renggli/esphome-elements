@@ -330,15 +330,7 @@ async def icon_element_to_code(config, component, parent):
     var = await element.element_to_code(config, component, parent)
     icon_var = await cg.get_variable(config[CONF_ICON])
     cg.add(var.set_icon(icon_var))
-    await binding.apply_color_binding(
-        config[CONF_COLOR],
-        var.set_color,
-        var.set_color_scheme,
-        var.set_color_map,
-        lambda src: cg.RawExpression(
-            f"esphome::elements::bind_color_source({var}->color_binding(), {src})"
-        ),
-    )
+    await binding.apply_color_binding(config[CONF_COLOR], f"{var}->color_binding()")
     if (d := config.get(CONF_DIRECTION)) is not None:
         cg.add(var.set_gradient_direction(rectangle_element.GRADIENT_DIRECTION[d]))
     if anchor_cfg := config.get(CONF_ANCHOR):

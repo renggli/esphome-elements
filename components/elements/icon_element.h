@@ -36,27 +36,36 @@ class IconElement : public Element {
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
-  void set_icon(const SdfIcon* icon);
-  const SdfIcon* get_icon() const {
-    auto guard = lock_component_();
-    return icon_;
+  void set_icon(const SdfIcon* icon) { set_locked_(icon_, icon); }
+  const SdfIcon* get_icon() const { return get_locked_(icon_); }
+
+  void set_color(Color color) {
+    with_lock_([&] { color_.set_color(color); });
   }
+  LockedRef<ColorBinding> color_binding() { return lock_ref_(color_); }
 
-  void set_color(Color color);
-  void set_color_scheme(const ColorScheme* scheme);
-  void set_color_map(const ColorMap* map);
-  ColorBinding& color_binding() { return color_; }
-
-  void set_gradient_direction(GradientDirection dir);
-  void set_anchor(Anchor anchor);
-  void set_align(Align align);
-  void set_size(float size);
-  void set_weight(float weight);
-  void set_outline_color(Color color);
-  void set_outline_width(float width);
-  void set_glow_color(Color color);
-  void set_glow_radius(float radius);
-  void set_glow_alpha(float alpha);
+  void set_gradient_direction(GradientDirection dir) {
+    set_locked_(gradient_dir_, dir);
+  }
+  void set_anchor(Anchor anchor) { set_locked_(anchor_, anchor); }
+  void set_align(Align align) { set_locked_(align_, align); }
+  void set_size(float size) {
+    set_locked_(size_, min_finite(size, 0.0f, 0.0f));
+  }
+  void set_weight(float weight) {
+    set_locked_(weight_, clamp_finite(weight, -4.0f, 4.0f, 0.0f));
+  }
+  void set_outline_color(Color color) { set_locked_(outline_color_, color); }
+  void set_outline_width(float width) {
+    set_locked_(outline_width_, min_finite(width, 0.0f, 0.0f));
+  }
+  void set_glow_color(Color color) { set_locked_(glow_color_, color); }
+  void set_glow_radius(float radius) {
+    set_locked_(glow_radius_, min_finite(radius, 0.0f, 0.0f));
+  }
+  void set_glow_alpha(float alpha) {
+    set_locked_(glow_alpha_, clamp_finite(alpha, 0.0f, 1.0f, 0.0f));
+  }
 
  private:
   const SdfIcon* icon_ = nullptr;

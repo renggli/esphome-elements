@@ -78,8 +78,8 @@ When implementing or modifying elements, animations, typography, or transitions,
 
 - Allocate frame-sized dynamic buffers via `RAMBuffer<T>` (`ram_buffer.h`) so large allocations prefer PSRAM and fail safely on OOM; release scratch/caches in `on_hide()`.
 - When `ctx.read_only` is `true` (e.g., snapshot web requests), never mutate animations, caches, scroll state, timers, or completion flags.
-- Guard all runtime setters on `Element` subclasses with `auto guard = lock_component_();` (`mutex.h`). Keep `set_enabled` / `is_enabled` atomic-safe.
-- Guard public C++ drawing, geometry, and style inputs against `NaN` / `Inf` (`std::isfinite(...)`, `!(v > 0.0f)`), because `custom` / `custom_animation` lambdas and unavailable sensors routinely pass `NAN` at runtime.
+- Guard all mutable public setters and getters on `ElementComponent` and `Element` subclasses via `LockedAccessMixin` (`set_locked_`, `get_locked_`, `with_lock_`, `lock_ref_` in `mutex.h`), returning `LockedRef<T>` (never raw unlocked references) for binding accessors. Put trivial accessors inline in `.h` (out-of-line in `.cpp` only for multi-step logic, lifecycle/buffers, or forward-declared types), and keep `set_enabled` / `is_enabled` atomic-safe.
+- Guard public C++ setters, drawing, geometry, and style inputs against `NaN` / `Inf` using the `geometry.h` helpers (`finite_or`, `clamp_finite`, `min_finite`, `positive_finite`) and `std::isfinite(...)` / `!(v > 0.0f)` checks, because `custom` / `custom_animation` lambdas and unavailable sensors routinely pass `NAN` at runtime.
 
 ### 7. Python Schema & Codegen Rules
 

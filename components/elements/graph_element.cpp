@@ -26,38 +26,6 @@ void GraphElement::dump_config(int level) {
                 "", count_, max_samples_, sample_interval_ms_);
 }
 
-void GraphElement::set_value(float value) {
-  auto guard = lock_component_();
-  lambda_ = nullptr;
-  value_.set_static(value);
-}
-
-void GraphElement::set_lambda(std::function<float(GraphElement&)> lambda) {
-  auto guard = lock_component_();
-  lambda_ = std::move(lambda);
-  if (lambda_) {
-    value_.set_fn([this]() { return lambda_(*this); });
-  } else {
-    value_.set_static(0.0f);
-  }
-}
-
-void GraphElement::set_value_fn(std::function<float()> fn) {
-  auto guard = lock_component_();
-  lambda_ = nullptr;
-  value_.set_fn(std::move(fn));
-}
-
-void GraphElement::set_value_curve(const CurvePoint* pts, size_t count) {
-  auto guard = lock_component_();
-  value_.set_curve(pts, count);
-}
-
-void GraphElement::set_sample_interval(uint32_t interval_ms) {
-  auto guard = lock_component_();
-  sample_interval_ms_ = std::max<uint32_t>(10, interval_ms);
-}
-
 void GraphElement::set_max_samples(size_t max_samples) {
   auto guard = lock_component_();
   const size_t clamped = std::clamp<size_t>(max_samples, 2, 256);
@@ -66,71 +34,6 @@ void GraphElement::set_max_samples(size_t max_samples) {
   head_ = 0;
   count_ = 0;
   samples_.reset();
-}
-
-void GraphElement::set_min(float min_val) {
-  auto guard = lock_component_();
-  min_ = min_val;
-}
-
-void GraphElement::set_max(float max_val) {
-  auto guard = lock_component_();
-  max_ = max_val;
-}
-
-void GraphElement::set_min_span(float min_span) {
-  auto guard = lock_component_();
-  min_span_ = (std::isfinite(min_span) && min_span > 0.0f) ? min_span : 1.0f;
-}
-
-void GraphElement::set_style(GraphStyle style) {
-  auto guard = lock_component_();
-  style_ = style;
-}
-
-void GraphElement::set_line_width(float width) {
-  auto guard = lock_component_();
-  line_width_ = (std::isfinite(width) && width > 0.0f) ? width : 1.25f;
-}
-
-void GraphElement::set_fill_alpha(float alpha) {
-  auto guard = lock_component_();
-  fill_alpha_ = std::isfinite(alpha) ? std::clamp(alpha, 0.0f, 1.0f) : 0.35f;
-}
-
-void GraphElement::set_show_current_dot(bool show) {
-  auto guard = lock_component_();
-  show_current_dot_ = show;
-}
-
-void GraphElement::set_background_color(std::optional<Color> color) {
-  auto guard = lock_component_();
-  background_color_ = color;
-}
-
-void GraphElement::set_grid_color(std::optional<Color> color) {
-  auto guard = lock_component_();
-  grid_color_ = color;
-}
-
-void GraphElement::set_color(Color color) {
-  auto guard = lock_component_();
-  color_.set_color(color);
-}
-
-void GraphElement::set_color_scheme(const ColorScheme* scheme) {
-  auto guard = lock_component_();
-  color_.set_scheme(scheme);
-}
-
-void GraphElement::set_color_map(const ColorMap* map) {
-  auto guard = lock_component_();
-  color_.set_map(map);
-}
-
-void GraphElement::set_color_direction(GradientDirection dir) {
-  auto guard = lock_component_();
-  color_dir_ = dir;
 }
 
 void GraphElement::push_sample(float value) {
@@ -152,11 +55,6 @@ void GraphElement::clear_samples() {
   auto guard = lock_component_();
   head_ = 0;
   count_ = 0;
-}
-
-size_t GraphElement::sample_count() const {
-  auto guard = lock_component_();
-  return count_;
 }
 
 float GraphElement::sample_at(size_t index) const {

@@ -64,9 +64,8 @@ bool TextElement::can_complete() const {
 }
 
 std::string TextElement::get_text() {
-  if (lambda_) return lambda_(*this);
-  if (text_fn_) return text_fn_();
-  return text_;
+  auto guard = lock_component_();
+  return text_fn_ ? text_fn_() : text_;
 }
 
 void TextElement::refresh_text_(uint32_t frame_time) {

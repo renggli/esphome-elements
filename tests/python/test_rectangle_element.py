@@ -27,8 +27,8 @@ class RectangleElementTests(unittest.TestCase):
         _, cpp, _ = test_helpers.run_to_code(
             element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
         )
-        self.assertNotIn("set_fill_scheme(", cpp)
-        self.assertNotIn("set_border_scheme(", cpp)
+        self.assertNotIn("fill_binding()->set_scheme(", cpp)
+        self.assertNotIn("border_binding()->set_scheme(", cpp)
         self.assertNotIn("set_fill_direction(", cpp)
         self.assertNotIn("set_border_direction(", cpp)
         self.assertNotIn("set_border_width(", cpp)
@@ -46,8 +46,8 @@ class RectangleElementTests(unittest.TestCase):
         _, cpp, _ = test_helpers.run_to_code(
             element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
         )
-        self.assertIn("rect_solid->set_fill_scheme(", cpp)
-        self.assertNotIn("set_border_scheme(", cpp)
+        self.assertIn("rect_solid->fill_binding()->set_color(", cpp)
+        self.assertNotIn("border_binding()->set_", cpp)
         self.assertNotIn("set_fill_direction(", cpp)
         self.assertNotIn("set_border_direction(", cpp)
 
@@ -65,8 +65,7 @@ class RectangleElementTests(unittest.TestCase):
                 cfg_id, comp, cg.RawExpression("nullptr")
             )
         )
-        self.assertIn("rect_id_color->set_fill_scheme(", cpp_id)
-        self.assertIn("ColorScheme(&brand_blue, 1)", cpp_id)
+        self.assertIn("rect_id_color->fill_binding()->set_color(brand_blue)", cpp_id)
 
     def test_gradient_scheme_and_default_direction_omitted(self):
         cfg = element_registry.TYPED_ELEMENT_SCHEMA(
@@ -85,8 +84,8 @@ class RectangleElementTests(unittest.TestCase):
         _, cpp, _ = test_helpers.run_to_code(
             element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
         )
-        self.assertIn("rect_grad->set_fill_scheme(", cpp)
-        self.assertNotIn("set_border_scheme(", cpp)
+        self.assertIn("rect_grad->fill_binding()->set_scheme(", cpp)
+        self.assertNotIn("border_binding()->set_scheme(", cpp)
         self.assertNotIn("set_fill_direction", cpp)
         self.assertNotIn("set_border_direction", cpp)
 
@@ -151,8 +150,8 @@ class RectangleElementTests(unittest.TestCase):
                 cfg_border_only, comp, cg.RawExpression("nullptr")
             )
         )
-        self.assertIn("rect_border->set_border_scheme(", cpp_border)
-        self.assertNotIn("set_fill_scheme(", cpp_border)
+        self.assertIn("rect_border->border_binding()->set_color(", cpp_border)
+        self.assertNotIn("fill_binding()->set_", cpp_border)
         self.assertNotIn("set_border_width(", cpp_border)
         self.assertNotIn("set_border_radius(", cpp_border)
 
@@ -173,9 +172,8 @@ class RectangleElementTests(unittest.TestCase):
                 cfg_styled, comp, cg.RawExpression("nullptr")
             )
         )
-        self.assertIn("rect_styled->set_fill_scheme(", cpp_styled)
-        self.assertIn("rect_styled->set_border_scheme(", cpp_styled)
-        self.assertIn("ColorScheme(&brand_blue, 1)", cpp_styled)
+        self.assertIn("rect_styled->fill_binding()->set_color(", cpp_styled)
+        self.assertIn("rect_styled->border_binding()->set_color(brand_blue)", cpp_styled)
         self.assertIn("rect_styled->set_border_width(2)", cpp_styled)
         self.assertIn("rect_styled->set_border_radius(4)", cpp_styled)
 
@@ -218,8 +216,8 @@ class RectangleElementTests(unittest.TestCase):
                 cfg_grad_border, comp, cg.RawExpression("nullptr")
             )
         )
-        self.assertIn("rect_grad_border->set_fill_scheme(", cpp_grad)
-        self.assertIn("rect_grad_border->set_border_scheme(", cpp_grad)
+        self.assertIn("rect_grad_border->fill_binding()->set_scheme(", cpp_grad)
+        self.assertIn("rect_grad_border->border_binding()->set_scheme(", cpp_grad)
         self.assertIn("rect_grad_border->set_border_radius(3)", cpp_grad)
 
     def test_negative_border_width_or_radius_rejected(self):

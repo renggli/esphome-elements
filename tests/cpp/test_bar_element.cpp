@@ -165,8 +165,8 @@ TEST(BarElement, LambdaGradientAndRoundedCorners) {
   float current = 0.5f;
   BarElement bar(nullptr, nullptr);
   bar.set_lambda([&current](BarElement&) { return current; });
-  bar.set_fill_scheme(&kGradScheme);
-  bar.set_background_scheme(&kBgScheme);
+  bar.fill_binding()->set_scheme(&kGradScheme);
+  bar.background_binding()->set_scheme(&kBgScheme);
   bar.set_border_radius(2);
 
   TestCanvas canvas(12, 6);
@@ -195,9 +195,9 @@ TEST(BarElement, SmoothingAndColorMap) {
   BarElement bar(nullptr, nullptr);
   bar.set_min(0.0f);
   bar.set_max(100.0f);
-  bar.set_value_fn([&]() { return live; });
-  bar.set_smoothing({SmoothingMode::LINEAR, 1.0f, false});
-  bar.set_fill_map(&cmap);
+  bar.value_binding()->set_fn([&]() { return live; });
+  bar.value_binding()->set_smoothing({SmoothingMode::LINEAR, 1.0f, false});
+  bar.fill_binding()->set_map(&cmap);
 
   bar.update_visibility(true);  // Seeds at min (0) since snap_on_show=false.
   live = 100.0f;

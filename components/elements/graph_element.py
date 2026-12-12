@@ -107,17 +107,13 @@ async def graph_element_to_code(config, component, parent):
     var = await element.element_to_code(config, component, parent)
     if CONF_VALUE in config:
         cg.add(var.set_value(config[CONF_VALUE]))
-    if CONF_SENSOR in config:
-        sens = await cg.get_variable(config[CONF_SENSOR])
-        cg.add(var.set_value_fn(binding.sensor_float_lambda(sens)))
-    if conf := config.get(CONF_LAMBDA):
-        lam = await cg.process_lambda(
-            conf, [(GraphElementRef, "element")], return_type=cg.float_
-        )
-        cg.add(var.set_lambda(lam))
-    if conf := config.get(CONF_CURVE):
-        arr_expr, count = binding.curve_to_code(conf)
-        cg.add(var.set_value_curve(arr_expr, count))
+    await binding.apply_float_binding(
+        config,
+        f"{var}->value_binding()",
+        lambda_args=[(GraphElementRef, "element")],
+        set_static_fn=var.set_value,
+        set_lambda_fn=var.set_lambda,
+    )
 
     interval_ms = int(config[CONF_SAMPLE_INTERVAL].total_milliseconds)
     cg.add(var.set_sample_interval(interval_ms))
@@ -149,15 +145,7 @@ async def graph_element_to_code(config, component, parent):
     if grid := config.get(CONF_GRID_COLOR):
         cg.add(var.set_grid_color(await color.color_to_code(grid)))
 
-    await binding.apply_color_binding(
-        config[CONF_COLOR],
-        var.set_color,
-        var.set_color_scheme,
-        var.set_color_map,
-        lambda src: cg.RawExpression(
-            f"esphome::elements::bind_color_source({var}->color_binding(), {src})"
-        ),
-    )
+    await binding.apply_color_binding(config[CONF_COLOR], f"{var}->color_binding()")
     if (cdir := config[CONF_COLOR_DIRECTION]) != "VERTICAL":
         cg.add(var.set_color_direction(rectangle_element.GRADIENT_DIRECTION[cdir]))
     return var

@@ -54,6 +54,13 @@ from esphome.core import CORE  # noqa: E402
 from elements import animation_data  # noqa: E402
 from elements import color as color_mod  # noqa: E402
 from elements import font as font_mod  # noqa: E402
+from elements import icon_element as icon_mod  # noqa: E402
+
+
+ANIM_FRAMES = 24
+ANIM_DT_MS = 65
+TEXT_FRAMES = 32
+TEXT_DT_MS = 65
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +86,16 @@ TEXT_GROUPS = [
             ("text_sdf_gradient", "sdf gradient"),
             ("text_sdf_outline", "sdf outline"),
             ("text_sdf_glow", "sdf glow"),
+        ],
+    ),
+    (
+        "Layout & Scroll",
+        [
+            ("text_multiline", "multiline"),
+            ("text_wrap_ellipsis", "wrap + ellipsis"),
+            ("text_marquee", "marquee"),
+            ("text_bounce", "bounce"),
+            ("text_edge_fade", "edge fade"),
         ],
     ),
 ]
@@ -400,12 +417,64 @@ TRANSITION_GROUPS = [
 
 DELEGATE_GROUPS = [
     (
-        "",
+        "Padding",
         [
             ("pad_all", "all: 4"),
             ("pad_horiz", "horizontal: 6"),
             ("pad_vert", "vertical: 6"),
             ("pad_asym", "asymmetric"),
+        ],
+    ),
+    (
+        "Effect & Transform",
+        [
+            ("fx_pulse", "effect: pulse"),
+            ("fx_blink", "effect: blink"),
+            ("fx_fade_in", "effect: fade in"),
+            ("tx_rotate", "transform: rotate"),
+            ("tx_scale", "transform: scale"),
+            ("tx_pivot", "transform: pivot"),
+        ],
+    ),
+]
+
+ICON_GROUPS = [
+    (
+        "SDF Icons",
+        [
+            ("icon_home", "solid"),
+            ("icon_gradient", "gradient"),
+            ("icon_outline", "outline"),
+            ("icon_glow", "glow"),
+            ("icon_small", "size 14"),
+            ("icon_star", "star vector"),
+        ],
+    ),
+]
+
+GAUGE_GROUPS = [
+    (
+        "Radial Gauges",
+        [
+            ("gauge_arc", "arc 270"),
+            ("gauge_semi", "semi-circle"),
+            ("gauge_ring", "360 ring"),
+            ("gauge_gradient", "gradient"),
+            ("gauge_needle", "needle + ticks"),
+            ("gauge_smooth", "smoothed"),
+        ],
+    ),
+]
+
+GRAPH_GROUPS = [
+    (
+        "Sparkline Graphs",
+        [
+            ("graph_line", "line"),
+            ("graph_area", "area"),
+            ("graph_bars", "bars"),
+            ("graph_gradient", "gradient area"),
+            ("graph_autorange", "auto range"),
         ],
     ),
 ]
@@ -479,6 +548,37 @@ def emit_sdf_font_cpp() -> str:
         f"kSdfData_roboto, 24.0f, 4.0f, {ascent:.6f}f, {descent:.6f}f, "
         f"{line_height:.6f}f);"
     )
+
+
+def emit_sdf_icons_cpp() -> str:
+    """Render inline vector SVG icons to SDF bitmaps for preview sheets."""
+    svgs = {
+        "home": (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            '<path fill="#ffffff" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>'
+        ),
+        "star": (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            '<path fill="#ffffff" d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61'
+            'L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>'
+        ),
+        "bolt": (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            '<path fill="#ffffff" d="M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66'
+            'C8.92 10.22 10.61 7.11 13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15'
+            'C12.96 17.55 11 21 11 21z"/></svg>'
+        ),
+    }
+    blocks = []
+    for name, svg in svgs.items():
+        w, h, content_size, sdf_bytes = icon_mod.render_svg_sdf(svg, atlas_size=24, spread=4)
+        bytes_str = ", ".join(str(b) for b in sdf_bytes)
+        blocks.append(
+            f"const uint8_t kSdfIconData_{name}[] = {{{bytes_str}}};\n"
+            f"const SdfIcon kIcon_{name}(kSdfIconData_{name}, {w}, {h}, "
+            f"{content_size:.1f}f, 4.0f);"
+        )
+    return "\n".join(blocks)
 
 
 # ---------------------------------------------------------------------------
@@ -655,6 +755,7 @@ def generate_cpp_renderer(
     add_palette("rainbow_conic", {"type": "rainbow"})
 
     fonts_block = emit_sdf_font_cpp()
+    icons_block = emit_sdf_icons_cpp()
 
     # Register output keys for non-animation sheets
     for _, items in TEXT_GROUPS:
@@ -686,6 +787,15 @@ def generate_cpp_renderer(
         for key, _ in items:
             reg(key)
     for _, items in DELEGATE_GROUPS:
+        for key, _ in items:
+            reg(key)
+    for _, items in ICON_GROUPS:
+        for key, _ in items:
+            reg(key)
+    for _, items in GAUGE_GROUPS:
+        for key, _ in items:
+            reg(key)
+    for _, items in GRAPH_GROUPS:
         for key, _ in items:
             reg(key)
 
@@ -724,11 +834,15 @@ def generate_cpp_renderer(
 #include "color.h"
 #include "container_element.h"
 #include "delegate_element.h"
+#include "effect_element.h"
 #include "esphome/components/image/image.h"
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/core/color.h"
 #include "font.h"
+#include "gauge_element.h"
 #include "geometry.h"
+#include "graph_element.h"
+#include "icon_element.h"
 #include "image_element.h"
 #include "mocks/test_helpers.h"
 #include "rectangle_element.h"
@@ -761,16 +875,23 @@ using esphome::elements::ColorScheme;
 using esphome::elements::CustomAnimationElement;
 using esphome::elements::TextElement;
 using esphome::elements::Edge;
+using esphome::elements::EffectElement;
+using esphome::elements::EffectType;
 using esphome::elements::Element;
 using esphome::elements::Face;
 using esphome::elements::FaceEdges;
+using esphome::elements::FilterMode;
 using esphome::elements::FireAnimationElement;
 using esphome::elements::FlexDirection;
 using esphome::elements::FlexElement;
 using esphome::elements::FlexItem;
 using esphome::elements::FrameContext;
 using esphome::elements::FrizzleAnimationElement;
+using esphome::elements::GaugeElement;
 using esphome::elements::GradientDirection;
+using esphome::elements::GraphElement;
+using esphome::elements::GraphStyle;
+using esphome::elements::IconElement;
 using esphome::elements::ImageElement;
 using esphome::elements::Insets;
 using esphome::elements::InterferenceAnimationElement;
@@ -778,6 +899,7 @@ using esphome::elements::JuliaAnimationElement;
 using esphome::elements::JustifyContent;
 using esphome::elements::KaleidoscopeAnimationElement;
 using esphome::elements::LavaLampAnimationElement;
+using esphome::elements::LineCap;
 using esphome::elements::LorenzAnimationElement;
 using esphome::elements::MatrixAnimationElement;
 using esphome::elements::MetaballsAnimationElement;
@@ -790,10 +912,14 @@ using esphome::elements::Rect;
 using esphome::elements::RectangleElement;
 using esphome::elements::RipplesAnimationElement;
 using esphome::elements::ScrollMode;
+using esphome::elements::ScrollStyle;
 using esphome::elements::SdfFont;
 using esphome::elements::SdfGlyph;
+using esphome::elements::SdfIcon;
 using esphome::elements::SequenceElement;
 using esphome::elements::ShadowsAnimationElement;
+using esphome::elements::SmoothingConfig;
+using esphome::elements::SmoothingMode;
 using esphome::elements::SolidAnimationElement;
 using esphome::elements::SolidMode;
 using esphome::elements::SpectralAnimationElement;
@@ -804,6 +930,7 @@ using esphome::elements::StrokeFont;
 using esphome::elements::Surface;
 using esphome::elements::SurfacePool;
 using esphome::elements::TopoAnimationElement;
+using esphome::elements::TransformElement;
 using esphome::elements::TransitionEasing;
 using esphome::elements::TransitionType;
 using esphome::elements::TruchetAnimationElement;
@@ -812,18 +939,22 @@ using esphome::elements::Vec3;
 using esphome::elements::VoronoiAnimationElement;
 using esphome::elements::WaveAnimationElement;
 using esphome::elements::WeatherElement;
+using esphome::elements::WrapMode;
 using esphome::image::Image;
 using esphome::time::RealTimeClock;
 
 {fonts_block}
 
+{icons_block}
+
 {palettes_block}
 
 {meshes_block}
 
-void write_surface_rgb(const char* out_path, const Surface& surf, int size) {{
-  std::vector<uint8_t> rgb(size * size * 3);
-  size_t idx = 0;
+void append_surface_rgb(std::vector<uint8_t>& rgb, const Surface& surf, int size) {{
+  const size_t base = rgb.size();
+  rgb.resize(base + static_cast<size_t>(size) * static_cast<size_t>(size) * 3u);
+  size_t idx = base;
   for (int y = 0; y < size; ++y) {{
     for (int x = 0; x < size; ++x) {{
       Color c = surf.get_pixel(x, y);
@@ -832,31 +963,53 @@ void write_surface_rgb(const char* out_path, const Surface& surf, int size) {{
       rgb[idx++] = c.b;
     }}
   }}
+}}
+
+void write_rgb_bytes(const char* out_path, const std::vector<uint8_t>& rgb) {{
   FILE* f = std::fopen(out_path, "wb");
   std::fwrite(rgb.data(), 1, rgb.size(), f);
   std::fclose(f);
 }}
 
-void render_element_once(const char* out_path, Element& elem, uint32_t ms = 1000) {{
+void write_surface_rgb(const char* out_path, const Surface& surf, int size) {{
+  std::vector<uint8_t> rgb;
+  append_surface_rgb(rgb, surf, size);
+  write_rgb_bytes(out_path, rgb);
+}}
+
+void render_element_frames(const char* out_path, Element& elem, int num_frames = 1,
+                           uint32_t dt_ms = {ANIM_DT_MS}, uint32_t start_ms = 1000) {{
   constexpr int kSize = {tile_px};
   const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
   Surface surf;
   surf.resize(kSize, kSize, Surface::Format::RGB888);
-  surf.clear({{0, 0, 0, 255}});
   SurfacePool pool;
-  Canvas canvas(surf, &pool);
-  esphome::test::g_mock_millis = ms;
+  std::vector<uint8_t> rgb;
+  rgb.reserve(static_cast<size_t>(num_frames) * kSize * kSize * 3u);
+
+  esphome::test::g_mock_millis = start_ms;
   elem.update_visibility(true);
-  FrameContext ctx;
-  ctx.frame_time = ms;
-  ctx.dt = 0.033f;
-  elem.update_state(ctx);
-  elem.draw(canvas, bounds, ctx);
-  write_surface_rgb(out_path, surf, kSize);
+  for (int f = 0; f < num_frames; ++f) {{
+    const uint32_t ms = start_ms + static_cast<uint32_t>(f) * dt_ms;
+    esphome::test::g_mock_millis = ms;
+    surf.clear({{0, 0, 0, 255}});
+    Canvas canvas(surf, &pool);
+    FrameContext ctx;
+    ctx.frame_time = ms;
+    ctx.dt = static_cast<float>(dt_ms) * 0.001f;
+    elem.update_state(ctx);
+    elem.draw(canvas, bounds, ctx);
+    append_surface_rgb(rgb, surf, kSize);
+  }}
+  write_rgb_bytes(out_path, rgb);
+}}
+
+void render_element_once(const char* out_path, Element& elem, uint32_t ms = 1000) {{
+  render_element_frames(out_path, elem, 1, {ANIM_DT_MS}, ms);
 }}
 
 template <typename T>
-void render_animation(const char* out_path, const ColorScheme& scheme, int frames) {{
+void render_animation(const char* out_path, const ColorScheme& scheme, int warmup_frames) {{
   esphome::test::g_mock_millis = 1000;
   esphome::test::g_mock_random_state = 42;
 
@@ -872,22 +1025,37 @@ void render_animation(const char* out_path, const ColorScheme& scheme, int frame
   SurfacePool pool;
   Canvas canvas(surf, &pool);
 
-  for (int i = 0; i < frames; ++i) {{
+  for (int i = 0; i < warmup_frames; ++i) {{
     esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(i) * 33u;
     surf.clear({{0, 0, 0, 255}});
     FrameContext ctx;
     ctx.frame_time = esphome::test::g_mock_millis;
     ctx.dt = 0.033f;
+    static_cast<Element&>(anim).update_state(ctx);
     static_cast<Element&>(anim).draw(canvas, bounds, ctx);
   }}
-  write_surface_rgb(out_path, surf, kSize);
+
+  std::vector<uint8_t> rgb;
+  rgb.reserve({ANIM_FRAMES}u * kSize * kSize * 3u);
+  const uint32_t rec_start = 1000u + static_cast<uint32_t>(warmup_frames) * 33u;
+  for (int f = 0; f < {ANIM_FRAMES}; ++f) {{
+    esphome::test::g_mock_millis = rec_start + static_cast<uint32_t>(f) * {ANIM_DT_MS}u;
+    surf.clear({{0, 0, 0, 255}});
+    FrameContext ctx;
+    ctx.frame_time = esphome::test::g_mock_millis;
+    ctx.dt = {ANIM_DT_MS} * 0.001f;
+    static_cast<Element&>(anim).update_state(ctx);
+    static_cast<Element&>(anim).draw(canvas, bounds, ctx);
+    append_surface_rgb(rgb, surf, kSize);
+  }}
+  write_rgb_bytes(out_path, rgb);
 }}
 
 void render_solid(const char* out_path, const ColorScheme& scheme, SolidMode mode,
                   const Vec3* verts, size_t num_verts,
                   const Edge* edges, size_t num_edges,
                   const Face* faces, const Vec3* norms, const FaceEdges* fedges,
-                  size_t num_faces, int frames) {{
+                  size_t num_faces, int warmup_frames) {{
   esphome::test::g_mock_millis = 1000;
   esphome::test::g_mock_random_state = 42;
 
@@ -908,7 +1076,7 @@ void render_solid(const char* out_path, const ColorScheme& scheme, SolidMode mod
   SurfacePool pool;
   Canvas canvas(surf, &pool);
 
-  for (int i = 0; i < frames; ++i) {{
+  for (int i = 0; i < warmup_frames; ++i) {{
     esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(i) * 33u;
     surf.clear({{0, 0, 0, 255}});
     FrameContext ctx;
@@ -916,32 +1084,31 @@ void render_solid(const char* out_path, const ColorScheme& scheme, SolidMode mod
     ctx.dt = 0.033f;
     static_cast<Element&>(anim).draw(canvas, bounds, ctx);
   }}
+  if (warmup_frames > 0 && std::string(out_path).find("/solid_") != std::string::npos) {{
+    std::vector<uint8_t> rgb;
+    rgb.reserve({ANIM_FRAMES}u * kSize * kSize * 3u);
+    const uint32_t rec_start = 1000u + static_cast<uint32_t>(warmup_frames) * 33u;
+    for (int f = 0; f < {ANIM_FRAMES}; ++f) {{
+      esphome::test::g_mock_millis = rec_start + static_cast<uint32_t>(f) * {ANIM_DT_MS}u;
+      surf.clear({{0, 0, 0, 255}});
+      FrameContext ctx;
+      ctx.frame_time = esphome::test::g_mock_millis;
+      ctx.dt = {ANIM_DT_MS} * 0.001f;
+      static_cast<Element&>(anim).draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
+    write_rgb_bytes(out_path, rgb);
+    return;
+  }}
   write_surface_rgb(out_path, surf, kSize);
 }}
 
 void render_weather(const char* out_path, const char* condition, bool night) {{
-  constexpr int kSize = {tile_px};
-  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
-  Surface surf;
-  surf.resize(kSize, kSize, Surface::Format::RGB888);
-  surf.clear({{0, 0, 0, 255}});
-  SurfacePool pool;
-  Canvas canvas(surf, &pool);
-
   WeatherElement w(nullptr, nullptr);
   w.set_condition(std::string(condition));
   w.set_night(night);
   w.set_speed(1.0f);
-
-  esphome::test::g_mock_millis = 1000;
-  w.update_visibility(true);
-  // Advance to t = 0.70s where lightning flash peaks and rain/snow are mid-motion.
-  esphome::test::g_mock_millis = 1700;
-  FrameContext ctx;
-  ctx.frame_time = 1700;
-  ctx.dt = 0.70f;
-  w.draw(canvas, bounds, ctx);
-  write_surface_rgb(out_path, surf, kSize);
+  render_element_frames(out_path, w, {ANIM_FRAMES}, {ANIM_DT_MS}, 1000);
 }}
 
 // ---------------------------------------------------------------------------
@@ -1057,33 +1224,16 @@ void render_text_previews() {{
     ov.add_element(&btm);
     render_element_once("{out_dir_str}/text_align.rgb", ov);
   }}
-  // 6. scrolling
+  // 6. scrolling (animated)
   {{
     TextElement el(nullptr, nullptr);
     el.set_font(&kFont_roboto_sdf);
     el.set_font_size(9.0f);
     el.set_color(Color(206, 147, 216));
     el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
-    el.set_scroll_speed(14.0f);
+    el.set_scroll_speed(34.0f);
     el.set_text("HELLO WORLD");
-
-    constexpr int kSize = {tile_px};
-    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
-    Surface surf;
-    surf.resize(kSize, kSize, Surface::Format::RGB888);
-    SurfacePool pool;
-    esphome::test::g_mock_millis = 1000;
-    el.update_visibility(true);
-    for (int step = 0; step <= 26; ++step) {{
-      esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(step) * 100u;
-      surf.clear({{0, 0, 0, 255}});
-      Canvas canvas(surf, &pool);
-      FrameContext ctx;
-      ctx.frame_time = esphome::test::g_mock_millis;
-      ctx.dt = 0.1f;
-      el.draw(canvas, bounds, ctx);
-    }}
-    write_surface_rgb("{out_dir_str}/text_scroll.rgb", surf, kSize);
+    render_element_frames("{out_dir_str}/text_scroll.rgb", el, {TEXT_FRAMES}, {TEXT_DT_MS});
   }}
   // 7. stroke font
   {{
@@ -1157,6 +1307,76 @@ void render_text_previews() {{
     el.set_glow_alpha(0.85f);
     el.set_text("HI!");
     render_element_once("{out_dir_str}/text_sdf_glow.rgb", el);
+  }}
+  // 12. multiline
+  {{
+    TextElement el(nullptr, nullptr);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(8.0f);
+    el.set_line_spacing(1.5f);
+    el.set_color(Color(128, 216, 255));
+    el.set_text("MAX\\n21.4°");
+    render_element_once("{out_dir_str}/text_multiline.rgb", el);
+  }}
+  // 13. word wrap + ellipsis
+  {{
+    TextElement el(nullptr, nullptr);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(7.5f);
+    el.set_wrap(WrapMode::WORD);
+    el.set_max_lines(2);
+    el.set_ellipsis(true);
+    el.set_color(Color(255, 213, 79));
+    el.set_text("ZURICH MAIN STATION");
+    render_element_once("{out_dir_str}/text_wrap_ellipsis.rgb", el);
+  }}
+  // 14. marquee (animated)
+  {{
+    TextElement el(nullptr, nullptr);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(9.0f);
+    el.set_color(Color(105, 240, 174));
+    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    el.set_scroll_style(ScrollStyle::MARQUEE);
+    el.set_scroll_speed(22.0f);
+    el.set_scroll_gap(8.0f);
+    el.set_text("MARQUEE");
+    render_element_frames("{out_dir_str}/text_marquee.rgb", el, {TEXT_FRAMES}, {TEXT_DT_MS});
+  }}
+  // 15. bounce (animated)
+  {{
+    TextElement el(nullptr, nullptr);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(9.0f);
+    el.set_color(Color(255, 138, 101));
+    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    el.set_scroll_style(ScrollStyle::BOUNCE);
+    el.set_scroll_speed(26.0f);
+    el.set_scroll_pause(300);
+    el.set_text("BOUNCE TEXT");
+    render_element_frames("{out_dir_str}/text_bounce.rgb", el, {TEXT_FRAMES}, {TEXT_DT_MS});
+  }}
+  // 16. edge fade over card (animated)
+  {{
+    RectangleElement card(nullptr, nullptr);
+    card.set_fill_color(Color(5, 22, 51));
+    card.set_border_width(0);
+
+    TextElement el(nullptr, nullptr);
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(9.0f);
+    el.set_color(Color::WHITE);
+    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    el.set_scroll_style(ScrollStyle::MARQUEE);
+    el.set_scroll_speed(22.0f);
+    el.set_scroll_gap(8.0f);
+    el.set_scroll_edge_fade(4.0f);
+    el.set_text("EDGE FADE");
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&card);
+    ov.add_element(&el);
+    render_element_frames("{out_dir_str}/text_edge_fade.rgb", ov, {TEXT_FRAMES}, {TEXT_DT_MS});
   }}
 }}
 
@@ -1381,11 +1601,11 @@ void render_rectangle_previews() {{
 }}
 
 void render_bar_previews() {{
-  auto wrap_h = [](BarElement& b) -> PaddingElement {{
+  auto render_h = [](const char* out_path, BarElement& b) {{
     PaddingElement pad(nullptr, nullptr);
     pad.set_insets(Insets{{12, 2, 12, 2}});
     pad.set_element(&b);
-    return pad;
+    render_element_once(out_path, pad);
   }};
   // 1. solid
   {{
@@ -1393,8 +1613,7 @@ void render_bar_previews() {{
     b.set_fill_scheme(&kScheme_cyan_solid);
     b.set_background_scheme(&kScheme_bar_track);
     b.set_value(0.65f);
-    auto p = wrap_h(b);
-    render_element_once("{out_dir_str}/bar_solid.rgb", p);
+    render_h("{out_dir_str}/bar_solid.rgb", b);
   }}
   // 2. gradient
   {{
@@ -1402,8 +1621,7 @@ void render_bar_previews() {{
     b.set_fill_scheme(&kScheme_grad_cyan_white);
     b.set_background_scheme(&kScheme_bar_track);
     b.set_value(0.75f);
-    auto p = wrap_h(b);
-    render_element_once("{out_dir_str}/bar_gradient.rgb", p);
+    render_h("{out_dir_str}/bar_gradient.rgb", b);
   }}
   // 3. leading tip
   {{
@@ -1413,8 +1631,7 @@ void render_bar_previews() {{
     b.set_tip_color(Color::WHITE);
     b.set_tip_width(2.0f);
     b.set_value(0.68f);
-    auto p = wrap_h(b);
-    render_element_once("{out_dir_str}/bar_tip.rgb", p);
+    render_h("{out_dir_str}/bar_tip.rgb", b);
   }}
   // 4. vertical
   {{
@@ -1440,8 +1657,7 @@ void render_bar_previews() {{
     b.set_tip_color(Color::WHITE);
     b.set_tip_width(2.0f);
     b.set_value(0.60f);
-    auto p = wrap_h(b);
-    render_element_once("{out_dir_str}/bar_reversed.rgb", p);
+    render_h("{out_dir_str}/bar_reversed.rgb", b);
   }}
   // 6. rounded pill
   {{
@@ -1817,22 +2033,29 @@ void render_transition_previews() {{
       seq.draw(canvas, bounds, ctx);
     }}
 
-    // Start transition at t = 2500 and capture at configured progress
-    esphome::test::g_mock_millis = 2500;
-    seq.next();
-    const uint32_t capture_ms =
-        2500u + static_cast<uint32_t>(std::lround(spec.progress * 1000.0f));
-    esphome::test::g_mock_millis = capture_ms;
-    surf.clear({{0, 0, 0, 255}});
-    Canvas canvas(surf, &pool);
-    FrameContext ctx;
-    ctx.frame_time = capture_ms;
-    ctx.dt = 0.033f;
-    seq.update_state(ctx);
-    seq.draw(canvas, bounds, ctx);
+    // Animate transition across hold -> 0..1 sweep -> hold ({ANIM_FRAMES} frames).
+    std::vector<uint8_t> rgb;
+    rgb.reserve({ANIM_FRAMES}u * kSize * kSize * 3u);
+    const uint32_t t0 = 2500;
+    for (int f = 0; f < {ANIM_FRAMES}; ++f) {{
+      if (f == 3) {{
+        esphome::test::g_mock_millis = t0 + static_cast<uint32_t>(f) * {ANIM_DT_MS}u;
+        seq.next();
+      }}
+      const uint32_t ms = t0 + static_cast<uint32_t>(f) * {ANIM_DT_MS}u;
+      esphome::test::g_mock_millis = ms;
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
+      FrameContext ctx;
+      ctx.frame_time = ms;
+      ctx.dt = {ANIM_DT_MS} * 0.001f;
+      seq.update_state(ctx);
+      seq.draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
 
     std::string out = std::string("{out_dir_str}/trans_") + spec.name + ".rgb";
-    write_surface_rgb(out.c_str(), surf, kSize);
+    write_rgb_bytes(out.c_str(), rgb);
   }}
 }}
 
@@ -1869,6 +2092,320 @@ void render_delegate_previews() {{
     std::string out = std::string("{out_dir_str}/") + spec.name + ".rgb";
     render_element_once(out.c_str(), ov);
   }}
+
+  // Effect: pulse
+  {{
+    RectangleElement bg(nullptr, nullptr);
+    bg.set_fill_color(Color(5, 22, 51));
+    bg.set_border_width(0);
+
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_home);
+    ic.set_size(20.0f);
+    ic.set_color(Color(0, 229, 255));
+
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::PULSE);
+    fx.set_period(1500);
+    fx.set_min_alpha(0.15f);
+    fx.set_max_alpha(1.0f);
+    fx.set_element(&ic);
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    ov.add_element(&fx);
+    render_element_frames("{out_dir_str}/fx_pulse.rgb", ov, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // Effect: blink
+  {{
+    RectangleElement bg(nullptr, nullptr);
+    bg.set_fill_color(Color(48, 10, 15));
+    bg.set_border_width(0);
+
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_bolt);
+    ic.set_size(20.0f);
+    ic.set_color(Color(255, 213, 79));
+
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::BLINK);
+    fx.set_period(780);
+    fx.set_duty_cycle(0.5f);
+    fx.set_min_alpha(0.1f);
+    fx.set_max_alpha(1.0f);
+    fx.set_element(&ic);
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    ov.add_element(&fx);
+    render_element_frames("{out_dir_str}/fx_blink.rgb", ov, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // Effect: fade_in
+  {{
+    RectangleElement card(nullptr, nullptr);
+    card.set_fill_scheme(&kScheme_grad_cyan);
+    card.set_fill_direction(GradientDirection::DIAGONAL);
+    card.set_border_radius(5);
+    card.set_border_width(0);
+
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{4, 4, 4, 4}});
+    pad.set_element(&card);
+
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::FADE_IN);
+    fx.set_duration(1200);
+    fx.set_easing(TransitionEasing::EASE_IN_OUT);
+    fx.set_element(&pad);
+    render_element_frames("{out_dir_str}/fx_fade_in.rgb", fx, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // Transform: rotate
+  {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_star);
+    ic.set_size(20.0f);
+    ic.set_color_scheme(&kScheme_grad_sun);
+    ic.set_gradient_direction(GradientDirection::VERTICAL);
+
+    TransformElement tx(nullptr, nullptr);
+    tx.set_angle_fn([]() -> float {{
+      return static_cast<float>(esphome::test::g_mock_millis - 1000u) * (360.0f / 1560.0f);
+    }});
+    tx.set_element(&ic);
+    render_element_frames("{out_dir_str}/tx_rotate.rgb", tx, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // Transform: scale
+  {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_bolt);
+    ic.set_size(22.0f);
+    ic.set_color(Color(105, 240, 174));
+
+    TransformElement tx(nullptr, nullptr);
+    tx.set_scale_fn([]() -> float {{
+      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) * 0.00402f;
+      return 0.55f + 0.40f * std::sin(ph);
+    }});
+    tx.set_element(&ic);
+    render_element_frames("{out_dir_str}/tx_scale.rgb", tx, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // Transform: pivot swing
+  {{
+    RectangleElement pendulum(nullptr, nullptr);
+    pendulum.set_fill_scheme(&kScheme_grad_cyan);
+    pendulum.set_border_radius(2);
+    pendulum.set_border_width(0);
+
+    PaddingElement bar(nullptr, nullptr);
+    bar.set_insets(Insets{{2, 13, 6, 13}});
+    bar.set_element(&pendulum);
+
+    TransformElement tx(nullptr, nullptr);
+    tx.set_pivot(Anchor{{.offset = {{0, 2}}, .fraction = {{0.5f, 0.0f}}}});
+    tx.set_angle_fn([]() -> float {{
+      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) * 0.00402f;
+      return 42.0f * std::sin(ph);
+    }});
+    tx.set_element(&bar);
+    render_element_frames("{out_dir_str}/tx_pivot.rgb", tx, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+}}
+
+void render_icon_previews() {{
+  // 1. solid
+  {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_home);
+    ic.set_color(Color(79, 195, 247));
+    ic.set_size(22.0f);
+    render_element_once("{out_dir_str}/icon_home.rgb", ic);
+  }}
+  // 2. gradient
+  {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_bolt);
+    ic.set_color_scheme(&kScheme_grad_sun);
+    ic.set_gradient_direction(GradientDirection::VERTICAL);
+    ic.set_size(24.0f);
+    render_element_once("{out_dir_str}/icon_gradient.rgb", ic);
+  }}
+  // 3. outline
+  {{
+    RectangleElement card(nullptr, nullptr);
+    card.set_fill_color(Color(5, 22, 51));
+    card.set_border_width(0);
+
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_star);
+    ic.set_color(Color::WHITE);
+    ic.set_outline_color(Color(255, 111, 0));
+    ic.set_outline_width(1.25f);
+    ic.set_size(22.0f);
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&card);
+    ov.add_element(&ic);
+    render_element_once("{out_dir_str}/icon_outline.rgb", ov);
+  }}
+  // 4. glow
+  {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_bolt);
+    ic.set_color(Color(200, 248, 255));
+    ic.set_glow_color(Color(0, 176, 255));
+    ic.set_glow_radius(3.5f);
+    ic.set_glow_alpha(0.85f);
+    ic.set_size(20.0f);
+    render_element_once("{out_dir_str}/icon_glow.rgb", ic);
+  }}
+  // 5. size 14 corner aligned
+  {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_home);
+    ic.set_color(Color(105, 240, 174));
+    ic.set_size(14.0f);
+    render_element_once("{out_dir_str}/icon_small.rgb", ic);
+  }}
+  // 6. star vector
+  {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_star);
+    ic.set_color(Color(255, 213, 79));
+    ic.set_size(24.0f);
+    render_element_once("{out_dir_str}/icon_star.rgb", ic);
+  }}
+}}
+
+void render_gauge_previews() {{
+  auto sweep_fn = []() -> float {{
+    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) * 0.00402f;
+    return 50.0f + 45.0f * std::sin(ph);
+  }};
+
+  // 1. arc 270
+  {{
+    GaugeElement g(nullptr, nullptr);
+    g.set_value_fn(sweep_fn);
+    g.set_color(Color(0, 229, 255));
+    render_element_frames("{out_dir_str}/gauge_arc.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // 2. semi-circle
+  {{
+    GaugeElement g(nullptr, nullptr);
+    g.set_value_fn(sweep_fn);
+    g.set_start_angle(180.0f);
+    g.set_sweep_angle(180.0f);
+    g.set_color(Color(105, 240, 174));
+    render_element_frames("{out_dir_str}/gauge_semi.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // 3. 360 ring
+  {{
+    GaugeElement g(nullptr, nullptr);
+    g.set_value_fn(sweep_fn);
+    g.set_start_angle(-90.0f);
+    g.set_sweep_angle(360.0f);
+    g.set_thickness(4.0f);
+    g.set_color(Color(255, 167, 38));
+    render_element_frames("{out_dir_str}/gauge_ring.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // 4. gradient
+  {{
+    GaugeElement g(nullptr, nullptr);
+    g.set_value_fn(sweep_fn);
+    g.set_color_scheme(&kScheme_rainbow_conic);
+    g.set_color_direction(GradientDirection::CONIC);
+    g.set_thickness(4.0f);
+    render_element_frames("{out_dir_str}/gauge_gradient.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // 5. needle + ticks
+  {{
+    GaugeElement g(nullptr, nullptr);
+    g.set_value_fn(sweep_fn);
+    g.set_color_scheme(&kScheme_grad_sun);
+    g.set_ticks(7);
+    g.set_needle(true);
+    g.set_needle_color(Color::WHITE);
+    g.set_thickness(3.0f);
+    render_element_frames("{out_dir_str}/gauge_needle.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+  // 6. smoothed step jump
+  {{
+    GaugeElement g(nullptr, nullptr);
+    g.set_value_fn([]() -> float {{
+      return ((esphome::test::g_mock_millis - 1000u) % 1560u) < 780u ? 15.0f : 92.0f;
+    }});
+    g.set_smoothing(SmoothingConfig{{.mode = SmoothingMode::SPRING, .duration_s = 0.45f}});
+    g.set_color(Color(206, 147, 216));
+    g.set_thickness(3.5f);
+    render_element_frames("{out_dir_str}/gauge_smooth.rgb", g, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }}
+}}
+
+void render_graph_previews() {{
+  auto sample_wave = [](uint32_t step) -> float {{
+    const float t = static_cast<float>(step) * 0.42f;
+    return 18.0f + 5.0f * std::sin(t) + 2.0f * std::cos(t * 2.1f);
+  }};
+
+  auto seed_and_capture = [&](const char* path, GraphElement& g, float base_min,
+                              bool fixed_range) {{
+    g.set_sample_interval({ANIM_DT_MS});
+    g.set_max_samples(24);
+    if (fixed_range) {{
+      g.set_min(base_min);
+      g.set_max(base_min + 16.0f);
+    }}
+    g.set_background_color(Color(6, 14, 24));
+    g.set_grid_color(Color(30, 44, 64));
+    for (uint32_t i = 0; i < 20; ++i) {{
+      g.push_sample(sample_wave(i));
+    }}
+    uint32_t seq = 20;
+    g.set_value_fn([&]() -> float {{ return sample_wave(seq++); }});
+    render_element_frames(path, g, {ANIM_FRAMES}, {ANIM_DT_MS});
+  }};
+
+  // 1. line
+  {{
+    GraphElement g(nullptr, nullptr);
+    g.set_style(GraphStyle::LINE);
+    g.set_line_width(1.5f);
+    g.set_color(Color(0, 229, 255));
+    seed_and_capture("{out_dir_str}/graph_line.rgb", g, 10.0f, true);
+  }}
+  // 2. area
+  {{
+    GraphElement g(nullptr, nullptr);
+    g.set_style(GraphStyle::AREA);
+    g.set_line_width(1.25f);
+    g.set_fill_alpha(0.40f);
+    g.set_color(Color(105, 240, 174));
+    seed_and_capture("{out_dir_str}/graph_area.rgb", g, 10.0f, true);
+  }}
+  // 3. bars
+  {{
+    GraphElement g(nullptr, nullptr);
+    g.set_style(GraphStyle::BARS);
+    g.set_color(Color(255, 167, 38));
+    seed_and_capture("{out_dir_str}/graph_bars.rgb", g, 10.0f, true);
+  }}
+  // 4. gradient area
+  {{
+    GraphElement g(nullptr, nullptr);
+    g.set_style(GraphStyle::AREA);
+    g.set_fill_alpha(0.45f);
+    g.set_color_scheme(&kScheme_grad_sun);
+    g.set_color_direction(GradientDirection::VERTICAL);
+    seed_and_capture("{out_dir_str}/graph_gradient.rgb", g, 10.0f, true);
+  }}
+  // 5. auto range (tight spread)
+  {{
+    GraphElement g(nullptr, nullptr);
+    g.set_style(GraphStyle::LINE);
+    g.set_line_width(1.5f);
+    g.set_color(Color(206, 147, 216));
+    seed_and_capture("{out_dir_str}/graph_autorange.rgb", g, 0.0f, false);
+  }}
 }}
 
 }}  // namespace
@@ -1886,6 +2423,9 @@ int main() {{
   render_composition_previews();
   render_transition_previews();
   render_delegate_previews();
+  render_icon_previews();
+  render_gauge_previews();
+  render_graph_previews();
   return 0;
 }}
 """
@@ -1897,8 +2437,8 @@ def render_all_via_cpp(
     shape_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
     out_dir: Path,
     tile_px: int = 32,
-) -> dict[str, Image.Image]:
-    """Compile and execute the C++ renderer, returning all rendered 32x32 frames."""
+) -> dict[str, list[Image.Image]]:
+    """Compile and execute the C++ renderer, returning all rendered 32x32 frame lists."""
     cpp_path = out_dir / "render_previews.cpp"
     bin_path = out_dir / "render_previews"
     cpp_src, output_keys = generate_cpp_renderer(
@@ -1913,15 +2453,20 @@ def render_all_via_cpp(
         "components/elements/canvas.cpp",
         "components/elements/color.cpp",
         "components/elements/font.cpp",
+        "components/elements/transition.cpp",
         "components/elements/text_element.cpp",
         "components/elements/image_element.cpp",
+        "components/elements/icon_element.cpp",
         "components/elements/weather_element.cpp",
         "components/elements/clock_element.cpp",
         "components/elements/rectangle_element.cpp",
         "components/elements/bar_element.cpp",
+        "components/elements/gauge_element.cpp",
+        "components/elements/graph_element.cpp",
         "components/elements/container_element.cpp",
         "components/elements/select_element.cpp",
         "components/elements/delegate_element.cpp",
+        "components/elements/effect_element.cpp",
         "components/elements/animation_element.cpp",
         "components/elements/animation_shader.cpp",
         "components/elements/animation_simulation.cpp",
@@ -1943,10 +2488,18 @@ def render_all_via_cpp(
     subprocess.run(cmd, check=True)
     subprocess.run([str(bin_path)], check=True)
 
-    return {
-        key: Image.frombytes("RGB", (tile_px, tile_px), (out_dir / f"{key}.rgb").read_bytes())
-        for key in output_keys
-    }
+    frame_bytes = tile_px * tile_px * 3
+    result: dict[str, list[Image.Image]] = {}
+    for key in output_keys:
+        raw = (out_dir / f"{key}.rgb").read_bytes()
+        n = max(1, len(raw) // frame_bytes)
+        result[key] = [
+            Image.frombytes(
+                "RGB", (tile_px, tile_px), raw[i * frame_bytes : (i + 1) * frame_bytes]
+            )
+            for i in range(n)
+        ]
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1970,31 +2523,35 @@ def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
-def make_rounded_tile(
-    frame: Image.Image, display_size: int, corner_radius: int
-) -> Image.Image:
-    """Upscale a 32x32 frame nearest-neighbor and apply rounded corners + border."""
-    upscaled = frame.resize((display_size, display_size), Image.Resampling.NEAREST).convert(
-        "RGBA"
-    )
+def build_tile_chrome(
+    display_size: int, corner_radius: int
+) -> tuple[Image.Image, Image.Image]:
     mask = Image.new("L", (display_size, display_size), 0)
     mask_draw = ImageDraw.Draw(mask)
     mask_draw.rounded_rectangle(
         (0, 0, display_size - 1, display_size - 1), radius=corner_radius, fill=255
     )
-
-    tile = Image.new("RGBA", (display_size, display_size), (0, 0, 0, 0))
-    tile.paste(upscaled, (0, 0), mask)
-
-    border_overlay = Image.new("RGBA", (display_size, display_size), (0, 0, 0, 0))
-    border_draw = ImageDraw.Draw(border_overlay)
+    border = Image.new("RGBA", (display_size, display_size), (0, 0, 0, 0))
+    border_draw = ImageDraw.Draw(border)
     border_draw.rounded_rectangle(
         (0, 0, display_size - 1, display_size - 1),
         radius=corner_radius,
         outline=(17, 24, 39, 48),
         width=2,
     )
-    return Image.alpha_composite(tile, border_overlay)
+    return mask, border
+
+
+def make_rounded_tile(
+    frame: Image.Image, display_size: int, mask: Image.Image
+) -> Image.Image:
+    """Upscale a 32x32 frame nearest-neighbor and apply rounded mask."""
+    upscaled = frame.resize((display_size, display_size), Image.Resampling.NEAREST).convert(
+        "RGBA"
+    )
+    tile = Image.new("RGBA", (display_size, display_size), (0, 0, 0, 0))
+    tile.paste(upscaled, (0, 0), mask)
+    return tile
 
 
 def wrap_label_lines(
@@ -2022,11 +2579,12 @@ def wrap_label_lines(
 
 def compose_sheet(
     groups: list[tuple[str, list[tuple[str, str]]]],
-    frames: dict[str, Image.Image],
+    frames: dict[str, list[Image.Image]],
     output_path: Path,
     max_cols: int = 7,
+    dt_ms: int = ANIM_DT_MS,
 ) -> None:
-    """Arrange grouped rounded 32x32 LED tiles onto a transparent overview PNG."""
+    """Arrange grouped rounded 32x32 LED tiles onto a transparent PNG or animated WebP."""
     canvas_cols = 7  # Constant canvas width so every sheet renders at identical scale
     tile_size = 224  # 7x crisp pixel-art scale of 32x32
     col_gap = 64
@@ -2067,9 +2625,10 @@ def compose_sheet(
             y += tile_size + label_gap + max_lines * line_height
     canvas_h = y + pad_bottom
 
-    canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(canvas)
+    chrome = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(chrome)
     text_color = (17, 24, 39, 255)
+    placements: list[tuple[str, int, int]] = []
 
     y = pad_top
     for group_idx, (group_title, items) in enumerate(groups):
@@ -2096,8 +2655,7 @@ def compose_sheet(
             max_lines = 1
             for col_idx, (key, label) in enumerate(chunk):
                 tile_x = start_x + col_idx * col_pitch
-                tile_img = make_rounded_tile(frames[key], tile_size, corner_radius=14)
-                canvas.alpha_composite(tile_img, (tile_x, y))
+                placements.append((key, tile_x, y))
 
                 lines = wrapped_labels[f"{key}:{label}"]
                 max_lines = max(max_lines, len(lines))
@@ -2114,8 +2672,63 @@ def compose_sheet(
                     )
             y += tile_size + label_gap + max_lines * line_height
 
+    tile_mask, tile_border = build_tile_chrome(tile_size, corner_radius=14)
+    total_frames = max(
+        (len(frames[key]) for key, _, _ in placements), default=1
+    )
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.save(output_path, format="PNG", optimize=True)
+
+    if output_path.suffix.lower() == ".webp" and total_frames > 1:
+        base = chrome.copy()
+        animated_keys: list[tuple[str, int, int]] = []
+        for key, tx, ty in placements:
+            seq = frames[key]
+            if len(seq) <= 1:
+                base.alpha_composite(make_rounded_tile(seq[0], tile_size, tile_mask), (tx, ty))
+                base.alpha_composite(tile_border, (tx, ty))
+            else:
+                animated_keys.append((key, tx, ty))
+
+        sheet_frames: list[Image.Image] = []
+        for fi in range(total_frames):
+            frame_img = base.copy()
+            for key, tx, ty in animated_keys:
+                seq = frames[key]
+                frame_img.alpha_composite(
+                    make_rounded_tile(seq[fi % len(seq)], tile_size, tile_mask), (tx, ty)
+                )
+                frame_img.alpha_composite(tile_border, (tx, ty))
+            sheet_frames.append(frame_img)
+
+        sheet_frames[0].save(
+            output_path,
+            format="WEBP",
+            save_all=True,
+            append_images=sheet_frames[1:],
+            duration=dt_ms,
+            loop=0,
+            lossless=True,
+            method=4,
+        )
+        if output_path.stat().st_size > 1_500_000:
+            sheet_frames[0].save(
+                output_path,
+                format="WEBP",
+                save_all=True,
+                append_images=sheet_frames[1:],
+                duration=dt_ms,
+                loop=0,
+                lossless=False,
+                quality=92,
+                method=4,
+            )
+    else:
+        for key, tx, ty in placements:
+            chrome.alpha_composite(
+                make_rounded_tile(frames[key][0], tile_size, tile_mask), (tx, ty)
+            )
+            chrome.alpha_composite(tile_border, (tx, ty))
+        chrome.save(output_path, format="PNG", optimize=True)
 
 
 def main() -> None:
@@ -2130,24 +2743,27 @@ def main() -> None:
         for title, names in SHAPE_GROUPS
     ]
 
-    sheets: list[tuple[str, list[tuple[str, list[tuple[str, str]]]], int]] = [
-        ("text.png", TEXT_GROUPS, 7),
-        ("image.png", IMAGE_GROUPS, 7),
-        ("weather.png", WEATHER_GROUPS, 7),
-        ("clock.png", CLOCK_GROUPS, 7),
-        ("animations.png", ANIMATION_GROUPS, 7),
-        ("shapes.png", shape_groups, 7),
-        ("rectangles.png", RECTANGLE_GROUPS, 7),
-        ("bars.png", BAR_GROUPS, 7),
-        ("custom.png", CUSTOM_GROUPS, 7),
-        ("composition.png", COMPOSITION_GROUPS, 7),
-        ("transitions.png", TRANSITION_GROUPS, 5),
-        ("delegates.png", DELEGATE_GROUPS, 7),
+    sheets: list[tuple[str, list[tuple[str, list[tuple[str, str]]]], int, int]] = [
+        ("text.webp", TEXT_GROUPS, 7, TEXT_DT_MS),
+        ("icons.png", ICON_GROUPS, 7, ANIM_DT_MS),
+        ("image.png", IMAGE_GROUPS, 7, ANIM_DT_MS),
+        ("weather.webp", WEATHER_GROUPS, 7, ANIM_DT_MS),
+        ("clock.png", CLOCK_GROUPS, 7, ANIM_DT_MS),
+        ("animations.webp", ANIMATION_GROUPS, 7, ANIM_DT_MS),
+        ("shapes.png", shape_groups, 7, ANIM_DT_MS),
+        ("rectangles.png", RECTANGLE_GROUPS, 7, ANIM_DT_MS),
+        ("bars.png", BAR_GROUPS, 7, ANIM_DT_MS),
+        ("gauges.webp", GAUGE_GROUPS, 7, ANIM_DT_MS),
+        ("graphs.webp", GRAPH_GROUPS, 7, ANIM_DT_MS),
+        ("custom.png", CUSTOM_GROUPS, 7, ANIM_DT_MS),
+        ("composition.png", COMPOSITION_GROUPS, 7, ANIM_DT_MS),
+        ("transitions.webp", TRANSITION_GROUPS, 5, ANIM_DT_MS),
+        ("delegates.webp", DELEGATE_GROUPS, 7, ANIM_DT_MS),
     ]
 
-    for filename, groups, max_cols in sheets:
+    for filename, groups, max_cols, dt_ms in sheets:
         out_path = PROJECT_ROOT / "assets" / filename
-        compose_sheet(groups, frames, out_path, max_cols=max_cols)
+        compose_sheet(groups, frames, out_path, max_cols=max_cols, dt_ms=dt_ms)
         print(f"Rendered preview sheet to {out_path.relative_to(PROJECT_ROOT)}")
 
 

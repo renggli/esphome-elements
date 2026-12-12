@@ -137,7 +137,7 @@ Numeric bindings (`bar` `sensor:` / `lambda:`) also accept `curve:` (piecewise-l
 
 _Displays static or dynamically computed textual information, labels, or messages._
 
-![Text Element Overview](assets/text.png)
+![Text Element Overview](assets/text.webp)
 
 The `text` element supports one of a fixed string, a `sensor` + `format`, a `text_sensor`, or a dynamic `lambda` (mutually exclusive):
 
@@ -223,6 +223,8 @@ elements:
 
 Render crisp monochrome, gradient, or sensor-colored vector icons at any resolution without per-size PNGs using top-level `sdf_icons:` and `type: icon`:
 
+![Icon Element Overview](assets/icons.png)
+
 ```yaml
 elements:
   sdf_icons:
@@ -294,7 +296,7 @@ image: cat
 
 Displays procedural, subtly animated weather icons supporting all 15 official [Home Assistant weather conditions](https://contributors.home-assistant.io/core/entities/weather/#conditions) (`clear-night`, `cloudy`, `exceptional`, `fog`, `hail`, `lightning`, `lightning-rainy`, `partlycloudy`, `pouring`, `rainy`, `snowy`, `snowy-rainy`, `sunny`, `windy`, `windy-variant`), with both day and night variants and resolution-independent anti-aliased rendering (automatically reports inactive when unset or `NONE`).
 
-![Weather Element Overview](assets/weather.png)
+![Weather Element Overview](assets/weather.webp)
 
 The following configuration variables are supported:
 
@@ -409,7 +411,7 @@ Provides complex procedural animations to serve as backgrounds or standalone vis
 
 `blackhole_animation`, `caustics_animation`, `clockwork_animation`, `fire_animation`, `frizzle_animation`, `interference_animation`, `julia_animation`, `kaleidoscope_animation`, `lavalamp_animation`, `lorenz_animation`, `matrix_animation`, `meatballs_animation`, `morph_animation`, `plasma_animation`, `ripples_animation`, `shadows_animation`, `solid_animation`, `spectral_animation`, `spiral_animation`, `splatter_animation`, `stars_animation`, `topo_animation`, `truchet_animation`, `tunnel_animation`, `voronoi_animation`, and `wave_animation`.
 
-![Animations Overview](assets/animations.png)
+![Animations Overview](assets/animations.webp)
 
 All animations support the following configuration variables:
 
@@ -496,6 +498,8 @@ background: "#202024"
 
 Draws a radial arc meter inside its bounding square with optional background track, end caps, tick marks, indicator needle, `FloatBinding` smoothing, and `ColorScheme` / `ColorMap` coloring:
 
+![Gauge Element Overview](assets/gauges.webp)
+
 - **value** / **sensor** / **lambda** (Optional, FloatBinding): Static value, bound `sensor`, or lambda (`GaugeElement& element`) with optional `curve` and `smoothing`.
 - **min** / **max** (Optional, float): Scale endpoints (`max > min`, defaults `0.0` and `100.0`).
 - **start_angle** / **sweep_angle** (Optional, float): Starting angle in degrees clockwise from 3 o'clock (default `135.0`) and arc sweep (`1.0..360.0`, default `270.0`).
@@ -523,6 +527,8 @@ color:
 ### Graph Element
 
 Maintains a PSRAM-aware history ring buffer sampled continuously in the background via `ElementComponent::add_background_updater` (even while off-screen or while display output is disabled) and plots `line`, `area`, or `bars` charts:
+
+![Graph Element Overview](assets/graphs.webp)
 
 - **value** / **sensor** / **lambda** (Optional, FloatBinding): Numeric data source with optional `curve`.
 - **sample_interval** (Optional, time): Sampling period (default `60s`).
@@ -635,7 +641,7 @@ elements:
 
 This category of elements displays exactly one child at a time, with different strategies for choosing which one.
 
-![Selection Transitions Overview](assets/transitions.png)
+![Selection Transitions Overview](assets/transitions.webp)
 
 - `priority`: Displays the first active child element in its list, re-evaluated each frame based on each child's `is_active` state.
 - `sequence`: Presents its active children in a defined order, automatically advancing when the current child completes (configurable via `auto_advance`) and skipping inactive children. Use the `elements.next` and `elements.prev` actions to advance manually.
@@ -669,7 +675,7 @@ The following configuration variables are supported:
 
 Changes the default behavior of elements by wrapping them.
 
-![Delegate Elements Overview](assets/delegates.png)
+![Delegate Elements Overview](assets/delegates.webp)
 
 - `timeout`: Wraps a single child element and fires `on_complete` based on configurable time bounds and child completion. The timer resets each time the element becomes visible or completes.
   - **duration** (Optional, time): Exact duration after which `on_complete` fires (cannot be combined with `min_duration` or `max_duration`).

@@ -193,4 +193,55 @@ TEST(EffectElement, BlinkAndFadeSurviveHalfRangeRollover) {
   EXPECT_EQ(c_fade.get_pixel(4, 4), Color::WHITE);
 }
 
+TEST(TransformElement, DrawUpdatesBindingsNeutralShowSeedsAndHugeBoundsSafe) {
+  RectangleElement rect(nullptr, nullptr);
+  rect.set_fill_color(Color(255, 0, 0));
+  rect.set_border_width(0.0f);
+
+  // 1. Display-driven draw() calls without update_state() must refresh
+  // bindings on new frame_time.
+  float dyn_x = 0.0f;
+  TransformElement tx(nullptr, nullptr);
+  tx.set_element(&rect);
+  tx.offset_x()->set_fn([&]() { return dyn_x; });
+  tx.update_visibility(true);
+
+  TestCanvas c0(16, 16), c1(16, 16);
+  tx.draw(c0, Rect<float>{2, 2, 4, 4}, make_ctx(0));
+  EXPECT_EQ(c0.get_pixel(3, 3), Color(255, 0, 0));
+
+  dyn_x = 6.0f;
+  tx.draw(c1, Rect<float>{2, 2, 4, 4}, make_ctx(100));
+  EXPECT_EQ(c1.get_pixel(3, 3), Color::BLACK);
+  EXPECT_EQ(c1.get_pixel(9, 3), Color(255, 0, 0));
+
+  // 2. snap_on_show = false seeds neutral identity values (0 offset, 1 scale).
+  TransformElement smoothed(nullptr, nullptr);
+  smoothed.set_element(&rect);
+  smoothed.offset_x()->set_static(10.0f);
+  smoothed.offset_x()->set_smoothing({.mode = SmoothingMode::LINEAR,
+                                      .duration_s = 1.0f,
+                                      .snap_on_show = false});
+  smoothed.scale_x()->set_static(2.0f);
+  smoothed.scale_x()->set_smoothing({.mode = SmoothingMode::LINEAR,
+                                     .duration_s = 1.0f,
+                                     .snap_on_show = false});
+  smoothed.update_visibility(true);
+  smoothed.update_state(make_ctx(0));
+  EXPECT_NEAR(smoothed.offset_x()->current_smoothed(), 0.0f, 1e-4f);
+  EXPECT_NEAR(smoothed.scale_x()->current_smoothed(), 1.0f, 1e-4f);
+
+  // 3. Empty/clipped canvas and huge bounds must not allocate or overflow
+  // ceil->int.
+  TransformElement huge(nullptr, nullptr);
+  huge.set_element(&rect);
+  huge.set_scale(2.0f);
+  huge.update_visibility(true);
+  Surface invalid_surf;
+  Canvas empty_canvas(invalid_surf);
+  huge.draw(empty_canvas, Rect<float>{0, 0, 16, 16}, make_ctx(0));
+  TestCanvas tiny(8, 8);
+  huge.draw(tiny, Rect<float>{0, 0, 1e20f, 1e20f}, make_ctx(16));
+}
+
 }  // namespace esphome::elements::test

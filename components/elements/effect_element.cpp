@@ -160,11 +160,11 @@ void EffectElement::draw(Canvas& canvas, const Rect<float>& bounds,
 // ---------------------------------------------------------------------------
 
 void TransformElement::on_show() {
-  offset_x_.on_show();
-  offset_y_.on_show();
-  scale_x_.on_show();
-  scale_y_.on_show();
-  angle_.on_show();
+  offset_x_.on_show(0.0f);
+  offset_y_.on_show(0.0f);
+  scale_x_.on_show(1.0f);
+  scale_y_.on_show(1.0f);
+  angle_.on_show(0.0f);
   has_last_frame_time_ = false;
   DelegateElement::on_show();
 }
@@ -197,30 +197,27 @@ void TransformElement::update_state(const FrameContext& ctx) {
 
 void TransformElement::draw(Canvas& canvas, const Rect<float>& bounds,
                             const FrameContext& ctx) {
-  if (element_ == nullptr || bounds.empty() || !std::isfinite(bounds.w) ||
-      !std::isfinite(bounds.h)) {
+  if (element_ == nullptr || canvas.is_empty() || bounds.empty() ||
+      !std::isfinite(bounds.w) || !std::isfinite(bounds.h)) {
     return;
   }
 
-  float ox = 0.0f, oy = 0.0f, sx = 1.0f, sy = 1.0f, angle_deg = 0.0f;
-  if (ctx.read_only) {
-    ox = sanitize_or(offset_x_.current_smoothed(), 0.0f);
-    oy = sanitize_or(offset_y_.current_smoothed(), 0.0f);
-    sx = sanitize_or(scale_x_.current_smoothed(), 1.0f);
-    sy = sanitize_or(scale_y_.current_smoothed(), 1.0f);
-    angle_deg = sanitize_or(angle_.current_smoothed(), 0.0f);
-  } else {
-    if (!has_last_frame_time_) {
-      last_frame_time_ = ctx.frame_time;
-      has_last_frame_time_ = true;
-      update_bindings_(0.0f, false);
-    }
-    ox = sanitize_or(offset_x_.current_smoothed(), 0.0f);
-    oy = sanitize_or(offset_y_.current_smoothed(), 0.0f);
-    sx = sanitize_or(scale_x_.current_smoothed(), 1.0f);
-    sy = sanitize_or(scale_y_.current_smoothed(), 1.0f);
-    angle_deg = sanitize_or(angle_.current_smoothed(), 0.0f);
+  if (!ctx.read_only &&
+      (!has_last_frame_time_ || last_frame_time_ != ctx.frame_time)) {
+    const float dt_s =
+        has_last_frame_time_
+            ? static_cast<float>(elapsed_ms(ctx.frame_time, last_frame_time_)) *
+                  0.001f
+            : 0.0f;
+    last_frame_time_ = ctx.frame_time;
+    has_last_frame_time_ = true;
+    update_bindings_(dt_s, false);
   }
+  const float ox = sanitize_or(offset_x_.current_smoothed(), 0.0f);
+  const float oy = sanitize_or(offset_y_.current_smoothed(), 0.0f);
+  const float sx = sanitize_or(scale_x_.current_smoothed(), 1.0f);
+  const float sy = sanitize_or(scale_y_.current_smoothed(), 1.0f);
+  const float angle_deg = sanitize_or(angle_.current_smoothed(), 0.0f);
 
   // Zero-allocation fast path when unscaled and unrotated.
   if (std::abs(sx - 1.0f) < 1e-4f && std::abs(sy - 1.0f) < 1e-4f &&
@@ -231,6 +228,7 @@ void TransformElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   if (std::abs(sx) < 1e-4f || std::abs(sy) < 1e-4f) return;
+  if (bounds.w > 16384.0f || bounds.h > 16384.0f) return;
 
   const int bw = static_cast<int>(std::ceil(bounds.w));
   const int bh = static_cast<int>(std::ceil(bounds.h));

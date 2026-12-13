@@ -122,13 +122,13 @@ class TextBinding {
 /// Threshold stop for a stepped `ColorMap`.
 struct ColorMapStop {
   float value = 0.0f;
-  Color color = Color::WHITE;
+  Color color = Color(255, 255, 255, 0);
 };
 
 /// Key/value entry for a string-matched `ColorMap`.
 struct ColorMapCase {
   const char* key = "";
-  Color color = Color::WHITE;
+  Color color = Color(255, 255, 255, 0);
 };
 
 /// Flash-backed mapping from numeric values or string keys to `Color`.
@@ -204,7 +204,7 @@ class ColorMap {
   size_t count_ = 0;
   float min_ = 0.0f;
   float max_ = 1.0f;
-  Color default_color_ = Color::WHITE;
+  Color default_color_ = Color(255, 255, 255, 0);
 };
 
 /// Reusable color/paint binding supporting solid `Color`, `ColorScheme`,

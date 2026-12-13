@@ -14,7 +14,7 @@ TEST(GaugeElementTests, ArcSweepTrackNeedleTicksAndColorMap) {
   gauge.set_start_angle(180.0f);  // 9 o'clock
   gauge.set_sweep_angle(180.0f);  // top half clockwise -> 3 o'clock
   gauge.set_thickness(3.0f);
-  gauge.set_track_color(Color(20, 20, 30));
+  gauge.set_track_color({20, 20, 30, 0});
   gauge.set_needle(true);
   gauge.set_needle_color(Color::WHITE);
   gauge.set_ticks(5);

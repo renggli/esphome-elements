@@ -89,7 +89,7 @@ async def gauge_element_to_code(config, component, parent):
     track = config.get(CONF_TRACK_COLOR)
     if track is None:
         cg.add(var.set_track_color(cg.RawExpression("std::nullopt")))
-    else:
+    elif track != color.COLOR_SCHEMA("#1a1d24"):
         cg.add(var.set_track_color(await color.color_to_code(track)))
     if (cap := config[CONF_CAP]) != "ROUND":
         cg.add(var.set_cap(LINE_CAP[cap]))

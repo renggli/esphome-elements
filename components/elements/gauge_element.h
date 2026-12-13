@@ -76,6 +76,7 @@ class GaugeElement : public Element {
     set_locked_(color_dir_, dir);
   }
 
+  void set_track_color(Color color) { set_locked_(track_color_, color); }
   void set_track_color(std::optional<Color> color) {
     set_locked_(track_color_, color);
   }

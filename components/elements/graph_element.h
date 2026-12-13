@@ -63,9 +63,13 @@ class GraphElement : public Element {
     set_locked_(fill_alpha_, clamp_finite(alpha, 0.0f, 1.0f, 0.35f));
   }
   void set_show_current_dot(bool show) { set_locked_(show_current_dot_, show); }
+  void set_background_color(Color color) {
+    set_locked_(background_color_, color);
+  }
   void set_background_color(std::optional<Color> color) {
     set_locked_(background_color_, color);
   }
+  void set_grid_color(Color color) { set_locked_(grid_color_, color); }
   void set_grid_color(std::optional<Color> color) {
     set_locked_(grid_color_, color);
   }

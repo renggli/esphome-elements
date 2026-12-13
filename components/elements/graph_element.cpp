@@ -27,7 +27,8 @@ void GraphElement::dump_config(int level) {
   Element::dump_config(level);
   ESP_LOGCONFIG("elements.graph",
                 "%*sGraph Element (samples=%zu/%zu interval=%ums)", level * 2,
-                "", count_, max_samples_, sample_interval_ms_);
+                "", count_, max_samples_,
+                static_cast<unsigned>(sample_interval_ms_));
 }
 
 void GraphElement::on_hide() {

@@ -49,6 +49,7 @@ class GaugeElementTests(unittest.TestCase):
         self.assertIn("wind_gauge->set_needle(true)", main_cpp)
         self.assertIn("wind_gauge->set_ticks(6)", main_cpp)
         self.assertIn("wind_gauge->color_binding()->set_map(wind_map)", main_cpp)
+        self.assertIn("wind_gauge->set_track_color({17, 34, 51, 0})", main_cpp)
 
         with self.assertRaises(cv.Invalid):
             gauge_element.GAUGE_ELEMENT_SCHEMA(
@@ -76,3 +77,4 @@ class GaugeElementTests(unittest.TestCase):
         )
         self.assertIn("dyn_gauge->set_needle_color(", col_cpp)
         self.assertIn("dyn_gauge->set_tick_color(", col_cpp)
+        self.assertNotIn("dyn_gauge->set_track_color(", col_cpp)

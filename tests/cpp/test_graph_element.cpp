@@ -208,7 +208,8 @@ TEST(GraphElementTests, AutoScaleGridColorLargeLineAndAreaEdgeCases) {
   // 1. Auto-scale (unset min/max) handles flat series & expanding dynamic
   // range plus grid_color midline.
   GraphElement auto_g(nullptr, nullptr);
-  auto_g.set_grid_color(Color(40, 40, 40));
+  auto_g.set_background_color({0, 0, 0, 0});
+  auto_g.set_grid_color({40, 40, 40, 0});
   auto_g.set_color(Color(0, 255, 0));
   auto_g.set_max_samples(4);
   auto_g.push_sample(50.0f);

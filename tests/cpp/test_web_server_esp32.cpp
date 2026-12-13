@@ -103,6 +103,9 @@ TEST(WebServerEsp32, StreamSocketOpsStayOnHttpdTaskAndIgnoreReusedFd) {
   handler->poll(520 + ElementComponentHandler::SEND_STALL_TIMEOUT_MS);
   env.run_all_queued_work();
   EXPECT_EQ(env.sockets[fd2].shutdown_calls, 1);
+  env.close_and_destroy_on_httpd(fd2);
+  handler->poll(520 + ElementComponentHandler::SEND_STALL_TIMEOUT_MS + 10);
+  EXPECT_FALSE(handler->has_clients());
   EXPECT_EQ(env.off_task_violations, 0);
 }
 
@@ -139,6 +142,9 @@ TEST(WebServerEsp32, StallTimeoutWorksWhenStallStartsAtZeroMillis) {
   handler->poll(ElementComponentHandler::SEND_STALL_TIMEOUT_MS);
   env.run_all_queued_work();
   EXPECT_EQ(env.sockets[fd].shutdown_calls, 1);
+  env.close_and_destroy_on_httpd(fd);
+  handler->poll(ElementComponentHandler::SEND_STALL_TIMEOUT_MS + 10);
+  EXPECT_FALSE(handler->has_clients());
 }
 
 TEST(WebServerEsp32, LoopStaysEnabledWhileStreamClientsExistWhenDisabled) {
@@ -212,14 +218,47 @@ TEST(WebServerEsp32, HandlerDestructorDetachesInFlightSessionSafely) {
         static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
 
     fd = open_stream_client(handler, req);
+    handler->poll(100);
     std::vector<uint16_t> frame(64, 0xF800);
     handler->publish_frame(frame.data(), 8, 8, 200);
   }
   web_server_base::global_web_server_base = nullptr;
 
   // Handler destroyed while send_work_queued == true and socket fd is open.
+  EXPECT_FALSE(env.work_queue.empty());
   env.run_all_queued_work();
   env.close_and_destroy_on_httpd(fd);
+  EXPECT_EQ(env.off_task_violations, 0);
+
+  // Reverse teardown order: httpd destroys sess_ctx before queued work runs.
+  env.reset();
+  req = httpd_req_t{};
+  fd = -1;
+  {
+    web_server_base::WebServerBase ws;
+    web_server_base::global_web_server_base = &ws;
+
+    MockDisplay disp(8, 8);
+    MockElement root;
+    ElementComponent comp;
+    comp.set_display(&disp);
+    comp.set_root(&root);
+    comp.setup();
+
+    ASSERT_TRUE(ws.handlers().size() == 1);
+    auto* handler =
+        static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
+
+    fd = open_stream_client(handler, req);
+    handler->poll(100);
+    std::vector<uint16_t> frame(64, 0x07E0);
+    handler->publish_frame(frame.data(), 8, 8, 200);
+  }
+  web_server_base::global_web_server_base = nullptr;
+
+  EXPECT_FALSE(env.work_queue.empty());
+  env.close_and_destroy_on_httpd(fd);
+  env.run_all_queued_work();
   EXPECT_EQ(env.off_task_violations, 0);
 }
 

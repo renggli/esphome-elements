@@ -408,43 +408,61 @@ struct ElementComponentHandler::StreamSession {
   std::vector<uint8_t> pending_chunk;
   size_t pending_offset{0};
 
+  std::atomic<uint32_t> ref_count{1};
+
   // Must only be called on the httpd task.
   bool owns_session(int current_fd) const {
     return current_fd != 0 && httpd_sess_get_ctx(hd, current_fd) == this;
   }
 
-  bool safe_to_delete() const {
-    return fd.load(std::memory_order_acquire) == 0 &&
-           !send_work_queued.load(std::memory_order_acquire) &&
-           !close_work_queued.load(std::memory_order_acquire) &&
-           !lru_work_queued.load(std::memory_order_acquire);
+  void retain() { ref_count.fetch_add(1, std::memory_order_relaxed); }
+
+  void release() {
+    if (ref_count.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+      delete this;
+    }
+  }
+
+  void detach_and_release() {
+    {
+      std::lock_guard<std::mutex> lock(send_mutex);
+      owner = nullptr;
+    }
+    close_requested.store(true, std::memory_order_release);
+    release();
   }
 
   static void destroy(void* ptr) {
     auto* session = static_cast<StreamSession*>(ptr);
-    if (session->fd.exchange(0) != 0 && session->owner != nullptr) {
-      session->owner->active_socket_count_.fetch_sub(1,
-                                                     std::memory_order_relaxed);
+    {
+      std::lock_guard<std::mutex> lock(session->send_mutex);
+      if (session->fd.exchange(0, std::memory_order_acq_rel) != 0 &&
+          session->owner != nullptr) {
+        session->owner->active_socket_count_.fetch_sub(
+            1, std::memory_order_relaxed);
+      }
     }
+    session->release();
   }
 #endif
 };
 
 ElementComponentHandler::~ElementComponentHandler() {
 #if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
-  std::lock_guard<std::mutex> lock(pending_mutex_);
-  for (StreamSession* session : sessions_) {
-    session->owner = nullptr;
-    session->close_requested.store(true, std::memory_order_release);
-    if (session->safe_to_delete()) delete session;
+  std::vector<StreamSession*> active;
+  active.swap(sessions_);
+  std::vector<StreamSession*> pending;
+  {
+    std::lock_guard<std::mutex> lock(pending_mutex_);
+    pending.swap(pending_sessions_);
+    has_pending_sessions_.store(false, std::memory_order_relaxed);
   }
-  sessions_.clear();
-  for (StreamSession* session : pending_sessions_) {
-    session->owner = nullptr;
-    session->close_requested.store(true, std::memory_order_release);
-    if (session->safe_to_delete()) delete session;
+  for (StreamSession* session : active) {
+    session->detach_and_release();
   }
-  pending_sessions_.clear();
+  for (StreamSession* session : pending) {
+    session->detach_and_release();
+  }
 #else
   for (StreamSession* session : sessions_) {
     delete session;
@@ -587,8 +605,8 @@ void ElementComponentHandler::adopt_pending_sessions_() {
     has_pending_sessions_.store(false, std::memory_order_relaxed);
   }
   for (StreamSession* session : incoming) {
-    if (session->safe_to_delete()) {
-      delete session;
+    if (session->fd.load(std::memory_order_acquire) == 0) {
+      session->detach_and_release();
       continue;
     }
     sessions_.push_back(session);
@@ -627,8 +645,8 @@ void ElementComponentHandler::poll(uint32_t now) {
   adopt_pending_sessions_();
   for (size_t i = 0; i < sessions_.size();) {
     StreamSession* session = sessions_[i];
-    if (session->safe_to_delete()) {
-      delete session;
+    if (session->fd.load(std::memory_order_acquire) == 0) {
+      session->detach_and_release();
       sessions_[i] = sessions_.back();
       sessions_.pop_back();
       continue;
@@ -670,20 +688,22 @@ int ElementComponentHandler::nonblocking_send_(httpd_handle_t /*hd*/,
 
 void ElementComponentHandler::refresh_lru_work_(void* arg) {
   auto* session = static_cast<StreamSession*>(arg);
-  const int fd = session->fd.load();
+  const int fd = session->fd.load(std::memory_order_acquire);
   if (session->owns_session(fd)) {
     httpd_sess_update_lru_counter(session->hd, fd);
   }
   session->lru_work_queued.store(false, std::memory_order_release);
+  session->release();
 }
 
 void ElementComponentHandler::close_session_work_(void* arg) {
   auto* session = static_cast<StreamSession*>(arg);
-  const int fd = session->fd.load();
+  const int fd = session->fd.load(std::memory_order_acquire);
   if (session->owns_session(fd)) {
     shutdown(fd, SHUT_RDWR);
   }
   session->close_work_queued.store(false, std::memory_order_release);
+  session->release();
 }
 
 void ElementComponentHandler::request_close_(StreamSession* session) {
@@ -704,10 +724,12 @@ void ElementComponentHandler::request_close_(StreamSession* session) {
       session->close_work_queued.exchange(true, std::memory_order_acq_rel)) {
     return;
   }
+  session->retain();
   if (httpd_queue_work(session->hd,
                        &ElementComponentHandler::close_session_work_,
                        session) != ESP_OK) {
     session->close_work_queued.store(false, std::memory_order_release);
+    session->release();
   }
 }
 
@@ -723,9 +745,11 @@ void ElementComponentHandler::refresh_lru_(StreamSession* session,
   }
   session->last_lru_refresh_ms = now;
   session->lru_work_queued.store(true, std::memory_order_release);
+  session->retain();
   if (httpd_queue_work(session->hd, &ElementComponentHandler::refresh_lru_work_,
                        session) != ESP_OK) {
     session->lru_work_queued.store(false, std::memory_order_release);
+    session->release();
   }
 }
 
@@ -774,6 +798,7 @@ void ElementComponentHandler::send_work_(void* arg) {
     session->has_pending_data.store(false, std::memory_order_release);
   }
   session->send_work_queued.store(false, std::memory_order_release);
+  session->release();
 }
 
 void ElementComponentHandler::queue_send_work_(StreamSession* session) {
@@ -782,9 +807,11 @@ void ElementComponentHandler::queue_send_work_(StreamSession* session) {
           expected, true, std::memory_order_acq_rel)) {
     return;
   }
+  session->retain();
   if (httpd_queue_work(session->hd, &ElementComponentHandler::send_work_,
                        session) != ESP_OK) {
     session->send_work_queued.store(false, std::memory_order_release);
+    session->release();
   }
 }
 
@@ -849,18 +876,24 @@ void ElementComponentHandler::handle_stream_request_(
   // Reap dead pending sessions here too in case ElementComponent::loop() is
   // disabled while the display is off.
   {
-    std::lock_guard<std::mutex> lock(pending_mutex_);
-    for (size_t i = 0; i < pending_sessions_.size();) {
-      if (pending_sessions_[i]->safe_to_delete()) {
-        delete pending_sessions_[i];
-        pending_sessions_[i] = pending_sessions_.back();
-        pending_sessions_.pop_back();
-      } else {
-        ++i;
+    std::vector<StreamSession*> dead_pending;
+    {
+      std::lock_guard<std::mutex> lock(pending_mutex_);
+      for (size_t i = 0; i < pending_sessions_.size();) {
+        if (pending_sessions_[i]->fd.load(std::memory_order_acquire) == 0) {
+          dead_pending.push_back(pending_sessions_[i]);
+          pending_sessions_[i] = pending_sessions_.back();
+          pending_sessions_.pop_back();
+        } else {
+          ++i;
+        }
+      }
+      if (pending_sessions_.empty()) {
+        has_pending_sessions_.store(false, std::memory_order_relaxed);
       }
     }
-    if (pending_sessions_.empty()) {
-      has_pending_sessions_.store(false, std::memory_order_relaxed);
+    for (StreamSession* dead : dead_pending) {
+      dead->detach_and_release();
     }
   }
 
@@ -913,7 +946,7 @@ void ElementComponentHandler::handle_stream_request_(
           req, reinterpret_cast<const char*>(init_packet.data()),
           static_cast<ssize_t>(init_packet.size())) != ESP_OK) {
     httpd_resp_send_chunk(req, nullptr, 0);
-    delete session;
+    session->release();
     return;
   }
 
@@ -929,6 +962,7 @@ void ElementComponentHandler::handle_stream_request_(
   session->has_sent_frame = sent_initial_frame;
 
   active_socket_count_.fetch_add(1, std::memory_order_relaxed);
+  session->retain();
   req->sess_ctx = session;
   req->free_ctx = StreamSession::destroy;
   httpd_sess_set_send_override(session->hd, fd,

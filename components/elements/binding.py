@@ -4,6 +4,7 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import binary_sensor, sensor, text_sensor
 from esphome.const import CONF_ID, CONF_LAMBDA, CONF_STATE
+from esphome.core import CORE, CoroPriority, coroutine_with_priority
 
 from . import color, shared, smoothing
 
@@ -350,15 +351,34 @@ async def apply_text_binding(
         if set_float_source_fn is not None:
             cg.add(set_float_source_fn(sensor_float_lambda(sens)))
     elif CONF_LAMBDA in config:
-        lam = await cg.process_lambda(
-            config[CONF_LAMBDA],
-            list(lambda_args),
-            return_type=cg.std_string,
+        target_fn = set_lambda_fn if set_lambda_fn is not None else set_fn_fn
+        CORE.add_job(
+            _apply_text_lambda_job, config[CONF_LAMBDA], lambda_args, target_fn
         )
-        if set_lambda_fn is not None:
-            cg.add(set_lambda_fn(lam))
-        else:
-            cg.add(set_fn_fn(lam))
+
+
+@coroutine_with_priority(CoroPriority.AUTOMATION)
+async def _apply_text_lambda_job(lam_cfg, lambda_args, set_fn):
+    lam = await cg.process_lambda(
+        lam_cfg,
+        list(lambda_args),
+        return_type=cg.std_string,
+    )
+    cg.add(set_fn(lam))
+
+
+@coroutine_with_priority(CoroPriority.AUTOMATION)
+async def _apply_float_lambda_job(lam_cfg, lambda_args, set_lambda_fn, proxies):
+    lam = await cg.process_lambda(
+        lam_cfg,
+        list(lambda_args),
+        return_type=cg.float_,
+    )
+    if set_lambda_fn is not None:
+        cg.add(set_lambda_fn(lam))
+    else:
+        for proxy in proxies:
+            cg.add(proxy.set_fn(lam))
 
 
 async def apply_float_binding(
@@ -386,16 +406,13 @@ async def apply_float_binding(
         for proxy in proxies:
             cg.add(proxy.set_fn(fn_expr))
     elif CONF_LAMBDA in config:
-        lam = await cg.process_lambda(
+        CORE.add_job(
+            _apply_float_lambda_job,
             config[CONF_LAMBDA],
-            list(lambda_args),
-            return_type=cg.float_,
+            lambda_args,
+            set_lambda_fn,
+            proxies,
         )
-        if set_lambda_fn is not None:
-            cg.add(set_lambda_fn(lam))
-        else:
-            for proxy in proxies:
-                cg.add(proxy.set_fn(lam))
 
     if CONF_CURVE in config:
         arr_expr, count = curve_to_code(config[CONF_CURVE])

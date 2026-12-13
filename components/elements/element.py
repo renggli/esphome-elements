@@ -50,6 +50,11 @@ _TRIGGER_KEYS = (CONF_ON_SHOW, CONF_ON_HIDE, CONF_ON_COMPLETE)
 
 
 @coroutine_with_priority(CoroPriority.AUTOMATION)
+async def _build_element_condition(config, var):
+    cg.add(var.set_condition(await binding.condition_to_code(config[CONF_WHEN])))
+
+
+@coroutine_with_priority(CoroPriority.AUTOMATION)
 async def _build_element_automations(config, var):
     for key in _TRIGGER_KEYS:
         for conf in config.get(key, []):
@@ -62,7 +67,7 @@ async def _build_element_automations(config, var):
 async def element_to_code(config, component, parent):
     var = cg.new_Pvariable(config.get(CONF_ID), component, parent)
     if CONF_WHEN in config:
-        cg.add(var.set_condition(await binding.condition_to_code(config[CONF_WHEN])))
+        CORE.add_job(_build_element_condition, config, var)
     if any(key in config for key in _TRIGGER_KEYS):
         CORE.add_job(_build_element_automations, config, var)
     return var

@@ -1,6 +1,7 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
+from esphome.core import CORE, CoroPriority, coroutine_with_priority
 
 from . import color
 from . import element
@@ -213,20 +214,25 @@ CUSTOM_ANIMATION_ELEMENT_SCHEMA = ANIMATION_ELEMENT_SCHEMA.extend(
 )
 
 
+@coroutine_with_priority(CoroPriority.AUTOMATION)
+async def _build_custom_animation_draw(conf, var):
+    value = await cg.process_lambda(
+        conf,
+        [
+            (shared.ElementRef, CONF_ELEMENT),
+            (shared.CanvasRef, CONF_CANVAS),
+            (shared.RectFConstRef, "bounds"),
+            (cg.float_, "time"),
+        ],
+        return_type=cg.void,
+    )
+    cg.add(var.set_draw(value))
+
+
 async def custom_animation_to_code(config, component, parent):
     var = await animation_element_to_code(config, component, parent)
     if conf := config.get(CONF_DRAW):
-        value = await cg.process_lambda(
-            conf,
-            [
-                (shared.ElementRef, CONF_ELEMENT),
-                (shared.CanvasRef, CONF_CANVAS),
-                (shared.RectFConstRef, "bounds"),
-                (cg.float_, "time"),
-            ],
-            return_type=cg.void,
-        )
-        cg.add(var.set_draw(value))
+        CORE.add_job(_build_custom_animation_draw, conf, var)
     return var
 
 

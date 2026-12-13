@@ -257,3 +257,56 @@ class BindingTests(unittest.TestCase):
                 {"sensor": str(s_id), "format": good_fmt}
             )
             self.assertEqual(cfg_good["format"], good_fmt)
+
+    def test_forward_element_id_in_lambdas_does_not_deadlock(self):
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "overlay",
+                "id": "ov_fwd",
+                "elements": [
+                    {
+                        "type": "bar",
+                        "id": "bar_0",
+                        "when": Lambda("return id(rect_1).is_visible();"),
+                        "lambda": Lambda(
+                            "return id(rect_1).is_visible() ? 1.0f : 0.0f;"
+                        ),
+                    },
+                    {
+                        "type": "text",
+                        "id": "txt_1",
+                        "font": "stroke",
+                        "text": Lambda(
+                            'return id(custom_2).is_visible() ? "ON" : "OFF";'
+                        ),
+                    },
+                    {
+                        "type": "weather",
+                        "id": "wx_2",
+                        "night": Lambda("return id(rect_1).is_visible();"),
+                    },
+                    {
+                        "type": "custom",
+                        "id": "custom_2",
+                        "draw": Lambda("(void) id(rect_1).is_visible();"),
+                    },
+                    {
+                        "type": "rectangle",
+                        "id": "rect_1",
+                        "fill": "#ffffff",
+                    },
+                ],
+            }
+        )
+        CORE.add_job(element_registry.typed_element_to_code, cfg, comp, parent)
+        CORE.flush_tasks()
+        main_cpp = str(CORE.cpp_main_section)
+        self.assertIn("bar_0->set_condition(", main_cpp)
+        self.assertIn("bar_0->set_lambda(", main_cpp)
+        self.assertIn("txt_1->set_lambda(", main_cpp)
+        self.assertIn("wx_2->set_night_fn(", main_cpp)
+        self.assertIn("custom_2->set_draw(", main_cpp)
+        self.assertIn("rect_1->fill_binding()->set_color(", main_cpp)

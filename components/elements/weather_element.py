@@ -2,6 +2,7 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import text_sensor, time
 from esphome.const import CONF_ID
+from esphome.core import CORE, CoroPriority, coroutine_with_priority
 
 from . import binding, element, element_registry, shared
 
@@ -101,17 +102,9 @@ WEATHER_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
 )
 
 
-async def weather_element_to_code(config, component, parent):
-    var = await element.element_to_code(config, component, parent)
-    if (conf := config.get(CONF_CONDITION)) is not None:
-        await binding.apply_text_binding(
-            conf, var.set_condition, var.set_condition_fn
-        )
-    night_cfg = config.get(CONF_NIGHT, False)
-    if isinstance(night_cfg, bool):
-        if night_cfg:
-            cg.add(var.set_night(True))
-    elif isinstance(night_cfg, dict) and CONF_TIME in night_cfg:
+@coroutine_with_priority(CoroPriority.AUTOMATION)
+async def _build_weather_night(night_cfg, var):
+    if isinstance(night_cfg, dict) and CONF_TIME in night_cfg:
         time_var = await cg.get_variable(night_cfg[CONF_TIME])
         rising_var = await cg.get_variable(night_cfg[CONF_NEXT_RISING])
         setting_var = await cg.get_variable(night_cfg[CONF_NEXT_SETTING])
@@ -140,6 +133,20 @@ async def weather_element_to_code(config, component, parent):
         )
     else:
         cg.add(var.set_night_fn(await binding.bool_condition_to_code(night_cfg)))
+
+
+async def weather_element_to_code(config, component, parent):
+    var = await element.element_to_code(config, component, parent)
+    if (conf := config.get(CONF_CONDITION)) is not None:
+        await binding.apply_text_binding(
+            conf, var.set_condition, var.set_condition_fn
+        )
+    night_cfg = config.get(CONF_NIGHT, False)
+    if isinstance(night_cfg, bool):
+        if night_cfg:
+            cg.add(var.set_night(True))
+    else:
+        CORE.add_job(_build_weather_night, night_cfg, var)
     if (speed := config.get(CONF_SPEED, 1.0)) != 1.0:
         cg.add(var.set_speed(speed))
     return var

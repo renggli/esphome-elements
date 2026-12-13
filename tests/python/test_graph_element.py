@@ -67,3 +67,10 @@ class GraphElementTests(unittest.TestCase):
             graph_element.GRAPH_ELEMENT_SCHEMA(
                 {"id": "g6", "duration": "0ms"}
             )
+
+        test_helpers.reset_core()
+        g_val = graph_element.GRAPH_ELEMENT_SCHEMA({"id": "g_val", "value": 12.5})
+        _, g_val_cpp, _ = test_helpers.run_to_code(
+            graph_element.graph_element_to_code(g_val, comp, parent)
+        )
+        self.assertEqual(g_val_cpp.count("g_val->set_value("), 1)

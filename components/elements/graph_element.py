@@ -103,8 +103,6 @@ GRAPH_ELEMENT_SCHEMA = cv.All(
 
 async def graph_element_to_code(config, component, parent):
     var = await element.element_to_code(config, component, parent)
-    if CONF_VALUE in config:
-        cg.add(var.set_value(config[CONF_VALUE]))
     await binding.apply_float_binding(
         config,
         f"{var}->value_binding()",

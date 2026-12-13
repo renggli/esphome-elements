@@ -136,6 +136,20 @@ class EffectAndTransformTests(unittest.TestCase):
         self.assertIn("tx_dyn_scale->set_uniform_scale(true)", dyn_cpp)
         self.assertEqual(dyn_cpp.count("scale_x()->set_fn"), 1)
         self.assertNotIn("scale_y()->set_fn", dyn_cpp)
+        self.assertNotIn("set_filter(", dyn_cpp)
+
+        test_helpers.reset_core()
+        fx_def = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "effect",
+                "id": "fx_def",
+                "element": {"type": "rectangle", "id": "fx_def_child"},
+            }
+        )
+        _, fx_def_cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(fx_def, comp, parent)
+        )
+        self.assertNotIn("set_easing(", fx_def_cpp)
 
 
 if __name__ == "__main__":

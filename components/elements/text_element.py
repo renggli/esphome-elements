@@ -163,7 +163,7 @@ async def text_element_to_code(config, component, parent):
         cg.add(var.set_anchor(value))
     if conf := config.get(CONF_ALIGN):
         cg.add(var.set_align(conf))
-    if (conf := config.get(CONF_WRAP)) and str(conf) != str(WrapMode.NONE):
+    if (conf := config.get(CONF_WRAP)) and conf != "NONE":
         cg.add(var.set_wrap(conf))
     if (conf := config.get(CONF_LINE_SPACING)) is not None and conf != 0.0:
         cg.add(var.set_line_spacing(conf))
@@ -173,7 +173,7 @@ async def text_element_to_code(config, component, parent):
         cg.add(var.set_ellipsis(True))
     if conf := config.get(CONF_SCROLL_MODE):
         cg.add(var.set_scroll_mode(conf))
-    if (conf := config.get(CONF_SCROLL_STYLE)) and str(conf) != str(ScrollStyle.RESET):
+    if (conf := config.get(CONF_SCROLL_STYLE)) and conf != "RESET":
         cg.add(var.set_scroll_style(conf))
     if (conf := config.get(CONF_SCROLL_SPEED)) is not None:
         cg.add(var.set_scroll_speed(conf))

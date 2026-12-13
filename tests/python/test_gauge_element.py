@@ -58,3 +58,21 @@ class GaugeElementTests(unittest.TestCase):
             gauge_element.GAUGE_ELEMENT_SCHEMA(
                 {"id": "bad_g2", "value": 10, "lambda": Lambda("return 1.0f;")}
             )
+
+        # Custom needle_color / tick_color must still be emitted even when
+        # needle / ticks start disabled so dynamic toggling works.
+        test_helpers.reset_core()
+        cfg_colors = gauge_element.GAUGE_ELEMENT_SCHEMA(
+            {
+                "id": "dyn_gauge",
+                "needle": False,
+                "needle_color": "#ff0000",
+                "ticks": 0,
+                "tick_color": "#00ff00",
+            }
+        )
+        _, col_cpp, _ = test_helpers.run_to_code(
+            gauge_element.gauge_element_to_code(cfg_colors, comp, parent)
+        )
+        self.assertIn("dyn_gauge->set_needle_color(", col_cpp)
+        self.assertIn("dyn_gauge->set_tick_color(", col_cpp)

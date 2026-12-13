@@ -118,10 +118,12 @@ async def gauge_element_to_code(config, component, parent):
         cg.add(var.set_cap(LINE_CAP[cap]))
     if config[CONF_NEEDLE]:
         cg.add(var.set_needle(True))
-        cg.add(var.set_needle_color(await color.color_to_code(config[CONF_NEEDLE_COLOR])))
+    if (needle_col := config[CONF_NEEDLE_COLOR]) != color.COLOR_SCHEMA("#ffffff"):
+        cg.add(var.set_needle_color(await color.color_to_code(needle_col)))
     if (ticks := config[CONF_TICKS]) > 0:
         cg.add(var.set_ticks(ticks))
-        cg.add(var.set_tick_color(await color.color_to_code(config[CONF_TICK_COLOR])))
+    if (tick_col := config[CONF_TICK_COLOR]) != color.COLOR_SCHEMA("#666677"):
+        cg.add(var.set_tick_color(await color.color_to_code(tick_col)))
     return var
 
 

@@ -91,7 +91,7 @@ async def effect_element_to_code(config, component, parent):
         cg.add(var.set_duty_cycle(config[CONF_DUTY_CYCLE]))
     if config[CONF_DURATION].total_milliseconds != 500:
         cg.add(var.set_duration(config[CONF_DURATION]))
-    if str(config[CONF_EASING]) != str(transition.TransitionEasing.EASE_IN_OUT):
+    if config[CONF_EASING] != "EASE_IN_OUT":
         cg.add(var.set_easing(config[CONF_EASING]))
     return var
 
@@ -170,7 +170,7 @@ async def transform_element_to_code(config, component, parent):
         else:
             cg.add(var.set_uniform_scale(True))
             await binding.apply_float_binding(scale_cfg, f"{var}->scale_x()")
-    if str(config[CONF_FILTER]) != str(FilterMode.BILINEAR):
+    if config[CONF_FILTER] != "BILINEAR":
         cg.add(var.set_filter(config[CONF_FILTER]))
     return var
 

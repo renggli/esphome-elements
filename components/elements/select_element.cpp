@@ -22,7 +22,7 @@ void SelectElement::set_transition(TransitionType type, uint32_t duration_ms,
     return;
   }
   transition_ =
-      std::unique_ptr<TransitionRunner>(new (std::nothrow) TransitionRunner(
+      std::shared_ptr<TransitionRunner>(new (std::nothrow) TransitionRunner(
           type, duration_ms, easing, reverse_on_prev));
 }
 
@@ -98,8 +98,23 @@ void SelectElement::draw(Canvas& canvas, const Rect<float>& bounds,
     if (transition_->is_active()) {
       int from_index = transition_->get_from_index();
       if (from_index >= 0 && from_index < static_cast<int>(elements_.size())) {
-        transition_->draw(elements_[from_index], elements_[index_], canvas,
+        auto active_tr = transition_;
+        struct TransitionDrawGuard {
+          bool& flag;
+          explicit TransitionDrawGuard(bool& f) : flag(f) { flag = true; }
+          ~TransitionDrawGuard() { flag = false; }
+        };
+        pending_child_complete_ = false;
+        {
+          TransitionDrawGuard draw_guard(in_transition_draw_);
+          active_tr->draw(elements_[from_index], elements_[index_], canvas,
                           bounds, ctx);
+        }
+        if (!ctx.read_only && pending_child_complete_ && this->visible_ &&
+            auto_advance_) {
+          pending_child_complete_ = false;
+          next();
+        }
         return;
       }
     }
@@ -111,6 +126,10 @@ void SelectElement::on_child_complete(Element* child) {
   if (!this->visible_ || !auto_advance_) return;
   if (index_ >= 0 && index_ < static_cast<int>(elements_.size()) &&
       elements_[index_] == child) {
+    if (in_transition_draw_) {
+      pending_child_complete_ = true;
+      return;
+    }
     next();
   }
 }
@@ -153,7 +172,7 @@ void SelectElement::go_to(int index, std::optional<TransitionType> transition) {
         transition.has_value() && *transition == TransitionType::NONE;
     if (!suppressed && this->visible_ && from >= 0 && index >= 0) {
       if (transition_ == nullptr && transition.has_value()) {
-        transition_ = std::unique_ptr<TransitionRunner>(
+        transition_ = std::shared_ptr<TransitionRunner>(
             new (std::nothrow)
                 TransitionRunner(TransitionType::NONE, 300,
                                  TransitionEasing::EASE_IN_OUT, true));

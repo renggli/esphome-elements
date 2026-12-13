@@ -75,7 +75,9 @@ class SelectElement : public Element {
   uint32_t selection_epoch_ = 0;
   bool auto_advance_ = true;
   bool next_transition_reversed_ = false;
-  std::unique_ptr<TransitionRunner> transition_;
+  bool in_transition_draw_ = false;
+  bool pending_child_complete_ = false;
+  std::shared_ptr<TransitionRunner> transition_;
   LazyCallbackManager<void(SelectElement*, int, int)> on_change_callbacks_;
 };
 

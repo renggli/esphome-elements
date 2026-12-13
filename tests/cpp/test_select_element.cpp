@@ -1132,4 +1132,75 @@ TEST(SelectTransition, ExtendedModesAndEasings) {
   }
 }
 
+TEST(SelectElementTests, ReentrantCallbacksDuringTransitionDrawSafe) {
+  const Rect<float> bounds{0.0f, 0.0f, 16.0f, 16.0f};
+
+  // 1. set_transition(NONE) inside to->draw() must not UAF active
+  // TransitionRunner.
+  {
+    MockElement a, b;
+    SequenceElement seq(nullptr, nullptr);
+    a.draw_callback = [](Canvas& c, const Rect<float>& bnd) {
+      c.fill_rect(bnd, Color(200, 0, 0));
+    };
+    b.draw_callback = [&](Canvas& c, const Rect<float>& bnd) {
+      c.fill_rect(bnd, Color(0, 200, 0));
+      seq.set_transition(TransitionType::NONE);
+    };
+    seq.add_element(&a);
+    seq.add_element(&b);
+    seq.set_transition(TransitionType::FADE, 200, TransitionEasing::LINEAR,
+                       true);
+
+    esphome::test::g_mock_millis = 0;
+    seq.update_state(make_ctx(0));
+    seq.update_visibility(true);
+    seq.next();
+    seq.update_visibility(true);
+
+    TestCanvas canvas(16, 16);
+    esphome::test::g_mock_millis = 100;
+    seq.draw(canvas, bounds, make_ctx(100));
+    EXPECT_GT(canvas.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+  }
+
+  // 2. on_complete() inside to->draw() during mask transition (WIPE_LEFT) must
+  // not cancel/clear transition buffers mid-draw (composite_mask UB) and must
+  // defer auto-advance cleanly until after draw returns.
+  {
+    SequenceElement seq(nullptr, nullptr);
+    MockElement a(nullptr, &seq), b(nullptr, &seq), c(nullptr, &seq);
+    a.draw_callback = [](Canvas& cnv, const Rect<float>& bnd) {
+      cnv.fill_rect(bnd, Color(200, 0, 0));
+    };
+    b.draw_callback = [&](Canvas& cnv, const Rect<float>& bnd) {
+      cnv.fill_rect(bnd, Color(0, 200, 0));
+      b.on_complete();
+    };
+    c.draw_callback = [](Canvas& cnv, const Rect<float>& bnd) {
+      cnv.fill_rect(bnd, Color(0, 0, 200));
+    };
+    seq.add_element(&a);
+    seq.add_element(&b);
+    seq.add_element(&c);
+    seq.set_transition(TransitionType::WIPE_LEFT, 200, TransitionEasing::LINEAR,
+                       true);
+    int last_to = -1;
+    seq.add_on_change_callback(
+        [&](SelectElement*, int, int to_idx) { last_to = to_idx; });
+
+    esphome::test::g_mock_millis = 0;
+    seq.update_state(make_ctx(0));
+    seq.update_visibility(true);
+    seq.next();
+    seq.update_visibility(true);
+
+    TestCanvas canvas(16, 16);
+    esphome::test::g_mock_millis = 100;
+    seq.draw(canvas, bounds, make_ctx(100));
+    EXPECT_EQ(last_to, 2);
+    EXPECT_TRUE(c.is_visible());
+  }
+}
+
 }  // namespace esphome::elements::test

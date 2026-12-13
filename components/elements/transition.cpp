@@ -248,8 +248,9 @@ void composite_mask(const Surface& from_buf, const Surface& to_buf,
   const Rect<int> vis = canvas.visible_rect(bounds);
   if (vis.empty()) return;
 
-  const int bw = from_buf.width();
-  const int bh = from_buf.height();
+  const int bw = std::min(from_buf.width(), to_buf.width());
+  const int bh = std::min(from_buf.height(), to_buf.height());
+  if (!from_buf.valid() || !to_buf.valid() || bw <= 0 || bh <= 0) return;
   const LinearLut* lut =
       canvas.lut() != nullptr ? canvas.lut() : &LinearLut::srgb_2_2();
   const int bx0 = static_cast<int>(std::lround(bounds.x + canvas.origin().x));

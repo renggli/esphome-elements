@@ -38,7 +38,6 @@ def positive_time_period_ms(min_ms=1):
 # Elements namespace
 elements_ns = cg.esphome_ns.namespace("elements")
 ElementRef = elements_ns.class_("Element").operator("ref")
-ElementConstRef = elements_ns.class_("Element").operator("const").operator("ref")
 CanvasRef = elements_ns.class_("Canvas").operator("ref")
 RectFConstRef = (
     elements_ns.class_("Rect")

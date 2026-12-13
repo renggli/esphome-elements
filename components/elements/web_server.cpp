@@ -2,7 +2,6 @@
 
 #ifdef USE_WEBSERVER
 
-#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>

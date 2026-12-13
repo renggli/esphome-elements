@@ -158,7 +158,6 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
     have_frame_metrics = true;
     if (!ctx.read_only) {
       measured_metrics_ = metrics;
-      measured_extent_ = Vec2{metrics.width, metrics.height};
       measured_multiline_ = use_multiline;
       measured_max_width_ = layout.max_width;
       has_measured_extent_ = true;

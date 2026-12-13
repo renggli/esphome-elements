@@ -53,7 +53,6 @@ class FireAnimationElement : public AnimationElement {
   RAMBuffer<uint8_t> next_heat_;
   int buf_width_{0};
   int buf_height_{0};
-  float get_time_scale_() const override { return 5.0f; }
 };
 
 class StarsAnimationElement : public AnimationElement {

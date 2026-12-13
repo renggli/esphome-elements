@@ -274,7 +274,6 @@ class TextElement : public Element {
   float measured_max_width_ = -1.0f;
   Vec2 measured_point_{};
   Vec2 measured_position_{};
-  Vec2 measured_extent_{};
   TextMetrics measured_metrics_{};
   std::vector<TextLine> measured_lines_;
   Align measured_align_ = Align::CENTER;

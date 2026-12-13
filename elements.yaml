@@ -253,13 +253,10 @@ elements:
           elements:
             - type: rectangle
               fill: "#360a0f"
-              border_width: 0
             - type: effect
               effect: blink
               period: 1000ms
-              duty_cycle: 0.5
               min_alpha: 0.15
-              max_alpha: 1.0
               element:
                 type: overlay
                 elements:
@@ -267,7 +264,6 @@ elements:
                     all: 1
                     element:
                       type: rectangle
-                      border_width: 1
                       border_radius: 3
                       border: "#ff5252"
                   - type: text
@@ -323,7 +319,6 @@ elements:
                         fill:
                           color_map: warning_bg_colors
                           source: weather_warning_level
-                        border_width: 0
                       - type: horizontal
                         elements:
                           - type: rectangle
@@ -331,7 +326,6 @@ elements:
                             fill:
                               color_map: warning_accent_colors
                               source: weather_warning_level
-                            border_width: 0
                           - type: text
                             text:
                               text_sensor: weather_warning_header
@@ -363,10 +357,8 @@ elements:
                   - type: bar
                     flex_basis: 3
                     sensor: weather_warning_level
-                    min: 0
                     max: 5
                     segments: 5
-                    gap: 1
                     fill:
                       color_map: warning_accent_colors
                     background: "#202024"
@@ -397,7 +389,6 @@ elements:
                     elements:
                       - type: rectangle
                         fill: "#051633"
-                        border_width: 0
                       - type: sequence
                         id: time_header_sequence
                         transition: slide_up
@@ -449,12 +440,10 @@ elements:
                         return t.is_valid() ? t.strftime("%H:%M") : "";
                   - type: bar
                     flex_basis: 2
-                    min: 0
                     max: 60
                     fill: cyan_400
                     background: "#0a2233"
                     tip_color: "#80f7ff"
-                    tip_width: 2
                     lambda: |-
                       const auto t = id(current_time).now();
                       if (!t.is_valid()) return NAN;
@@ -568,7 +557,6 @@ elements:
                     elements:
                       - type: rectangle
                         fill: "#360a0f"
-                        border_width: 0
                       - type: text
                         font: font_roboto_condensed_sdf
                         font_size: 8.5
@@ -582,7 +570,6 @@ elements:
                   - type: rectangle
                     flex_basis: 1
                     fill: red_400
-                    border_width: 0
                   - type: padding
                     flex: 1
                     all: 1
@@ -655,7 +642,6 @@ elements:
                       elements:
                         - type: rectangle
                           fill: "#04242b"
-                          border_width: 0
                         - type: horizontal
                           elements:
                             - type: icon
@@ -684,7 +670,6 @@ elements:
                               - type: rectangle
                                 flex_basis: 2
                                 fill: cyan_400
-                                border_width: 0
                               - type: text
                                 text:
                                   text_sensor: dishwasher_status
@@ -706,7 +691,6 @@ elements:
                               - type: rectangle
                                 flex_basis: 2
                                 fill: blue_400
-                                border_width: 0
                               - type: text
                                 text:
                                   text_sensor: dishwasher_notification
@@ -735,7 +719,6 @@ elements:
                     elements:
                       - type: rectangle
                         fill: "#241800"
-                        border_width: 0
                       - type: horizontal
                         elements:
                           - type: icon
@@ -790,7 +773,6 @@ elements:
                     elements:
                       - type: rectangle
                         fill: "#0f1722"
-                        border_width: 0
                       - type: text
                         text:
                           text_sensor: flight_current_aircraft_code
@@ -808,10 +790,8 @@ elements:
                     sensor: outside_temperature
                     style: area
                     sample_interval: 10min
-                    max_samples: 32
                     min_span: 4.0
                     line_width: 1.0
-                    fill_alpha: 0.35
                     show_current_dot: false
                     color: "#0b3b52"
                   - type: vertical
@@ -843,7 +823,6 @@ elements:
                       - type: rectangle
                         flex_basis: 1
                         fill: "#222222"
-                        border_width: 0
                       - type: horizontal
                         flex: 1
                         elements:
@@ -908,7 +887,6 @@ elements:
                     elements:
                       - type: rectangle
                         fill: "#112407"
-                        border_width: 0
                       - type: horizontal
                         elements:
                           - type: icon
@@ -942,7 +920,6 @@ elements:
                     scroll_overflow_only: true
                   - type: rectangle
                     flex_basis: 2
-                    border_width: 0
                     fill:
                       type: sequence
                       schemes:

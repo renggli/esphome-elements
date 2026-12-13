@@ -9,12 +9,8 @@ packages:
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
 
-esphome:
-  merge_warnings: false
-
 elements:
   - id: !extend elements_display
-    sdf_fonts: !include common/fonts.yaml
     color_maps:
       - id: chart_severity
         mode: interpolate
@@ -39,8 +35,6 @@ elements:
             all: 2
             element:
               type: gauge
-              min: 0
-              max: 100
               value: 72
               thickness: 3.5
               ticks: 7
@@ -49,7 +43,7 @@ elements:
                 type: gradient
                 from: "#00e5ff"
                 to: "#ff5252"
-        # 2. Twin compact radial gauges + value labels
+        # 2. Twin compact radial gauges
         - type: timeout
           duration: 5s
           element:
@@ -57,14 +51,10 @@ elements:
             gap: 2
             elements:
               - type: gauge
-                min: 0
-                max: 100
                 value: 35
                 thickness: 2.5
                 color: "#69f0ae"
               - type: gauge
-                min: 0
-                max: 100
                 value: 85
                 thickness: 2.5
                 color: "#ff9100"
@@ -82,7 +72,6 @@ elements:
               min: 0
               max: 100
               line_width: 1.5
-              fill_alpha: 0.35
               grid_color: "#1b263b"
               color:
                 type: gradient

@@ -37,7 +37,6 @@ elements:
         # Layer 1 (top half): blended rotating cube (top-left) and inset gradient rectangle (top-right)
         - type: padding
           bottom: 16
-          blend_mode: normal
           alpha: 0.0
           element:
             type: horizontal
@@ -46,7 +45,6 @@ elements:
                 flex: 1
                 shape: cube
                 mode: solid
-                speed: 1.0
                 color_scheme:
                   type: gradient
                   from: "#002080"
@@ -57,9 +55,7 @@ elements:
                 element:
                   type: rectangle
                   border_radius: 3
-                  border:
-                    type: static
-                    color: "#ffffff"
+                  border: "#ffffff"
                   fill_direction: diagonal
                   fill:
                     type: sequence
@@ -101,11 +97,9 @@ elements:
                       type: text
                       font: font_roboto_sdf
                       font_size: 7.5
-                      outline_color: "#000000"
                       outline_width: 0.6
                       scroll_mode: LEFT_TO_RIGHT
                       scroll_overflow_only: true
-                      color: "#ffffff"
                       text: "NORMAL"
                   - type: timeout
                     duration: 10s
@@ -127,9 +121,7 @@ elements:
                 flex: 1
                 font: font_roboto_sdf
                 font_size: 7.5
-                outline_color: "#000000"
                 outline_width: 0.6
-                color: "#ffffff"
                 text:
                   lambda: |-
                     uint32_t elapsed = (millis() - id(blend_start_ms)) % 10000;

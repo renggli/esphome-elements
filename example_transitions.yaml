@@ -1,4 +1,4 @@
-# Selection TransitionType (all 44 modes) and TransitionEasing (all 6 curves) showcase.
+# Selection TransitionType (all 44 modes: 43 animated + none) and TransitionEasing (all 6 curves) showcase.
 
 external_components:
   - source:
@@ -514,7 +514,7 @@ elements:
               - { <<: *label, font_size: 7.0, letter_spacing: -0.3, text: "PIXELATE" }
 
         # Easing showcase (slide_left with all 6 TransitionEasing curves)
-        # 12. Linear Easing
+        # 45. Linear Easing
         - type: timeout
           duration: 9s
           element:
@@ -523,7 +523,7 @@ elements:
               - { <<: *transition_seq, transition: slide_left, transition_easing: linear }
               - { <<: *label, text: "LINEAR" }
 
-        # 13. Ease In
+        # 46. Ease In
         - type: timeout
           duration: 9s
           element:
@@ -535,7 +535,7 @@ elements:
                   - { <<: *label, text: "EASE" }
                   - { <<: *label, text: "IN" }
 
-        # 14. Ease Out
+        # 47. Ease Out
         - type: timeout
           duration: 9s
           element:
@@ -547,7 +547,7 @@ elements:
                   - { <<: *label, text: "EASE" }
                   - { <<: *label, text: "OUT" }
 
-        # Ease In-Out
+        # 48. Ease In-Out
         - type: timeout
           duration: 9s
           element:
@@ -559,7 +559,7 @@ elements:
                   - { <<: *label, text: "EASE" }
                   - { <<: *label, text: "IN OUT" }
 
-        # Ease In-Out Cubic
+        # 49. Ease In-Out Cubic
         - type: timeout
           duration: 9s
           element:
@@ -571,7 +571,7 @@ elements:
                   - { <<: *label, font_size: 7.5, text: "EASE" }
                   - { <<: *label, font_size: 7.5, text: "CUBIC" }
 
-        # Ease Out Back
+        # 50. Ease Out Back
         - type: timeout
           duration: 9s
           element:

@@ -12,9 +12,6 @@ packages:
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
 
-esphome:
-  merge_warnings: false
-
 time:
   - platform: sntp
     id: current_time
@@ -24,18 +21,12 @@ elements:
     sdf_fonts:
       - id: font_roboto_sdf
         file: "gfonts://Roboto"
-        atlas_size: 24
-        spread: 4
         glyphsets:
           - GF_Latin_Core
       - id: font_roboto_mono_sdf
         file: "gfonts://Roboto Mono"
-        atlas_size: 24
-        spread: 4
       - id: font_roboto_condensed_sdf
         file: "gfonts://Roboto Condensed"
-        atlas_size: 24
-        spread: 4
         glyphsets:
           - GF_Latin_Core
     element:
@@ -66,12 +57,10 @@ elements:
                     - type: text
                       font: font_roboto_sdf
                       font_size: 9
-                      scroll_mode: NONE
                       color:
                         type: gradient
                         from: "#ffe066"
                         to: "#ff6b6b"
-                      color_direction: horizontal
                       outline_color: "#040a18"
                       outline_width: 0.55
                       text: "21.4°C"
@@ -83,7 +72,7 @@ elements:
                       outline_width: 0.45
                       text: "Zürich"
 
-        # Fixed header + growing body (flex column with live clock lambda)
+        # 2. Fixed header + growing body (flex column with live clock lambda)
         - type: timeout
           duration: 6s
           element:
@@ -115,7 +104,7 @@ elements:
                         auto t = id(current_time).now();
                         return t.is_valid() ? t.strftime("%H:%M") : "";
 
-        # 2. Roboto Mono tabular digits (clock lambda + uptime lambda)
+        # 3. Roboto Mono tabular digits (clock lambda + uptime lambda)
         - type: timeout
           duration: 6s
           element:
@@ -139,7 +128,7 @@ elements:
                     unsigned long secs = millis() / 1000;
                     return str_snprintf("%02lu:%02lu", 12, (secs / 60) % 100, secs % 60);
 
-        # 3. Roboto Condensed (GF_Latin_Core high density at 32x32)
+        # 4. Roboto Condensed (GF_Latin_Core high density at 32x32)
         - type: timeout
           duration: 6s
           element:
@@ -162,7 +151,7 @@ elements:
                 scroll_overflow_pause: 4s
                 text: "ÄÖÜäöüß"
 
-        # 4. Built-in analytic StrokeFont (zero Flash atlas + glow)
+        # 5. Built-in analytic StrokeFont (zero Flash atlas + glow)
         - type: timeout
           duration: 6s
           element:
@@ -185,7 +174,7 @@ elements:
                 scroll_speed: 14
                 text: "VECTOR STROKE FONT"
 
-        # 5. Scale, Weight & Tracking comparison
+        # 6. Scale, Weight & Tracking comparison
         - type: timeout
           duration: 6s
           element:
@@ -206,7 +195,7 @@ elements:
                 color: "#ffab40"
                 text: "BIG"
 
-        # 6. Outline & Glow contrast over gradient card
+        # 7. Outline & Glow contrast over gradient card
         - type: timeout
           duration: 6s
           element:
@@ -238,7 +227,7 @@ elements:
                     glow_alpha: 0.55
                     text: "GLOW"
 
-        # 7. Anchor & Align across top, center, and bottom
+        # 8. Anchor & Align across top, center, and bottom
         - type: timeout
           duration: 6s
           element:
@@ -266,7 +255,7 @@ elements:
                 color: "#ce93d8"
                 text: "BOTTOM"
 
-        # 8. Horizontal ScrollModes (LEFT_TO_RIGHT & RIGHT_TO_LEFT)
+        # 9. Horizontal ScrollModes (LEFT_TO_RIGHT & RIGHT_TO_LEFT)
         - type: timeout
           duration: 7s
           element:
@@ -278,7 +267,6 @@ elements:
                 font_size: 11
                 color:
                   type: rainbow
-                color_direction: horizontal
                 scroll_mode: LEFT_TO_RIGHT
                 scroll_speed: 16
                 text: "LEFT TO RIGHT"
@@ -294,7 +282,7 @@ elements:
                 scroll_speed: 16
                 text: "RIGHT TO LEFT"
 
-        # 9. Vertical ScrollMode BOTTOM_TO_TOP + radial gradient
+        # 10. Vertical ScrollMode BOTTOM_TO_TOP + radial gradient
         - type: timeout
           duration: 4s
           element:
@@ -310,7 +298,7 @@ elements:
             scroll_speed: 12
             text: "UP"
 
-        # 10. Vertical ScrollMode TOP_TO_BOTTOM + conic rainbow
+        # 11. Vertical ScrollMode TOP_TO_BOTTOM + conic rainbow
         - type: timeout
           duration: 4s
           element:
@@ -324,7 +312,7 @@ elements:
             scroll_speed: 12
             text: "DOWN"
 
-        # 11. Overflow-only pause, tracking, weight, background, and diagonal gradient badge
+        # 12. Overflow-only pause, tracking, weight, background, and diagonal gradient badge
         - type: vertical
           gap: 2
           elements:
@@ -351,7 +339,7 @@ elements:
               scroll_overflow_pause: 4s
               text: "LONG SCROLLING TEXT"
 
-        # 12. Multi-line explicit newlines + line spacing + word wrap with ellipsis
+        # 13. Multi-line explicit newlines + line spacing + word wrap with ellipsis
         - type: timeout
           duration: 6s
           element:
@@ -363,7 +351,6 @@ elements:
                 font_size: 7.5
                 line_spacing: 1.0
                 color: "#80d8ff"
-                align: CENTER
                 text: "LINE 1\nLINE 2"
               - type: text
                 font: font_roboto_condensed_sdf
@@ -374,7 +361,7 @@ elements:
                 color: "#ffd54f"
                 text: "Zurich Central Station"
 
-        # 13. Seamless Marquee & Ping-Pong Bounce with smooth edge fades
+        # 14. Seamless Marquee & Ping-Pong Bounce with smooth edge fades
         - type: timeout
           duration: 8s
           element:

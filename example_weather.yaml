@@ -1,4 +1,4 @@
-# Weather showcase covering all 14 WeatherCondition enum values across day and night modes.
+# Weather showcase covering all 15 WeatherCondition enum values across day and night modes.
 
 external_components:
   - source:
@@ -8,9 +8,6 @@ external_components:
 packages:
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
-
-esphome:
-  merge_warnings: false
 
 elements:
   - id: !extend elements_display

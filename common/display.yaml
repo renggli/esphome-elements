@@ -6,15 +6,13 @@ button:
     name: "Previous Screen"
     icon: mdi:chevron-left
     on_press:
-      - then:
-        - elements.prev: primary_elements
+      - elements.prev: primary_elements
   # Switch to the next screen.
   - platform: template
     name: "Next Screen"
     icon: mdi:chevron-right
     on_press:
-      - then:
-        - elements.next: primary_elements
+      - elements.next: primary_elements
 switch:
   # Enable and disable the display.
   - platform: template
@@ -85,7 +83,6 @@ elements:
       id: led_grid
       width: 32
       height: 32
-      update_interval: 20ms
       dither: temporal
       brightness: 1.0
       pixel_mapper: |-

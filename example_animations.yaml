@@ -1,4 +1,4 @@
-# Animations showcase covering all 27 animation types, 37 3D shapes, and all 3 SolidMode values.
+# Animations showcase covering all 26 procedural animation types and 37 3D shapes.
 
 external_components:
   - source:
@@ -8,9 +8,6 @@ external_components:
 packages:
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
-
-esphome:
-  merge_warnings: false
 
 elements:
   - id: !extend elements_display

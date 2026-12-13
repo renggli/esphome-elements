@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -46,11 +46,15 @@ jobs:
           done
 
   test-cpp:
-    name: C++ Unit Tests
+    name: C++ Unit Tests & Lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7
+      - name: Verify C++ formatting
+        run: clang-format --dry-run --Werror components/elements/*.h components/elements/*.cpp $(find tests/cpp -name '*.h' -o -name '*.cpp')
+      - name: Verify zero double usage in runtime C++
+        run: "! grep -rnE '\\bdouble\\b' components/elements/*.h components/elements/*.cpp"
       - name: Run C++ unit tests
         run: ./bin/test.sh cpp
 

@@ -6,12 +6,12 @@ Authoritative guide for coding agents working in this repository. Keep documenta
 
 - **Run all unit tests**: `./bin/test.sh` (or `./bin/test.sh python` / `./bin/test.sh cpp`)
   - Python tests (`tests/python/test_*.py`): `unittest` modules covering YAML schemas, finite-float validation, Flash codegen, `ColorScheme` LUTs, `SdfFont` atlas generation, and 3D mesh topology; run against the Python environment with `esphome` installed.
-  - C++ host tests (`tests/cpp/test_*.cpp`): C++20 suites compiled with `-std=c++20 -Wall -Wextra -fsanitize=address,undefined -DUSE_WEBSERVER` against lightweight ESPHome header mocks in `tests/cpp/mocks/` (`test_helpers.h` provides `TestCanvas`, `MockFont`, `MockElement`, `MockDisplay`).
+  - C++ host tests (`tests/cpp/test_*.cpp`): C++20 suites compiled with `-std=c++20 -Wall -Wextra -fsanitize=address,undefined -DUSE_WEBSERVER -DUSE_LIGHT` against lightweight ESPHome header mocks in `tests/cpp/mocks/` (`test_helpers.h` provides `TestCanvas`, `MockFont`, `MockElement`, `MockDisplay`).
 - **Format C++ code**: `./bin/format.sh` (runs `clang-format -i` across `components/` and `tests/cpp/`).
 - **Verify zero `double` usage**: `rg -n '\bdouble\b' components/elements/*.h components/elements/*.cpp` (must return 0 matches).
 - **Check code duplication**: `npx --yes jscpd components/elements --ignore "**/animation_data.py" --min-lines 6 --min-tokens 40`.
 - **Regenerate element preview tiles**: `./bin/export_previews.py` (renders individual 96×96 rounded WebP tiles into `docs/images/` for embedded use in `docs/*.md` tables). Re-run after visual/rendering changes and verify whether `git diff docs/images/` matches intent.
-- **Compile firmware configs**: `esphome compile <config.yaml>` (`elements.yaml`, `example_text.yaml`, `example_composition.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_weather.yaml`).
+- **Compile firmware configs**: `esphome compile <config.yaml>` (`elements.yaml`, `example_text.yaml`, `example_composition.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_charts.yaml`, `example_weather.yaml`).
 - **Blender mesh inspection export**: `./bin/export_blender.py` (writes `build/shapes.blend`).
 - **CI**: `.github/workflows/ci.yml` runs `./bin/test.sh python`, `./bin/test.sh cpp`, and the firmware matrix build.
 

@@ -16,8 +16,26 @@ resolve_python() {
     local shebang
     shebang=$(head -n 1 "$(command -v esphome)")
     if [[ "$shebang" == "#!"* ]]; then
-      echo "${shebang#\#!}"
-      return
+      local body="${shebang#\#!}"
+      body="${body#"${body%%[![:space:]]*}"}"
+      local -a parts
+      read -r -a parts <<< "$body"
+      if [[ ${#parts[@]} -gt 1 && "$(basename "${parts[0]}")" == "env" ]]; then
+        local arg=""
+        for p in "${parts[@]:1}"; do
+          if [[ "$p" != -* ]]; then
+            arg="$p"
+            break
+          fi
+        done
+        if [[ -n "$arg" ]]; then
+          echo "$arg"
+          return
+        fi
+      elif [[ ${#parts[@]} -gt 0 ]]; then
+        echo "$body"
+        return
+      fi
     fi
   fi
   echo "Error: Could not find a Python interpreter with 'esphome' installed." >&2
@@ -52,6 +70,17 @@ run_cpp() {
     tests/cpp/test_main.cpp tests/cpp/test_web_server_esp32.cpp \
     -o build/test_web_server_esp32
   ./build/test_web_server_esp32
+  echo "==> Checking C++ compile without USE_WEBSERVER / USE_LIGHT (${CXX:-c++})"
+  local obj_dir="build/no_optional_flags"
+  mkdir -p "$obj_dir"
+  for src in components/elements/*.cpp; do
+    local base
+    base=$(basename "$src" .cpp)
+    "${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
+      -UUSE_WEBSERVER -UUSE_LIGHT -Itests/cpp/mocks -Icomponents/elements \
+      -c "$src" -o "$obj_dir/$base.o"
+  done
+  rm -rf "$obj_dir"
 }
 
 case "$MODE" in

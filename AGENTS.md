@@ -34,7 +34,7 @@ Authoritative guide for coding agents working in this repository. Keep documenta
   12. `component.h` (`PowerState`, `ElementComponent`) → `element.h` → concrete elements (`*_element.h`, `animation_*.h`)
 - **Include & import hygiene**:
   - Do not add redundant transitive `#include`s (elements inheriting `element.h` already get `canvas.h`, `font.h`, `sdf.h`, `color.h`, `geometry.h`, and `mutex.h`).
-  - Keep `esphome/components/display/display.h` and `esphome/components/light/addressable_light.h` out of public headers when forward declarations suffice (include them only in `.cpp` files like `component.cpp`, `canvas.cpp`, `web_server.cpp`).
+  - Keep `esphome/components/display/display.h` and `esphome/components/light/addressable_light.h` out of public headers when forward declarations suffice (include them only in `.cpp` files like `component.cpp` and `canvas.cpp`).
   - Keep single-element SDF shapes inside that element's `.cpp` anonymous namespace rather than `sdf.h`.
   - Remove unused Python imports cleanly.
 
@@ -105,7 +105,7 @@ When implementing or modifying elements, animations, typography, or transitions,
 - `tests/` — Parallel `tests/python/test_*.py`, `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`
 - `common/` — Shared YAML configs (`animations.yaml`, `display.yaml`, `fonts.yaml`, `hardware.yaml`)
 - `docs/` — Modular user guides (`setup.md`, `events_and_bindings.md`, `colors.md`, `positioning_and_transitions.md`, `text_and_icons.md`, `media_and_widgets.md`, `shapes_and_charts.md`, `animations.md`, `layout_and_selection.md`, `delegates.md`, `canvas.md`) and generated WebP preview tiles (`docs/images/*.webp`), paired with `ARCHITECTURE.md` (engine internals).
-- `assets/` — Color palettes and hero animation.
+- `assets/` — Material color palette and hero animation.
 - `*.yaml` — `elements.yaml` (`32x32` primary) and `example_*.yaml` showcases
 
 ## Local Development

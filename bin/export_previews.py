@@ -67,463 +67,249 @@ from elements import font as font_mod  # noqa: E402
 from elements import icon_element as icon_mod  # noqa: E402
 
 
-ANIM_FRAMES = 32
 ANIM_DT_MS = 65
 TEXT_FRAMES = 36
 TEXT_DT_MS = 65
 
 
 # ---------------------------------------------------------------------------
-# Sheet specifications
+# Preview tile keys
 # ---------------------------------------------------------------------------
 
-TEXT_GROUPS = [
-    (
-        "Text Element",
-        [
-            ("text_static", "static"),
-            ("text_dynamic", "lambda"),
-            ("text_bg", "background"),
-            ("text_align", "anchor & align"),
-            ("text_scroll", "scrolling"),
-        ],
-    ),
-    (
-        "SDF & Stroke",
-        [
-            ("text_stroke", "stroke"),
-            ("text_sdf", "sdf roboto"),
-            ("text_sdf_gradient", "sdf gradient"),
-            ("text_sdf_outline", "sdf outline"),
-            ("text_sdf_glow", "sdf glow"),
-        ],
-    ),
-    (
-        "Layout & Scroll",
-        [
-            ("text_multiline", "multiline"),
-            ("text_wrap_ellipsis", "wrap + ellipsis"),
-            ("text_marquee", "marquee"),
-            ("text_bounce", "bounce"),
-            ("text_edge_fade", "edge fade"),
-        ],
-    ),
-]
+WEATHER_CONDITIONS_DAY = (
+    "sunny",
+    "partlycloudy",
+    "cloudy",
+    "fog",
+    "rainy",
+    "pouring",
+    "hail",
+    "snowy",
+    "snowy-rainy",
+    "lightning",
+    "lightning-rainy",
+    "windy",
+    "windy-variant",
+    "exceptional",
+)
 
-IMAGE_GROUPS = [
-    (
-        "",
-        [
-            ("image_native", "native"),
-            ("image_top_left", "top left"),
-            ("image_bottom_right", "bottom right"),
-            ("image_scale_up", "scale 1.5x"),
-            ("image_scale_down", "scale 0.5x"),
-        ],
-    ),
-]
-
-WEATHER_CONDITIONS_DAY = [
-    ("sunny", "sunny"),
-    ("partlycloudy", "partlycloudy"),
-    ("cloudy", "cloudy"),
-    ("fog", "fog"),
-    ("rainy", "rainy"),
-    ("pouring", "pouring"),
-    ("hail", "hail"),
-    ("snowy", "snowy"),
-    ("snowy-rainy", "snowy-rainy"),
-    ("lightning", "lightning"),
-    ("lightning-rainy", "lightning-rainy"),
-    ("windy", "windy"),
-    ("windy-variant", "windy-variant"),
-    ("exceptional", "exceptional"),
-]
-
-WEATHER_CONDITIONS_NIGHT = [
-    ("clear-night", "clear-night"),
+WEATHER_CONDITIONS_NIGHT = (
+    "clear-night",
     *WEATHER_CONDITIONS_DAY[1:],
-]
+)
 
-WEATHER_GROUPS = [
-    ("Day", [(f"weather_day_{cond}", label) for cond, label in WEATHER_CONDITIONS_DAY]),
-    ("Night", [(f"weather_night_{cond}", label) for cond, label in WEATHER_CONDITIONS_NIGHT]),
-]
+# All 37 polyhedral shapes in solid_animation.
+EXPECTED_SHAPES = {
+    # Platonic Solids
+    "tetrahedron",
+    "cube",
+    "octahedron",
+    "icosahedron",
+    "dodecahedron",
+    # Star Polyhedra
+    "stella_octangula",
+    "star",
+    "triakis_tetrahedron",
+    "small_stellated_dodecahedron",
+    "great_stellated_dodecahedron",
+    # Archimedean Solids
+    "truncated_tetrahedron",
+    "cuboctahedron",
+    "truncated_cube",
+    "truncated_octahedron",
+    "rhombicuboctahedron",
+    "truncated_cuboctahedron",
+    "snub_cube",
+    "icosidodecahedron",
+    "truncated_dodecahedron",
+    "truncated_icosahedron",
+    "rhombicosidodecahedron",
+    "truncated_icosidodecahedron",
+    "snub_dodecahedron",
+    # Primitives & Others
+    "pyramid",
+    "cylinder",
+    "cone",
+    "torus",
+    "diamond",
+    "rhombic_dodecahedron",
+    "triangular_prism",
+    "pentagonal_prism",
+    "square_antiprism",
+    "pentagonal_antiprism",
+    "triangular_bipyramid",
+    "square_bipyramid",
+    "pentagonal_bipyramid",
+    "sphere",
+}
 
-CLOCK_GROUPS = [
-    (
-        "",
-        [
-            ("clock_default", "default"),
-            ("clock_dial_border", "dial & border"),
-            ("clock_minute_ticks", "minute ticks"),
-            ("clock_light", "light dial"),
-            ("clock_minimal", "minimal"),
-        ],
-    ),
-]
-
-# Overview: All animation types and solid rendering modes (28 tiles).
-ANIMATION_GROUPS = [
-    (
-        "2D Shaders",
-        [
-            ("caustics", "caustics"),
-            ("clockwork", "clockwork"),
-            ("interference", "interference"),
-            ("julia", "julia"),
-            ("meatballs", "meatballs"),
-            ("plasma", "plasma"),
-            ("ripples", "ripples"),
-            ("spectral", "spectral"),
-            ("spiral", "spiral"),
-            ("tunnel", "tunnel"),
-            ("voronoi", "voronoi"),
-            ("wave", "wave"),
-        ],
-    ),
-    (
-        "2D SDF",
-        [
-            ("kaleidoscope", "kaleidoscope"),
-            ("lavalamp", "lavalamp"),
-            ("morph", "morph"),
-            ("shadows", "shadows"),
-            ("topo", "topo"),
-            ("truchet", "truchet"),
-        ],
-    ),
-    (
-        "Simulations",
-        [
-            ("fire", "fire"),
-            ("frizzle", "frizzle"),
-            ("lorenz", "lorenz"),
-            ("matrix", "matrix"),
-            ("splatter", "splatter"),
-            ("stars", "stars"),
-        ],
-    ),
-    (
-        "3D",
-        [
-            ("blackhole", "blackhole"),
-            ("solid_wire", "solid (wire)"),
-            ("solid_hidden", "solid (hidden)"),
-            ("solid_solid", "solid (solid)"),
-        ],
-    ),
-]
-
-# Overview: All 37 polyhedral shapes in solid_animation (37 tiles).
-SHAPE_GROUPS = [
-    (
-        "Platonic Solids",
-        [
-            "tetrahedron",
-            "cube",
-            "octahedron",
-            "icosahedron",
-            "dodecahedron",
-        ],
-    ),
-    (
-        "Star Polyhedra",
-        [
-            "stella_octangula",
-            "star",
-            "triakis_tetrahedron",
-            "small_stellated_dodecahedron",
-            "great_stellated_dodecahedron",
-        ],
-    ),
-    (
-        "Archimedean Solids",
-        [
-            "truncated_tetrahedron",
-            "cuboctahedron",
-            "truncated_cube",
-            "truncated_octahedron",
-            "rhombicuboctahedron",
-            "truncated_cuboctahedron",
-            "snub_cube",
-            "icosidodecahedron",
-            "truncated_dodecahedron",
-            "truncated_icosahedron",
-            "rhombicosidodecahedron",
-            "truncated_icosidodecahedron",
-            "snub_dodecahedron",
-        ],
-    ),
-    (
-        "Primitives & Others",
-        [
-            "pyramid",
-            "cylinder",
-            "cone",
-            "torus",
-            "diamond",
-            "rhombic_dodecahedron",
-            "triangular_prism",
-            "pentagonal_prism",
-            "square_antiprism",
-            "pentagonal_antiprism",
-            "triangular_bipyramid",
-            "square_bipyramid",
-            "pentagonal_bipyramid",
-            "sphere",
-        ],
-    ),
-]
-
-RECTANGLE_GROUPS = [
-    (
-        "Fills & Gradients",
-        [
-            ("rect_solid", "solid"),
-            ("rect_horiz", "horizontal"),
-            ("rect_vert", "vertical"),
-            ("rect_diag", "diagonal"),
-            ("rect_radial", "radial"),
-            ("rect_conic", "conic"),
-        ],
-    ),
-    (
-        "Borders & Corners",
-        [
-            ("rect_border", "border"),
-            ("rect_thick_border", "thick border"),
-            ("rect_rounded", "rounded"),
-            ("rect_fill_border", "fill + border"),
-            ("rect_conic_border", "conic border"),
-            ("rect_circle", "circle"),
-        ],
-    ),
-]
-
-BAR_GROUPS = [
-    (
-        "Continuous Bars",
-        [
-            ("bar_solid", "solid"),
-            ("bar_gradient", "gradient"),
-            ("bar_tip", "leading tip"),
-            ("bar_vertical", "vertical"),
-            ("bar_reversed", "reversed"),
-            ("bar_rounded", "rounded pill"),
-        ],
-    ),
-    (
-        "Segmented Meters",
-        [
-            ("bar_seg_danger", "5-seg danger"),
-            ("bar_seg_grad", "8-seg gradient"),
-        ],
-    ),
-]
-
-CUSTOM_GROUPS = [
-    (
-        "",
-        [
-            ("custom_default", "default (lissajous)"),
-            ("custom_sunny", "sunny lambda"),
-            ("custom_cloudy", "cloudy lambda"),
-        ],
-    ),
-]
-
-COMPOSITION_GROUPS = [
-    (
-        "Flex & Overlay",
-        [
-            ("comp_horizontal", "horizontal"),
-            ("comp_vertical", "vertical"),
-            ("comp_weights", "flex weights"),
-            ("comp_fixed_grow", "fixed + grow"),
-            ("comp_justify_center", "justify center"),
-            ("comp_space_between", "space between"),
-            ("comp_overlay", "overlay"),
-            ("comp_overlay_placement", "overlay placement"),
-            ("anchor_align", "anchor & align"),
-        ],
-    ),
-    (
-        "Overlay Blend Modes",
-        [
-            ("blend_target", "target"),
-            ("blend_source", "source"),
-            ("blend_normal", "normal"),
-            ("blend_add", "add"),
-            ("blend_screen", "screen"),
-            ("blend_multiply", "multiply"),
-            ("blend_lighten", "lighten"),
-            ("blend_darken", "darken"),
-        ],
-    ),
-]
-
-TRANSITION_GROUPS = [
-    (
-        "Fade & Dissolve",
-        [
-            ("trans_none", "none"),
-            ("trans_fade", "fade"),
-            ("trans_fade_black", "fade black"),
-            ("trans_dissolve", "dissolve"),
-            ("trans_checkerboard", "checkerboard"),
-            ("trans_pixelate", "pixelate"),
-        ],
-    ),
-    (
-        "Slide, Cover & Reveal",
-        [
-            ("trans_slide_left", "slide left"),
-            ("trans_slide_right", "slide right"),
-            ("trans_slide_up", "slide up"),
-            ("trans_slide_down", "slide down"),
-            ("trans_cover_left", "cover left"),
-            ("trans_cover_right", "cover right"),
-            ("trans_cover_up", "cover up"),
-            ("trans_cover_down", "cover down"),
-            ("trans_reveal_left", "reveal left"),
-            ("trans_reveal_right", "reveal right"),
-            ("trans_reveal_up", "reveal up"),
-            ("trans_reveal_down", "reveal down"),
-        ],
-    ),
-    (
-        "Wipes & Splits",
-        [
-            ("trans_wipe_left", "wipe left"),
-            ("trans_wipe_right", "wipe right"),
-            ("trans_wipe_up", "wipe up"),
-            ("trans_wipe_down", "wipe down"),
-            ("trans_wipe_up_left", "wipe up left"),
-            ("trans_wipe_up_right", "wipe up right"),
-            ("trans_wipe_down_left", "wipe down left"),
-            ("trans_wipe_down_right", "wipe down right"),
-            ("trans_split_horizontal_out", "split h out"),
-            ("trans_split_horizontal_in", "split h in"),
-            ("trans_split_vertical_out", "split v out"),
-            ("trans_split_vertical_in", "split v in"),
-            ("trans_blinds_horizontal", "blinds h"),
-            ("trans_blinds_vertical", "blinds v"),
-        ],
-    ),
-    (
-        "Geometric & Depth",
-        [
-            ("trans_iris_out", "iris out"),
-            ("trans_iris_in", "iris in"),
-            ("trans_diamond_out", "diamond out"),
-            ("trans_diamond_in", "diamond in"),
-            ("trans_box_out", "box out"),
-            ("trans_box_in", "box in"),
-            ("trans_clock_cw", "clock cw"),
-            ("trans_clock_ccw", "clock ccw"),
-            ("trans_zoom_in", "zoom in"),
-            ("trans_zoom_out", "zoom out"),
-            ("trans_flip_horizontal", "flip horiz"),
-            ("trans_flip_vertical", "flip vert"),
-        ],
-    ),
-]
-
-DELEGATE_GROUPS = [
-    (
-        "Padding",
-        [
-            ("pad_all", "all: 4"),
-            ("pad_horiz", "horizontal: 6"),
-            ("pad_vert", "vertical: 6"),
-            ("pad_asym", "asymmetric"),
-        ],
-    ),
-    (
-        "Effect & Transform",
-        [
-            ("fx_pulse", "effect: pulse"),
-            ("fx_blink", "effect: blink"),
-            ("fx_fade_in", "effect: fade in"),
-            ("tx_rotate", "transform: rotate"),
-            ("tx_scale", "transform: scale"),
-            ("tx_pivot", "transform: pivot"),
-        ],
-    ),
-]
-
-ICON_GROUPS = [
-    (
-        "SDF Icons",
-        [
-            ("icon_home", "solid"),
-            ("icon_gradient", "gradient"),
-            ("icon_outline", "outline"),
-            ("icon_glow", "glow"),
-            ("icon_small", "size 14"),
-            ("icon_star", "star vector"),
-        ],
-    ),
-]
-
-GAUGE_GROUPS = [
-    (
-        "Radial Gauges",
-        [
-            ("gauge_arc", "arc 270"),
-            ("gauge_semi", "semi-circle"),
-            ("gauge_ring", "360 ring"),
-            ("gauge_gradient", "gradient"),
-            ("gauge_needle", "needle + ticks"),
-            ("gauge_smooth", "smoothed"),
-        ],
-    ),
-]
-
-GRAPH_GROUPS = [
-    (
-        "Sparkline Graphs",
-        [
-            ("graph_line", "line"),
-            ("graph_area", "area"),
-            ("graph_bars", "bars"),
-            ("graph_gradient", "gradient area"),
-            ("graph_autorange", "auto range"),
-        ],
-    ),
-]
-
-COLOR_SCHEME_GROUPS = [
-    (
-        "Color Schemes",
-        [
-            ("scheme_static", "static"),
-            ("scheme_gradient", "gradient"),
-            ("scheme_sequence", "sequence"),
-            ("scheme_mirror", "mirror"),
-            ("scheme_inverse", "inverse"),
-            ("scheme_rainbow", "rainbow"),
-            ("scheme_monochromatic", "monochromatic"),
-            ("scheme_analogous", "analogous"),
-            ("scheme_complementary", "complementary"),
-            ("scheme_split_complementary", "split complementary"),
-            ("scheme_triadic", "triadic"),
-            ("scheme_square", "square"),
-        ],
-    ),
-]
-
-COLOR_MAP_GROUPS = [
-    (
-        "Color Maps",
-        [
-            ("cmap_stepped", "stepped"),
-            ("cmap_interpolate", "interpolate"),
-            ("cmap_cases", "cases"),
-        ],
-    ),
-]
+PREVIEW_KEYS = (
+    # Text
+    "text_static",
+    "text_dynamic",
+    "text_bg",
+    "text_align",
+    "text_scroll",
+    "text_stroke",
+    "text_sdf",
+    "text_sdf_gradient",
+    "text_sdf_outline",
+    "text_sdf_glow",
+    "text_multiline",
+    "text_wrap_ellipsis",
+    "text_marquee",
+    "text_bounce",
+    "text_edge_fade",
+    # Image
+    "image_native",
+    "image_top_left",
+    "image_bottom_right",
+    "image_scale_up",
+    "image_scale_down",
+    # Clock
+    "clock_default",
+    "clock_dial_border",
+    "clock_minute_ticks",
+    "clock_light",
+    "clock_minimal",
+    # Rectangle
+    "rect_solid",
+    "rect_horiz",
+    "rect_vert",
+    "rect_diag",
+    "rect_radial",
+    "rect_conic",
+    "rect_border",
+    "rect_thick_border",
+    "rect_rounded",
+    "rect_fill_border",
+    "rect_conic_border",
+    "rect_circle",
+    # Bar
+    "bar_solid",
+    "bar_gradient",
+    "bar_tip",
+    "bar_vertical",
+    "bar_reversed",
+    "bar_rounded",
+    "bar_seg_danger",
+    "bar_seg_grad",
+    # Custom
+    "custom_default",
+    "custom_sunny",
+    "custom_cloudy",
+    # Composition & Blend Modes
+    "comp_horizontal",
+    "comp_vertical",
+    "comp_weights",
+    "comp_fixed_grow",
+    "comp_justify_center",
+    "comp_space_between",
+    "comp_overlay",
+    "comp_overlay_placement",
+    "anchor_align",
+    "blend_target",
+    "blend_source",
+    "blend_normal",
+    "blend_add",
+    "blend_screen",
+    "blend_multiply",
+    "blend_lighten",
+    "blend_darken",
+    # Transitions
+    "trans_none",
+    "trans_fade",
+    "trans_fade_black",
+    "trans_dissolve",
+    "trans_checkerboard",
+    "trans_pixelate",
+    "trans_slide_left",
+    "trans_slide_right",
+    "trans_slide_up",
+    "trans_slide_down",
+    "trans_cover_left",
+    "trans_cover_right",
+    "trans_cover_up",
+    "trans_cover_down",
+    "trans_reveal_left",
+    "trans_reveal_right",
+    "trans_reveal_up",
+    "trans_reveal_down",
+    "trans_wipe_left",
+    "trans_wipe_right",
+    "trans_wipe_up",
+    "trans_wipe_down",
+    "trans_wipe_up_left",
+    "trans_wipe_up_right",
+    "trans_wipe_down_left",
+    "trans_wipe_down_right",
+    "trans_split_horizontal_out",
+    "trans_split_horizontal_in",
+    "trans_split_vertical_out",
+    "trans_split_vertical_in",
+    "trans_blinds_horizontal",
+    "trans_blinds_vertical",
+    "trans_iris_out",
+    "trans_iris_in",
+    "trans_diamond_out",
+    "trans_diamond_in",
+    "trans_box_out",
+    "trans_box_in",
+    "trans_clock_cw",
+    "trans_clock_ccw",
+    "trans_zoom_in",
+    "trans_zoom_out",
+    "trans_flip_horizontal",
+    "trans_flip_vertical",
+    # Delegates, Effects & Transforms
+    "pad_all",
+    "pad_horiz",
+    "pad_vert",
+    "pad_asym",
+    "fx_pulse",
+    "fx_blink",
+    "fx_fade_in",
+    "tx_rotate",
+    "tx_scale",
+    "tx_pivot",
+    # SDF Icons
+    "icon_home",
+    "icon_gradient",
+    "icon_outline",
+    "icon_glow",
+    "icon_small",
+    "icon_star",
+    # Radial Gauges
+    "gauge_arc",
+    "gauge_semi",
+    "gauge_ring",
+    "gauge_gradient",
+    "gauge_needle",
+    "gauge_smooth",
+    # Sparkline Graphs
+    "graph_line",
+    "graph_area",
+    "graph_bars",
+    "graph_gradient",
+    "graph_autorange",
+    # Color Schemes
+    "scheme_static",
+    "scheme_gradient",
+    "scheme_sequence",
+    "scheme_mirror",
+    "scheme_inverse",
+    "scheme_rainbow",
+    "scheme_monochromatic",
+    "scheme_analogous",
+    "scheme_complementary",
+    "scheme_split_complementary",
+    "scheme_triadic",
+    "scheme_square",
+    # Color Maps
+    "cmap_stepped",
+    "cmap_interpolate",
+    "cmap_cases",
+)
 
 # Short name -> (C++ class, warmup_frames, rec_frames, dt_ms, speed)
 ANIMATION_SPECS = {
@@ -699,8 +485,7 @@ def load_configs() -> (
             f"Missing animations in common/animations.yaml: {sorted(missing_anims)}"
         )
 
-    expected_shapes = {s for _, group in SHAPE_GROUPS for s in group}
-    missing_shapes = expected_shapes - set(shape_configs)
+    missing_shapes = EXPECTED_SHAPES - set(shape_configs)
     if missing_shapes:
         raise RuntimeError(
             f"Missing solid_animation shapes in common/animations.yaml: {sorted(missing_shapes)}"
@@ -895,53 +680,13 @@ def generate_cpp_renderer(
     fonts_block = emit_sdf_font_cpp()
     icons_block = emit_sdf_icons_cpp()
 
-    # Register output keys for non-animation sheets
-    for _, items in TEXT_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in IMAGE_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for cond, _ in WEATHER_CONDITIONS_DAY:
+    # Register output keys for non-animation tiles
+    for key in PREVIEW_KEYS:
+        reg(key)
+    for cond in WEATHER_CONDITIONS_DAY:
         reg(f"weather_day_{cond}")
-    for cond, _ in WEATHER_CONDITIONS_NIGHT:
+    for cond in WEATHER_CONDITIONS_NIGHT:
         reg(f"weather_night_{cond}")
-    for _, items in CLOCK_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in RECTANGLE_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in BAR_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in CUSTOM_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in COMPOSITION_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in TRANSITION_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in DELEGATE_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in ICON_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in GAUGE_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in GRAPH_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in COLOR_SCHEME_GROUPS:
-        for key, _ in items:
-            reg(key)
-    for _, items in COLOR_MAP_GROUPS:
-        for key, _ in items:
-            reg(key)
 
     def _weather_call(cond: str, night: bool, prefix: str) -> str:
         period_s, num_frames, w_dt_ms, t_start_s = weather_loop_spec(cond, night)
@@ -954,11 +699,11 @@ def generate_cpp_renderer(
 
     weather_day_calls = "\n".join(
         _weather_call(cond, False, "weather_day")
-        for cond, _ in WEATHER_CONDITIONS_DAY
+        for cond in WEATHER_CONDITIONS_DAY
     )
     weather_night_calls = "\n".join(
         _weather_call(cond, True, "weather_night")
-        for cond, _ in WEATHER_CONDITIONS_NIGHT
+        for cond in WEATHER_CONDITIONS_NIGHT
     )
 
     out_dir_str = out_dir.as_posix()
@@ -3125,7 +2870,7 @@ def render_all_via_cpp(
 
 
 # ---------------------------------------------------------------------------
-# Sheet composition
+# Tile rendering & export
 # ---------------------------------------------------------------------------
 
 

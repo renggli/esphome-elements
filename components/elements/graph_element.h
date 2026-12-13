@@ -29,6 +29,7 @@ class GraphElement : public Element {
   void dump_config(int level) override;
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
+  void on_hide() override;
 
   void set_value(float value) {
     with_lock_([&] { value_.set_static(value); });
@@ -89,6 +90,7 @@ class GraphElement : public Element {
   std::shared_ptr<bool> alive_;
   FloatBinding value_;
   RAMBuffer<float> samples_;
+  RAMBuffer<Vec2> pts_scratch_;
   size_t max_samples_ = 32;
   size_t head_ = 0;
   size_t count_ = 0;

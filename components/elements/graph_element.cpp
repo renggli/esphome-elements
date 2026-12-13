@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <vector>
 
 namespace esphome::elements {
 
@@ -24,6 +23,11 @@ void GraphElement::dump_config(int level) {
   ESP_LOGCONFIG("elements.graph",
                 "%*sGraph Element (samples=%zu/%zu interval=%ums)", level * 2,
                 "", count_, max_samples_, sample_interval_ms_);
+}
+
+void GraphElement::on_hide() {
+  Element::on_hide();
+  pts_scratch_.reset();
 }
 
 void GraphElement::set_max_samples(size_t max_samples) {
@@ -159,11 +163,16 @@ void GraphElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   Vec2 stack_pts[64];
-  std::vector<Vec2> heap_pts;
+  RAMBuffer<Vec2> ro_pts;
   Vec2* pts = stack_pts;
   if (count_ > 64) {
-    heap_pts.resize(count_);
-    pts = heap_pts.data();
+    if (ctx.read_only) {
+      if (!ro_pts.resize(count_)) return;
+      pts = ro_pts.data();
+    } else {
+      if (!pts_scratch_.resize(count_)) return;
+      pts = pts_scratch_.data();
+    }
   }
   const float denom = static_cast<float>(std::max<size_t>(1, max_samples_ - 1));
   const size_t start_slot = max_samples_ - count_;
@@ -189,14 +198,14 @@ void GraphElement::draw(Canvas& canvas, const Rect<float>& bounds,
     const float y_bot = bounds.y2();
     canvas.fill_sdf(
         area_aabb,
-        [pts, n, x_start, inv_step, y_bot](float px, float py) -> float {
-          if (px < x_start) return x_start - px;
-          const float fi = (px - x_start) * inv_step;
+        [pts, n, x_start, x_end, inv_step, y_bot](float px, float py) -> float {
+          const float clamped_px = std::clamp(px, x_start, x_end);
+          const float fi = (clamped_px - x_start) * inv_step;
           const size_t i0 = std::min(static_cast<size_t>(fi), n - 2);
           const float seg_t =
               std::clamp(fi - static_cast<float>(i0), 0.0f, 1.0f);
           const float cy = pts[i0].y + (pts[i0 + 1].y - pts[i0].y) * seg_t;
-          return std::max(cy - py, py - y_bot);
+          return std::max({x_start - px, px - x_end, cy - py, py - y_bot});
         },
         area_paint, 1.0f);
   }

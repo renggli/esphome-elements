@@ -24,7 +24,10 @@ class BarElement : public Element {
   const char* get_type_name() const override { return "bar"; }
 
   void set_value(float value) {
-    with_lock_([&] { value_binding_.set_static(value); });
+    with_lock_([&] {
+      value_binding_.set_static(value);
+      has_cached_frame_ = false;
+    });
   }
   void set_lambda(std::function<float(BarElement&)> fn) {
     with_lock_([&] {
@@ -34,6 +37,7 @@ class BarElement : public Element {
       } else {
         value_binding_.set_static(0.0f);
       }
+      has_cached_frame_ = false;
     });
   }
   LockedRef<FloatBinding> value_binding() { return lock_ref_(value_binding_); }
@@ -92,6 +96,7 @@ class BarElement : public Element {
 
   bool is_active_self() override;
   void on_show() override;
+  void on_hide() override;
   void update_state(const FrameContext& ctx) override;
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
@@ -99,7 +104,9 @@ class BarElement : public Element {
  protected:
   void update_smoother_span_() {
     if (std::isfinite(min_) && std::isfinite(max_) && max_ > min_) {
-      value_binding_.set_range_span(max_ - min_);
+      const float span = max_ - min_;
+      value_binding_.set_range_span(
+          std::isfinite(span) ? span : (0.5f * max_ - 0.5f * min_));
     }
   }
   float eval_value_(const FrameContext& ctx);

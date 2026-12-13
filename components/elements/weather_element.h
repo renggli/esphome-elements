@@ -69,6 +69,7 @@ class WeatherElement : public Element {
       condition_binding_.set_static("");
       condition_ = condition;
       condition_forces_night_ = (condition == WeatherCondition::CLEAR_NIGHT);
+      state_cached_ = false;
     });
   }
 
@@ -79,11 +80,15 @@ class WeatherElement : public Element {
           parse_weather_condition_detail(condition);
       condition_ = parsed.condition;
       condition_forces_night_ = parsed.force_night;
+      state_cached_ = false;
     });
   }
 
   void set_condition_fn(std::function<std::string()> fn) {
-    with_lock_([&] { condition_binding_.set_fn(std::move(fn)); });
+    with_lock_([&] {
+      condition_binding_.set_fn(std::move(fn));
+      state_cached_ = false;
+    });
   }
 
   void clear_condition() {
@@ -91,6 +96,7 @@ class WeatherElement : public Element {
       condition_binding_.set_static("");
       condition_ = WeatherCondition::NONE;
       condition_forces_night_ = false;
+      state_cached_ = false;
     });
   }
 
@@ -98,11 +104,15 @@ class WeatherElement : public Element {
     with_lock_([&] {
       night_fn_ = nullptr;
       night_ = night;
+      state_cached_ = false;
     });
   }
 
   void set_night_fn(std::function<bool()> fn) {
-    set_locked_(night_fn_, std::move(fn));
+    with_lock_([&] {
+      night_fn_ = std::move(fn);
+      state_cached_ = false;
+    });
   }
 
   void set_speed(float speed) {
@@ -121,6 +131,8 @@ class WeatherElement : public Element {
             const FrameContext& ctx) override;
 
  protected:
+  void refresh_dynamic_state_(uint32_t frame_time);
+
   WeatherCondition condition_ = WeatherCondition::NONE;
   bool night_ = false;
   bool condition_forces_night_ = false;
@@ -130,6 +142,8 @@ class WeatherElement : public Element {
   uint32_t start_time_ = 0;
   uint32_t last_frame_time_ = 0;
   uint64_t elapsed_ms_accum_ = 0;
+  uint32_t state_cache_frame_ = 0;
+  bool state_cached_ = false;
 };
 
 }  // namespace esphome::elements

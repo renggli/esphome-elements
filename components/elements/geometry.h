@@ -27,6 +27,23 @@ inline float positive_finite(float value, float fallback) {
   return (std::isfinite(value) && value > 0.0f) ? value : fallback;
 }
 
+/// Normalizes `value` from `[min_v, max_v]` into `[0.0f, 1.0f]` without
+/// overflowing to `Inf`/`NaN` when `max_v - min_v > FLT_MAX`.
+inline float normalize_unit_range(float value, float min_v, float max_v) {
+  if (!std::isfinite(value) || !std::isfinite(min_v) || !std::isfinite(max_v) ||
+      !(max_v > min_v)) {
+    return 0.0f;
+  }
+  const float span = max_v - min_v;
+  const float num = value - min_v;
+  if (std::isfinite(span) && std::isfinite(num)) {
+    return std::clamp(num / span, 0.0f, 1.0f);
+  }
+  const float half_span = 0.5f * max_v - 0.5f * min_v;
+  if (!(half_span > 0.0f) || !std::isfinite(half_span)) return 0.0f;
+  return std::clamp((0.5f * value - 0.5f * min_v) / half_span, 0.0f, 1.0f);
+}
+
 /// Returns `floor(v)` clamped to `[lo, hi]` as `int`, or `lo` if non-finite.
 inline int clamp_floor_int(float v, int lo, int hi) {
   if (lo > hi) std::swap(lo, hi);

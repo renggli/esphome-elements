@@ -508,12 +508,11 @@ void WeatherElement::on_show() {
   start_time_ = millis();
   last_frame_time_ = start_time_;
   elapsed_ms_accum_ = 0;
+  state_cached_ = false;
   Element::on_show();
 }
 
-void WeatherElement::update_state(const FrameContext& ctx) {
-  if (ctx.read_only) return;
-  Element::update_state(ctx);
+void WeatherElement::refresh_dynamic_state_(uint32_t frame_time) {
   if (condition_binding_.is_dynamic()) {
     const ParsedWeatherCondition parsed =
         parse_weather_condition_detail(condition_binding_.eval());
@@ -523,27 +522,42 @@ void WeatherElement::update_state(const FrameContext& ctx) {
   if (night_fn_) {
     night_ = night_fn_();
   }
+  state_cache_frame_ = frame_time;
+  state_cached_ = true;
+}
+
+void WeatherElement::update_state(const FrameContext& ctx) {
+  if (ctx.read_only) return;
+  Element::update_state(ctx);
+  if (condition_binding_.is_dynamic() || night_fn_) {
+    refresh_dynamic_state_(ctx.frame_time);
+  }
 }
 
 void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
                           const FrameContext& ctx) {
   WeatherCondition active_cond = condition_;
   bool forces_night = condition_forces_night_;
-  if (condition_binding_.is_dynamic()) {
-    const ParsedWeatherCondition parsed =
-        parse_weather_condition_detail(condition_binding_.eval());
-    active_cond = parsed.condition;
-    forces_night = parsed.force_night;
-    if (!ctx.read_only) {
-      condition_ = active_cond;
-      condition_forces_night_ = forces_night;
-    }
-  }
   bool active_night = night_;
-  if (night_fn_) {
-    active_night = night_fn_();
-    if (!ctx.read_only) {
-      night_ = active_night;
+  const bool has_dynamic = condition_binding_.is_dynamic() || night_fn_;
+  if (has_dynamic) {
+    if (!state_cached_ || state_cache_frame_ != ctx.frame_time) {
+      if (!ctx.read_only) {
+        refresh_dynamic_state_(ctx.frame_time);
+        active_cond = condition_;
+        forces_night = condition_forces_night_;
+        active_night = night_;
+      } else {
+        if (condition_binding_.is_dynamic()) {
+          const ParsedWeatherCondition parsed =
+              parse_weather_condition_detail(condition_binding_.eval());
+          active_cond = parsed.condition;
+          forces_night = parsed.force_night;
+        }
+        if (night_fn_) {
+          active_night = night_fn_();
+        }
+      }
     }
   }
 

@@ -9,7 +9,7 @@ class DelegateElement : public Element {
  public:
   using Element::Element;
 
-  void set_element(Element* element) { set_locked_(element_, element); }
+  void set_element(Element* element);
 
   void dump_config(int level) override;
 

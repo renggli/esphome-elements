@@ -128,12 +128,17 @@ void GraphElement::draw(Canvas& canvas, const Rect<float>& bounds,
       }
     }
     if (!(hi >= lo)) return;
-    const float span = std::max(min_span_, hi - lo);
-    const float mid = 0.5f * (lo + hi);
-    y_min = mid - 0.5f * span;
-    y_max = mid + 0.5f * span;
+    const float raw_span = hi - lo;
+    if (std::isfinite(raw_span)) {
+      const float span = std::max(min_span_, raw_span);
+      const float mid = 0.5f * lo + 0.5f * hi;
+      y_min = mid - 0.5f * span;
+      y_max = mid + 0.5f * span;
+    } else {
+      y_min = lo;
+      y_max = hi;
+    }
   }
-  const float inv_span = 1.0f / (y_max - y_min);
 
   const float line_pad = std::min(
       0.25f * std::min(bounds.w, bounds.h),
@@ -153,11 +158,12 @@ void GraphElement::draw(Canvas& canvas, const Rect<float>& bounds,
     const float bar_w =
         slot_w >= 3.0f ? (slot_w - 1.0f) : std::max(1.0f, slot_w);
     const size_t start_slot = max_samples_ - count_;
+    const float bar_base = std::max(0.0f, bounds.h - 1.0f);
     for (size_t i = 0; i < count_; ++i) {
       const float v = sample_at_locked_(i);
-      const float t = std::clamp((v - y_min) * inv_span, 0.0f, 1.0f);
-      const float top_y = bounds.y + (bounds.h - 1.0f) * (1.0f - t);
-      const float bh = std::max(1.0f, bounds.y2() - top_y);
+      const float t = normalize_unit_range(v, y_min, y_max);
+      const float top_y = bounds.y + bar_base * (1.0f - t);
+      const float bh = std::min(bounds.h, std::max(1.0f, bounds.y2() - top_y));
       const float bx = bounds.x + static_cast<float>(start_slot + i) * slot_w;
       const Paint bar_paint = color_.has_value()
                                   ? color_.resolve_paint(color_dir_, bounds, v)
@@ -183,7 +189,7 @@ void GraphElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const size_t start_slot = max_samples_ - count_;
   for (size_t i = 0; i < count_; ++i) {
     const float v = sample_at_locked_(i);
-    const float t = std::clamp((v - y_min) * inv_span, 0.0f, 1.0f);
+    const float t = normalize_unit_range(v, y_min, y_max);
     pts[i] = {
         px0 + pw * static_cast<float>(start_slot + i) / denom,
         py0 + ph * (1.0f - t),

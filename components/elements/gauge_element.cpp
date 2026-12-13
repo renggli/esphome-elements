@@ -102,12 +102,7 @@ void GaugeElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   const float raw_v = eval_value_(ctx);
-  const float span = (std::isfinite(min_) && std::isfinite(max_) && max_ > min_)
-                         ? (max_ - min_)
-                         : 0.0f;
-  const float frac = (std::isfinite(raw_v) && span > 0.0f)
-                         ? std::clamp((raw_v - min_) / span, 0.0f, 1.0f)
-                         : 0.0f;
+  const float frac = normalize_unit_range(raw_v, min_, max_);
 
   if (frac > 0.001f) {
     Paint active_paint = color_.has_value()

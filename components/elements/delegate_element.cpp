@@ -10,6 +10,21 @@ void DelegateElement::dump_config(int level) {
   element_->dump_config(level + 1);
 }
 
+void DelegateElement::set_element(Element* element) {
+  auto guard = lock_component_();
+  if (element == this || element == element_) return;
+  Element* prev = element_;
+  element_ = element;
+  if (this->visible_) {
+    if (prev != nullptr) {
+      prev->update_visibility(false);
+    }
+    if (element_ == element && element_ != nullptr) {
+      element_->update_visibility(true);
+    }
+  }
+}
+
 bool DelegateElement::is_active_self() {
   return element_ != nullptr && element_->is_active();
 }
@@ -118,11 +133,17 @@ void RepeatElement::on_child_complete(Element* /*child*/) {
 
 void PaddingElement::draw(Canvas& canvas, const Rect<float>& bounds,
                           const FrameContext& ctx) {
-  const float w = bounds.w - static_cast<float>(insets_.left + insets_.right);
-  const float h = bounds.h - static_cast<float>(insets_.top + insets_.bottom);
-  if (element_ == nullptr || w <= 0.0f || h <= 0.0f) return;
-  const Rect<float> inner{bounds.x + static_cast<float>(insets_.left),
-                          bounds.y + static_cast<float>(insets_.top), w, h};
+  if (element_ == nullptr || bounds.empty() || !canvas.is_visible(bounds)) {
+    return;
+  }
+  const float left = static_cast<float>(insets_.left);
+  const float right = static_cast<float>(insets_.right);
+  const float top = static_cast<float>(insets_.top);
+  const float bottom = static_cast<float>(insets_.bottom);
+  const float w = bounds.w - left - right;
+  const float h = bounds.h - top - bottom;
+  if (!(w > 0.0f) || !(h > 0.0f)) return;
+  const Rect<float> inner{bounds.x + left, bounds.y + top, w, h};
   element_->draw(canvas, inner, ctx);
 }
 

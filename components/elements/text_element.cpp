@@ -333,8 +333,13 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
       float t_s = bounce_time_s_;
       if (!ctx.read_only) {
         bounce_time_s_ += dt_s;
-        if (cycle_s > 0.0f && bounce_time_s_ >= cycle_s) {
-          bounce_time_s_ = std::fmod(bounce_time_s_, cycle_s);
+        if (cycle_s > 0.0f) {
+          if (bounce_time_s_ >= cycle_s) {
+            bounce_time_s_ = std::fmod(bounce_time_s_, cycle_s);
+            scroll_completed = true;
+          }
+        } else if (bounce_time_s_ > 0.0f) {
+          bounce_time_s_ = 0.0f;
           scroll_completed = true;
         }
         t_s = bounce_time_s_;

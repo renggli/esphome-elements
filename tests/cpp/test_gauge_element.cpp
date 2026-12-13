@@ -154,4 +154,20 @@ TEST(GaugeElementTests, SubPixelBoundsSnapOnShowFalseAndFrameTimeDedup) {
   }
 }
 
+TEST(GaugeElementTests, ExtremeRangeSpanDoesNotOverflowToNan) {
+  GaugeElement g(nullptr, nullptr);
+  g.set_min(-3e38f);
+  g.set_max(3e38f);
+  g.set_value(3e38f);
+  g.set_start_angle(0.0f);
+  g.set_sweep_angle(360.0f);
+  g.set_thickness(4.0f);
+  g.set_color(Color(0, 255, 0));
+  g.update_visibility(true);
+
+  TestCanvas c(16, 16);
+  g.draw(c.canvas, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f}, make_ctx(0));
+  EXPECT_GT(c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+}
+
 }  // namespace esphome::elements::test

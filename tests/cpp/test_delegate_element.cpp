@@ -201,4 +201,31 @@ TEST(TimeoutElement, MinDurationSurvivesHalfRangeRollover) {
   EXPECT_EQ(done, 1);
 }
 
+TEST(DelegateElement, SelfCycleSwapSyncAndPaddingOverflowSafety) {
+  RepeatElement del(nullptr, nullptr);
+  del.set_element(&del);
+  del.update_visibility(true);
+  TestCanvas tc(8, 8);
+  del.update_state(make_ctx(0));
+  del.draw(tc, Rect<float>{0, 0, 8, 8}, make_ctx(0));
+
+  MockElement a(nullptr, &del), b(nullptr, &del);
+  del.set_element(&a);
+  EXPECT_TRUE(a.is_visible());
+  del.set_element(&b);
+  EXPECT_FALSE(a.is_visible());
+  EXPECT_TRUE(b.is_visible());
+
+  PaddingElement pad(nullptr, nullptr);
+  MockElement child;
+  pad.set_element(&child);
+  pad.set_insets({.top = 0,
+                  .right = std::numeric_limits<int>::max(),
+                  .bottom = 0,
+                  .left = 10});
+  pad.draw(tc, Rect<float>{0, 0, 8, 8}, make_ctx(0));
+  pad.draw(tc, Rect<float>{0, 0, NAN, 8}, make_ctx(0));
+  EXPECT_EQ(child.draw_bounds.size(), size_t(0));
+}
+
 }  // namespace esphome::elements::test

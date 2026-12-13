@@ -1255,4 +1255,51 @@ TEST(SelectElementTests, UpdateStateRespectsReadOnly) {
   EXPECT_TRUE(b.is_visible());
 }
 
+TEST(SelectElementTests, SetTransitionHidesActiveOutgoingAndSelfReselectEpoch) {
+  SequenceElement sel(nullptr, nullptr);
+  MockElement a(nullptr, &sel), b(nullptr, &sel), c(nullptr, &sel);
+  sel.add_element(&a);
+  sel.add_element(&b);
+  sel.add_element(&c);
+  sel.set_transition(TransitionType::SLIDE_LEFT, 200);
+  sel.update_visibility(true);
+  sel.go_to(0);
+  sel.go_to(1);  // Starts transition from 0 -> 1; a and b are both visible.
+  EXPECT_TRUE(a.is_visible());
+  EXPECT_TRUE(b.is_visible());
+
+  sel.set_transition(TransitionType::NONE, 0);
+  EXPECT_FALSE(a.is_visible());
+
+  // Re-entrant self-reselect where target's visibility update calls go_to(0)
+  // must not fire stale on_change(1, 1).
+  class RedirectOnShow : public MockElement {
+   public:
+    using MockElement::MockElement;
+    SelectElement* target_sel = nullptr;
+    void on_show() override {
+      MockElement::on_show();
+      if (target_sel != nullptr) {
+        target_sel->go_to(0);
+      }
+    }
+  };
+  SequenceElement sel2(nullptr, nullptr);
+  MockElement x(nullptr, &sel2);
+  RedirectOnShow y(nullptr, &sel2);
+  y.target_sel = &sel2;
+  sel2.add_element(&x);
+  sel2.add_element(&y);
+  std::vector<std::pair<int, int>> c2;
+  sel2.add_on_change_callback(
+      [&](SelectElement*, int from, int to) { c2.emplace_back(from, to); });
+  sel2.update_visibility(true);
+  sel2.go_to(1);
+  c2.clear();
+  sel2.go_to(1);  // Self-reselect -> y.on_show() redirects to 0.
+  ASSERT_TRUE(c2.size() == size_t(1));
+  EXPECT_EQ(c2[0].first, 1);
+  EXPECT_EQ(c2[0].second, 0);
+}
+
 }  // namespace esphome::elements::test

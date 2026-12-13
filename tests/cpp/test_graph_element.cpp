@@ -185,4 +185,23 @@ TEST(GraphElementTests, DestroyedBeforeComponentTickDoesNotUseAfterFree) {
   EXPECT_TRUE(true);
 }
 
+TEST(GraphElementTests, ExtremeSpanAndSubPixelBarsDrawCleanly) {
+  GraphElement g(nullptr, nullptr);
+  g.set_style(GraphStyle::BARS);
+  g.set_min(-3e38f);
+  g.set_max(3e38f);
+  g.set_color(Color(255, 255, 0));
+  g.set_max_samples(4);
+  g.push_sample(3e38f);
+
+  TestCanvas c_sub(8, 8);
+  g.draw(c_sub.canvas, Rect<float>{0.0f, 2.0f, 8.0f, 0.5f}, make_ctx(0));
+  EXPECT_GT(c_sub.pixel_count_in(Rect<int>{0, 2, 8, 1}), 0);
+  EXPECT_EQ(c_sub.pixel_count_in(Rect<int>{0, 0, 8, 2}), 0);
+
+  TestCanvas c_full(8, 8);
+  g.draw(c_full.canvas, Rect<float>{0.0f, 0.0f, 8.0f, 8.0f}, make_ctx(0));
+  EXPECT_EQ(c_full.get_pixel(6, 1), Color(255, 255, 0));
+}
+
 }  // namespace esphome::elements::test

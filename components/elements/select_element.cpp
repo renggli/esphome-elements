@@ -17,6 +17,14 @@ void SelectElement::set_transition(TransitionType type, uint32_t duration_ms,
                                    TransitionEasing easing,
                                    bool reverse_on_prev) {
   auto guard = lock_component_();
+  if (transition_ != nullptr && !in_transition_draw_) {
+    const int old_from = transition_->get_from_index();
+    transition_->cancel();
+    if (old_from >= 0 && old_from < static_cast<int>(elements_.size()) &&
+        old_from != index_) {
+      elements_[old_from]->update_visibility(false);
+    }
+  }
   if (type == TransitionType::NONE) {
     transition_.reset();
     return;
@@ -112,6 +120,11 @@ void SelectElement::draw(Canvas& canvas, const Rect<float>& bounds,
           TransitionDrawGuard draw_guard(in_transition_draw_);
           active_tr->draw(elements_[from_index], elements_[index_], canvas,
                           bounds, ctx);
+        }
+        if (transition_ != active_tr && from_index != index_ &&
+            (transition_ == nullptr || !transition_->is_active() ||
+             transition_->get_from_index() != from_index)) {
+          elements_[from_index]->update_visibility(false);
         }
         if (!ctx.read_only && pending_child_complete_ && this->visible_ &&
             auto_advance_) {
@@ -211,7 +224,9 @@ void SelectElement::go_to(int index, std::optional<TransitionType> transition) {
     }
     if (selection_epoch_ == epoch && index_ == target_index) {
       target->update_visibility(this->visible_);
-      on_change(target_index, target_index);
+      if (selection_epoch_ == epoch && index_ == target_index) {
+        on_change(target_index, target_index);
+      }
     }
   }
 }

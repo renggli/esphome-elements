@@ -401,4 +401,27 @@ TEST(WeatherElement, AnimationAdvancesPastHalfRangeRollover) {
   EXPECT_GT(diffs, 0);
 }
 
+TEST(WeatherElement, CachesDynamicConditionPerFrame) {
+  int eval_calls = 0;
+  int night_calls = 0;
+  WeatherElement weather(nullptr, nullptr);
+  weather.set_condition_fn([&]() -> std::string {
+    ++eval_calls;
+    return "rainy";
+  });
+  weather.set_night_fn([&]() -> bool {
+    ++night_calls;
+    return false;
+  });
+  weather.update_visibility(true);
+
+  TestCanvas c(16, 16);
+  const Rect<float> bounds{0, 0, 16, 16};
+  weather.update_state(make_ctx(500));
+  weather.draw(c, bounds, make_ctx(500));
+  weather.draw(c, bounds, make_ctx(500));
+  EXPECT_EQ(eval_calls, 1);
+  EXPECT_EQ(night_calls, 1);
+}
+
 }  // namespace esphome::elements::test

@@ -50,6 +50,12 @@ void BarElement::on_show() {
   Element::on_show();
 }
 
+void BarElement::on_hide() {
+  has_cached_frame_ = false;
+  value_binding_.reset_smoothing();
+  Element::on_hide();
+}
+
 void BarElement::update_state(const FrameContext& ctx) {
   if (ctx.read_only) return;
   Element::update_state(ctx);
@@ -97,7 +103,7 @@ void BarElement::draw(Canvas& canvas, const Rect<float>& bounds,
     return;
   }
 
-  const float t = std::clamp((val - min_) / (max_ - min_), 0.0f, 1.0f);
+  const float t = normalize_unit_range(val, min_, max_);
   const bool has_fill = fill_.has_value();
   const bool has_bg = background_.has_value();
   const bool has_tip = tip_color_.has_value() && tip_width_ > 0.0f;

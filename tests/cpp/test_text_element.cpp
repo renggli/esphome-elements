@@ -854,4 +854,25 @@ TEST(TextElementTests, UpdateStateRespectsReadOnly) {
   EXPECT_GT(c_rw.pixel_count_in(Rect<int>{20, 0, 20, 10}), 0);
 }
 
+TEST(TextElementTests, BounceZeroTravelZeroPauseCompletes) {
+  MockFont font;
+  TextElement txt(nullptr, nullptr);
+  txt.set_font(&font);
+  txt.set_text("HI");
+  txt.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+  txt.set_scroll_style(ScrollStyle::BOUNCE);
+  txt.set_scroll_speed(10.0f);
+  txt.set_scroll_pause(0);
+  int completed = 0;
+  txt.add_on_complete_callback([&](Element*) { ++completed; });
+  txt.update_visibility(true);
+  EXPECT_TRUE(txt.can_complete());
+
+  const Rect<float> bounds{0.0f, 0.0f, 32.0f, 16.0f};
+  TestCanvas c0(32, 16), c1(32, 16);
+  txt.draw(c0, bounds, make_ctx(0));
+  txt.draw(c1, bounds, make_ctx(100));
+  EXPECT_EQ(completed, 1);
+}
+
 }  // namespace esphome::elements::test

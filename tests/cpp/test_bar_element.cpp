@@ -220,4 +220,54 @@ TEST(BarElement, SmoothingAndColorMap) {
   EXPECT_NEAR(bar.value_binding()->current_smoothed(), 100.0f, 1e-4f);
 }
 
+TEST(BarElementTests, SetValueClearsFrameCacheAndExtremeSpanAvoidsInf) {
+  BarElement bar(nullptr, nullptr);
+  bar.set_min(0.0f);
+  bar.set_max(100.0f);
+  bar.value_binding()->set_smoothing({.mode = SmoothingMode::LINEAR,
+                                      .duration_s = 1.0f,
+                                      .snap_on_show = false});
+  bar.set_fill_color(Color(255, 0, 0));
+  bar.set_value(0.0f);
+  bar.update_visibility(true);
+
+  TestCanvas c0(10, 2);
+  bar.update_state(make_ctx(100, 0.0f));
+  bar.set_value(100.0f);  // Must invalidate cached_value_ == 0 at frame 100.
+  bar.draw(c0, Rect<float>{0, 0, 10, 2}, make_ctx(100, 0.0f));
+  EXPECT_EQ(c0.get_pixel(9, 0), Color(255, 0, 0));
+
+  // Extreme span max - min > FLT_MAX must not produce NaN or UB in segments.
+  BarElement wide(nullptr, nullptr);
+  wide.set_min(-3e38f);
+  wide.set_max(3e38f);
+  wide.set_value(3e38f);
+  wide.set_segments(4);
+  wide.set_fill_color(Color(0, 255, 0));
+  wide.update_visibility(true);
+  TestCanvas cw(8, 2);
+  wide.draw(cw, Rect<float>{0, 0, 8, 2}, make_ctx(0));
+  EXPECT_EQ(cw.get_pixel(7, 0), Color(0, 255, 0));
+
+  bar.on_hide();
+
+  float s_val = 100.0f;
+  BarElement hide_bar(nullptr, nullptr);
+  hide_bar.set_min(0.0f);
+  hide_bar.set_max(100.0f);
+  hide_bar.set_fill_color(Color::WHITE);
+  hide_bar.value_binding()->set_smoothing({.mode = SmoothingMode::LINEAR,
+                                           .duration_s = 1.0f,
+                                           .snap_on_show = false});
+  hide_bar.set_lambda([&](BarElement&) { return s_val; });
+  hide_bar.update_visibility(true);
+  hide_bar.update_state(make_ctx(1000, 1.0f));
+  EXPECT_NEAR(hide_bar.value_binding()->current_smoothed(), 100.0f, 1e-4f);
+  s_val = 20.0f;
+  hide_bar.on_hide();
+  TestCanvas ch(10, 2);
+  hide_bar.draw(ch, Rect<float>{0, 0, 10, 2}, make_ctx(1000, 0.0f, true));
+  EXPECT_EQ(ch.get_pixel(5, 0), Color::BLACK);
+}
+
 }  // namespace esphome::elements::test

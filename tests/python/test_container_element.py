@@ -170,3 +170,50 @@ class ContainerElementTests(unittest.TestCase):
                     "elements": [{"type": "custom", "id": "x", "width": 0}],
                 }
             )
+
+    def test_overlay_preserves_anchor_and_align_for_self_anchored_children(self):
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "overlay",
+                "id": "ov_text",
+                "elements": [
+                    {
+                        "type": "text",
+                        "id": "t_top",
+                        "font": "stroke",
+                        "text": "TOP",
+                        "anchor": {"fraction": {"x": 0.5, "y": 0.0}},
+                        "align": "BASELINE_CENTER",
+                    },
+                    {
+                        "type": "text",
+                        "id": "t_boxed",
+                        "font": "stroke",
+                        "text": "BOX",
+                        "width": 12,
+                        "height": 8,
+                        "anchor": "TOP_RIGHT",
+                    },
+                    {
+                        "type": "rectangle",
+                        "id": "r_placed",
+                        "anchor": "CENTER",
+                    },
+                ],
+            }
+        )
+        items = cfg["elements"]
+        self.assertFalse(items[0]["has_placement"])
+        self.assertEqual(items[0]["element"]["anchor"]["fraction"]["y"], 0.0)
+        self.assertEqual(str(items[0]["element"]["align"]), "BASELINE_CENTER")
+        self.assertTrue(items[1]["has_placement"])
+        self.assertEqual(items[1]["width"], 12)
+        self.assertTrue(items[2]["has_placement"])
+
+        comp = cg.MockObj("comp", "->")
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
+        )
+        self.assertIn("t_top->set_align(elements::Align::BASELINE_CENTER)", cpp)
+        self.assertIn("ov_text->add_element(t_top)", cpp)
+        self.assertNotIn("OverlayItem{t_top", cpp)

@@ -1,6 +1,6 @@
 import esphome.config_validation as cv
 import esphome.codegen as cg
-from esphome.const import CONF_ID
+from esphome.const import CONF_ID, CONF_TYPE
 
 from . import element, element_registry, geometry, shared
 
@@ -135,14 +135,20 @@ def _validate_overlay_child(value):
     alpha = child.pop(CONF_ALPHA, 1.0)
     width = child.pop(CONF_WIDTH, None)
     height = child.pop(CONF_HEIGHT, None)
-    anchor_raw = child.pop(CONF_ANCHOR, None)
-    align_raw = child.pop(CONF_ALIGN, None)
     offset_raw = child.pop(CONF_OFFSET, None)
+    child_type = str(child.get(CONF_TYPE, "")).lower()
+    has_box = (
+        any(x is not None for x in (width, height, offset_raw))
+        or isinstance(child.get(CONF_ANCHOR), str)
+    )
+    use_overlay_placement = has_box or child_type not in ("text", "image", "icon")
+    anchor_raw = child.pop(CONF_ANCHOR, None) if use_overlay_placement else None
+    align_raw = child.pop(CONF_ALIGN, None) if use_overlay_placement else None
 
     blend_mode = cv.enum(BLEND_MODE, upper=True, space="_")(blend_mode)
     alpha = cv.float_range(min=0.0, max=1.0)(alpha)
 
-    has_placement = any(
+    has_placement = use_overlay_placement and any(
         x is not None for x in (width, height, anchor_raw, align_raw, offset_raw)
     )
     if width is not None:

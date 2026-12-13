@@ -62,6 +62,8 @@ class WeatherElement : public Element {
 
   const char* get_type_name() const override { return "weather"; }
 
+  using Element::set_condition;
+
   void set_condition(WeatherCondition condition) {
     with_lock_([&] {
       condition_binding_.set_static("");

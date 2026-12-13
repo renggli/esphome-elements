@@ -367,4 +367,17 @@ TEST(WeatherElement, Iso8601UtcAndSunScheduleNightCalculation) {
   EXPECT_FALSE(is_weather_night_at(now_day, 0, sunset, 0, false));
 }
 
+TEST(WeatherElement, WhenConditionOverloadNotHidden) {
+  WeatherElement weather(nullptr, nullptr);
+  weather.set_condition(WeatherCondition::SUNNY);
+  EXPECT_TRUE(weather.is_active());
+
+  bool allow = false;
+  weather.set_condition([&](Element&) { return allow; });
+  EXPECT_FALSE(weather.is_active());
+
+  allow = true;
+  EXPECT_TRUE(weather.is_active());
+}
+
 }  // namespace esphome::elements::test

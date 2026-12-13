@@ -280,7 +280,8 @@ elements:
         - type: vertical
           elements:
             - type: text
-              text_sensor: hardware_fault_header
+              text:
+                text_sensor: hardware_fault_header
               font: font_roboto_sdf
               font_size: 9
               color: red_500
@@ -289,7 +290,8 @@ elements:
               scroll_edge_fade: 2.0
               scroll_overflow_only: true
             - type: text
-              text_sensor: hardware_faults
+              text:
+                text_sensor: hardware_faults
               font: font_roboto_sdf
               font_size: 9
               color: orange_400
@@ -331,7 +333,8 @@ elements:
                               source: weather_warning_level
                             border_width: 0
                           - type: text
-                            text_sensor: weather_warning_header
+                            text:
+                              text_sensor: weather_warning_header
                             flex: 1
                             font: font_roboto_condensed_sdf
                             font_size: 9
@@ -345,7 +348,8 @@ elements:
                             scroll_edge_fade: 2.0
                             scroll_overflow_only: true
                   - type: text
-                    text_sensor: weather_warning
+                    text:
+                      text_sensor: weather_warning
                     flex: 1
                     font: font_roboto_condensed_sdf
                     font_size: 10.5
@@ -408,14 +412,15 @@ elements:
                               font_size: 10
                               weight: 0.08
                               color: white
-                              lambda: |-
-                                auto t = id(current_time).now();
-                                if (!t.is_valid()) return "";
-                                std::string day = t.strftime("%a");
-                                for (char& c : day) {
-                                  if (c >= 'a' && c <= 'z') c -= 32;
-                                }
-                                return str_snprintf("%s %d", 16, day.c_str(), t.day_of_month);
+                              text:
+                                lambda: |-
+                                  auto t = id(current_time).now();
+                                  if (!t.is_valid()) return "";
+                                  std::string day = t.strftime("%a");
+                                  for (char& c : day) {
+                                    if (c >= 'a' && c <= 'z') c -= 32;
+                                  }
+                                  return str_snprintf("%s %d", 16, day.c_str(), t.day_of_month);
                           - type: timeout
                             duration: 2500ms
                             element:
@@ -424,22 +429,24 @@ elements:
                               font_size: 10
                               weight: 0.08
                               color: white
-                              lambda: |-
-                                auto t = id(current_time).now();
-                                if (!t.is_valid()) return "";
-                                std::string mon = t.strftime("%b");
-                                for (char& c : mon) {
-                                  if (c >= 'a' && c <= 'z') c -= 32;
-                                }
-                                return str_snprintf("%s %02d", 16, mon.c_str(), t.year % 100);
+                              text:
+                                lambda: |-
+                                  auto t = id(current_time).now();
+                                  if (!t.is_valid()) return "";
+                                  std::string mon = t.strftime("%b");
+                                  for (char& c : mon) {
+                                    if (c >= 'a' && c <= 'z') c -= 32;
+                                  }
+                                  return str_snprintf("%s %02d", 16, mon.c_str(), t.year % 100);
                   - type: text
                     flex: 1
                     font: font_roboto_condensed_sdf
                     font_size: 13
                     color: "#00e5ff"
-                    lambda: |-
-                      auto t = id(current_time).now();
-                      return t.is_valid() ? t.strftime("%H:%M") : "";
+                    text:
+                      lambda: |-
+                        auto t = id(current_time).now();
+                        return t.is_valid() ? t.strftime("%H:%M") : "";
                   - type: bar
                     flex_basis: 2
                     min: 0
@@ -567,10 +574,11 @@ elements:
                         font_size: 8.5
                         weight: 0.08
                         color: white
-                        lambda: |-
-                          auto t = id(current_time).now();
-                          if (!t.is_valid()) return "CAL";
-                          return str_snprintf("CAL %d", 12, t.day_of_month);
+                        text:
+                          lambda: |-
+                            auto t = id(current_time).now();
+                            if (!t.is_valid()) return "CAL";
+                            return str_snprintf("CAL %d", 12, t.day_of_month);
                   - type: rectangle
                     flex_basis: 1
                     fill: red_400
@@ -594,7 +602,8 @@ elements:
                               color: red_400
                               text: "•"
                             - type: text
-                              text_sensor: calendar_current_event
+                              text:
+                                text_sensor: calendar_current_event
                               flex: 1
                               font: font_roboto_condensed_sdf
                               font_size: 9.5
@@ -617,7 +626,8 @@ elements:
                               color: blue_gray_300
                               text: ">"
                             - type: text
-                              text_sensor: calendar_upcoming_event
+                              text:
+                                text_sensor: calendar_upcoming_event
                               flex: 1
                               font: font_roboto_condensed_sdf
                               font_size: 9.5
@@ -676,7 +686,8 @@ elements:
                                 fill: cyan_400
                                 border_width: 0
                               - type: text
-                                text_sensor: dishwasher_status
+                                text:
+                                  text_sensor: dishwasher_status
                                 flex: 1
                                 font: font_roboto_condensed_sdf
                                 font_size: 9.5
@@ -697,7 +708,8 @@ elements:
                                 fill: blue_400
                                 border_width: 0
                               - type: text
-                                text_sensor: dishwasher_notification
+                                text:
+                                  text_sensor: dishwasher_notification
                                 flex: 1
                                 font: font_roboto_condensed_sdf
                                 font_size: 9.5
@@ -732,7 +744,8 @@ elements:
                             size: 8
                             color: amber_300
                           - type: text
-                            text_sensor: flight_current_flight_number
+                            text:
+                              text_sensor: flight_current_flight_number
                             flex: 1
                             font: font_roboto_condensed_sdf
                             font_size: 8.5
@@ -746,7 +759,8 @@ elements:
                     active_mode: any
                     elements:
                       - type: text
-                        text_sensor: flight_current_origin
+                        text:
+                          text_sensor: flight_current_origin
                         flex: 1
                         font: font_roboto_condensed_sdf
                         font_size: 7
@@ -764,7 +778,8 @@ elements:
                             - text_sensor: flight_current_destination
                               non_empty: true
                       - type: text
-                        text_sensor: flight_current_destination
+                        text:
+                          text_sensor: flight_current_destination
                         flex: 1
                         font: font_roboto_condensed_sdf
                         font_size: 7
@@ -777,7 +792,8 @@ elements:
                         fill: "#0f1722"
                         border_width: 0
                       - type: text
-                        text_sensor: flight_current_aircraft_code
+                        text:
+                          text_sensor: flight_current_aircraft_code
                         font: stroke
                         font_size: 6.5
                         color: blue_gray_200
@@ -809,8 +825,9 @@ elements:
                             size: 8
                             color: green_a400
                           - type: text
-                            sensor: outside_temperature
-                            format: "%.1f°"
+                            text:
+                              sensor: outside_temperature
+                              format: "%.1f°"
                             color:
                               color_map: temp_color_map
                             flex: 1
@@ -836,8 +853,9 @@ elements:
                             size: 8
                             color: light_blue_300
                           - type: text
-                            sensor: inside_temperature
-                            format: "%.1f°"
+                            text:
+                              sensor: inside_temperature
+                              format: "%.1f°"
                             color:
                               color_map: temp_color_map
                             flex: 1
@@ -857,7 +875,8 @@ elements:
                 type: vertical
                 elements:
                   - type: text
-                    text_sensor: air_quality_label
+                    text:
+                      text_sensor: air_quality_label
                     font: font_roboto_sdf
                     font_size: 9
                     color:
@@ -867,7 +886,8 @@ elements:
                     scroll_edge_fade: 2.0
                     scroll_overflow_only: true
                   - type: text
-                    text_sensor: air_quality_value
+                    text:
+                      text_sensor: air_quality_value
                     font: font_roboto_sdf
                     font_size: 11
                     color: white
@@ -897,7 +917,8 @@ elements:
                             size: 8
                             color: "#eeff41"
                           - type: text
-                            text_sensor: pollen_type
+                            text:
+                              text_sensor: pollen_type
                             flex: 1
                             font: font_roboto_condensed_sdf
                             font_size: 9
@@ -908,7 +929,8 @@ elements:
                             scroll_edge_fade: 2.0
                             scroll_overflow_only: true
                   - type: text
-                    text_sensor: pollen_value
+                    text:
+                      text_sensor: pollen_value
                     flex: 1
                     font: font_roboto_condensed_sdf
                     font_size: 11.5

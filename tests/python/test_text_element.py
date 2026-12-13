@@ -121,7 +121,7 @@ class TextElementTests(unittest.TestCase):
                 "type": "text",
                 "id": "dt1",
                 "font": str(f_id),
-                "lambda": Lambda('return "42";'),
+                "text": Lambda('return "42";'),
             }
         )
         _, dyn_cpp, _ = test_helpers.run_to_code(
@@ -131,7 +131,7 @@ class TextElementTests(unittest.TestCase):
         self.assertIn("elements::TextElement & element", dyn_cpp)
         self.assertIn('return "42";', dyn_cpp)
 
-        # Text without 'text' or 'lambda' is valid for runtime set_text(...) calls.
+        # Text without 'text' is valid for runtime set_text(...) calls.
         test_helpers.reset_core()
         f_id = test_helpers.register_var("f_small", font.Font)
         empty_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
@@ -143,17 +143,14 @@ class TextElementTests(unittest.TestCase):
         self.assertNotIn("set_text", empty_cpp)
         self.assertNotIn("set_lambda", empty_cpp)
 
-        # Specifying both 'text' and 'lambda' is rejected.
-        with self.assertRaises(cv.Invalid):
-            element_registry.TYPED_ELEMENT_SCHEMA(
-                {
-                    "type": "text",
-                    "id": "t_both",
-                    "font": str(f_id),
-                    "text": "Hi",
-                    "lambda": Lambda('return "42";'),
-                }
-            )
+        # Removed flat source keys and removed legacy element types are rejected.
+        for bad_flat in (
+            {"type": "text", "id": "old_lam", "font": str(f_id), "lambda": Lambda('return "42";')},
+            {"type": "text", "id": "old_s", "font": str(f_id), "sensor": "temp_s"},
+            {"type": "text", "id": "old_ts", "font": str(f_id), "text_sensor": "msg_ts"},
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(bad_flat)
 
         # Legacy removed element types are rejected.
         for legacy_type in ("static_text", "dynamic_text", "time_text"):
@@ -228,9 +225,11 @@ class TextElementTests(unittest.TestCase):
             {"glow_radius": -1.0},
             {"glow_alpha": 1.5},
             {"color_scheme": {"type": "rainbow"}},
-            {"sensor": "temp_s", "format": "%d"},
-            {"sensor": "temp_s", "format": "%s"},
-            {"sensor": "temp_s", "format": "%.1f %.2f"},
+            {"format": "%d"},
+            {"fallback": "--"},
+            {"text": {"sensor": "temp_s", "format": "%d"}},
+            {"text": {"sensor": "temp_s", "format": "%s"}},
+            {"text": {"sensor": "temp_s", "format": "%.1f %.2f"}},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(
@@ -256,8 +255,7 @@ class TextElementTests(unittest.TestCase):
                 "type": "text",
                 "id": "t_sens",
                 "font": "stroke",
-                "sensor": str(s_id),
-                "format": "%.1f°",
+                "text": {"sensor": str(s_id), "format": "%.1f°"},
                 "color": {"color_map": str(cmap_id)},
             }
         )
@@ -277,7 +275,7 @@ class TextElementTests(unittest.TestCase):
                 "type": "text",
                 "id": "t_ts",
                 "font": "stroke",
-                "text_sensor": str(ts_id),
+                "text": {"text_sensor": str(ts_id)},
                 "color": {"color_map": str(cmap_id)},
             }
         )
@@ -287,20 +285,14 @@ class TextElementTests(unittest.TestCase):
         self.assertIn("t_ts->set_text_fn(", cpp_ts)
         self.assertIn("t_ts->color_binding()->set_map(msg_map)", cpp_ts)
 
-        with self.assertRaises(cv.Invalid):
-            element_registry.TYPED_ELEMENT_SCHEMA(
-                {"type": "text", "id": "bad_fmt", "font": "stroke", "format": "%.0f"}
-            )
-        with self.assertRaises(cv.Invalid):
-            element_registry.TYPED_ELEMENT_SCHEMA(
-                {
-                    "type": "text",
-                    "id": "bad_both",
-                    "font": "stroke",
-                    "sensor": str(s_id),
-                    "text_sensor": str(ts_id),
-                }
-            )
+        for bad_text in (
+            {"format": "%.0f"},
+            {"sensor": str(s_id), "text_sensor": str(ts_id)},
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(
+                    {"type": "text", "id": "bad_tb", "font": "stroke", "text": bad_text}
+                )
 
     def test_multiline_and_scroll_style_options_to_code(self):
         comp = cg.MockObj("comp", "->")
@@ -382,14 +374,13 @@ class TextElementTests(unittest.TestCase):
         cfg_top_fb = element_registry.TYPED_ELEMENT_SCHEMA(
             {
                 "type": "text",
-                "id": "t_top_fb",
+                "id": "t_ts_fb",
                 "font": "stroke",
-                "text_sensor": str(ts_id),
-                "fallback": "WAIT",
+                "text": {"text_sensor": str(ts_id), "fallback": "WAIT"},
             }
         )
         _, cpp_top_fb, _ = test_helpers.run_to_code(
             element_registry.typed_element_to_code(cfg_top_fb, comp, parent)
         )
-        self.assertIn("t_top_fb->set_text_fn(", cpp_top_fb)
+        self.assertIn("t_ts_fb->set_text_fn(", cpp_top_fb)
         self.assertIn("WAIT", cpp_top_fb)

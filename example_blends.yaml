@@ -130,17 +130,18 @@ elements:
                 outline_color: "#000000"
                 outline_width: 0.6
                 color: "#ffffff"
-                lambda: |-
-                  uint32_t elapsed = (millis() - id(blend_start_ms)) % 10000;
-                  float alpha = 0.0f;
-                  if (elapsed < 1000) {
-                    alpha = 0.0f;
-                  } else if (elapsed < 4000) {
-                    alpha = (elapsed - 1000) / 3000.0f;
-                  } else if (elapsed < 6000) {
-                    alpha = 1.0f;
-                  } else if (elapsed < 9000) {
-                    alpha = 1.0f - (elapsed - 6000) / 3000.0f;
-                  }
-                  id(blend_stage).set_alpha(1, alpha);
-                  return str_snprintf("%.0f%%", 8, alpha * 100.0f);
+                text:
+                  lambda: |-
+                    uint32_t elapsed = (millis() - id(blend_start_ms)) % 10000;
+                    float alpha = 0.0f;
+                    if (elapsed < 1000) {
+                      alpha = 0.0f;
+                    } else if (elapsed < 4000) {
+                      alpha = (elapsed - 1000) / 3000.0f;
+                    } else if (elapsed < 6000) {
+                      alpha = 1.0f;
+                    } else if (elapsed < 9000) {
+                      alpha = 1.0f - (elapsed - 6000) / 3000.0f;
+                    }
+                    id(blend_stage).set_alpha(1, alpha);
+                    return str_snprintf("%.0f%%", 8, alpha * 100.0f);

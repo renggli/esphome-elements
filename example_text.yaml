@@ -110,9 +110,10 @@ elements:
                     font: font_roboto_sdf
                     font_size: 11
                     color: "#00e5ff"
-                    lambda: |-
-                      auto t = id(current_time).now();
-                      return t.is_valid() ? t.strftime("%H:%M") : "";
+                    text:
+                      lambda: |-
+                        auto t = id(current_time).now();
+                        return t.is_valid() ? t.strftime("%H:%M") : "";
 
         # 2. Roboto Mono tabular digits (clock lambda + uptime lambda)
         - type: timeout
@@ -125,16 +126,18 @@ elements:
                 font: font_roboto_mono_sdf
                 font_size: 9
                 color: "#69f0ae"
-                lambda: |-
-                  auto t = id(current_time).now();
-                  return t.is_valid() ? t.strftime("%H:%M") : "";
+                text:
+                  lambda: |-
+                    auto t = id(current_time).now();
+                    return t.is_valid() ? t.strftime("%H:%M") : "";
               - type: text
                 font: font_roboto_mono_sdf
                 font_size: 9
                 color: "#90caf9"
-                lambda: |-
-                  unsigned long secs = millis() / 1000;
-                  return str_snprintf("%02lu:%02lu", 12, (secs / 60) % 100, secs % 60);
+                text:
+                  lambda: |-
+                    unsigned long secs = millis() / 1000;
+                    return str_snprintf("%02lu:%02lu", 12, (secs / 60) % 100, secs % 60);
 
         # 3. Roboto Condensed (GF_Latin_Core high density at 32x32)
         - type: timeout

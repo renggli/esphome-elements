@@ -1,6 +1,5 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import sensor, text_sensor
 from esphome.const import CONF_ID
 
 from . import binding, color, element, element_registry, geometry, rectangle_element, shared
@@ -11,14 +10,11 @@ CONF_BACKGROUND_COLOR = "background_color"
 CONF_COLOR = "color"
 CONF_COLOR_DIRECTION = "color_direction"
 CONF_ELLIPSIS = "ellipsis"
-CONF_FALLBACK = "fallback"
 CONF_FONT = "font"
 CONF_FONT_SIZE = "font_size"
-CONF_FORMAT = "format"
 CONF_GLOW_ALPHA = "glow_alpha"
 CONF_GLOW_COLOR = "glow_color"
 CONF_GLOW_RADIUS = "glow_radius"
-CONF_LAMBDA = "lambda"
 CONF_LETTER_SPACING = "letter_spacing"
 CONF_LINE_SPACING = "line_spacing"
 CONF_MAX_LINES = "max_lines"
@@ -32,9 +28,7 @@ CONF_SCROLL_OVERFLOW_PAUSE = "scroll_overflow_pause"
 CONF_SCROLL_PAUSE = "scroll_pause"
 CONF_SCROLL_SPEED = "scroll_speed"
 CONF_SCROLL_STYLE = "scroll_style"
-CONF_SENSOR = "sensor"
 CONF_TEXT = "text"
-CONF_TEXT_SENSOR = "text_sensor"
 CONF_WEIGHT = "weight"
 CONF_WRAP = "wrap"
 
@@ -75,39 +69,11 @@ WRAP_MODE = {
 TextElement = shared.elements_ns.class_("TextElement", element.Element)
 TextElementRef = TextElement.operator("ref")
 
-
-def _validate_text(config):
-    sources = [
-        k for k in (CONF_TEXT, CONF_LAMBDA, CONF_SENSOR, CONF_TEXT_SENSOR) if k in config
-    ]
-    if len(sources) > 1:
-        raise cv.Invalid(
-            f"At most one of '{CONF_TEXT}', '{CONF_LAMBDA}', '{CONF_SENSOR}', or '{CONF_TEXT_SENSOR}' may be specified"
-        )
-    if CONF_FORMAT in config and CONF_SENSOR not in config:
-        raise cv.Invalid(f"'{CONF_FORMAT}' requires '{CONF_SENSOR}'")
-    if (
-        CONF_FALLBACK in config
-        and CONF_SENSOR not in config
-        and CONF_TEXT_SENSOR not in config
-    ):
-        raise cv.Invalid(
-            f"'{CONF_FALLBACK}' requires '{CONF_SENSOR}' or '{CONF_TEXT_SENSOR}'"
-        )
-    return config
-
-
-TEXT_ELEMENT_SCHEMA = cv.All(
-    element.ELEMENT_SCHEMA.extend(
-        {
-            cv.GenerateID(CONF_ID): cv.declare_id(TextElement),
-            cv.Required(CONF_FONT): validate_font_ref,
-            cv.Optional(CONF_TEXT): binding.TEXT_BINDING_SCHEMA,
-            cv.Optional(CONF_LAMBDA): cv.returning_lambda,
-            cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
-            cv.Optional(CONF_FORMAT): binding.validate_float_format,
-            cv.Optional(CONF_TEXT_SENSOR): cv.use_id(text_sensor.TextSensor),
-            cv.Optional(CONF_FALLBACK): cv.string,
+TEXT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
+    {
+        cv.GenerateID(CONF_ID): cv.declare_id(TextElement),
+        cv.Required(CONF_FONT): validate_font_ref,
+        cv.Optional(CONF_TEXT): binding.TEXT_BINDING_SCHEMA,
             cv.Optional(CONF_COLOR, default="#ffffff"): binding.color_binding_schema(),
             cv.Optional(CONF_COLOR_DIRECTION, default="HORIZONTAL"): cv.enum(
                 rectangle_element.GRADIENT_DIRECTION, upper=True, space="_"
@@ -145,9 +111,7 @@ TEXT_ELEMENT_SCHEMA = cv.All(
             cv.Optional(
                 CONF_SCROLL_OVERFLOW_PAUSE
             ): cv.positive_time_period_milliseconds,
-        }
-    ),
-    _validate_text,
+    }
 )
 
 
@@ -165,19 +129,6 @@ async def text_element_to_code(config, component, parent):
     if CONF_TEXT in config:
         await binding.apply_text_binding(
             config[CONF_TEXT],
-            var.set_text,
-            var.set_text_fn,
-            set_float_source_fn=var.set_color_float_source,
-            set_lambda_fn=var.set_lambda,
-            lambda_args=[(TextElementRef, "element")],
-        )
-    elif CONF_LAMBDA in config or CONF_SENSOR in config or CONF_TEXT_SENSOR in config:
-        text_cfg = {}
-        for key in (CONF_LAMBDA, CONF_SENSOR, CONF_FORMAT, CONF_TEXT_SENSOR, CONF_FALLBACK):
-            if key in config:
-                text_cfg[key] = config[key]
-        await binding.apply_text_binding(
-            text_cfg,
             var.set_text,
             var.set_text_fn,
             set_float_source_fn=var.set_color_float_source,

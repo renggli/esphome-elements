@@ -1203,4 +1203,25 @@ TEST(SelectElementTests, ReentrantCallbacksDuringTransitionDrawSafe) {
   }
 }
 
+TEST(SelectElementTests, HideClearsAllChildrenWhenOnHideMutatesSelection) {
+  SequenceElement seq(nullptr, nullptr);
+  MockElement a(nullptr, &seq), b(nullptr, &seq);
+  seq.add_element(&a);
+  seq.add_element(&b);
+  seq.set_transition(TransitionType::FADE, 200, TransitionEasing::LINEAR, true);
+
+  esphome::test::g_mock_millis = 0;
+  seq.update_state(make_ctx(0));
+  seq.update_visibility(true);
+  seq.next();
+  EXPECT_TRUE(a.is_visible());
+  EXPECT_TRUE(b.is_visible());
+
+  a.add_on_hide_callback([&](Element*) { seq.go_to(0); });
+  seq.update_visibility(false);
+  EXPECT_FALSE(seq.is_visible());
+  EXPECT_FALSE(a.is_visible());
+  EXPECT_FALSE(b.is_visible());
+}
+
 }  // namespace esphome::elements::test

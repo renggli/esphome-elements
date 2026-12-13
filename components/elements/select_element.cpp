@@ -74,7 +74,7 @@ void SelectElement::update_visibility(bool now_visible) {
   for (int i = 0; i < (int)elements_.size(); i++) {
     elements_[i]->update_visibility(this->visible_ &&
                                     (i == index_ || i == from_index));
-    if (selection_epoch_ != epoch) {
+    if (this->visible_ && selection_epoch_ != epoch) {
       break;
     }
   }

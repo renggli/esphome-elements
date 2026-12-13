@@ -1201,4 +1201,58 @@ TEST(LorenzAnimationElement, ExtremeRhoDoesNotDivergeAndHandlesOom) {
   EXPECT_GT(oom_c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 }
 
+TEST(AnimationElement, LargeTimePreservesPrecisionAndTruchetStaysFinite) {
+  static constexpr Color kRamp[] = {{0, 0, 0}, {255, 255, 255}};
+  const ColorScheme scheme(kRamp, 2);
+
+  Color smooth_ramp[64]{};
+  for (int i = 0; i < 64; ++i) {
+    const uint8_t v = static_cast<uint8_t>((i * 255) / 63);
+    smooth_ramp[i] = Color(v, v, v);
+  }
+  const ColorScheme smooth_scheme(smooth_ramp, 64);
+
+  // 1. Truchet at huge time must not overflow float->int casts
+  // (fty/ftx/step_f).
+  TruchetAnimationElement truchet(nullptr, nullptr);
+  truchet.set_color_scheme(&scheme);
+  TestCanvas tc(16, 16);
+  truchet.draw(tc, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f}, 1e12f, make_ctx());
+  EXPECT_GT(tc.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+
+  // 2. Plasma at 2^22 s (~48.5 days) preserves spatial precision & animates.
+  PlasmaAnimationElement plasma(nullptr, nullptr);
+  plasma.set_color_scheme(&smooth_scheme);
+  TestCanvas p0(32, 16), p1(32, 16);
+  const Rect<float> pbounds{0.0f, 0.0f, 32.0f, 16.0f};
+  plasma.draw(p0, pbounds, 4194304.25f, make_ctx());
+  plasma.draw(p1, pbounds, 4194304.375f, make_ctx());
+
+  int diffs = 0;
+  int row_transitions = 0;
+  for (int y = 0; y < 16; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      if (p0.get_pixel(x, y) != p1.get_pixel(x, y)) ++diffs;
+      if (y == 8 && x > 0 && p0.get_pixel(x, y) != p0.get_pixel(x - 1, y)) {
+        ++row_transitions;
+      }
+    }
+  }
+  EXPECT_GT(diffs, 64);
+  EXPECT_GE(row_transitions, 16);
+
+  // 3. Exact integer-cycle uptime matches t = 0 cleanly in Metaballs.
+  MetaballsAnimationElement meta(nullptr, nullptr);
+  meta.set_color_scheme(&scheme);
+  TestCanvas m0(16, 16), m_late(16, 16);
+  meta.draw(m0, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f}, 0.0f, make_ctx());
+  meta.draw(m_late, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f}, 4194304.0f,
+            make_ctx());
+  for (int y = 0; y < 16; ++y) {
+    for (int x = 0; x < 16; ++x) {
+      EXPECT_EQ(m0.get_pixel(x, y), m_late.get_pixel(x, y));
+    }
+  }
+}
+
 }  // namespace esphome::elements::test

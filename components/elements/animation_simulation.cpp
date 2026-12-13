@@ -179,7 +179,7 @@ void StarsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
         float freq = 0.5f + animation_noise(x, y, seed + 1) * 2.0f;
         float phase = animation_noise(x, y, seed + 2) * TWO_PI_F;
         float twinkle =
-            (std::sin(time * freq * TWO_PI_F + phase) + 1.0f) * 0.5f;
+            (std::sin(wrap_cycles_rad(time, freq) + phase) + 1.0f) * 0.5f;
         float val = base_brightness * twinkle;
         row_view.set(vp.ox + x, get_color_(val));
       } else {
@@ -285,8 +285,8 @@ void LorenzAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     sim_accum_ = std::clamp(sim_accum_, 0.0f, kLorenzStep);
   }
   if (point_count_ < 2 || points_.empty()) return;
-  float ax = time * TWO_PI_F * 0.2f;
-  float ay = time * TWO_PI_F * 0.3f;
+  float ax = wrap_cycles_rad(time, 0.2f);
+  float ay = wrap_cycles_rad(time, 0.3f);
   float cx_r = std::cos(ax), sx_r = std::sin(ax);
   float cy_r = std::cos(ay), sy_r = std::sin(ay);
   const float z_center = std::max(1.0f, rho_ - 4.0f);

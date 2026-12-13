@@ -34,6 +34,24 @@ inline float animation_noise(int x, int y, uint32_t seed) {
 
 inline float animation_fract(float v) { return v - std::floor(v); }
 
+/// Wraps a periodic value modulo `period`, returning 0 if non-finite or
+/// invalid.
+inline float wrap_phase(float v, float period = TWO_PI_F) {
+  if (!std::isfinite(v) || !std::isfinite(period) || !(period > 0.0f)) {
+    return 0.0f;
+  }
+  return std::fmod(v, period);
+}
+
+/// Wraps `time * freq` cycles into `[0, 2*pi)` (or `(-2*pi, 2*pi)`), preserving
+/// float precision over long uptimes.
+inline float wrap_cycles_rad(float time, float freq) {
+  if (!std::isfinite(time) || !std::isfinite(freq)) return 0.0f;
+  const float cycles = time * freq;
+  if (!std::isfinite(cycles)) return 0.0f;
+  return std::fmod(cycles, 1.0f) * TWO_PI_F;
+}
+
 /// Pre-clipped viewport helper mapping continuous local `bounds` into valid
 /// surface loop coordinates `[vis.x, vis.x2()) x [vis.y, vis.y2())`.
 struct AnimationViewport {

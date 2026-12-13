@@ -35,7 +35,7 @@ void MetaballsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     blobs = heap_blobs.data();
     dy2 = heap_dy2.data();
   }
-  const float base_phase = time * TWO_PI_F;
+  const float base_phase = wrap_cycles_rad(time, 1.0f);
   for (int i = 0; i < count_; i++) {
     float bx = 0.25f + 0.5f * animation_noise(i, 5, start_time_);
     float by = 0.25f + 0.5f * animation_noise(i, 6, start_time_);
@@ -90,10 +90,10 @@ void PlasmaAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     px = heap_x.data();
   }
 
-  const float phase = time * TWO_PI_F;
-  const float sin_t = std::sin(time * PI_F);
-  const float cos_t = std::cos(time * TWO_PI_F * 0.5f);
-  const float cx_off = 0.5f * std::sin(time * TWO_PI_F * 0.33f);
+  const float phase = wrap_cycles_rad(time, 1.0f);
+  const float sin_t = std::sin(wrap_cycles_rad(time, 0.5f));
+  const float cos_t = std::cos(wrap_cycles_rad(time, 0.5f));
+  const float cx_off = 0.5f * std::sin(wrap_cycles_rad(time, 0.33f));
   const float cy_off = 0.5f * cos_t;
   const float inv_w = 1.0f / static_cast<float>(width);
   const float inv_h = 1.0f / static_cast<float>(height);
@@ -251,7 +251,7 @@ void VoronoiAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     sites = heap_sites.data();
   }
 
-  const float phase_base = time * TWO_PI_F;
+  const float phase_base = wrap_cycles_rad(time, 1.0f);
   for (int i = 0; i < count_; i++) {
     float base_x = animation_noise(i, 0, start_time_);
     float base_y = animation_noise(i, 1, start_time_);
@@ -298,7 +298,8 @@ void InterferenceAnimationElement::draw(Canvas& canvas,
   const int width = vp.width, height = vp.height;
   const int n = std::clamp(count_, 1, 12);
   const float k = 0.55f;
-  const float omega = time * TWO_PI_F * 1.5f;
+  const float omega_even = wrap_cycles_rad(time, 1.5f);
+  const float omega_odd = wrap_cycles_rad(time, 1.5f * 0.7f);
   float cos_a[12];
   float sin_a[12];
   float phase_a[12];
@@ -306,7 +307,7 @@ void InterferenceAnimationElement::draw(Canvas& canvas,
     float angle = static_cast<float>(i) * (TWO_PI_F / static_cast<float>(n));
     cos_a[i] = std::cos(angle);
     sin_a[i] = std::sin(angle);
-    phase_a[i] = (i % 2 == 0) ? -omega : omega * 0.7f;
+    phase_a[i] = (i % 2 == 0) ? -omega_even : omega_odd;
   }
 
   struct TrigPair {
@@ -367,11 +368,11 @@ void JuliaAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty()) return;
   const int width = vp.width, height = vp.height;
-  float off_x = 0.2f * std::sin(time * TWO_PI_F * 0.11f);
-  float off_y = 0.2f * std::cos(time * TWO_PI_F * 0.13f);
-  float zoom = 2.0f + 1.5f * std::sin(time * TWO_PI_F * 0.17f);
-  float cx = -0.4f + 0.6f * std::sin(time * TWO_PI_F * 0.33f);
-  float cy = 0.618f * std::cos(time * TWO_PI_F * 0.41f);
+  float off_x = 0.2f * std::sin(wrap_cycles_rad(time, 0.11f));
+  float off_y = 0.2f * std::cos(wrap_cycles_rad(time, 0.13f));
+  float zoom = 2.0f + 1.5f * std::sin(wrap_cycles_rad(time, 0.17f));
+  float cx = -0.4f + 0.6f * std::sin(wrap_cycles_rad(time, 0.33f));
+  float cy = 0.618f * std::cos(wrap_cycles_rad(time, 0.41f));
 
   float zoom_width_factor = 0.5f * zoom * width;
   float zoom_height_factor = 0.5f * zoom * height;
@@ -626,6 +627,8 @@ void SpectralAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const float inv_h = 1.0f / static_cast<float>(height);
   const float f_width = static_cast<float>(width);
 
+  const float sway_phase_a = wrap_phase(time * 3.0f);
+  const float sway_phase_b = wrap_phase(time * 2.2f);
   for (int y = vp.y0(); y < vp.y1(); ++y) {
     float norm_y = static_cast<float>(y) * inv_h;
     float falloff = std::exp(-static_cast<float>(height - 1 - y) / falloff_len);
@@ -636,8 +639,8 @@ void SpectralAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     for (int w = 0; w < kWisps; ++w) {
       float fw = static_cast<float>(w);
       float base_x = f_width * (0.22f + 0.28f * fw);
-      float sway = 4.5f * std::sin(norm_y * 4.0f - time * 3.0f + fw * 2.1f) +
-                   2.5f * std::cos(norm_y * 7.0f + time * 2.2f + fw * 1.5f);
+      float sway = 4.5f * std::sin(norm_y * 4.0f - sway_phase_a + fw * 2.1f) +
+                   2.5f * std::cos(norm_y * 7.0f + sway_phase_b + fw * 1.5f);
       wisp_x[w] = base_x + sway;
     }
 
@@ -660,17 +663,19 @@ void SpectralAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   const int num_embers = 16;
+  const float ember_base_t = wrap_phase(time * 0.8f, 1.0f);
+  const float sparkle_phase = wrap_phase(time * 12.0f);
   for (int i = 0; i < num_embers; ++i) {
     float fi = (float)i;
     float ember_t =
-        animation_fract(time * 0.8f + fi * (1.0f / (float)num_embers));
+        animation_fract(ember_base_t + fi * (1.0f / (float)num_embers));
     float ey = (1.0f - ember_t) * (float)height;
     float ex = (float)width * (0.15f + 0.7f * animation_noise(i, 1, 100)) +
                3.5f * std::sin(ember_t * 8.0f + fi * 1.7f);
     int px = (int)ex;
     int py = (int)ey;
     if (px >= vp.x0() && px < vp.x1() && py >= vp.y0() && py < vp.y1()) {
-      float sparkle = 0.6f + 0.4f * std::sin(time * 12.0f + fi * 2.0f);
+      float sparkle = 0.6f + 0.4f * std::sin(sparkle_phase + fi * 2.0f);
       canvas.row_unchecked(vp.oy + py).set(vp.ox + px, get_color_(sparkle));
     }
   }

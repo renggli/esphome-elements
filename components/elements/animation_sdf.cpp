@@ -106,8 +106,9 @@ void ShadowsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (vp.empty() || count_ <= 0) return;
   const int width = vp.width, height = vp.height;
 
-  const float lx = 0.74f * std::cos(time * 0.85f);
-  const float ly = 0.70f * std::sin(time * 0.85f);
+  const float light_phase = wrap_phase(time * 0.85f);
+  const float lx = 0.74f * std::cos(light_phase);
+  const float ly = 0.70f * std::sin(light_phase);
 
   constexpr int kMaxObstacles = 8;
   const int count = std::min(count_, kMaxObstacles);
@@ -118,7 +119,7 @@ void ShadowsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
         0.25f * (animation_noise(i, 1, start_time_) - 0.5f);
     const float orbit_r = 0.34f + 0.08f * animation_noise(i, 2, start_time_);
     const float rot =
-        time * (0.35f + 0.12f * static_cast<float>(i)) + angle_seed;
+        wrap_phase(time * (0.35f + 0.12f * static_cast<float>(i))) + angle_seed;
     float cx = orbit_r * std::cos(angle_seed);
     float cy = orbit_r * std::sin(angle_seed);
     const float radius = 0.10f + 0.03f * animation_noise(i, 3, start_time_);
@@ -228,6 +229,7 @@ void LavaLampAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     float cx, cy, r;
   };
   Blob blobs[kMaxBlobs];
+  const float cx_phase = wrap_phase(time * 0.85f);
   for (int i = 0; i < count; ++i) {
     const float n0 = animation_noise(i, 1, start_time_);
     const float n1 = animation_noise(i, 2, start_time_);
@@ -239,8 +241,8 @@ void LavaLampAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
                            : (-0.52f + 1.04f * static_cast<float>(i) /
                                            static_cast<float>(count - 1));
     blobs[i] = {
-        .cx = lane + 0.14f * std::sin(time * 0.85f + phase),
-        .cy = 0.82f * std::sin(time * freq + phase),
+        .cx = lane + 0.14f * std::sin(cx_phase + phase),
+        .cy = 0.82f * std::sin(wrap_phase(time * freq) + phase),
         .r = 0.17f + 0.11f * n2,
     };
   }
@@ -254,7 +256,7 @@ void LavaLampAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     if (!heap_wave.resize(static_cast<size_t>(width))) return;
     wave_x = heap_wave.data();
   }
-  const float time_wave = time * 1.4f;
+  const float time_wave = wrap_phase(time * 1.4f);
   const float nx0 = grid.norm_x(0);
   {
     float nx = nx0;
@@ -431,10 +433,10 @@ void TruchetAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const NormGrid grid = NormGrid::from_bounds(width, height);
   const float tile_scale = 0.5f * static_cast<float>(count_);
   const float inv_aa_tile = grid.inv_px_size / (tile_scale * 1.15f);
-  const float pan_x = time * 0.45f;
-  const float pan_y = time * 0.28f;
-  const float phase_t = time * 0.42f;
-  const float pulse_t = time * 2.8f;
+  const float pan_x = wrap_phase(time * 0.45f, 4096.0f);
+  const float pan_y = wrap_phase(time * 0.28f, 4096.0f);
+  const float phase_t = wrap_phase(time * 0.42f, 2.0f);
+  const float pulse_t = wrap_phase(time * 2.8f);
   const float step_ux = grid.scale * tile_scale;
   const float ux0 = grid.norm_x(vp.x0()) * tile_scale + pan_x;
   const float step_px = step_ux * 1.6f;
@@ -474,15 +476,16 @@ void TruchetAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
         const float stagger = static_cast<float>(tx) * 0.18f +
                               static_cast<float>(ty) * 0.13f +
                               static_cast<float>((h >> 1) & 0xFFu) / 255.0f;
-        const float phase = phase_t + stagger;
+        float phase = std::fmod(phase_t + stagger, 2.0f);
+        if (phase < 0.0f) phase += 2.0f;
         const float step_f = std::floor(phase);
         const float frac = phase - step_f;
+        const int rot_step = (base_parity + static_cast<int>(step_f)) & 1;
         if (frac <= 0.86f) {
-          const int q = (base_parity + static_cast<int>(step_f)) & 1;
-          ca = q ? 0.0f : 1.0f;
-          sa = q ? 1.0f : 0.0f;
+          ca = rot_step ? 0.0f : 1.0f;
+          sa = rot_step ? 1.0f : 0.0f;
         } else {
-          const float rot = (static_cast<float>(base_parity) + step_f +
+          const float rot = (static_cast<float>(rot_step) +
                              sdf_smoothstep(0.86f, 1.0f, frac)) *
                             (PI_F * 0.5f);
           ca = std::cos(rot);
@@ -521,12 +524,12 @@ void TopoAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
 
   const NormGrid grid = NormGrid::from_bounds(width, height);
   const float bands = static_cast<float>(count_);
-  const float p1x = 0.45f * std::cos(time * 0.55f);
-  const float p1y = 0.42f * std::sin(time * 0.47f);
-  const float p2x = 0.52f * std::sin(time * 0.39f + 2.1f);
-  const float p2y = 0.48f * std::cos(time * 0.61f + 1.3f);
-  const float p3x = -0.35f * std::cos(time * 0.43f + 0.8f);
-  const float p3y = 0.35f * std::sin(time * 0.52f + 2.7f);
+  const float p1x = 0.45f * std::cos(wrap_phase(time * 0.55f));
+  const float p1y = 0.42f * std::sin(wrap_phase(time * 0.47f));
+  const float p2x = 0.52f * std::sin(wrap_phase(time * 0.39f) + 2.1f);
+  const float p2y = 0.48f * std::cos(wrap_phase(time * 0.61f) + 1.3f);
+  const float p3x = -0.35f * std::cos(wrap_phase(time * 0.43f) + 0.8f);
+  const float p3y = 0.35f * std::sin(wrap_phase(time * 0.52f) + 2.7f);
 
   constexpr int kStackW = 64;
   float stack_cols[kStackW * 4];
@@ -541,7 +544,7 @@ void TopoAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   float* ex3 = cols + width * 2;
   float* sx = cols + width * 3;
   {
-    const float t_wave = time * 0.4f;
+    const float t_wave = wrap_phase(time * 0.4f);
     float nx = grid.norm_x(0);
     for (int x = 0; x < width; ++x, nx += grid.scale) {
       const float dx1 = nx - p1x;
@@ -554,7 +557,7 @@ void TopoAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     }
   }
 
-  const float t_cos = time * 0.35f;
+  const float t_cos = wrap_phase(time * 0.35f);
   for (int y = vp.y0(); y < vp.y1(); ++y) {
     const float ny = grid.norm_y(y);
     const float dy1 = ny - p1y;

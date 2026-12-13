@@ -20,10 +20,6 @@
 #define PROGMEM
 #endif
 
-#ifndef HOT
-#define HOT
-#endif
-
 #ifndef progmem_read_byte
 #define progmem_read_byte(addr) (*(addr))
 #endif

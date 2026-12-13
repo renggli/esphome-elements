@@ -338,7 +338,6 @@ TEST(ElementComponent, EnableDisablePausesLoopHidesRootAndSkipsDraw) {
   EXPECT_FALSE(root.is_visible());
 
   disp.clear();
-  disp.clear_records();
   comp.draw(disp, false);
   EXPECT_EQ(disp.get_pixel(0, 0), Color(0, 0, 0));
   Surface preview;

@@ -33,13 +33,11 @@ class Glyph {
 class Font {
  public:
   Font(const Glyph* data, int data_nr, int baseline, int height, int descender,
-       int xheight = 0, int capheight = 0, uint8_t bpp = 1)
+       int /*xheight*/ = 0, int /*capheight*/ = 0, uint8_t bpp = 1)
       : glyphs_(data, data + data_nr),
         baseline_(baseline),
         height_(height),
         descender_(descender),
-        xheight_(xheight),
-        capheight_(capheight),
         bpp_(bpp) {}
 
   const Glyph* find_glyph(uint32_t codepoint) const {
@@ -60,10 +58,7 @@ class Font {
 
   int get_baseline() { return baseline_; }
   int get_height() { return height_; }
-  int get_ascender() { return baseline_; }
   int get_descender() { return descender_; }
-  int get_xheight() { return xheight_; }
-  int get_capheight() { return capheight_; }
   int get_bpp() { return bpp_; }
 
   const std::vector<Glyph>& get_glyphs() const { return glyphs_; }
@@ -73,8 +68,6 @@ class Font {
   int baseline_;
   int height_;
   int descender_;
-  int xheight_;
-  int capheight_;
   uint8_t bpp_;
 };
 

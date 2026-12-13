@@ -217,3 +217,31 @@ class ContainerElementTests(unittest.TestCase):
         self.assertIn("t_top->set_align(elements::Align::BASELINE_CENTER)", cpp)
         self.assertIn("ov_text->add_element(t_top)", cpp)
         self.assertNotIn("OverlayItem{t_top", cpp)
+
+    def test_overlay_cardinal_anchor_presets_default_to_centered_align(self):
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "overlay",
+                "id": "ov_cardinal",
+                "elements": [
+                    {"type": "rectangle", "id": "c_top", "width": 4, "height": 2, "anchor": "TOP"},
+                    {"type": "rectangle", "id": "c_bot", "width": 4, "height": 2, "anchor": "BOTTOM"},
+                    {"type": "rectangle", "id": "c_left", "width": 2, "height": 4, "anchor": "LEFT"},
+                    {"type": "rectangle", "id": "c_right", "width": 2, "height": 4, "anchor": "RIGHT"},
+                ],
+            }
+        )
+        items = cfg["elements"]
+        self.assertEqual(str(items[0]["align"]), "TOP_CENTER")
+        self.assertEqual(str(items[1]["align"]), "BOTTOM_CENTER")
+        self.assertEqual(str(items[2]["align"]), "CENTER_LEFT")
+        self.assertEqual(str(items[3]["align"]), "CENTER_RIGHT")
+
+        comp = cg.MockObj("comp", "->")
+        _, cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg, comp, cg.RawExpression("nullptr"))
+        )
+        self.assertIn("Align::TOP_CENTER", cpp)
+        self.assertIn("Align::BOTTOM_CENTER", cpp)
+        self.assertIn("Align::CENTER_LEFT", cpp)
+        self.assertIn("Align::CENTER_RIGHT", cpp)

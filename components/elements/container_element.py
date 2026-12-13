@@ -125,6 +125,13 @@ _OVERLAY_ANCHOR_FRACTIONS = {
     "RIGHT": (1.0, 0.5),
 }
 
+_OVERLAY_CARDINAL_DEFAULT_ALIGN = {
+    "TOP": "TOP_CENTER",
+    "BOTTOM": "BOTTOM_CENTER",
+    "LEFT": "CENTER_LEFT",
+    "RIGHT": "CENTER_RIGHT",
+}
+
 
 def _validate_overlay_child(value):
     if not isinstance(value, dict):
@@ -168,7 +175,9 @@ def _validate_overlay_child(value):
                 geometry.CONF_OFFSET: {geometry.CONF_POINT_X: 0, geometry.CONF_POINT_Y: 0},
                 geometry.CONF_FRACTION: {geometry.CONF_POINT_X: fx, geometry.CONF_POINT_Y: fy},
             }
-            if preset in geometry.IMAGE_ALIGN:
+            if preset in _OVERLAY_CARDINAL_DEFAULT_ALIGN:
+                default_align = _OVERLAY_CARDINAL_DEFAULT_ALIGN[preset]
+            elif preset in geometry.IMAGE_ALIGN:
                 default_align = preset
         else:
             anchor_cfg = geometry.anchor_schema(fraction_x=0.0, fraction_y=0.0)(

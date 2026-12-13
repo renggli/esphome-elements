@@ -521,15 +521,21 @@ def _validate_condition(value):
 CONDITION_SCHEMA = _validate_condition
 
 
-async def _condition_expr(config):
+async def _condition_expr(config, with_element: bool = True):
     if CONF_ALL in config:
-        parts = [await _condition_expr(c) for c in config[CONF_ALL]]
+        parts = [
+            await _condition_expr(c, with_element=with_element)
+            for c in config[CONF_ALL]
+        ]
         return "(" + " && ".join(parts) + ")"
     if CONF_ANY in config:
-        parts = [await _condition_expr(c) for c in config[CONF_ANY]]
+        parts = [
+            await _condition_expr(c, with_element=with_element)
+            for c in config[CONF_ANY]
+        ]
         return "(" + " || ".join(parts) + ")"
     if CONF_NOT in config:
-        inner = await _condition_expr(config[CONF_NOT])
+        inner = await _condition_expr(config[CONF_NOT], with_element=with_element)
         return f"(!{inner})"
     if CONF_BINARY_SENSOR in config:
         bs = await cg.get_variable(config[CONF_BINARY_SENSOR])
@@ -556,6 +562,13 @@ async def _condition_expr(config):
                 checks.append(f"({ts})->state.empty()")
         return "(" + " && ".join(checks) + ")"
     if CONF_LAMBDA in config:
+        if not with_element:
+            lam = await cg.process_lambda(
+                config[CONF_LAMBDA],
+                [],
+                return_type=cg.bool_,
+            )
+            return f"(({lam})())"
         lam = await cg.process_lambda(
             config[CONF_LAMBDA],
             [(shared.ElementRef, "element")],
@@ -582,11 +595,11 @@ async def bool_condition_expr(config):
     if CONF_LAMBDA in config:
         lam = await cg.process_lambda(config[CONF_LAMBDA], [], return_type=cg.bool_)
         return f"({lam})()"
-    return await _condition_expr(config)
+    return await _condition_expr(config, with_element=False)
 
 
 async def bool_condition_to_code(config):
     if CONF_LAMBDA in config:
         return await cg.process_lambda(config[CONF_LAMBDA], [], return_type=cg.bool_)
-    expr = await _condition_expr(config)
+    expr = await _condition_expr(config, with_element=False)
     return cg.RawExpression(f"[]() -> bool {{ return {expr}; }}")

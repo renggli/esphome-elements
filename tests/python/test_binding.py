@@ -159,6 +159,26 @@ class BindingTests(unittest.TestCase):
             element_registry.typed_element_to_code(cfg_lam, comp, parent)
         )
         self.assertIn("r_lam->set_condition(", cpp_lam)
+
+        # Element-less compound boolean conditions must invoke nested lambdas
+        # with () rather than referencing undeclared `element`.
+        for cond_input in (
+            {"not": Lambda("return true;")},
+            {"all": [Lambda("return true;")]},
+            {"any": [Lambda("return false;")]},
+        ):
+            test_helpers.reset_core()
+            parsed = binding.CONDITION_SCHEMA(cond_input)
+            expr_res, expr_cpp, _ = test_helpers.run_to_code(
+                binding.bool_condition_expr(parsed)
+            )
+            full_res, full_cpp, _ = test_helpers.run_to_code(
+                binding.bool_condition_to_code(parsed)
+            )
+            combined = f"{expr_res}\n{expr_cpp}\n{full_res}\n{full_cpp}"
+            self.assertNotIn("(element)", combined)
+            self.assertNotIn("Element& element", combined)
+            self.assertIn("())", combined)
         self.assertIn("return true;", cpp_lam)
 
     def test_text_binding_schema_and_codegen(self):

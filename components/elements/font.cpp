@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "canvas.h"
 #include "esphome/core/helpers.h"
@@ -1079,6 +1080,7 @@ void append_char_wrapped(std::string_view sv, const TextFont& font,
 void wrap_paragraph_word(std::string_view para, const TextFont& font,
                          const TextStyle& style, float max_width, int line_cap,
                          std::vector<TextLine>& out) {
+  const size_t start_count = out.size();
   std::string cur;
   size_t i = 0;
   while (i < para.size()) {
@@ -1086,7 +1088,7 @@ void wrap_paragraph_word(std::string_view para, const TextFont& font,
     const size_t ws_start = i;
     while (i < para.size() && is_space_byte(para[i])) ++i;
     if (i >= para.size()) {
-      if (cur.empty() && out.empty()) {
+      if (cur.empty() && out.size() == start_count) {
         out.push_back(TextLine{std::string(), font.measure("", style)});
       }
       break;
@@ -1151,7 +1153,11 @@ TextMetrics measure_layout(std::string_view text, const TextFont& font,
   const int max_lines = layout.max_lines > 0 ? layout.max_lines : 0;
   // Build at most `max_lines + 1` lines so we detect overflow without useless
   // work on long paragraphs.
-  const int line_cap = max_lines > 0 ? max_lines + 1 : 0;
+  const int line_cap =
+      max_lines > 0
+          ? (max_lines == std::numeric_limits<int>::max() ? max_lines
+                                                          : max_lines + 1)
+          : 0;
 
   size_t pos = 0;
   while (pos <= text.size()) {

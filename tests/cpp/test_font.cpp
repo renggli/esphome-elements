@@ -630,4 +630,20 @@ TEST(Font, NonFiniteStyleFieldsAreSanitizedWithoutUb) {
   EXPECT_GT(tc.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 }
 
+TEST(Font, WrapWordPreservesWhitespaceParagraphAfterFirstAndMaxLinesIntMax) {
+  MockFont font;
+  TextStyle style;
+  TextLayout layout;
+  layout.wrap = WrapMode::WORD;
+  layout.max_width = 50.0f;
+  layout.max_lines = std::numeric_limits<int>::max();
+
+  std::vector<TextLine> lines;
+  measure_layout("Hi\n   \nThere", font, style, layout, &lines);
+  ASSERT_TRUE(lines.size() == 3u);
+  EXPECT_EQ(lines[0].text, "Hi");
+  EXPECT_EQ(lines[1].text, "");
+  EXPECT_EQ(lines[2].text, "There");
+}
+
 }  // namespace esphome::elements::test

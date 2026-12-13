@@ -19,7 +19,7 @@ class ColorScheme {
   bool is_solid() const { return size_ <= 1; }
 
   Color get_color(float p) const {
-    if (size_ == 0) return Color::BLACK;
+    if (colors_ == nullptr || size_ == 0) return Color::BLACK;
     if (!(p > 0.0f)) return colors_[0];
     if (p >= 1.0f) return colors_[size_ - 1];
     const size_t index =

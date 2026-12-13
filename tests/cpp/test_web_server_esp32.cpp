@@ -223,5 +223,61 @@ TEST(WebServerEsp32, HandlerDestructorDetachesInFlightSessionSafely) {
   EXPECT_EQ(env.off_task_violations, 0);
 }
 
+TEST(WebServerEsp32, StreamRequestOomDoesNotClobberPriorSessCtx) {
+  auto& env = esp32_mock::mock_env();
+  env.reset();
+
+  web_server_base::WebServerBase ws;
+  web_server_base::global_web_server_base = &ws;
+
+  MockDisplay disp(8, 8);
+  MockElement root;
+  ElementComponent comp;
+  comp.set_display(&disp);
+  comp.set_root(&root);
+  comp.setup();
+
+  ASSERT_TRUE(ws.handlers().size() == 1);
+  auto* handler = static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
+
+  const int fd = env.open_socket();
+  static int prior_free_calls = 0;
+  prior_free_calls = 0;
+  int sentinel = 123;
+  httpd_req_t req{};
+  req.handle = reinterpret_cast<httpd_handle_t>(0x1);
+  req.sockfd = fd;
+  req.sess_ctx = &sentinel;
+  req.free_ctx = [](void*) { ++prior_free_calls; };
+
+  AsyncWebServerRequest web_req(HTTP_GET, "/stream");
+  web_req.attach_httpd_req(&req);
+
+  esphome::test::g_mock_ram_alloc_fail_after = 0;
+  env.on_httpd_task = true;
+  env.active_req = &req;
+  handler->handleRequest(&web_req);
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
+  env.active_req = nullptr;
+  env.on_httpd_task = false;
+  EXPECT_EQ(req.sess_ctx, &sentinel);
+  EXPECT_EQ(prior_free_calls, 0);
+  EXPECT_EQ(env.sockets[fd].sent_bytes.size(), size_t(0));
+
+  // Subsequent non-OOM stream request must free prior sess_ctx before
+  // replacing it.
+  env.on_httpd_task = true;
+  env.active_req = &req;
+  handler->handleRequest(&web_req);
+  env.active_req = nullptr;
+  env.on_httpd_task = false;
+  EXPECT_EQ(prior_free_calls, 1);
+  EXPECT_TRUE(req.sess_ctx != nullptr && req.sess_ctx != &sentinel);
+  env.sockets[fd].sess_ctx = req.sess_ctx;
+  env.sockets[fd].free_ctx = req.free_ctx;
+  env.close_and_destroy_on_httpd(fd);
+  env.run_all_queued_work();
+}
+
 }  // namespace esphome::elements::test
 #endif

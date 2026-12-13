@@ -951,4 +951,34 @@ TEST(Canvas, FillCapsuleHandlesEnclosingCirclesAndNegativeRadius) {
                          Color(255, 0, 0));
 }
 
+TEST(Canvas, ZeroLengthButtArcDrawsNothingAndSelfBlitPreservesPixels) {
+  Surface s;
+  EXPECT_TRUE(s.resize(12, 12, Surface::Format::RGB888));
+  s.clear({0, 0, 0, 255});
+  Canvas c(s);
+
+  // Zero-length BUTT arc must draw 0 pixels rather than a 50% radial cap line.
+  Stroke st(2.0f, LineCap::BUTT);
+  c.stroke_arc({6.0f, 6.0f}, 4.0f, 0.0f, 0.0f, st, Color::WHITE);
+  for (int y = 0; y < 12; ++y) {
+    for (int x = 0; x < 12; ++x) {
+      EXPECT_EQ(read_surface_rgb(s, x, y), Color::BLACK);
+    }
+  }
+
+  // Self-blit shifted down/right (+1, +1) must preserve pattern without memcpy
+  // UB or clobbering source rows before reading them.
+  Surface self;
+  EXPECT_TRUE(self.resize(4, 4, Surface::Format::RGB888));
+  self.clear({0, 0, 0, 255});
+  Canvas sc(self);
+  sc.set_pixel(0, 0, Color(255, 0, 0));
+  sc.set_pixel(1, 0, Color(0, 255, 0));
+  sc.set_pixel(0, 1, Color(0, 0, 255));
+  sc.blit(self, 1, 1);
+  EXPECT_EQ(read_surface_rgb(self, 1, 1), Color(255, 0, 0));
+  EXPECT_EQ(read_surface_rgb(self, 2, 1), Color(0, 255, 0));
+  EXPECT_EQ(read_surface_rgb(self, 1, 2), Color(0, 0, 255));
+}
+
 }  // namespace esphome::elements::test

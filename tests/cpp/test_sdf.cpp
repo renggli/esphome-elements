@@ -219,6 +219,9 @@ TEST(Sdf, SmoothstepHandlesEqualEdgesAndNonFiniteInputs) {
   EXPECT_NEAR(sdf_smoothstep(2.0f, 2.0f, 1.0f), 0.0f, 1e-6f);
   EXPECT_NEAR(sdf_smoothstep(2.0f, 2.0f, 3.0f), 1.0f, 1e-6f);
   EXPECT_NEAR(sdf_smoothstep(0.0f, 1.0f, NAN), 0.0f, 1e-6f);
+
+  EXPECT_GT(sd_polygon(0.0f, 0.0f, nullptr, 3), 1e6f);
+  EXPECT_GT(sd_polygon(0.0f, 0.0f, nullptr, 32), 1e6f);
 }
 
 }  // namespace esphome::elements::test

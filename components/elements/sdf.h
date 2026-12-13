@@ -281,6 +281,7 @@ inline float sd_prepared_polygon(float px, float py,
 /// Signed distance from `(px, py)` to a closed simple polygon of `count`
 /// vertices via edge distance and even-odd ray casting.
 inline float sd_polygon(float px, float py, const Vec2* verts, int count) {
+  if (verts == nullptr || count <= 0) return 1e9f;
   if (count <= PreparedPolygon::kMaxVerts) {
     return sd_prepared_polygon(px, py, prepare_polygon(verts, count));
   }

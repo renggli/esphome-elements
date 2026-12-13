@@ -876,6 +876,28 @@ void ElementComponentHandler::handle_stream_request_(
   const uint16_t width = cw > 0 ? static_cast<uint16_t>(cw) : 0;
   const uint16_t height = ch > 0 ? static_cast<uint16_t>(ch) : 0;
 
+  RAMBuffer<uint8_t> init_packet;
+  bool sent_initial_frame = false;
+  if (!component_->is_enabled() && width > 0 && height > 0) {
+    if (encode_frame_rgb565(nullptr, width, height, init_packet) > 0) {
+      sent_initial_frame = true;
+    }
+  }
+  if (!sent_initial_frame) {
+    if (!init_packet.resize(FRAME_HEADER_SIZE)) {
+      request->send(500, "text/plain", "Out of memory.");
+      return;
+    }
+    write_frame_header(init_packet.data(), FRAME_FORMAT_KEEPALIVE, width,
+                       height, 0);
+  }
+
+  auto* session = new (std::nothrow) StreamSession();
+  if (session == nullptr) {
+    request->send(500, "text/plain", "Out of memory.");
+    return;
+  }
+
   httpd_req_t* req = *request;
   httpd_resp_set_status(req, HTTPD_200);
   httpd_resp_set_type(req, "application/octet-stream");
@@ -888,26 +910,17 @@ void ElementComponentHandler::handle_stream_request_(
   int nodelay = 1;
   setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
 
-  RAMBuffer<uint8_t> init_packet;
-  bool sent_initial_frame = false;
-  if (!component_->is_enabled() && width > 0 && height > 0) {
-    if (encode_frame_rgb565(nullptr, width, height, init_packet) > 0) {
-      sent_initial_frame = true;
-    }
-  }
-  if (!sent_initial_frame) {
-    if (!init_packet.resize(FRAME_HEADER_SIZE)) return;
-    write_frame_header(init_packet.data(), FRAME_FORMAT_KEEPALIVE, width,
-                       height, 0);
-  }
   if (httpd_resp_send_chunk(
           req, reinterpret_cast<const char*>(init_packet.data()),
           static_cast<ssize_t>(init_packet.size())) != ESP_OK) {
+    httpd_resp_send_chunk(req, nullptr, 0);
+    delete session;
     return;
   }
 
-  auto* session = new (std::nothrow) StreamSession();
-  if (session == nullptr) return;
+  if (req->sess_ctx != nullptr && req->free_ctx != nullptr) {
+    req->free_ctx(req->sess_ctx);
+  }
   session->owner = this;
   session->hd = req->handle;
   session->fd.store(fd);

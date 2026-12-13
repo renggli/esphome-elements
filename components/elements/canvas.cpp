@@ -988,20 +988,31 @@ void Canvas::blit_surface_(const Surface& src, int dx, int dy, uint8_t alpha_u8,
   const size_t copy_bytes =
       static_cast<size_t>(dst_rect.w) * Surface::bytes_per_pixel(dst_fmt);
 
-  for (int row_i = 0; row_i < dst_rect.h; ++row_i) {
+  const bool self_blit = (&src == target_);
+  if (direct_copy && self_blit && dst_rect.x == src_x0 &&
+      dst_rect.y == src_y0) {
+    return;
+  }
+  const bool rev_rows = self_blit && dst_rect.y > src_y0;
+  const bool rev_cols =
+      self_blit && dst_rect.y == src_y0 && dst_rect.x > src_x0;
+
+  for (int step_y = 0; step_y < dst_rect.h; ++step_y) {
+    const int row_i = rev_rows ? (dst_rect.h - 1 - step_y) : step_y;
     const uint8_t* src_row = src.row_ptr(src_y0 + row_i);
     uint8_t* dst_row = target_->row_ptr(dst_rect.y + row_i);
     if (direct_copy) {
-      std::memcpy(dst_row + static_cast<size_t>(dst_rect.x) *
-                                Surface::bytes_per_pixel(dst_fmt),
-                  src_row + static_cast<size_t>(src_x0) *
-                                Surface::bytes_per_pixel(src_fmt),
-                  copy_bytes);
+      std::memmove(dst_row + static_cast<size_t>(dst_rect.x) *
+                                 Surface::bytes_per_pixel(dst_fmt),
+                   src_row + static_cast<size_t>(src_x0) *
+                                 Surface::bytes_per_pixel(src_fmt),
+                   copy_bytes);
       continue;
     }
 
     if (src_fmt == Surface::Format::RGBA8888_PREMUL) {
-      for (int col_i = 0; col_i < dst_rect.w; ++col_i) {
+      for (int step_x = 0; step_x < dst_rect.w; ++step_x) {
+        const int col_i = rev_cols ? (dst_rect.w - 1 - step_x) : step_x;
         const uint8_t* sp = src_row + static_cast<size_t>(src_x0 + col_i) * 4u;
         const uint8_t sa = sp[3];
         if (sa == 0) continue;
@@ -1012,7 +1023,8 @@ void Canvas::blit_surface_(const Surface& src, int dx, int dy, uint8_t alpha_u8,
                         *lut_);
       }
     } else {
-      for (int col_i = 0; col_i < dst_rect.w; ++col_i) {
+      for (int step_x = 0; step_x < dst_rect.w; ++step_x) {
+        const int col_i = rev_cols ? (dst_rect.w - 1 - step_x) : step_x;
         const Color sc = read_pixel_rgb(src_row, src_fmt, src_x0 + col_i);
         blend_pixel_ptr(dst_row, dst_fmt, dst_rect.x + col_i, sc, alpha_u8,
                         mode, *lut_);
@@ -1411,6 +1423,7 @@ void Canvas::stroke_arc(Vec2 center, float radius, float a0, float a1,
         paint, stroke.aa);
     return;
   }
+  if (!arc.has_sector) return;
 
   // Butt-capped arc evaluated in folded rotated space `(rx, ry)`.
   const float inner_r = std::max(0.0f, radius - hw);

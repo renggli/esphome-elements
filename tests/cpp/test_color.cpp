@@ -193,6 +193,11 @@ TEST(Color, LinearLutDarkPrecisionAndIdentity) {
   EXPECT_TRUE(std::isfinite(mixed.b));
   EXPECT_TRUE(std::isfinite(mixed.a));
   EXPECT_NEAR(mixed.r, 0.2f, 1e-6f);
+
+  ColorScheme null_scheme(nullptr, 3);
+  EXPECT_EQ(null_scheme.get_color(0.0f), Color::BLACK);
+  EXPECT_EQ(null_scheme.get_color(0.5f), Color::BLACK);
+  EXPECT_EQ(null_scheme.get_color(1.0f), Color::BLACK);
 }
 
 }  // namespace esphome::elements::test

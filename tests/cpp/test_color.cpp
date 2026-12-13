@@ -171,6 +171,28 @@ TEST(Color, LinearLutDarkPrecisionAndIdentity) {
   const LinearLut built = LinearLut::build(2.2f);
   EXPECT_EQ(built.blend_u8(8, 8, 128), 8u);
   EXPECT_EQ(built.blend_u8(0, 8, 255), 8u);
+
+  // Non-finite gamma, Paint alpha, and mix_color factor must not produce NaN or
+  // UB.
+  const LinearLut inf_lut = LinearLut::build(INFINITY);
+  EXPECT_EQ(inf_lut.blend_u8(0, 255, 128),
+            LinearLut::build(2.2f).blend_u8(0, 255, 128));
+  const LinearLut nan_lut = LinearLut::build(NAN);
+  EXPECT_EQ(nan_lut.blend_u8(0, 255, 128),
+            LinearLut::build(2.2f).blend_u8(0, 255, 128));
+
+  const PreparedPaint nan_pp =
+      PreparedPaint::prepare(Paint::solid(Color::WHITE, NAN));
+  EXPECT_TRUE(nan_pp.is_invisible);
+  EXPECT_EQ(nan_pp.alpha_u8, 0u);
+
+  const ColorF mixed = mix_color(ColorF{0.2f, 0.4f, 0.6f, 1.0f},
+                                 ColorF{0.8f, 0.9f, 1.0f, 1.0f}, NAN);
+  EXPECT_TRUE(std::isfinite(mixed.r));
+  EXPECT_TRUE(std::isfinite(mixed.g));
+  EXPECT_TRUE(std::isfinite(mixed.b));
+  EXPECT_TRUE(std::isfinite(mixed.a));
+  EXPECT_NEAR(mixed.r, 0.2f, 1e-6f);
 }
 
 }  // namespace esphome::elements::test

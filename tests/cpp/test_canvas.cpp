@@ -925,6 +925,30 @@ TEST(Canvas, FillCapsuleHandlesEnclosingCirclesAndNegativeRadius) {
                  Color::WHITE);
   EXPECT_EQ(read_surface_rgb(s, 4, 8), Color::WHITE);
   EXPECT_EQ(read_surface_rgb(s, 16, 8), Color::BLACK);
+
+  // Non-finite layer alpha skips allocation and non-finite rounded radius draws
+  // sharp rect.
+  Surface s8;
+  EXPECT_TRUE(s8.resize(8, 8, Surface::Format::RGB888));
+  s8.clear({0, 0, 0, 255});
+  SurfacePool pool;
+  Canvas c8(s8, &pool);
+  {
+    auto nan_layer = c8.push_layer(Rect<float>{0.0f, 0.0f, 8.0f, 8.0f}, NAN,
+                                   BlendMode::NORMAL);
+    EXPECT_TRUE(nan_layer.is_empty());
+    c8.fill_rect(Rect<float>{0.0f, 0.0f, 8.0f, 8.0f}, Color::WHITE);
+  }
+  EXPECT_EQ(read_surface_rgb(s8, 4, 4), Color::BLACK);
+
+  c8.fill_rounded_rect(Rect<float>{1.0f, 1.0f, 4.0f, 4.0f}, NAN, Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(s8, 1, 1), Color::WHITE);
+  s8.clear({0, 0, 0, 255});
+  c8.stroke_rounded_rect(Rect<float>{1.0f, 1.0f, 5.0f, 5.0f}, NAN, 1.0f,
+                         Color::WHITE);
+  EXPECT_GT(read_surface_rgb(s8, 1, 1).r, 100u);
+  c8.stroke_rounded_rect(Rect<float>{1.0f, 1.0f, 5.0f, 5.0f}, 1.0f, INFINITY,
+                         Color(255, 0, 0));
 }
 
 }  // namespace esphome::elements::test

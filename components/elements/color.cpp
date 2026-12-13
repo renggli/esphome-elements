@@ -153,7 +153,8 @@ const LinearLut& LinearLut::srgb_2_2() { return kSrgb22Lut; }
 
 LinearLut LinearLut::build(float gamma) {
   LinearLut lut{};
-  const float safe_g = std::max(0.1f, gamma);
+  const float safe_g =
+      std::isfinite(gamma) ? std::clamp(gamma, 0.1f, 10.0f) : 2.2f;
   const float inv_g = 1.0f / safe_g;
   for (int i = 0; i < 256; ++i) {
     const float x = static_cast<float>(i) / 255.0f;
@@ -185,7 +186,8 @@ Color Paint::sample(float x, float y) const {
 PreparedPaint PreparedPaint::prepare(const Paint& paint, float origin_x,
                                      float origin_y) {
   PreparedPaint pp{};
-  pp.alpha = std::clamp(paint.alpha, 0.0f, 1.0f);
+  pp.alpha =
+      std::isfinite(paint.alpha) ? std::clamp(paint.alpha, 0.0f, 1.0f) : 0.0f;
   pp.alpha_u8 = static_cast<uint8_t>(std::lround(pp.alpha * 255.0f));
   pp.blend_mode = paint.blend_mode;
   pp.is_invisible = pp.alpha_u8 == 0;

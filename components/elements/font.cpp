@@ -84,13 +84,13 @@ struct PreparedTextEffects {
     PreparedTextEffects fx;
     fx.fill_pp = PreparedPaint::prepare(style.fill, ox, oy);
     fx.has_fill = !fx.fill_pp.is_invisible;
-    fx.outline_width = std::max(0.0f, style.outline_width);
+    fx.outline_width = min_finite(style.outline_width, 0.0f, 0.0f);
     if (fx.outline_width > 0.0f) {
       fx.outline_pp = PreparedPaint::prepare(style.outline_paint, ox, oy);
       fx.has_outline = !fx.outline_pp.is_invisible;
     }
-    fx.glow_radius = std::max(0.0f, style.glow_radius);
-    fx.glow_alpha = std::clamp(style.glow_alpha, 0.0f, 1.0f);
+    fx.glow_radius = min_finite(style.glow_radius, 0.0f, 0.0f);
+    fx.glow_alpha = clamp_finite(style.glow_alpha, 0.0f, 1.0f, 0.0f);
     if (fx.glow_radius > 0.0f && fx.glow_alpha > 0.0f) {
       fx.glow_pp =
           PreparedPaint::prepare(Paint::solid(style.glow_color), ox, oy);
@@ -594,6 +594,7 @@ TextMetrics BitmapFont::measure(std::string_view text,
   float min_x = 0.0f;
   bool has_char = false;
   float pen_x = 0.0f;
+  const float safe_spacing = finite_or(style.letter_spacing, 0.0f);
 
   std::string_view cursor = text;
   while (!cursor.empty()) {
@@ -601,7 +602,7 @@ TextMetrics BitmapFont::measure(std::string_view text,
     const font::Glyph* glyph = font_->find_glyph(cp);
     if (glyph == nullptr) {
       if (!font_->get_glyphs().empty()) {
-        if (has_char) pen_x += style.letter_spacing;
+        if (has_char) pen_x += safe_spacing;
         if (!has_char) {
           min_x = pen_x;
           has_char = true;
@@ -612,7 +613,7 @@ TextMetrics BitmapFont::measure(std::string_view text,
       }
       continue;
     }
-    if (has_char) pen_x += style.letter_spacing;
+    if (has_char) pen_x += safe_spacing;
     const float gx = pen_x + static_cast<float>(glyph->offset_x);
     if (!has_char) {
       min_x = gx;
@@ -657,10 +658,10 @@ void BitmapFont::draw_measured(Canvas& canvas, float x, float y,
   const Rect<int> clip = canvas.clip_rect();
   if (clip.empty() || !std::isfinite(x) || !std::isfinite(y) ||
       !std::isfinite(metrics.x_offset) || !std::isfinite(canvas.origin().x) ||
-      !std::isfinite(canvas.origin().y) ||
-      !std::isfinite(style.letter_spacing)) {
+      !std::isfinite(canvas.origin().y)) {
     return;
   }
+  const float safe_spacing = finite_or(style.letter_spacing, 0.0f);
 
   float pen_x = x + canvas.origin().x - metrics.x_offset;
   std::string_view cursor = text;
@@ -673,7 +674,7 @@ void BitmapFont::draw_measured(Canvas& canvas, float x, float y,
         draw_missing_glyph_box(canvas, pen_x - canvas.origin().x, y,
                                static_cast<float>(gw),
                                static_cast<float>(height_), style);
-        pen_x += static_cast<float>(gw) + style.letter_spacing;
+        pen_x += static_cast<float>(gw) + safe_spacing;
       }
       continue;
     }
@@ -687,7 +688,7 @@ void BitmapFont::draw_measured(Canvas& canvas, float x, float y,
     if (!std::isfinite(gx_start) || !std::isfinite(gy_start) ||
         gx_start < min_gx || gx_start > max_gx || gy_start < min_gy ||
         gy_start > max_gy) {
-      pen_x += static_cast<float>(glyph->advance) + style.letter_spacing;
+      pen_x += static_cast<float>(glyph->advance) + safe_spacing;
       continue;
     }
 
@@ -744,7 +745,7 @@ void BitmapFont::draw_measured(Canvas& canvas, float x, float y,
       }
     }
 
-    pen_x += static_cast<float>(glyph->advance) + style.letter_spacing;
+    pen_x += static_cast<float>(glyph->advance) + safe_spacing;
   }
 #else
   (void)canvas;
@@ -780,7 +781,9 @@ const SdfGlyph* SdfFont::find_glyph(uint32_t code_point) const {
 
 TextMetrics SdfFont::measure(std::string_view text,
                              const TextStyle& style) const {
-  const float target_size = style.size > 0.0f ? style.size : atlas_size_;
+  const float safe_size = positive_finite(style.size, 0.0f);
+  const float safe_spacing = finite_or(style.letter_spacing, 0.0f);
+  const float target_size = safe_size > 0.0f ? safe_size : atlas_size_;
   const float scale = atlas_size_ > 0.0f ? target_size / atlas_size_ : 1.0f;
 
   TextMetrics m{};
@@ -803,14 +806,16 @@ TextMetrics SdfFont::measure(std::string_view text,
     glyph_count++;
   }
 
-  m.width = apply_letter_spacing(pen_x, glyph_count, style.letter_spacing);
+  m.width = apply_letter_spacing(pen_x, glyph_count, safe_spacing);
   return m;
 }
 
 void SdfFont::draw(Canvas& canvas, float x, float y, std::string_view text,
                    const TextStyle& style) const {
   if (glyphs_ == nullptr || glyph_count_ == 0 || data_ == nullptr ||
-      text.empty() || canvas.is_empty()) {
+      text.empty() || canvas.is_empty() || canvas.clip_rect().empty() ||
+      !std::isfinite(x) || !std::isfinite(y) ||
+      !std::isfinite(canvas.origin().x) || !std::isfinite(canvas.origin().y)) {
     return;
   }
 
@@ -818,18 +823,22 @@ void SdfFont::draw(Canvas& canvas, float x, float y, std::string_view text,
       PreparedTextEffects::prepare(style, canvas.origin().x, canvas.origin().y);
   if (!fx.any_visible()) return;
 
-  const float target_size = style.size > 0.0f ? style.size : atlas_size_;
+  const float safe_size = positive_finite(style.size, 0.0f);
+  const float safe_weight = finite_or(style.weight, 0.0f);
+  const float safe_spacing = finite_or(style.letter_spacing, 0.0f);
+  const float target_size = safe_size > 0.0f ? safe_size : atlas_size_;
   const float scale = atlas_size_ > 0.0f ? target_size / atlas_size_ : 1.0f;
   const float aa_px =
       std::clamp(0.35f + (target_size - 10.0f) * 0.025f, 0.35f, 0.75f);
   // Compensate for light-on-dark linear-light gamma thickening at small sizes
   // (<= 14px) where RGSS fringes inflate perceived stem width.
   const float small_t = std::clamp((14.0f - target_size) / 6.0f, 0.0f, 1.0f);
-  const float weight_px = style.weight - 0.08f * small_t;
+  const float weight_px = safe_weight - 0.08f * small_t;
   const float edge_pad = 0.5f;
 
   const float surf_y = y + canvas.origin().y;
   const float raw_baseline = surf_y + ascent_ * scale;
+  if (!std::isfinite(raw_baseline)) return;
   const float y_frac = surf_y - std::floor(surf_y);
   const bool snap_y =
       target_size <= 16.0f && (y_frac < 1e-3f || y_frac > 1.0f - 1e-3f);
@@ -846,7 +855,7 @@ void SdfFont::draw(Canvas& canvas, float x, float y, std::string_view text,
       draw_missing_glyph_box(canvas, pen_x - canvas.origin().x,
                              baseline_y - canvas.origin().y - ascent_ * scale,
                              fallback_adv, line_height_ * scale, style);
-      pen_x += fallback_adv + style.letter_spacing;
+      pen_x += fallback_adv + safe_spacing;
       continue;
     }
 
@@ -859,7 +868,7 @@ void SdfFont::draw(Canvas& canvas, float x, float y, std::string_view text,
                                aa_px, edge_pad, fx);
     }
 
-    pen_x += adv_px + style.letter_spacing;
+    pen_x += adv_px + safe_spacing;
   }
 }
 
@@ -910,7 +919,9 @@ const StrokeFont& StrokeFont::instance() {
 
 TextMetrics StrokeFont::measure(std::string_view text,
                                 const TextStyle& style) const {
-  const float target_size = style.size > 0.0f ? style.size : kStrokeDefaultSize;
+  const float safe_size = positive_finite(style.size, 0.0f);
+  const float safe_spacing = finite_or(style.letter_spacing, 0.0f);
+  const float target_size = safe_size > 0.0f ? safe_size : kStrokeDefaultSize;
   const float scale = target_size / kStrokeEmUnits;
 
   TextMetrics m{};
@@ -931,39 +942,41 @@ TextMetrics StrokeFont::measure(std::string_view text,
     glyph_count++;
   }
 
-  m.width = apply_letter_spacing(pen_x, glyph_count, style.letter_spacing);
+  m.width = apply_letter_spacing(pen_x, glyph_count, safe_spacing);
   return m;
 }
 
 void StrokeFont::draw(Canvas& canvas, float x, float y, std::string_view text,
                       const TextStyle& style) const {
-  if (text.empty() || canvas.is_empty()) return;
+  const Rect<int> clip = canvas.clip_rect();
+  if (text.empty() || canvas.is_empty() || clip.empty() || !std::isfinite(x) ||
+      !std::isfinite(y) || !std::isfinite(canvas.origin().x) ||
+      !std::isfinite(canvas.origin().y)) {
+    return;
+  }
 
   const PreparedTextEffects fx =
       PreparedTextEffects::prepare(style, canvas.origin().x, canvas.origin().y);
   if (!fx.any_visible()) return;
 
-  const float target_size = style.size > 0.0f ? style.size : kStrokeDefaultSize;
+  const float safe_size = positive_finite(style.size, 0.0f);
+  const float safe_weight = finite_or(style.weight, 0.0f);
+  const float safe_spacing = finite_or(style.letter_spacing, 0.0f);
+  const float target_size = safe_size > 0.0f ? safe_size : kStrokeDefaultSize;
   const float scale = target_size / kStrokeEmUnits;
   const float inv_scale = 1.0f / scale;
   const float stroke_half_w =
-      std::max(0.32f, 0.06f * target_size) + style.weight;
+      std::max(0.32f, 0.06f * target_size) + safe_weight;
   const float aa_px =
       std::clamp(0.35f + (target_size - 10.0f) * 0.025f, 0.35f, 0.75f);
   const float pad = stroke_half_w + fx.max_pad(aa_px) + 0.5f;
 
   const float raw_top = y + canvas.origin().y;
+  if (!std::isfinite(raw_top) || !std::isfinite(pad)) return;
   const float y_frac = raw_top - std::floor(raw_top);
   const bool snap_y =
       target_size <= 16.0f && (y_frac < 1e-3f || y_frac > 1.0f - 1e-3f);
   const float top_y = snap_y ? std::round(raw_top) : raw_top;
-  const Rect<int> clip = canvas.clip_rect();
-  if (clip.empty() || !std::isfinite(x) || !std::isfinite(top_y) ||
-      !std::isfinite(scale) || !std::isfinite(pad) ||
-      !std::isfinite(canvas.origin().x) || !std::isfinite(canvas.origin().y) ||
-      !std::isfinite(style.letter_spacing)) {
-    return;
-  }
 
   float pen_x = x + canvas.origin().x;
   std::string_view cursor = text;
@@ -974,7 +987,7 @@ void StrokeFont::draw(Canvas& canvas, float x, float y, std::string_view text,
       draw_missing_glyph_box(canvas, pen_x - canvas.origin().x,
                              top_y - canvas.origin().y, 5.0f * scale,
                              kStrokeEmUnits * scale, style);
-      pen_x += 6.0f * scale + style.letter_spacing;
+      pen_x += 6.0f * scale + safe_spacing;
       continue;
     }
 
@@ -1000,7 +1013,7 @@ void StrokeFont::draw(Canvas& canvas, float x, float y, std::string_view text,
       }
     }
 
-    pen_x += adv_px + style.letter_spacing;
+    pen_x += adv_px + safe_spacing;
   }
 }
 

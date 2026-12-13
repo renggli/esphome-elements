@@ -15,7 +15,14 @@ inline float sdf_clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
 /// Cubic Hermite smooth interpolation from `0` at `edge0` to `1` at `edge1`
 /// (supports inverted edges for descending ramps).
 inline float sdf_smoothstep(float edge0, float edge1, float x) {
-  float u = sdf_clamp01((x - edge0) / (edge1 - edge0));
+  if (!std::isfinite(x) || !std::isfinite(edge0) || !std::isfinite(edge1)) {
+    return 0.0f;
+  }
+  const float span = edge1 - edge0;
+  if (!std::isfinite(span) || span == 0.0f) {
+    return x < edge0 ? 0.0f : 1.0f;
+  }
+  float u = sdf_clamp01((x - edge0) / span);
   return u * u * (3.0f - 2.0f * u);
 }
 

@@ -66,6 +66,17 @@ TEST(ValueSmoother, ExponentialLinearAndSpringConvergence) {
     }
     EXPECT_NEAR(prev, 1.0f, 0.01f);
   }
+
+  // Huge dt where fast_exp_neg(omega * dt) underflows to 0 must snap without
+  // NaN.
+  {
+    ValueSmoother huge_spr;
+    huge_spr.configure({SmoothingMode::SPRING, 0.4f, false});
+    huge_spr.on_show(0.0f);
+    const float out = huge_spr.update(100.0f, 1e38f, false);
+    EXPECT_TRUE(std::isfinite(out));
+    EXPECT_NEAR(out, 100.0f, 1e-4f);
+  }
 }
 
 }  // namespace esphome::elements::test

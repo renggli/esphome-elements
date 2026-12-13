@@ -97,7 +97,7 @@ struct ColorF {
 /// Linearly interpolates RGB channels between `a` and `b` using `factor`
 /// clamped to `[0, 1]`.
 inline ColorF mix_color(ColorF a, ColorF b, float factor) {
-  const float k = std::clamp(factor, 0.0f, 1.0f);
+  const float k = std::isfinite(factor) ? std::clamp(factor, 0.0f, 1.0f) : 0.0f;
   return {
       .r = a.r + (b.r - a.r) * k,
       .g = a.g + (b.g - a.g) * k,

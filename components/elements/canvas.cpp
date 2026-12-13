@@ -762,7 +762,7 @@ Canvas::ScopedLayer Canvas::push_layer(const Rect<float>& local_bounds,
   const Rect<int> vis = visible_rect(local_bounds);
 
   // Invisible or completely culled -> push empty clip, zero allocation.
-  if (alpha <= 0.0f || vis.empty()) {
+  if (!(alpha > 0.0f) || vis.empty()) {
     clip_ = {};
     return ScopedLayer(this, target_, prev_clip, origin_, nullptr, nullptr, {},
                        alpha, mode, true, true);
@@ -1090,7 +1090,8 @@ void Canvas::fill_rect(const Rect<float>& rect, const Paint& paint) {
 void Canvas::fill_rounded_rect(const Rect<float>& rect, float radius,
                                const Paint& paint) {
   if (is_empty() || paint.is_invisible() || rect.empty()) return;
-  const float r = std::clamp(radius, 0.0f, 0.5f * std::min(rect.w, rect.h));
+  const float safe_r = min_finite(radius, 0.0f, 0.0f);
+  const float r = std::clamp(safe_r, 0.0f, 0.5f * std::min(rect.w, rect.h));
   if (r <= 0.0f) {
     fill_rect(rect, paint);
     return;
@@ -1155,8 +1156,12 @@ void Canvas::fill_rounded_rect(const Rect<float>& rect, float radius,
 
 void Canvas::stroke_rounded_rect(const Rect<float>& rect, float radius,
                                  const Stroke& stroke, const Paint& paint) {
-  if (rect.empty() || stroke.width <= 0.0f || paint.is_invisible()) return;
-  const float r = std::clamp(radius, 0.0f, 0.5f * std::min(rect.w, rect.h));
+  if (rect.empty() || !(stroke.width > 0.0f) || !std::isfinite(stroke.width) ||
+      paint.is_invisible()) {
+    return;
+  }
+  const float safe_r = min_finite(radius, 0.0f, 0.0f);
+  const float r = std::clamp(safe_r, 0.0f, 0.5f * std::min(rect.w, rect.h));
   const float cx = rect.x + 0.5f * rect.w;
   const float cy = rect.y + 0.5f * rect.h;
   const float hx = 0.5f * rect.w;
@@ -1772,10 +1777,11 @@ void Canvas::draw_text(Vec2 pos, std::string_view text, const TextFont& font,
   const float tx = origin.x;
   const float ty = origin.y;
 
-  const float weight_pad = std::max(0.0f, style.weight);
-  const float outline_pad = std::max(0.0f, style.outline_width);
-  const float glow_pad =
-      style.glow_alpha > 0.0f ? std::max(0.0f, style.glow_radius) : 0.0f;
+  const float weight_pad = min_finite(style.weight, 0.0f, 0.0f);
+  const float outline_pad = min_finite(style.outline_width, 0.0f, 0.0f);
+  const float glow_pad = style.glow_alpha > 0.0f
+                             ? min_finite(style.glow_radius, 0.0f, 0.0f)
+                             : 0.0f;
   const float pad = weight_pad + std::max(outline_pad, glow_pad) + 1.0f;
   if (!is_visible(Rect<float>{tx - pad, ty - pad, m.width + 2.0f * pad,
                               m.height + 2.0f * pad})) {

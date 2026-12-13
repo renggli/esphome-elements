@@ -60,6 +60,10 @@ TEST(FastMath, ExpNegAndRsqrtAccuracyAndGuards) {
     const float actual = fast_rsqrt(x);
     EXPECT_NEAR(actual, expected, expected * 0.002f);
   }
+
+  EXPECT_TRUE(std::isnan(fast_exp_neg(NAN)));
+  EXPECT_NEAR(fast_exp_neg(INFINITY), 0.0f, 1e-6f);
+  EXPECT_NEAR(fast_exp_neg(-INFINITY), 1.0f, 1e-6f);
 }
 
 }  // namespace esphome::elements::test

@@ -54,6 +54,7 @@ inline float fast_atan2(float y, float x) {
 /// Fast `exp(-x)` approximation for `x >= 0` (returns 1 for `x <= 0`, 0 for
 /// `x >= 12`; max relative error < 0.1%).
 inline float fast_exp_neg(float x) {
+  if (std::isnan(x)) return x;
   if (x <= 0.0f) return 1.0f;
   if (x >= 12.0f) return 0.0f;
   const float p = x * 1.44269504f;  // x / ln(2)

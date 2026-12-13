@@ -128,14 +128,19 @@ class ValueSmoother {
         const float v0 = velocity_;
         const float c1 = v0 + omega * x0;
         const float e = fast_exp_neg(omega * dt);
-        const float x1 = (x0 + c1 * dt) * e;
-        const float v1 = (v0 - c1 * omega * dt) * e;
-        if (std::abs(x1) <= eps && std::abs(v1) <= eps * omega) {
+        if (e == 0.0f) {
           current_ = target;
           velocity_ = 0.0f;
         } else {
-          current_ = target + x1;
-          velocity_ = v1;
+          const float x1 = (x0 + c1 * dt) * e;
+          const float v1 = (v0 - c1 * omega * dt) * e;
+          if (std::abs(x1) <= eps && std::abs(v1) <= eps * omega) {
+            current_ = target;
+            velocity_ = 0.0f;
+          } else {
+            current_ = target + x1;
+            velocity_ = v1;
+          }
         }
         break;
       }

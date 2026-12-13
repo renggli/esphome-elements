@@ -596,4 +596,38 @@ TEST(Font, SdfGlyphGlowAndOutlineDoNotPaintRectangularBox) {
   EXPECT_GT(outline_tc.get_pixel(13, 16).b, 100);
 }
 
+TEST(Font, NonFiniteStyleFieldsAreSanitizedWithoutUb) {
+  const uint8_t data_8bpp[] = {255, 255, 255, 255};
+  const font::Glyph bmp_glyphs[] = {{'A', data_8bpp, 3, 0, 0, 2, 2}};
+  font::Font f_bmp(bmp_glyphs, 1, 2, 3, 1, 0, 0, 8);
+  BitmapFont bf(&f_bmp);
+
+  const std::vector<uint8_t> sdf_bmp = make_disk_sdf_bitmap(8, 2.0f, 2.0f);
+  const SdfGlyph sdf_glyphs[] = {{'A', 0u, 8 << 6, 0, 8, 8, 8}};
+  SdfFont sdf(sdf_glyphs, 1, sdf_bmp.data(), 8.0f, 2.0f, 6.0f, 2.0f, 8.0f);
+
+  const TextStyle bad_style{
+      .fill = Paint::solid(Color::WHITE),
+      .outline_paint = Paint::solid(Color(255, 0, 0)),
+      .outline_width = NAN,
+      .glow_color = Color(0, 255, 0),
+      .glow_radius = INFINITY,
+      .glow_alpha = NAN,
+      .size = NAN,
+      .weight = INFINITY,
+      .letter_spacing = NAN,
+  };
+  EXPECT_TRUE(std::isfinite(bf.measure("AA", bad_style).width));
+  EXPECT_TRUE(std::isfinite(sdf.measure("AA", bad_style).width));
+  EXPECT_TRUE(
+      std::isfinite(StrokeFont::instance().measure("AA", bad_style).width));
+
+  TestCanvas tc(16, 16);
+  tc->draw_text({2.0f, 2.0f}, "A", bf, Align::TOP_LEFT, bad_style);
+  tc->draw_text({2.0f, 2.0f}, "A", sdf, Align::TOP_LEFT, bad_style);
+  tc->draw_text({2.0f, 2.0f}, "A", StrokeFont::instance(), Align::TOP_LEFT,
+                bad_style);
+  EXPECT_GT(tc.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+}
+
 }  // namespace esphome::elements::test

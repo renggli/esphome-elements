@@ -651,12 +651,16 @@ void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
           canvas.row_unchecked(vp.oy + y).set(vp.ox + x, c);
         }
       } else {
-        canvas.fill_rect(
-            Rect<float>{bounds.x + static_cast<float>(x),
-                        bounds.y + static_cast<float>(y),
-                        static_cast<float>(std::min(step, width - x)),
-                        static_cast<float>(std::min(step, height - y))},
-            c);
+        const int rx0 = std::max(vp.x0(), x);
+        const int rx1 = std::min(vp.x1(), x + step);
+        const int ry0 = std::max(vp.y0(), y);
+        const int ry1 = std::min(vp.y1(), y + step);
+        for (int by = ry0; by < ry1; ++by) {
+          RowView row_view = canvas.row_unchecked(vp.oy + by);
+          for (int bx = rx0; bx < rx1; ++bx) {
+            row_view.set(vp.ox + bx, c);
+          }
+        }
       }
     }
   }

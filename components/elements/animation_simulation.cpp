@@ -64,6 +64,8 @@ void MatrixAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
 void FireAnimationElement::on_hide() {
   heat_buffer_.reset();
   next_heat_.reset();
+  buf_width_ = 0;
+  buf_height_ = 0;
   sim_accum_ = 0.0f;
   step_count_ = 0;
   Element::on_hide();
@@ -77,7 +79,10 @@ void FireAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   size_t size = 0;
   if (!checked_buffer_count<uint8_t>(width, height, size)) return;
   if (ctx.read_only) {
-    if (heat_buffer_.size() != size) return;
+    if (heat_buffer_.size() != size || buf_width_ != width ||
+        buf_height_ != height) {
+      return;
+    }
     for (int y = vp.y0(); y < vp.y1(); y++) {
       RowView row_view = canvas.row_unchecked(vp.oy + y);
       for (int x = vp.x0(); x < vp.x1(); x++) {
@@ -90,12 +95,16 @@ void FireAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     return;
   }
 
-  if (heat_buffer_.size() != size && !heat_buffer_.assign(size, 0)) {
-    return;
-  }
-  // Use a second buffer for the next state to avoid using already-cooled pixels
-  // in the same pass
-  if (next_heat_.size() != size && !next_heat_.assign(size, 0)) {
+  if (heat_buffer_.size() != size || buf_width_ != width ||
+      buf_height_ != height) {
+    if (!heat_buffer_.assign(size, 0) || !next_heat_.assign(size, 0)) {
+      buf_width_ = 0;
+      buf_height_ = 0;
+      return;
+    }
+    buf_width_ = width;
+    buf_height_ = height;
+  } else if (next_heat_.size() != size && !next_heat_.assign(size, 0)) {
     return;
   }
 
@@ -399,6 +408,8 @@ void SplatterAnimationElement::on_show() {
 
 void SplatterAnimationElement::on_hide() {
   canvas_.reset();
+  buf_width_ = 0;
+  buf_height_ = 0;
   last_baked_splat_ = -1;
   AnimationElement::on_hide();
 }
@@ -447,8 +458,10 @@ void SplatterAnimationElement::render_splat_(Canvas* canvas,
                    0.20f * std::sin(7.0f * angle + p3);
       if (dist <= cur_r * star) {
         if (to_canvas) {
+          Color stored = color;
+          stored.w = 1;
           canvas_[static_cast<size_t>(y) * static_cast<size_t>(width) +
-                  static_cast<size_t>(x)] = color;
+                  static_cast<size_t>(x)] = stored;
         } else if (canvas != nullptr) {
           canvas->row_unchecked(vp.oy + y).set(vp.ox + x, color);
         }
@@ -467,8 +480,10 @@ void SplatterAnimationElement::render_splat_(Canvas* canvas,
     int dy_p = (int)(cy + std::sin(d_angle) * d_dist);
     if (to_canvas) {
       if (dx_p >= 0 && dx_p < width && dy_p >= 0 && dy_p < height) {
+        Color stored = color;
+        stored.w = 1;
         canvas_[static_cast<size_t>(dy_p) * static_cast<size_t>(width) +
-                static_cast<size_t>(dx_p)] = color;
+                static_cast<size_t>(dx_p)] = stored;
       }
     } else if (canvas != nullptr && dx_p >= vp.x0() && dx_p < vp.x1() &&
                dy_p >= vp.y0() && dy_p < vp.y1()) {
@@ -494,17 +509,26 @@ void SplatterAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
       0.0f, safe_time - static_cast<float>(current_splat) * splat_interval);
 
   if (!ctx.read_only) {
-    if (canvas_.size() != size) {
+    if (canvas_.size() != size || buf_width_ != width ||
+        buf_height_ != height) {
       if (!canvas_.assign(size, Color(0, 0, 0, 0))) {
+        buf_width_ = 0;
+        buf_height_ = 0;
         return;
       }
+      buf_width_ = width;
+      buf_height_ = height;
       last_baked_splat_ = -1;
     }
 
     // Bake missed splats into canvas, capped to avoid watchdog stalls after
-    // long display-off periods or mid-run viewport changes.
+    // long display-off periods or mid-run viewport changes. Rebase if count
+    // shrank dynamically so subsequent splats do not stall.
     constexpr int64_t kMaxBakeSplats = 16;
     const int64_t target_splat = static_cast<int64_t>(current_splat);
+    if (target_splat < last_baked_splat_) {
+      last_baked_splat_ = target_splat - 1;
+    }
     const int64_t first_bake =
         std::max<int64_t>(last_baked_splat_ + 1, target_splat - kMaxBakeSplats);
     for (int64_t s = first_bake; s < target_splat; ++s) {
@@ -519,13 +543,13 @@ void SplatterAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   // Draw accumulated canvas if initialized for this viewport size
-  if (canvas_.size() == size) {
+  if (canvas_.size() == size && buf_width_ == width && buf_height_ == height) {
     for (int y = vp.y0(); y < vp.y1(); ++y) {
       RowView row_view = canvas.row_unchecked(vp.oy + y);
       for (int x = vp.x0(); x < vp.x1(); ++x) {
-        Color c = canvas_[static_cast<size_t>(y) * width + x];
-        if (c.raw_32 != 0) {
-          row_view.set(vp.ox + x, c);
+        const Color c = canvas_[static_cast<size_t>(y) * width + x];
+        if (c.w != 0) {
+          row_view.set(vp.ox + x, Color(c.r, c.g, c.b));
         }
       }
     }

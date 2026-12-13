@@ -1296,4 +1296,96 @@ TEST(BlackholeAnimationElement, DiskCrossingIsFiniteAtExactNegativeEpsilon) {
   }
 }
 
+TEST(AnimationElement, FireAndSplatterResizeShrinkBlackAndBlackholeCoarse) {
+  // 1. Fire & Splatter must invalidate stale buffers on equal-area resize
+  // (32x16 -> 16x32).
+  FireAnimationElement fire(nullptr, nullptr);
+  fire.set_color_scheme(&kScheme);
+  fire.update_visibility(true);
+  TestCanvas c32x16(32, 16);
+  fire.draw(c32x16, Rect<float>{0, 0, 32, 16}, 0.2f,
+            make_ctx(200, 0.2f, false));
+  TestCanvas c16x32(16, 32);
+  fire.draw(c16x32, Rect<float>{0, 0, 16, 32}, 0.2f, make_ctx(200, 0.0f, true));
+  EXPECT_EQ(c16x32.pixel_count_in(Rect<int>{0, 0, 16, 32}), 0);
+  fire.draw(c16x32, Rect<float>{0, 0, 16, 32}, 0.3f,
+            make_ctx(300, 0.1f, false));
+  EXPECT_GT(c16x32.pixel_count_in(Rect<int>{0, 0, 16, 32}), 0);
+
+  // 2. Splatter: equal-area resize, dynamic count shrink, and black splats
+  // over non-black backdrop.
+  static constexpr Color kWhiteArr[] = {Color::WHITE, Color::WHITE};
+  static constexpr Color kBlackArr[] = {Color::BLACK, Color::BLACK};
+  static constexpr Color kBlueArr[] = {Color(0, 0, 255), Color(0, 0, 255)};
+  const ColorScheme white_scheme(kWhiteArr, 2);
+  const ColorScheme black_scheme(kBlackArr, 2);
+  const ColorScheme blue_scheme(kBlueArr, 2);
+
+  SplatterAnimationElement sp(nullptr, nullptr);
+  sp.set_color_scheme(&white_scheme);
+  sp.set_count(8);
+  sp.update_visibility(true);
+  TestCanvas sp32x16(32, 16);
+  sp.draw(sp32x16, Rect<float>{0, 0, 32, 16}, 2.45f, make_ctx(2450));
+  TestCanvas sp16x32(16, 32);
+  sp.draw(sp16x32, Rect<float>{0, 0, 16, 32}, 2.45f,
+          make_ctx(2450, 0.0f, true));
+  EXPECT_EQ(sp16x32.pixel_count_in(Rect<int>{0, 0, 16, 32}), 0);
+
+  // Dynamic set_count(8 -> 2) shrink must not stall active splat drawing.
+  sp.draw(sp32x16, Rect<float>{0, 0, 32, 16}, 2.5f, make_ctx(2500));
+  sp.set_count(2);
+  sp.set_color_scheme(&blue_scheme);
+  sp32x16.fill(Color::BLACK);
+  sp.draw(sp32x16, Rect<float>{0, 0, 32, 16}, 2.6f, make_ctx(2600));
+  int blue_px = 0;
+  for (int y = 0; y < 16; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      if (sp32x16.get_pixel(x, y).b > 200 && sp32x16.get_pixel(x, y).r < 20) {
+        ++blue_px;
+      }
+    }
+  }
+  EXPECT_GT(blue_px, 0);
+
+  // Pure black splats baked into canvas_ must be preserved over a non-black
+  // backdrop (tau = 2.2 - 3*0.625 = 0.325 >= 0.25 -> baked only, no active
+  // splat).
+  SplatterAnimationElement sp_black(nullptr, nullptr);
+  sp_black.set_color_scheme(&black_scheme);
+  sp_black.set_count(4);
+  sp_black.update_visibility(true);
+  TestCanvas sp_bg(24, 24);
+  sp_black.draw(sp_bg, Rect<float>{0, 0, 24, 24}, 2.2f, make_ctx(2200));
+  sp_bg.fill(Color(0, 0, 255));
+  sp_black.draw(sp_bg, Rect<float>{0, 0, 24, 24}, 2.2f,
+                make_ctx(2200, 0.0f, true));
+  int black_px = 0;
+  for (int y = 0; y < 24; ++y) {
+    for (int x = 0; x < 24; ++x) {
+      if (sp_bg.get_pixel(x, y) == Color::BLACK) ++black_px;
+    }
+  }
+  EXPECT_GT(black_px, 0);
+
+  // 3. Blackhole coarse blocks (64x64 => step=2) must clip cleanly and match
+  // unclipped pixels without AA seams.
+  const Rect<float> r64{0.0f, 0.0f, 64.0f, 64.0f};
+  const Rect<float> clip_r{11.0f, 11.0f, 11.0f, 11.0f};
+  BlackholeAnimationElement bh(nullptr, nullptr);
+  bh.set_color_scheme(&kScheme);
+  TestCanvas bh_full(64, 64), bh_clip(64, 64);
+  bh.draw(bh_full, r64, 1.0f, make_ctx(1000));
+  {
+    auto clip = bh_clip->push_clip(clip_r);
+    bh.draw(bh_clip, r64, 1.0f, make_ctx(1000));
+  }
+  EXPECT_FALSE(bh_clip.has_pixels_outside(clip_r));
+  for (int y = 11; y < 22; ++y) {
+    for (int x = 11; x < 22; ++x) {
+      EXPECT_EQ(bh_clip.get_pixel(x, y), bh_full.get_pixel(x, y));
+    }
+  }
+}
+
 }  // namespace esphome::elements::test

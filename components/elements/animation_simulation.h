@@ -51,6 +51,8 @@ class FireAnimationElement : public AnimationElement {
   uint32_t step_count_{0};
   RAMBuffer<uint8_t> heat_buffer_;
   RAMBuffer<uint8_t> next_heat_;
+  int buf_width_{0};
+  int buf_height_{0};
   float get_time_scale_() const override { return 5.0f; }
 };
 
@@ -142,6 +144,8 @@ class SplatterAnimationElement : public AnimationElement {
   int count_{5};
   float get_time_scale_() const override { return 1.0f / 3.0f; }
   RAMBuffer<Color> canvas_;
+  int buf_width_{0};
+  int buf_height_{0};
   int64_t last_baked_splat_{-1};
   uint32_t activation_seed_{0};
   void render_splat_(Canvas* canvas, const AnimationViewport& vp,

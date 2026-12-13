@@ -509,11 +509,11 @@ TEST(Font, MeasureAndDrawLayoutHandlesNewlinesWrappingAndEllipsis) {
   EXPECT_EQ(word_lines[2].text, "Foo");
   EXPECT_EQ(word_lines[3].text, "Bar");
 
-  // 3. UTF-8 char wrap never splits multibyte codepoints (each 2-byte UTF-8
-  // codepoint occupies 2 bytes * 5px = 10px in MockFont, so 2 fit in 22px).
+  // 3. UTF-8 char wrap never splits multibyte codepoints (each UTF-8
+  // codepoint occupies 5px in MockFont, so 2 fit in 12px).
   std::vector<TextLine> utf8_lines;
   measure_layout("\xC3\xA4\xC3\xB6\xC3\xBC", font, style,
-                 {.wrap = WrapMode::CHAR, .max_width = 22.0f}, &utf8_lines);
+                 {.wrap = WrapMode::CHAR, .max_width = 12.0f}, &utf8_lines);
   EXPECT_EQ(utf8_lines.size(), 2u);
   EXPECT_EQ(utf8_lines[0].text, "\xC3\xA4\xC3\xB6");
   EXPECT_EQ(utf8_lines[1].text, "\xC3\xBC");

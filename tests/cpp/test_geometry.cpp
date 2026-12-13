@@ -1,4 +1,9 @@
+#include <cmath>
+#include <limits>
+
+#include "esphome/core/helpers.h"
 #include "geometry.h"
+#include "ram_buffer.h"
 #include "test_framework.h"
 
 namespace esphome::elements::test {
@@ -69,6 +74,41 @@ TEST(Geometry, AlignFlags) {
   EXPECT_EQ(
       static_cast<uint8_t>(Align::BOTTOM_RIGHT),
       static_cast<uint8_t>(Align::BOTTOM) | static_cast<uint8_t>(Align::RIGHT));
+}
+
+TEST(TestFramework, ExpectNearRejectsNonFiniteAndMocksValidateOverflowAndOom) {
+  auto check_near = [](double a, double b, double eps) {
+    elements_test::TestContext inner;
+    {
+      elements_test::TestContext& _ctx = inner;
+      EXPECT_NEAR(a, b, eps);
+    }
+    return inner.failures;
+  };
+  EXPECT_EQ(check_near(1.0, 1.0, 0.01), 0);
+  EXPECT_EQ(check_near(NAN, 0.0, 1.0), 1);
+  EXPECT_EQ(check_near(0.0, NAN, 1.0), 1);
+  EXPECT_EQ(check_near(NAN, NAN, 1.0), 1);
+  EXPECT_EQ(check_near(INFINITY, INFINITY, 1.0), 1);
+  EXPECT_EQ(check_near(0.0, 0.0, NAN), 1);
+
+  EXPECT_FALSE(parse_number<uint8_t>("256").has_value());
+  EXPECT_FALSE(parse_number<int8_t>("200").has_value());
+  EXPECT_FALSE(parse_number<int8_t>("-200").has_value());
+  EXPECT_FALSE(parse_number<uint32_t>("99999999999999999999").has_value());
+  EXPECT_EQ(parse_number<uint8_t>("255").value_or(0), 255);
+
+  RAMAllocator<uint8_t> alloc;
+  uint8_t* raw = alloc.allocate(4);
+  ASSERT_TRUE(raw != nullptr);
+  EXPECT_EQ(raw[0], uint8_t(0xCD));
+  alloc.deallocate(raw, 4);
+
+  esphome::test::g_mock_ram_alloc_fail_after = 1;
+  RAMBuffer<uint32_t> buf;
+  EXPECT_TRUE(buf.resize(4));
+  EXPECT_FALSE(buf.resize(8));
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
 }
 
 }  // namespace esphome::elements::test

@@ -1,10 +1,13 @@
 #pragma once
 
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -29,6 +32,7 @@ namespace esphome {
 namespace test {
 extern uint32_t g_mock_random_state;
 extern std::deque<uint32_t> g_mock_random_queue;
+extern int g_mock_ram_alloc_fail_after;
 }  // namespace test
 
 template <typename T>
@@ -55,7 +59,16 @@ class RAMAllocator {
  public:
   T* allocate(size_t size) {
     if (size == 0) return nullptr;
-    return static_cast<T*>(std::calloc(size, sizeof(T)));
+    if (test::g_mock_ram_alloc_fail_after == 0) return nullptr;
+    if (test::g_mock_ram_alloc_fail_after > 0) {
+      test::g_mock_ram_alloc_fail_after--;
+    }
+    if (size > std::numeric_limits<size_t>::max() / sizeof(T)) return nullptr;
+    void* ptr = std::malloc(size * sizeof(T));
+    if (ptr != nullptr) {
+      std::memset(ptr, 0xCD, size * sizeof(T));
+    }
+    return static_cast<T*>(ptr);
   }
   void deallocate(T* ptr, size_t /*size*/) { std::free(ptr); }
 };
@@ -79,14 +92,22 @@ template <typename T>
 std::optional<T> parse_number(const char* str) {
   if (str == nullptr || *str == '\0') return std::nullopt;
   char* end = nullptr;
+  errno = 0;
   if constexpr (std::is_unsigned_v<T>) {
     if (*str == '-') return std::nullopt;
     unsigned long long val = std::strtoull(str, &end, 10);
-    if (end == str || *end != '\0') return std::nullopt;
+    if (end == str || *end != '\0' || errno == ERANGE) return std::nullopt;
+    if (val > static_cast<unsigned long long>(std::numeric_limits<T>::max())) {
+      return std::nullopt;
+    }
     return static_cast<T>(val);
   } else {
     long long val = std::strtoll(str, &end, 10);
-    if (end == str || *end != '\0') return std::nullopt;
+    if (end == str || *end != '\0' || errno == ERANGE) return std::nullopt;
+    if (val < static_cast<long long>(std::numeric_limits<T>::min()) ||
+        val > static_cast<long long>(std::numeric_limits<T>::max())) {
+      return std::nullopt;
+    }
     return static_cast<T>(val);
   }
 }

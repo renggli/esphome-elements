@@ -389,13 +389,20 @@ TEST(ElementComponent, DisplayWriterClearsWhenDisabledAndIsEnabledSafe) {
     stop.store(true);
   });
 
-  int enabled_reads = 0;
+  int loop_reads = 0;
   while (!stop.load()) {
-    if (comp.is_enabled()) enabled_reads++;
+    (void)comp.is_enabled();
+    loop_reads++;
     disp.get_page()->show(disp);
+    for (int y = 0; y < 16; ++y) {
+      for (int x = 0; x < 16; ++x) {
+        const Color c = disp.get_pixel(x, y);
+        EXPECT_TRUE(c == Color::BLACK || c == Color::WHITE);
+      }
+    }
   }
   toggler.join();
-  EXPECT_GE(enabled_reads, 0);
+  EXPECT_GT(loop_reads, 0);
 
   comp.set_enabled(false);
   disp.get_page()->show(disp);

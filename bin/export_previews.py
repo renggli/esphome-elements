@@ -32,9 +32,15 @@ def _ensure_esphome_python() -> None:
         with open(esphome_bin, encoding="utf-8") as f:
             first_line = f.readline().strip()
         if first_line.startswith("#!"):
-            target_py = first_line[2:].strip().split()[0]
-            if os.path.abspath(target_py) != os.path.abspath(sys.executable):
-                os.execv(target_py, [target_py, *sys.argv])
+            parts = first_line[2:].strip().split()
+            if parts:
+                resolved = shutil.which(parts[0]) or parts[0]
+                if len(parts) > 1 and os.path.basename(resolved) == "env":
+                    arg_resolved = shutil.which(parts[1]) or parts[1]
+                    if os.path.abspath(arg_resolved) != os.path.abspath(sys.executable):
+                        os.execvp(parts[0], [*parts, *sys.argv])
+                elif os.path.abspath(resolved) != os.path.abspath(sys.executable):
+                    os.execvp(resolved, [resolved, *parts[1:], *sys.argv])
 
     print(
         "Error: Requires Python with 'esphome', 'PyYAML', and 'Pillow' installed.",

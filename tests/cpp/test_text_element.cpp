@@ -347,11 +347,10 @@ TEST(TextElement, ScrollWorksAtZeroMillisAndAcrossRollover) {
 
 TEST(TextElement, NullGuardsAndDirectionalExitWithEntryOffset) {
   TestCanvas canvas(24, 16);
-  MockFont empty_font(6, 8);
   TextElement no_font(nullptr, nullptr);
   no_font.set_text("NoFont");
   no_font.draw(canvas, Rect<float>{0, 0, 24, 16}, make_ctx());
-  EXPECT_EQ(empty_font.draw_calls.size(), size_t(0));
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 24, 16}), 0);
 
   TextElement no_lambda(nullptr, nullptr);
   EXPECT_FALSE(no_lambda.is_active());
@@ -682,7 +681,10 @@ TEST(TextElement, MultilineMarqueeBounceEdgeFadeAndReadOnlySafety) {
   ell.set_ellipsis(true);
   ell.update_visibility(true);
   TestCanvas c_ell(26, 10);
+  font.draw_calls.clear();
   ell.draw(c_ell, Rect<float>{0, 0, 26, 10}, make_ctx(0));
+  ASSERT_TRUE(font.draw_calls.size() == 1u);
+  EXPECT_EQ(font.draw_calls[0].text, "HE...");
   EXPECT_GT(c_ell.pixel_count_in(Rect<int>{0, 0, 26, 10}), 0);
 
   // 3. MARQUEE starts visible, loops seamlessly, fires on_complete, respects

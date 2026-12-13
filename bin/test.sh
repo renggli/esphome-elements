@@ -27,8 +27,10 @@ resolve_python() {
 run_python() {
   local py
   py=$(resolve_python)
-  echo "==> Running Python unit tests ($py)"
-  "$py" -m unittest discover -s tests/python -t tests/python -v
+  local -a py_cmd
+  read -r -a py_cmd <<< "$py"
+  echo "==> Running Python unit tests (${py_cmd[*]})"
+  "${py_cmd[@]}" -m unittest discover -s tests/python -t tests/python -v
 }
 
 run_cpp() {

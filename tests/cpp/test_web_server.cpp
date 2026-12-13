@@ -161,7 +161,7 @@ TEST(WebServer, HandlerRoutesStreamFrameAndPreviewHtml) {
   comp.setup();
 
   ASSERT_TRUE(ws.handlers().size() == 1);
-  auto* handler = ws.handlers()[0].get();
+  auto* handler = static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
 
   // Route matching
   AsyncWebServerRequest bad_method(HTTP_POST, "/stream");
@@ -259,16 +259,20 @@ TEST(WebServer, ConcurrentPublishAndStreamRequestSafe) {
   comp.setup();
 
   ASSERT_TRUE(ws.handlers().size() == 1);
-  auto* handler = ws.handlers()[0].get();
+  auto* handler = static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
 
   comp.loop();
   comp.draw(disp, false);
 
   std::atomic<bool> stop{false};
   std::thread drawer([&]() {
+    std::vector<uint16_t> buf(32 * 32);
     for (int i = 0; i < 80; ++i) {
-      tint.store(static_cast<uint8_t>(20 + (i % 200)));
+      const uint8_t t = static_cast<uint8_t>(20 + (i % 200));
+      tint.store(t);
       comp.draw(disp, false);
+      std::fill(buf.begin(), buf.end(), color_to_rgb565(Color(t, 100, 150)));
+      handler->publish_frame(buf.data(), 32, 32, static_cast<uint32_t>(i * 20));
     }
     stop.store(true);
   });

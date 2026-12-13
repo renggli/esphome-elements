@@ -29,7 +29,7 @@ class MockFont : public TextFont {
   TextMetrics measure(std::string_view text,
                       const TextStyle& /*style*/ = {}) const override {
     return TextMetrics{
-        .width = static_cast<float>(text.size() * cw_),
+        .width = static_cast<float>(utf8_count_(text) * cw_),
         .height = static_cast<float>(ch_),
         .ascent = static_cast<float>(ch_),
         .descent = 0.0f,
@@ -41,7 +41,7 @@ class MockFont : public TextFont {
             const TextStyle& style) const override {
     draw_calls.push_back(
         {x, y, std::string(text), style.fill.color, style.background});
-    float w = static_cast<float>(text.size() * cw_);
+    float w = static_cast<float>(utf8_count_(text) * cw_);
     float h = static_cast<float>(ch_);
     if (style.background.has_value()) {
       canvas.fill_rect({x, y, w, h}, *style.background);
@@ -57,6 +57,14 @@ class MockFont : public TextFont {
   mutable std::vector<DrawCall> draw_calls;
 
  private:
+  static size_t utf8_count_(std::string_view text) {
+    size_t count = 0;
+    for (unsigned char c : text) {
+      if ((c & 0xC0u) != 0x80u) ++count;
+    }
+    return count;
+  }
+
   int cw_;
   int ch_;
 };

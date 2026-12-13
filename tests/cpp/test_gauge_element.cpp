@@ -81,7 +81,8 @@ TEST(GaugeElementTests, SmoothingReadOnlyAndNaNSafety) {
   TestCanvas tc_nan(16, 16);
   gauge.draw(tc_nan.canvas, bounds,
              {.frame_time = 600, .dt = 0.1f, .read_only = false});
-  EXPECT_TRUE(tc_nan.width() == 16);
+  EXPECT_EQ(tc_nan.get_pixel(8, 8), Color::BLACK);
+  EXPECT_GT(tc_nan.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 }
 
 }  // namespace esphome::elements::test

@@ -14,6 +14,7 @@ namespace test {
 inline uint32_t g_mock_millis = 0;
 inline uint32_t g_mock_random_state = 1;
 inline std::deque<uint32_t> g_mock_random_queue;
+inline int g_mock_ram_alloc_fail_after = -1;
 
 }  // namespace test
 
@@ -52,6 +53,7 @@ inline void reset_mocks() {
   esphome::test::g_mock_millis = 0;
   esphome::test::g_mock_random_state = 1;
   esphome::test::g_mock_random_queue.clear();
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
   esphome::web_server_base::global_web_server_base = nullptr;
 }
 
@@ -129,15 +131,16 @@ void format_value(std::ostream& os, const T& v) {
 #define EXPECT_GT(a, b) ELEMENTS_EXPECT_BINOP(a, b, >, >)
 #define EXPECT_GE(a, b) ELEMENTS_EXPECT_BINOP(a, b, >=, >=)
 
-#define EXPECT_NEAR(a, b, eps)                                             \
-  do {                                                                     \
-    double _a = static_cast<double>(a);                                    \
-    double _b = static_cast<double>(b);                                    \
-    double _eps = static_cast<double>(eps);                                \
-    if (std::fabs(_a - _b) > _eps) {                                       \
-      std::ostringstream _oss;                                             \
-      _oss << "Expected |" << #a << " - " << #b << "| <= " << _eps << " (" \
-           << _a << " vs " << _b << ")";                                   \
-      elements_test::record_failure(_ctx, __FILE__, __LINE__, _oss.str()); \
-    }                                                                      \
+#define EXPECT_NEAR(a, b, eps)                                              \
+  do {                                                                      \
+    double _a = static_cast<double>(a);                                     \
+    double _b = static_cast<double>(b);                                     \
+    double _eps = static_cast<double>(eps);                                 \
+    if (!std::isfinite(_a) || !std::isfinite(_b) || !std::isfinite(_eps) || \
+        !(std::fabs(_a - _b) <= _eps)) {                                    \
+      std::ostringstream _oss;                                              \
+      _oss << "Expected |" << #a << " - " << #b << "| <= " << _eps << " ("  \
+           << _a << " vs " << _b << ")";                                    \
+      elements_test::record_failure(_ctx, __FILE__, __LINE__, _oss.str());  \
+    }                                                                       \
   } while (0)

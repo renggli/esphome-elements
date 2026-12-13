@@ -12,6 +12,8 @@
 #ifdef USE_ESP32
 #include <netinet/tcp.h>
 #include <sys/socket.h>
+#elif defined(ELEMENTS_TEST_ESP32_STREAM)
+#include "esp_http_server_mock.h"
 #endif
 
 #include "element.h"
@@ -350,28 +352,33 @@ size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
 }
 
 struct ElementComponentHandler::StreamSession {
-#ifdef USE_ESP32
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   ElementComponentHandler* owner{nullptr};
   httpd_handle_t hd{nullptr};
   std::atomic<int> fd{0};
+  std::atomic<bool> send_work_queued{false};
   std::atomic<bool> close_work_queued{false};
   std::atomic<bool> lru_work_queued{false};
-  bool close_requested{false};
+  std::atomic<bool> has_pending_data{false};
+  std::atomic<bool> close_requested{false};
   uint32_t min_interval_ms{40};
   uint32_t last_send_ms{0};
   uint32_t last_lru_refresh_ms{0};
-  uint32_t stall_started_ms{0};
+  std::atomic<uint32_t> stall_started_ms{0};
   bool has_sent_frame{false};
   uint32_t last_sent_seq{0};
+  std::mutex send_mutex;
   std::vector<uint8_t> pending_chunk;
   size_t pending_offset{0};
 
+  // Must only be called on the httpd task.
   bool owns_session(int current_fd) const {
     return current_fd != 0 && httpd_sess_get_ctx(hd, current_fd) == this;
   }
 
   bool safe_to_delete() const {
-    return fd.load() == 0 &&
+    return fd.load(std::memory_order_acquire) == 0 &&
+           !send_work_queued.load(std::memory_order_acquire) &&
            !close_work_queued.load(std::memory_order_acquire) &&
            !lru_work_queued.load(std::memory_order_acquire);
   }
@@ -429,7 +436,7 @@ void ElementComponentHandler::handleRequest(AsyncWebServerRequest* request) {
 
 void ElementComponentHandler::handle_preview_request_(
     AsyncWebServerRequest* request) {
-#ifdef USE_ESP32
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   AsyncWebServerResponse* response = request->beginResponse(
       200, "text/html; charset=utf-8",
       reinterpret_cast<const uint8_t*>(kPreviewHtml), sizeof(kPreviewHtml) - 1);
@@ -451,10 +458,13 @@ bool ElementComponentHandler::has_clients() const {
 }
 
 bool ElementComponentHandler::wants_frame(uint32_t now) const {
-#ifdef USE_ESP32
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   for (const StreamSession* session : sessions_) {
-    if (session->close_requested || session->fd.load() == 0) continue;
-    if (!session->pending_chunk.empty()) continue;
+    if (session->close_requested.load(std::memory_order_acquire) ||
+        session->fd.load(std::memory_order_acquire) == 0) {
+      continue;
+    }
+    if (session->has_pending_data.load(std::memory_order_acquire)) continue;
     if (!session->has_sent_frame ||
         elapsed_ms(now, session->last_send_ms) >= session->min_interval_ms) {
       return true;
@@ -499,7 +509,7 @@ void ElementComponentHandler::push_black_frame(int width, int height,
 }
 
 void ElementComponentHandler::adopt_pending_sessions_() {
-#ifdef USE_ESP32
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   if (!has_pending_sessions_.load(std::memory_order_acquire)) return;
   std::vector<StreamSession*> incoming;
   {
@@ -512,13 +522,6 @@ void ElementComponentHandler::adopt_pending_sessions_() {
       delete session;
       continue;
     }
-    const int fd = session->fd.load();
-    if (httpd_sess_get_ctx(session->hd, fd) != session) {
-      std::lock_guard<std::mutex> lock(pending_mutex_);
-      pending_sessions_.push_back(session);
-      has_pending_sessions_.store(true, std::memory_order_release);
-      continue;
-    }
     sessions_.push_back(session);
   }
 #endif
@@ -526,11 +529,14 @@ void ElementComponentHandler::adopt_pending_sessions_() {
 
 void ElementComponentHandler::send_to_ready_sessions_(uint32_t now,
                                                       bool force) {
-#ifdef USE_ESP32
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   if (encoded_buf_.empty()) return;
   for (StreamSession* session : sessions_) {
-    if (session->close_requested || session->fd.load() == 0) continue;
-    if (!session->pending_chunk.empty()) continue;
+    if (session->close_requested.load(std::memory_order_acquire) ||
+        session->fd.load(std::memory_order_acquire) == 0) {
+      continue;
+    }
+    if (session->has_pending_data.load(std::memory_order_acquire)) continue;
     if (session->has_sent_frame && session->last_sent_seq == frame_seq_) {
       continue;
     }
@@ -548,7 +554,7 @@ void ElementComponentHandler::send_to_ready_sessions_(uint32_t now,
 }
 
 void ElementComponentHandler::poll(uint32_t now) {
-#ifdef USE_ESP32
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   adopt_pending_sessions_();
   for (size_t i = 0; i < sessions_.size();) {
     StreamSession* session = sessions_[i];
@@ -558,12 +564,13 @@ void ElementComponentHandler::poll(uint32_t now) {
       sessions_.pop_back();
       continue;
     }
-    if (!session->pending_chunk.empty()) {
+    if (session->has_pending_data.load(std::memory_order_acquire)) {
       drain_pending_(session, now);
     }
-    if (!session->close_requested && session->fd.load() != 0) {
+    if (!session->close_requested.load(std::memory_order_acquire) &&
+        session->fd.load(std::memory_order_acquire) != 0) {
       refresh_lru_(session, now);
-      if (session->pending_chunk.empty() &&
+      if (!session->has_pending_data.load(std::memory_order_acquire) &&
           elapsed_ms(now, session->last_send_ms) >= KEEPALIVE_INTERVAL_MS) {
         uint8_t keepalive[FRAME_HEADER_SIZE];
         write_frame_header(keepalive, FRAME_FORMAT_KEEPALIVE,
@@ -579,7 +586,7 @@ void ElementComponentHandler::poll(uint32_t now) {
 #endif
 }
 
-#ifdef USE_ESP32
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
 int ElementComponentHandler::nonblocking_send_(httpd_handle_t /*hd*/,
                                                int sockfd, const char* buf,
                                                size_t buf_len, int flags) {
@@ -611,14 +618,22 @@ void ElementComponentHandler::close_session_work_(void* arg) {
 }
 
 void ElementComponentHandler::request_close_(StreamSession* session) {
-  if (session->close_requested) return;
-  session->close_requested = true;
-  session->pending_chunk.clear();
-  if (session->fd.load() == 0 ||
-      session->close_work_queued.load(std::memory_order_acquire)) {
+  bool expected = false;
+  if (!session->close_requested.compare_exchange_strong(
+          expected, true, std::memory_order_acq_rel)) {
     return;
   }
-  session->close_work_queued.store(true, std::memory_order_release);
+  {
+    std::lock_guard<std::mutex> lock(session->send_mutex);
+    session->pending_chunk.clear();
+    session->pending_offset = 0;
+    session->stall_started_ms.store(0, std::memory_order_relaxed);
+    session->has_pending_data.store(false, std::memory_order_release);
+  }
+  if (session->fd.load(std::memory_order_acquire) == 0 ||
+      session->close_work_queued.exchange(true, std::memory_order_acq_rel)) {
+    return;
+  }
   if (httpd_queue_work(session->hd,
                        &ElementComponentHandler::close_session_work_,
                        session) != ESP_OK) {
@@ -628,7 +643,10 @@ void ElementComponentHandler::request_close_(StreamSession* session) {
 
 void ElementComponentHandler::refresh_lru_(StreamSession* session,
                                            uint32_t now) {
-  if (!session->pending_chunk.empty() || session->fd.load() == 0) return;
+  if (session->has_pending_data.load(std::memory_order_acquire) ||
+      session->fd.load(std::memory_order_acquire) == 0) {
+    return;
+  }
   if (elapsed_ms(now, session->last_lru_refresh_ms) < LRU_REFRESH_INTERVAL_MS ||
       session->lru_work_queued.load(std::memory_order_acquire)) {
     return;
@@ -641,89 +659,111 @@ void ElementComponentHandler::refresh_lru_(StreamSession* session,
   }
 }
 
+void ElementComponentHandler::send_work_(void* arg) {
+  auto* session = static_cast<StreamSession*>(arg);
+  const int fd = session->fd.load(std::memory_order_acquire);
+  if (!session->close_requested.load(std::memory_order_acquire) &&
+      session->owns_session(fd)) {
+    std::lock_guard<std::mutex> lock(session->send_mutex);
+    while (session->pending_offset < session->pending_chunk.size()) {
+      const size_t remaining =
+          session->pending_chunk.size() - session->pending_offset;
+      const ssize_t sent =
+          send(fd, session->pending_chunk.data() + session->pending_offset,
+               remaining, MSG_DONTWAIT);
+      if (sent > 0) {
+        session->pending_offset += static_cast<size_t>(sent);
+        session->stall_started_ms.store(millis(), std::memory_order_relaxed);
+      } else if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+        break;
+      } else {
+        session->pending_chunk.clear();
+        session->pending_offset = 0;
+        session->stall_started_ms.store(0, std::memory_order_relaxed);
+        session->has_pending_data.store(false, std::memory_order_release);
+        session->close_requested.store(true, std::memory_order_release);
+        shutdown(fd, SHUT_RDWR);
+        break;
+      }
+    }
+    if (session->pending_offset >= session->pending_chunk.size() &&
+        session->has_pending_data.load(std::memory_order_relaxed)) {
+      session->pending_chunk.clear();
+      session->pending_offset = 0;
+      session->stall_started_ms.store(0, std::memory_order_relaxed);
+      session->has_pending_data.store(false, std::memory_order_release);
+    }
+  } else {
+    std::lock_guard<std::mutex> lock(session->send_mutex);
+    session->pending_chunk.clear();
+    session->pending_offset = 0;
+    session->stall_started_ms.store(0, std::memory_order_relaxed);
+    session->has_pending_data.store(false, std::memory_order_release);
+  }
+  session->send_work_queued.store(false, std::memory_order_release);
+}
+
+void ElementComponentHandler::queue_send_work_(StreamSession* session) {
+  bool expected = false;
+  if (!session->send_work_queued.compare_exchange_strong(
+          expected, true, std::memory_order_acq_rel)) {
+    return;
+  }
+  if (httpd_queue_work(session->hd, &ElementComponentHandler::send_work_,
+                       session) != ESP_OK) {
+    session->send_work_queued.store(false, std::memory_order_release);
+  }
+}
+
 bool ElementComponentHandler::send_chunk_(StreamSession* session,
                                           const uint8_t* data, size_t len,
                                           uint32_t now) {
-  const int fd = session->fd.load();
-  if (!session->owns_session(fd)) return false;
+  if (session->close_requested.load(std::memory_order_acquire) ||
+      session->fd.load(std::memory_order_acquire) == 0 ||
+      session->has_pending_data.load(std::memory_order_acquire)) {
+    return false;
+  }
 
   char hdr[16];
   const int hdr_len = std::snprintf(hdr, sizeof(hdr), "%zx\r\n", len);
   if (hdr_len <= 0) return false;
   static constexpr char kCrlf[] = "\r\n";
 
-  struct iovec iov[3] = {
-      {hdr, static_cast<size_t>(hdr_len)},
-      {const_cast<uint8_t*>(data), len},
-      {const_cast<char*>(kCrlf), 2},
-  };
-  struct msghdr msg{};
-  msg.msg_iov = iov;
-  msg.msg_iovlen = 3;
-
-  const ssize_t sent = sendmsg(fd, &msg, MSG_DONTWAIT);
-  const size_t total = static_cast<size_t>(hdr_len) + len + 2;
-  if (sent < 0) {
-    if (errno == EAGAIN || errno == EWOULDBLOCK) {
-      return false;
+  {
+    std::lock_guard<std::mutex> lock(session->send_mutex);
+    session->pending_chunk.clear();
+    session->pending_chunk.reserve(static_cast<size_t>(hdr_len) + len + 2);
+    session->pending_chunk.insert(
+        session->pending_chunk.end(), reinterpret_cast<const uint8_t*>(hdr),
+        reinterpret_cast<const uint8_t*>(hdr) + hdr_len);
+    if (len > 0 && data != nullptr) {
+      session->pending_chunk.insert(session->pending_chunk.end(), data,
+                                    data + len);
     }
-    request_close_(session);
-    return false;
+    session->pending_chunk.insert(session->pending_chunk.end(),
+                                  reinterpret_cast<const uint8_t*>(kCrlf),
+                                  reinterpret_cast<const uint8_t*>(kCrlf) + 2);
+    session->pending_offset = 0;
+    session->stall_started_ms.store(now, std::memory_order_relaxed);
+    session->has_pending_data.store(true, std::memory_order_release);
   }
-  if (static_cast<size_t>(sent) == total) {
-    return true;
-  }
-
-  // Partial write after chunk header started: buffer remaining tail so HTTP
-  // chunked framing remains intact.
-  session->pending_chunk.clear();
-  session->pending_chunk.reserve(total - static_cast<size_t>(sent));
-  size_t pos = static_cast<size_t>(sent);
-  for (int i = 0; i < 3; ++i) {
-    const size_t seg_len = iov[i].iov_len;
-    if (pos < seg_len) {
-      const auto* base = static_cast<const uint8_t*>(iov[i].iov_base);
-      session->pending_chunk.insert(session->pending_chunk.end(), base + pos,
-                                    base + seg_len);
-      pos = 0;
-    } else {
-      pos -= seg_len;
-    }
-  }
-  session->pending_offset = 0;
-  session->stall_started_ms = now;
+  queue_send_work_(session);
   return true;
 }
 
 void ElementComponentHandler::drain_pending_(StreamSession* session,
                                              uint32_t now) {
-  if (session->close_requested || session->pending_chunk.empty()) return;
-  const int fd = session->fd.load();
-  if (!session->owns_session(fd)) return;
-
-  const size_t remaining =
-      session->pending_chunk.size() - session->pending_offset;
-  const ssize_t sent =
-      send(fd, session->pending_chunk.data() + session->pending_offset,
-           remaining, MSG_DONTWAIT);
-  if (sent > 0) {
-    session->pending_offset += static_cast<size_t>(sent);
-    if (session->pending_offset >= session->pending_chunk.size()) {
-      session->pending_chunk.clear();
-      session->pending_offset = 0;
-      session->stall_started_ms = 0;
-    } else {
-      session->stall_started_ms = now;
-    }
+  if (session->close_requested.load(std::memory_order_acquire) ||
+      !session->has_pending_data.load(std::memory_order_acquire)) {
     return;
   }
-  if (sent < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+  const uint32_t stall_ms =
+      session->stall_started_ms.load(std::memory_order_relaxed);
+  if (stall_ms != 0 && elapsed_ms(now, stall_ms) >= SEND_STALL_TIMEOUT_MS) {
     request_close_(session);
     return;
   }
-  if (elapsed_ms(now, session->stall_started_ms) >= SEND_STALL_TIMEOUT_MS) {
-    request_close_(session);
-  }
+  queue_send_work_(session);
 }
 
 void ElementComponentHandler::handle_stream_request_(

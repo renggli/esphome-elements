@@ -6,6 +6,10 @@
 #include <string>
 #include <vector>
 
+#ifdef ELEMENTS_TEST_ESP32_STREAM
+#include "esp_http_server_mock.h"
+#endif
+
 namespace esphome {
 
 enum HTTPMethod {
@@ -21,6 +25,30 @@ class AsyncWebParameter {
  private:
   std::string value_;
 };
+
+#ifdef ELEMENTS_TEST_ESP32_STREAM
+class AsyncWebServerResponse {
+ public:
+  AsyncWebServerResponse(int code, std::string content_type,
+                         const uint8_t* data, size_t len)
+      : code_(code),
+        content_type_(std::move(content_type)),
+        bytes_(data, data + len) {}
+  void addHeader(const char* name, const char* value) {
+    headers_.insert_or_assign(name, value);
+  }
+  int code() const { return code_; }
+  const std::string& content_type() const { return content_type_; }
+  const std::vector<uint8_t>& bytes() const { return bytes_; }
+  const std::map<std::string, std::string>& headers() const { return headers_; }
+
+ private:
+  int code_;
+  std::string content_type_;
+  std::vector<uint8_t> bytes_;
+  std::map<std::string, std::string> headers_;
+};
+#endif
 
 class AsyncResponseStream {
  public:
@@ -94,6 +122,25 @@ class AsyncWebServerRequest {
     }
   }
 
+#ifdef ELEMENTS_TEST_ESP32_STREAM
+  void attach_httpd_req(httpd_req_t* req) { httpd_req_ = req; }
+  operator httpd_req_t*() const { return httpd_req_; }
+
+  AsyncWebServerResponse* beginResponse(int code, const char* content_type,
+                                        const uint8_t* data, size_t len) {
+    esp32_response_ = std::make_unique<AsyncWebServerResponse>(
+        code, content_type != nullptr ? content_type : "", data, len);
+    return esp32_response_.get();
+  }
+
+  void send(AsyncWebServerResponse* resp) {
+    if (resp) {
+      response_code_ = resp->code();
+      response_content_type_ = resp->content_type();
+    }
+  }
+#endif
+
   int response_code() const { return response_code_; }
   const std::string& response_content_type() const {
     return response_content_type_;
@@ -120,6 +167,10 @@ class AsyncWebServerRequest {
   std::string response_content_type_;
   std::string response_text_;
   std::unique_ptr<AsyncResponseStream> stream_;
+#ifdef ELEMENTS_TEST_ESP32_STREAM
+  httpd_req_t* httpd_req_{nullptr};
+  std::unique_ptr<AsyncWebServerResponse> esp32_response_;
+#endif
 };
 
 class AsyncWebHandler {

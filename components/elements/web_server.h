@@ -73,11 +73,13 @@ class ElementComponentHandler : public AsyncWebHandler {
   void adopt_pending_sessions_();
   void send_to_ready_sessions_(uint32_t now, bool force);
 
-#ifdef USE_ESP32
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   static int nonblocking_send_(httpd_handle_t hd, int sockfd, const char* buf,
                                size_t buf_len, int flags);
+  static void send_work_(void* arg);
   static void refresh_lru_work_(void* arg);
   static void close_session_work_(void* arg);
+  void queue_send_work_(StreamSession* session);
   bool send_chunk_(StreamSession* session, const uint8_t* data, size_t len,
                    uint32_t now);
   void drain_pending_(StreamSession* session, uint32_t now);

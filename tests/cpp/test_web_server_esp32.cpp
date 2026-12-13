@@ -1,0 +1,110 @@
+#ifdef ELEMENTS_TEST_ESP32_STREAM
+#include <cstdint>
+#include <vector>
+
+#include "component.h"
+#include "mocks/test_helpers.h"
+#include "test_framework.h"
+#include "web_server.h"
+
+namespace esphome::elements::test {
+
+namespace {
+
+int open_stream_client(ElementComponentHandler* handler, httpd_req_t& req_out) {
+  auto& env = esp32_mock::mock_env();
+  const int fd = env.open_socket();
+  req_out = httpd_req_t{};
+  req_out.handle = reinterpret_cast<httpd_handle_t>(0x1);
+  req_out.sockfd = fd;
+
+  AsyncWebServerRequest req(HTTP_GET, "/stream");
+  req.attach_httpd_req(&req_out);
+
+  env.on_httpd_task = true;
+  env.active_req = &req_out;
+  handler->handleRequest(&req);
+  env.active_req = nullptr;
+  env.sockets[fd].sess_ctx = req_out.sess_ctx;
+  env.sockets[fd].free_ctx = req_out.free_ctx;
+  env.on_httpd_task = false;
+  return fd;
+}
+
+}  // namespace
+
+TEST(WebServerEsp32, StreamSocketOpsStayOnHttpdTaskAndIgnoreReusedFd) {
+  auto& env = esp32_mock::mock_env();
+  env.reset();
+
+  web_server_base::WebServerBase ws;
+  web_server_base::global_web_server_base = &ws;
+
+  MockDisplay disp(8, 8);
+  MockElement root;
+  ElementComponent comp;
+  comp.set_display(&disp);
+  comp.set_root(&root);
+  comp.setup();
+
+  ASSERT_TRUE(ws.handlers().size() == 1);
+  auto* handler = static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
+
+  // 1. Open stream on httpd task, then run loopTask poll & publish_frame.
+  httpd_req_t req{};
+  const int fd = open_stream_client(handler, req);
+  ASSERT_TRUE(env.sockets[fd].sess_ctx != nullptr);
+
+  // Clear initial keepalive header sent during handle_stream_request_.
+  env.sockets[fd].sent_bytes.clear();
+
+  // Off-httpd-task loop calls must never call httpd_sess_get_ctx/send/sendmsg.
+  handler->poll(100);
+  EXPECT_EQ(env.off_task_violations, 0);
+
+  std::vector<uint16_t> frame(64, 0xF800);
+  handler->publish_frame(frame.data(), 8, 8, 200);
+  EXPECT_EQ(env.off_task_violations, 0);
+
+  // Flushing queued work on httpd task delivers the HTTP chunked frame.
+  env.run_all_queued_work();
+  EXPECT_GT(env.sockets[fd].sent_bytes.size(), size_t(FRAME_HEADER_SIZE));
+
+  // 2. FD reuse race: publish_frame queues work from loopTask, then httpd
+  // closes fd and lwIP reassigns the same fd to an unrelated session BEFORE
+  // the queued work runs. Zero bytes may be written to the reused fd.
+  std::vector<uint16_t> frame2(64, 0x07E0);
+  handler->publish_frame(frame2.data(), 8, 8, 300);
+  EXPECT_EQ(env.off_task_violations, 0);
+
+  env.close_and_destroy_on_httpd(fd);
+  env.reuse_fd_for_unrelated_client(fd);
+  env.run_all_queued_work();
+  EXPECT_EQ(env.sockets[fd].sent_bytes.size(), size_t(0));
+  EXPECT_EQ(env.sockets[fd].shutdown_calls, 0);
+
+  // Poll reaps the closed session cleanly.
+  handler->poll(400);
+  EXPECT_FALSE(handler->has_clients());
+  EXPECT_EQ(env.off_task_violations, 0);
+
+  // 3. EAGAIN partial/stalled sends drain via poll() and close on timeout.
+  httpd_req_t req2{};
+  const int fd2 = open_stream_client(handler, req2);
+  env.sockets[fd2].sent_bytes.clear();
+  env.sockets[fd2].eagain_remaining = 10;
+  handler->poll(500);
+  handler->publish_frame(frame.data(), 8, 8, 520);
+  env.run_all_queued_work();
+  EXPECT_EQ(env.sockets[fd2].sent_bytes.size(), size_t(0));
+  EXPECT_TRUE(handler->has_clients());
+
+  // Polling past SEND_STALL_TIMEOUT_MS queues close_session_work_ on httpd.
+  handler->poll(520 + ElementComponentHandler::SEND_STALL_TIMEOUT_MS);
+  env.run_all_queued_work();
+  EXPECT_EQ(env.sockets[fd2].shutdown_calls, 1);
+  EXPECT_EQ(env.off_task_violations, 0);
+}
+
+}  // namespace esphome::elements::test
+#endif

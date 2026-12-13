@@ -41,6 +41,17 @@ run_cpp() {
     -Itests/cpp/mocks -Icomponents/elements \
     components/elements/*.cpp tests/cpp/*.cpp -o build/test_cpp
   ./build/test_cpp
+  echo "==> Compiling and running ESP32 stream C++ unit tests (${CXX:-c++})"
+  "${CXX:-c++}" -std=c++20 -O2 -pthread -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
+    -fsanitize=address,undefined -DUSE_WEBSERVER -DELEMENTS_TEST_ESP32_STREAM \
+    -Itests/cpp/mocks -Icomponents/elements \
+    components/elements/web_server.cpp components/elements/component.cpp \
+    components/elements/element.cpp components/elements/canvas.cpp \
+    components/elements/color.cpp components/elements/font.cpp \
+    components/elements/transition.cpp \
+    tests/cpp/test_main.cpp tests/cpp/test_web_server_esp32.cpp \
+    -o build/test_web_server_esp32
+  ./build/test_web_server_esp32
 }
 
 case "$MODE" in

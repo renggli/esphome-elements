@@ -35,8 +35,6 @@ elements:
     type: image
     image: badge_img
     scale: 0.5
-    anchor: { fraction: { x: 0.5, y: 0.5 } }
-    align: CENTER
 ```
 
 ### Attributes
@@ -82,9 +80,7 @@ type: weather
 condition:
   text_sensor: ha_weather_condition
   fallback: cloudy
-night:
-  binary_sensor: is_night_mode
-speed: 1.0
+night: is_night_mode
 ```
 
 ### Forecast Day/Night Schedule
@@ -140,10 +136,8 @@ border_width: 0.06
 minute_markers:
   visible: true
   color: "#1e3a5f"
-second_hand:
-  color: "#e51919"
+minute_hand:
   smooth: true
-  pause: 1500ms
 ```
 
 ### Attributes

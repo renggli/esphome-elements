@@ -15,7 +15,7 @@ Draws filled and/or inset-bordered rectangles with optional rounded corners and 
 
 | Preview | Style | YAML Options |
 | :---: | :--- | :--- |
-| <img src="images/rect_solid.webp" width="64" alt="solid rect"> | **Solid fill** | `fill: "#00e5ff"`, `border_width: 0` |
+| <img src="images/rect_solid.webp" width="64" alt="solid rect"> | **Solid fill** | `fill: "#00e5ff"` |
 | <img src="images/rect_horiz.webp" width="64" alt="horizontal gradient"> | **Horizontal gradient** | `fill: { type: gradient, from: "#001030", to: "#00e5ff" }`, `fill_direction: horizontal` |
 | <img src="images/rect_vert.webp" width="64" alt="vertical gradient"> | **Vertical gradient** | `fill: { type: gradient, from: "#3e1000", to: "#ff8f00" }`, `fill_direction: vertical` |
 | <img src="images/rect_diag.webp" width="64" alt="diagonal gradient"> | **Diagonal gradient** | `fill: { type: gradient, from: "#1a0033", to: "#ff00aa" }`, `fill_direction: diagonal` |
@@ -52,7 +52,7 @@ fill:
 | `border` | [`ColorBinding`](colors.md#color-binding-colorbinding) | transparent | Inset border color, `ColorScheme`, or `{ color_map, source? }` |
 | `fill_direction` | [`GradientDirection`](colors.md#gradient-directions-gradientdirection) | `HORIZONTAL` | Gradient sweep axis for `fill` |
 | `border_direction` | [`GradientDirection`](colors.md#gradient-directions-gradientdirection) | `HORIZONTAL` | Gradient sweep axis for `border` |
-| `border_width` | int (`>= 0`) | `1` | Border stroke thickness in pixels |
+| `border_width` | int (`>= 0`) | `1` | Border stroke thickness in pixels (ignored when `border` is unset) |
 | `border_radius` | int (`>= 0`) | `0` | Outer corner radius in pixels (clamped to half shorter side) |
 
 Runtime C++ helpers: `set_fill_color(Color)`, `clear_fill()`, `set_border_color(Color)`, `clear_border()`.
@@ -70,7 +70,7 @@ All previews wrap `type: bar` in `padding` (`12px` across the bar's minor axis, 
 | Preview | Style | YAML Options |
 | :---: | :--- | :--- |
 | <img src="images/bar_solid.webp" width="64" alt="solid bar"> | **Solid progress** | `fill: "#00c8ff"`, `background: "#142638"` |
-| <img src="images/bar_gradient.webp" width="64" alt="gradient bar"> | **Gradient fill** | `fill: { type: sequence, schemes: ["#001030 -> #00e5ff", "#00e5ff -> #ffffff"] }`, `background: "#142638"` |
+| <img src="images/bar_gradient.webp" width="64" alt="gradient bar"> | **Gradient fill** | `fill: { type: sequence, schemes: [{ type: gradient, from: "#001030", to: "#00e5ff" }, { type: gradient, from: "#00e5ff", to: "#ffffff" }] }`, `background: "#142638"` |
 | <img src="images/bar_tip.webp" width="64" alt="leading tip"> | **Leading tip highlight** | `fill: "#00c8ff"`, `background: "#142638"`, `tip_color: "#ffffff"`, `tip_width: 2.0` |
 | <img src="images/bar_vertical.webp" width="64" alt="vertical bar"> | **Vertical bar** | `direction: vertical`, `fill_direction: vertical`, `fill: { type: gradient, from: "#3e1000", to: "#ff8f00" }`, `tip_color: "#ffffff"` |
 | <img src="images/bar_reversed.webp" width="64" alt="reversed bar"> | **Reversed direction** | `reverse: true`, `fill: { type: gradient, from: "#1a0033", to: "#ff00aa" }`, `tip_color: "#ffffff"` |
@@ -176,14 +176,14 @@ color:
 | `cap` | enum | `ROUND` | End-cap geometry (`ROUND` or `BUTT`) |
 | `needle` | boolean | `false` | Draw tapered pointer from center to active value angle |
 | `needle_color` | [`Color`](colors.md#color-formats) | `#ffffff` | Indicator needle color |
-| `ticks` | int (`0..24`) | `0` | Rim tick mark count (`0` hides ticks) |
+| `ticks` | int (`0..24`) | `0` | Rim tick mark count (`0` or `1` hides ticks; `>= 2` draws ticks) |
 | `tick_color` | [`Color`](colors.md#color-formats) | `#666677` | Tick mark color |
 
 ---
 
 ## Graph Element (`type: graph`)
 
-Maintains a PSRAM-aware history ring buffer sampled continuously by `ElementComponent` even while hidden or disabled, and plots `LINE`, `AREA`, or `BARS` charts. Always active unless gated by `when:` (renders background/grid while awaiting the first finite sample).
+Maintains a history ring buffer sampled continuously in the background even while hidden or disabled, and plots `LINE`, `AREA`, or `BARS` charts. Always active unless gated by `when:` (renders background/grid while awaiting the first finite sample).
 
 ### Gallery
 
@@ -214,13 +214,13 @@ color: "#00e5ff"
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `value` / `sensor` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Sampled numeric source (`GraphElement& element`) with optional `curve` |
-| `sample_interval` | time | `60s` | Background sampling cadence (active even when screen is hidden or disabled) |
+| `sample_interval` | time (`>= 10ms`) | `60s` | Background sampling cadence (active even when screen is hidden or disabled) |
 | `max_samples` | int (`2..256`) | `32` | Ring buffer depth in samples (mutually exclusive with `duration`) |
 | `duration` | time | — | History window (`duration / sample_interval` clamped `2..256`) |
 | `min` / `max` | float | auto | Fixed vertical bounds (specify both together; omit both to auto-scale) |
 | `min_span` | float (`> 0`) | `1.0` | Minimum auto-scaled vertical range around buffered min/max |
 | `style` | enum | `LINE` | Plot style (`LINE`, `AREA`, or `BARS`) |
-| `line_width` | float (`> 0`) | `1.25` | Stroke thickness in `LINE` / `AREA` modes |
+| `line_width` | float (`0.1..8.0`) | `1.25` | Stroke thickness in `LINE` / `AREA` modes |
 | `fill_alpha` | float (`0.0..1.0`) | `0.35` | Under-curve fill opacity in `AREA` mode |
 | `color` | [`ColorBinding`](colors.md#color-binding-colorbinding) | `#00e5ff` | Stroke / bar / fill color, `ColorScheme`, or `{ color_map, source? }` |
 | `color_direction` | [`GradientDirection`](colors.md#gradient-directions-gradientdirection) | `VERTICAL` | Gradient sweep axis across graph bounds |

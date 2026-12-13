@@ -9,7 +9,7 @@
 
 ## Text Element (`type: text`)
 
-Draws single-line, multi-line, or scrolling text using [`sdf_fonts:`](#sdf-fonts-sdf_fonts), the built-in zero-atlas `font: stroke`, or standard ESPHome bitmap fonts. Empty strings or unavailable (`NaN`) sensors automatically report inactive (`is_active() == false`) unless `fallback:` is set. When `scroll_mode` is active (other than `NONE`) or `scroll_overflow_pause > 0`, finishing a scroll cycle fires `on_complete`.
+Draws single-line, multi-line, or scrolling text using [`sdf_fonts:`](#sdf-fonts-sdf_fonts), the built-in zero-atlas `font: stroke`, or standard ESPHome bitmap fonts. Empty strings or unavailable (`NaN`) sensors automatically report inactive (`is_active() == false`) unless `fallback:` is set. When `scroll_mode` is active (other than `NONE`), finishing a scroll cycle fires `on_complete` (and when `scroll_overflow_only: true` keeps short text static, `scroll_overflow_pause` fires `on_complete` after that dwell time).
 
 ### Gallery
 
@@ -69,8 +69,8 @@ text: "ZURICH MAIN STATION"
 | :--- | :--- | :--- | :--- |
 | `font` | ID / `stroke` | **Required** | `font:` ID, `sdf_fonts:` ID, or built-in analytic `"stroke"` |
 | `text` | [`TextBinding`](events_and_bindings.md#string-bindings-textbinding) | — | Static string, `{ text_sensor, fallback? }`, `{ sensor, format?, fallback? }`, or `!lambda '...'` (`TextElement& element`) |
-| `font_size` | float (`1.0..128.0`) | `0.0` (native) | Target em height in pixels (`SdfFont` and `stroke`) |
-| `weight` | float (`-2.0..4.0`) | `0.0` | Morphological SDF boldness (`> 0` thickens, `< 0` thins) |
+| `font_size` | float (`>= 1.0`) | `0.0` (native) | Target em height in pixels (`SdfFont` and `stroke`) |
+| `weight` | float (`-4.0..4.0`) | `0.0` | Morphological SDF boldness (`> 0` thickens, `< 0` thins) |
 | `letter_spacing` | float (`-8.0..16.0`) | `0.0` | Extra horizontal tracking between glyphs in pixels |
 | `color` | [`ColorBinding`](colors.md#color-binding-colorbinding) | `#ffffff` | Solid color, `ColorScheme` gradient, or `{ color_map, source? }` |
 | `color_direction` | [`GradientDirection`](colors.md#gradient-directions-gradientdirection) | `HORIZONTAL` | Gradient sweep axis across text bounds |
@@ -98,7 +98,7 @@ text: "ZURICH MAIN STATION"
 | `scroll_pause` | time | `0ms` | Dwell time at each endpoint of a `BOUNCE` sweep before reversing |
 | `scroll_edge_fade` | float (`>= 0`) | `0.0` | Linear-light alpha fade width in pixels along active scrolling edges |
 | `scroll_overflow_only` | boolean | `false` | Scrolls only when text exceeds `bounds` along the scroll axis; otherwise draws statically |
-| `scroll_overflow_pause` | time | `0ms` | Completion timer duration when fitting text draws statically via `scroll_overflow_only` |
+| `scroll_overflow_pause` | time | `0ms` | Completion timer duration when `scroll_mode` is active and fitting text draws statically via `scroll_overflow_only` |
 
 ---
 
@@ -114,7 +114,6 @@ elements:
   sdf_fonts:
     - id: font_roboto_sdf
       file: "gfonts://Roboto"
-      atlas_size: 24
       glyphs: "0123456789°%+-. "
   element:
     type: text
@@ -131,7 +130,7 @@ elements:
 | `file` | FontFile | **Required** | Local `.ttf`/`.otf`, URL, or `"gfonts://<Family>"` |
 | `atlas_size` | int (`8..64`) | `24` | Baked raster size in pixels per glyph (`24` gives crisp edges down to `6px`) |
 | `spread` | int (`2..16`) | `4` | Distance field padding radius around glyphs |
-| `glyphs` | list[str] / str | `[]` | Explicit character set replacing the default printable ASCII + `°` set when non-empty |
+| `glyphs` | list[str] / str | `[]` | Explicit characters to include — **replaces** the default printable ASCII + `°` set, which is used only when both `glyphs` and `glyphsets` are empty |
 | `glyphsets` | list[str] | `[]` | ESPHome glyphsets (for example `GF_Latin_Core`) |
 
 ---
@@ -149,7 +148,7 @@ Renders resolution-independent vector glyphs from `sdf_icons:` with solid fills,
 | <img src="images/icon_outline.webp" width="64" alt="outlined icon"> | **Outlined** | `size: 22`, `color: "#ffffff"`, `outline_color: "#ff6f00"`, `outline_width: 1.25` |
 | <img src="images/icon_glow.webp" width="64" alt="glow icon"> | **Outer glow** | `size: 20`, `color: "#c8f8ff"`, `glow_color: "#00b0ff"`, `glow_radius: 3.5`, `glow_alpha: 0.85` |
 | <img src="images/icon_small.webp" width="64" alt="scaled icon"> | **Downscaled (`size: 14`)** | `icon: home_icon`, `size: 14`, `color: "#69f0ae"` |
-| <img src="images/icon_star.webp" width="64" alt="vector svg"> | **Local `.svg` via EDT** | `sdf_icons` `source: assets/icons/star.svg` |
+| <img src="images/icon_star.webp" width="64" alt="vector svg"> | **Local `.svg` via EDT** | `sdf_icons` `source: icons/star.svg` |
 
 ### Example
 
@@ -179,7 +178,7 @@ elements:
 | `size` | float (`>= 0`) | `0.0` (fit) | Rendered icon square size in pixels (`0` fits `min(bounds.w, bounds.h)`) |
 | `anchor` | [`Anchor`](positioning_and_transitions.md#positioning-anchor--align) | `{0.5, 0.5}` | Reference point inside bounds |
 | `align` | [`Align`](positioning_and_transitions.md#positioning-anchor--align) | `CENTER` | Icon alignment relative to `anchor` |
-| `weight` | float (`-2.0..4.0`) | `0.0` | Morphological SDF edge bias |
+| `weight` | float (`-4.0..4.0`) | `0.0` | Morphological SDF edge bias |
 | `outline_color` | [`Color`](colors.md#color-formats) | `#000000` | Outline color |
 | `outline_width` | float (`0.0..8.0`) | `0.0` | Outline thickness in pixels |
 | `glow_color` | [`Color`](colors.md#color-formats) | `#000000` | Outer glow color |

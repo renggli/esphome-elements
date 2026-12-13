@@ -14,7 +14,7 @@ Build expressive LED matrix displays in [ESPHome](https://esphome.io) by composi
 
 - **Vibrant, smooth LED colors**: Drives addressable LED matrices directly for smooth low-brightness fades and crisp visuals (`display:` panels are also supported for LCDs).
 - **Rich widgets & animations**: Glowing or outlined text, Material Design & SVG icons, animated day/night weather, analog clocks, gauges, bars, sparkline graphs, and 26 live animations.
-- **Built for Home Assistant**: Show live sensor values, trigger priority alerts with `when:`, color-code readings, and rotate screens with 44 smooth transitions.
+- **Built for Home Assistant**: Show live sensor values, trigger priority alerts with `when:`, color-code readings, and rotate screens with 43 smooth transitions.
 - **Live preview anywhere**: Watch your matrix live in a browser or on a Home Assistant dashboard with the bundled preview card.
 
 ## Quick Start
@@ -109,7 +109,7 @@ flowchart TD
 | [Setup, Output & Web Preview](docs/setup.md) | Configuring `elements:`, LED matrix `light:` setup, LCD `display:` mode, power on/off transitions, and live web / Home Assistant preview |
 | [Events, Bindings & Conditions](docs/events_and_bindings.md) | Showing screens conditionally with `when:`, sensor value curves & smoothing, dynamic text, and lifecycle triggers |
 | [Colors, Gradients & Color Maps](docs/colors.md) | Color formats, palettes & gradients (`color_scheme`), gradient directions, and dynamic value-based colors (`color_maps:`) |
-| [Positioning & Screen Transitions](docs/positioning_and_transitions.md) | [`anchor` & `align`](docs/positioning_and_transitions.md#positioning-anchor--align), all 44 animated screen transitions, and easing curves |
+| [Positioning & Screen Transitions](docs/positioning_and_transitions.md) | [`anchor` & `align`](docs/positioning_and_transitions.md#positioning-anchor--align), all 43 animated screen transitions (plus `none`), and easing curves |
 
 ### Elements Reference
 

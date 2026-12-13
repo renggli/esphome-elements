@@ -3,7 +3,7 @@
 
 # Layouts & Screen Selection
 
-> **Element Reference** — All containers accept universal attributes (`id`, [`when`](events_and_bindings.md#conditions-when), `on_show`, `on_hide`, `on_complete`). For `anchor`/`align` geometry and all 44 `TransitionType` previews, see [Positioning & Screen Transitions](positioning_and_transitions.md).
+> **Element Reference** — All containers accept universal attributes (`id`, [`when`](events_and_bindings.md#conditions-when), `on_show`, `on_hide`, `on_complete`). For `anchor`/`align` geometry and all 43 animated `TransitionType` previews, see [Positioning & Screen Transitions](positioning_and_transitions.md).
 
 ---
 
@@ -45,7 +45,6 @@ elements:
     elements:
       - type: rectangle
         fill: "#1565c0"
-        border_width: 0
       - type: text
         font: font_roboto_sdf
         font_size: 9
@@ -56,12 +55,11 @@ elements:
     elements:
       - type: rectangle
         fill: "#051633"
-        border_width: 0
       - type: text
         font: font_roboto_sdf
         font_size: 12
         color: "#00e5ff"
-        lambda: 'return id(current_time).now().strftime("%H:%M");'
+        text: !lambda 'return id(current_time).now().strftime("%H:%M");'
 ```
 
 ### Attributes
@@ -89,7 +87,7 @@ elements:
 
 ## Overlay Container (`type: overlay`)
 
-Stacks children in declaration order (back to front). Full-bounds `NORMAL` layers at `alpha: 1.0` render directly with zero offscreen allocation; placed sub-boxes (`width`/`height` + `anchor`/`align`), custom `alpha`, and Porter-Duff/photographic `blend_mode` layers composite via `SurfacePool`. Reports active when `active_mode` holds (`ANY` by default).
+Stacks children in declaration order (back to front). Full-bounds `NORMAL` layers at `alpha: 1.0` render directly with zero offscreen allocation; placed sub-boxes (`width`/`height` + `anchor`/`align`), custom `alpha`, and Porter-Duff/photographic `blend_mode` layers composite via temporary offscreen buffers. Reports active when `active_mode` holds (`ANY` by default).
 
 ### Gallery
 
@@ -113,7 +111,6 @@ type: overlay
 elements:
   - type: rectangle
     fill: "#051633"
-    border_width: 0
   - type: text
     font: stroke
     font_size: 9
@@ -125,7 +122,6 @@ elements:
     anchor: { fraction: { x: 1.0, y: 0.0 }, offset: { x: -2, y: 2 } }
     align: TOP_RIGHT
     fill: "#ff5252"
-    border_width: 0
     border_radius: 1
     blend_mode: screen
     alpha: 0.85
@@ -148,7 +144,7 @@ elements:
 
 ## Selection Containers (`type: priority`, `sequence`, `random`)
 
-Show one active child at a time, automatically skipping inactive elements (`is_active() == false`) and animating screen changes across all [44 transition effects](positioning_and_transitions.md#screen-transitions-transitiontype):
+Show one active child at a time, automatically skipping inactive elements (`is_active() == false`) and animating screen changes across all [43 animated transition effects](positioning_and_transitions.md#screen-transitions-transitiontype) (plus `none`):
 
 - **`priority`**: Always shows the first active child in declaration order (ideal root container so urgent alerts preempt a carousel).
 - **`sequence`**: Cycles deterministically forward/backward through active children.
@@ -201,7 +197,7 @@ elements:
 | `transition_duration` | time | `300ms` | `priority`, `sequence`, `random` | Transition duration |
 | `transition_easing` | [`TransitionEasing`](positioning_and_transitions.md#easing-curves-transitioneasing) | `EASE_IN_OUT` | `priority`, `sequence`, `random` | Easing curve during transition |
 | `reverse_on_prev` | boolean | `true` | `sequence`, `random` | Invert directional/in-out transition on `elements.prev` |
-| `on_change` | [`Automation`](events_and_bindings.md#element-events--triggers) | — | `priority`, `sequence`, `random` | Runs when active child changes (`int from_index`, `int to_index`) |
+| `on_change` | [`Automation`](events_and_bindings.md#element-events--triggers) | — | `priority`, `sequence`, `random` | Runs when active child changes (`SelectElement& element`, `int from_index`, `int to_index`) |
 
 ### Navigation Actions
 
@@ -209,6 +205,6 @@ elements:
 | :--- | :--- | :--- |
 | `elements.next` | `id` (Required), `transition` (Optional [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Advances `sequence` / `random` to next active element |
 | `elements.prev` | `id` (Required), `transition` (Optional [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Steps backward (`sequence` index or `random` history stack) |
-| `elements.go_to` | `id` (Required), `index` or `element`, `transition` (Optional [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Jumps directly to a child index or element ID (supports `priority`, `sequence`, `random`) |
-| `elements.push` | `id` (Required), `element` / `elements`, `clear` (`false`), `advance` (`true`), `transition` | Pushes prioritized screen(s) onto a `random` selector queue |
+| `elements.go_to` | `id` (Required), `index` (templatable) or `element`, `transition` (Optional [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Jumps directly to a child index or element ID (supports `sequence`, `random`; `priority` re-selects the highest-priority active child on the next update) |
+| `elements.push` | `id` (Required), `element` / `elements`, `clear` (`false`), `advance` (`false`), `transition` | Pushes prioritized screen(s) onto a `random` selector queue |
 | `elements.clear_queue` | `id` (Required) | Clears the queued override list on a `random` selector |

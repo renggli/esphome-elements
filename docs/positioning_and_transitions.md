@@ -3,7 +3,7 @@
 
 # Positioning & Screen Transitions
 
-> **Concept Guide** — Explains `anchor` / `align` geometry used by [`text`](text_and_icons.md#text-element-type-text), [`icon`](text_and_icons.md#icon-element-type-icon), [`image`](media_and_widgets.md#image-element-type-image), [`overlay`](layout_and_selection.md#overlay-container-type-overlay), and [`transform`](delegates.md#transform-delegate-type-transform), plus all 44 `TransitionType` effects and `TransitionEasing` curves used by [`elements:`](setup.md#top-level-elements-options) and [`priority` / `sequence` / `random`](layout_and_selection.md#selection-containers-type-priority-sequence-random).
+> **Concept Guide** — Explains `anchor` / `align` geometry used by [`text`](text_and_icons.md#text-element-type-text), [`icon`](text_and_icons.md#icon-element-type-icon), [`image`](media_and_widgets.md#image-element-type-image), [`overlay`](layout_and_selection.md#overlay-container-type-overlay), and [`transform`](delegates.md#transform-delegate-type-transform), plus all 43 animated `TransitionType` effects (and `none`) and `TransitionEasing` curves used by [`elements:`](setup.md#top-level-elements-options) and [`priority` / `sequence` / `random`](layout_and_selection.md#selection-containers-type-priority-sequence-random).
 
 ---
 
@@ -16,7 +16,7 @@ $$\text{anchor\_pos} = \text{bounds.origin} + \text{bounds.size} \times \text{an
 | Preview | Option | Accepted Syntax & Values | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="images/anchor_align.webp" width="64" alt="anchor and align"> | `anchor` | `{ fraction: { x, y }, offset: { x, y } }` (or preset string on [`overlay`](layout_and_selection.md#overlay-container-type-overlay) children) | Point inside parent bounds (default `{ fraction: { x: 0.5, y: 0.5 }, offset: { x: 0, y: 0 } }` on standalone elements; `{0.0, 0.0}` on placed `overlay` children). String shorthands (`TOP_LEFT`..`BOTTOM_RIGHT`, `TOP`, `BOTTOM`, `LEFT`, `RIGHT`) apply to `overlay` children only |
-| — | `align` | Enum | Point on the child aligned onto `anchor` (default `CENTER`): `TOP`, `CENTER_VERTICAL`, `BASELINE`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER`, `CENTER_RIGHT`, `BASELINE_LEFT`, `BASELINE_CENTER`, `BASELINE_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT` |
+| — | `align` | Enum | Point on the child aligned onto `anchor` (default `CENTER`): `TOP`, `CENTER_VERTICAL`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER`, `CENTER_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT`, plus `BASELINE`, `BASELINE_LEFT`, `BASELINE_CENTER`, `BASELINE_RIGHT` (`text` only) |
 
 The five colored pips in the preview above are placed directly with `overlay`:
 
@@ -26,14 +26,12 @@ elements:
   - type: rectangle
     fill: "#051633"
     border: "#455a64"
-    border_width: 1
   - type: rectangle
     width: 5
     height: 5
     anchor: { fraction: { x: 0.0, y: 0.0 }, offset: { x: 2, y: 2 } }
     align: TOP_LEFT
     fill: "#00e5ff"
-    border_width: 0
     border_radius: 1
   - type: rectangle
     width: 5
@@ -41,7 +39,6 @@ elements:
     anchor: { fraction: { x: 1.0, y: 0.0 }, offset: { x: -2, y: 2 } }
     align: TOP_RIGHT
     fill: "#69f0ae"
-    border_width: 0
     border_radius: 1
   - type: rectangle
     width: 5
@@ -49,7 +46,6 @@ elements:
     anchor: CENTER
     align: CENTER
     fill: "#ffffff"
-    border_width: 0
     border_radius: 1
 ```
 

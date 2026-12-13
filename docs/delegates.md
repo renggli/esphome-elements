@@ -5,7 +5,7 @@
 
 > **Element Reference** — All delegates wrap one required `element:` child and accept universal attributes (`id`, [`when`](events_and_bindings.md#conditions-when), `on_show`, `on_hide`, `on_complete`).
 
-Delegates forward visibility, state updates, and draws to a single child element, reporting active whenever their wrapped `element:` is active (`and` `when:` holds).
+Delegates forward visibility, state updates, and draws to a single child element, reporting active whenever their wrapped `element:` is active and `when:` holds.
 
 ## Common Delegate Field
 
@@ -36,9 +36,9 @@ element:
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `element` | Element | **Required** | Wrapped child element |
-| `duration` | time | — | Exact time after which `on_complete` fires (ignores child completions) |
-| `min_duration` | time | — | Minimum time before child `on_complete` propagates (or before non-completing child completes when `max_duration` is unset) |
-| `max_duration` | time | — | Maximum time after which `on_complete` fires even if the child has not completed |
+| `duration` | time (`>= 1ms`) | — | Exact time after which `on_complete` fires (ignores child completions) |
+| `min_duration` | time (`>= 1ms`) | — | Minimum time before child `on_complete` propagates (must be `<= max_duration` when both set) |
+| `max_duration` | time (`>= 1ms`) | — | Maximum time after which `on_complete` fires even if the child has not completed |
 
 ---
 
@@ -112,7 +112,7 @@ element:
 
 ## Effect Delegate (`type: effect`)
 
-Modulates child opacity cleanly via pooled `Canvas::push_layer` compositing (`alpha <= 0` skips drawing the child completely; `alpha >= 1` draws directly with zero offscreen allocation). `FADE_IN` and `FADE_OUT` fire `on_complete` when `duration` finishes; `PULSE` and `BLINK` repeat indefinitely.
+Modulates child opacity cleanly via pooled offscreen layer compositing (`alpha <= 0` skips drawing the child completely; `alpha >= 1` draws directly with zero offscreen allocation). `FADE_IN` and `FADE_OUT` fire `on_complete` when `duration` finishes; `PULSE` and `BLINK` repeat indefinitely.
 
 ### Gallery
 
@@ -143,17 +143,17 @@ element:
 | :--- | :--- | :--- | :--- |
 | `element` | Element | **Required** | Target element whose opacity is animated |
 | `effect` | enum | `PULSE` | `PULSE`, `BLINK`, `FADE_IN`, or `FADE_OUT` |
-| `period` | time | `2000ms` | Oscillation period for `PULSE` and `BLINK` |
+| `period` | time (`>= 1ms`) | `2000ms` | Oscillation period for `PULSE` and `BLINK` |
 | `min_alpha` / `max_alpha` | float (`0.0..1.0`) | `0.0` / `1.0` | Opacity endpoints (`min_alpha <= max_alpha`) |
 | `duty_cycle` | float (`0.0..1.0`) | `0.5` | Fraction of `period` spent at `max_alpha` in `BLINK` mode |
-| `duration` | time | `500ms` | Transition duration for `FADE_IN` / `FADE_OUT` |
+| `duration` | time (`>= 1ms`) | `500ms` | Transition duration for `FADE_IN` / `FADE_OUT` |
 | `easing` | [`TransitionEasing`](positioning_and_transitions.md#easing-curves-transitioneasing) | `EASE_IN_OUT` | Easing curve for `FADE_IN` / `FADE_OUT` |
 
 ---
 
 ## Transform Delegate (`type: transform`)
 
-Applies static or sensor-driven 2D translation (`offset_x`, `offset_y`), anisotropic scaling (`scale` / `scale_x`, `scale_y`), and clockwise rotation (`angle`) around `pivot`. Pure translations execute via zero-allocation `ScopedTransform`; scaled or rotated renders isolate into a pooled `RGBA8888_PREMUL` surface and resample in linear light. Passes through child activeness and `on_complete`.
+Applies static or sensor-driven 2D translation (`offset_x`, `offset_y`), anisotropic scaling (`scale` / `scale_x`, `scale_y`), and clockwise rotation (`angle`) around `pivot`. Pure translations execute with zero offscreen allocation; scaled or rotated renders isolate into a temporary offscreen layer and resample in linear light. Passes through child activeness and `on_complete`.
 
 ### Gallery
 
@@ -167,7 +167,6 @@ Applies static or sensor-driven 2D translation (`offset_x`, `offset_y`), anisotr
 
 ```yaml
 type: transform
-pivot: { fraction: { x: 0.5, y: 0.5 } }
 angle:
   lambda: "return fmodf(millis() * 0.09f, 360.0f);"
 element:

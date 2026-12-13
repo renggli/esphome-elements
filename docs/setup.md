@@ -54,7 +54,7 @@ Compile-time validation requires the referenced `light:` to use raw linear passt
 light:
   - platform: esp32_rmt_led_strip
     id: led_light
-    rgb_order: GRB
+    channel_colors: GRB
     pin: GPIO12
     num_leds: 1024
     chipset: WS2812B
@@ -87,7 +87,7 @@ At runtime scripts and Home Assistant sliders can multiply configured `brightnes
 
 ### Using `display:` Mode (LCDs & Buffered Displays)
 
-For SPI/I2C LCD panels or custom display components, omit `light:` and pass `display: <display_id>`. Do not add an ESPHome `lambda:` on that `display:` component — `ElementComponent` flushes each frame via `Surface::flush_to()`.
+For SPI/I2C LCD panels or custom display components, omit `light:` and pass `display: <display_id>`. Do not add an ESPHome `lambda:` on that `display:` component — `elements` flushes each completed frame automatically.
 
 ---
 

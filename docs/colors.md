@@ -5,7 +5,7 @@
 
 > **Concept Guide** — Defines `Color`, `ColorScheme`, `GradientDirection`, `color_maps:`, and `ColorBinding` used across `text`, `icon`, `rectangle`, `bar`, `gauge`, `graph`, and all procedural `*_animation` elements.
 
-_ESPHome Elements_ evaluates all color stops, gradients, and anti-aliased transitions in linear light via a 16-bit Flash `LinearLut`.
+_ESPHome Elements_ evaluates all color stops, gradients, and anti-aliased edges in linear light so fades stay smooth and free of dark fringes.
 
 ---
 
@@ -15,7 +15,7 @@ Wherever an attribute expects a `Color`, pass any of:
 
 | Format | Example | Notes |
 | :--- | :--- | :--- |
-| Hex string | `"#00e5ff"` | 6-digit RGB hex color |
+| Hex string | `"#00e5ff"` | 3-, 4-, 6-, or 8-digit hex color (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`) |
 | ESPHome `color:` ID | `my_accent_color` | Reference to a top-level `color:` block |
 | RGB map | `{ r: 0, g: 229, b: 255 }` | Integer component channels (`0..255`, optional `w: 0..255`) |
 | HSV map | `{ h: 190, s: 1.0, v: 1.0 }` | Hue (`0..360`), saturation (`0..1`), value (`0..1`) |
@@ -47,7 +47,6 @@ Every procedural `*_animation` (`color_scheme:`) and fillable shape/text element
 ```yaml
 # Multi-stop icy gradient reused in color_scheme: or fill:
 type: rectangle
-border_width: 0
 fill:
   type: sequence
   schemes:
@@ -83,7 +82,7 @@ Declare reusable value-to-color lookup tables under top-level `elements:` `color
 | :---: | :--- | :--- | :--- | :--- |
 | <img src="images/cmap_stepped.webp" width="64" alt="stepped color map"> | `stepped` | `stops` (`{ value, color }` list) | `mode: stepped` | Picks first ascending stop with `value <= stop.value`, clamping outside range (`25: cyan`, `55: green`, `80: yellow`, `100: red`) |
 | <img src="images/cmap_interpolate.webp" width="64" alt="interpolated color map"> | `interpolate` | `color_scheme`, `min`, `max` | `mode: interpolate` | Normalizes `value` into `[min, max]` and samples `color_scheme` (`0..100` blue → amber → red) |
-| <img src="images/cmap_cases.webp" width="64" alt="cases color map"> | `cases` | `cases` (`string: color` map) | `default` (`#ffffff`) | Exact string match on `text_sensor` / `TextElement` (`OK`, `WARN`, `ERR`), falling back to `default` |
+| <img src="images/cmap_cases.webp" width="64" alt="cases color map"> | `cases` | `cases` (`string: color` map) | `default` (`#ffffff`) | Exact string match on `text_sensor` / `TextElement` (`GOOD`, `MOD`, `POOR`), falling back to `default` |
 
 ```yaml
 elements:

@@ -23,7 +23,6 @@ Every `*_animation` element accepts these base options:
 ```yaml
 # Ambient ocean wave background behind text in an overlay
 type: wave_animation
-speed: 1.0
 color_scheme:
   type: gradient
   from: "#06142e"
@@ -39,16 +38,16 @@ color_scheme:
 | Preview | YAML `type:` | Extra Options & Defaults | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="images/caustics.webp" width="64" alt="caustics"> | `caustics_animation` | — | Water caustic light interference |
-| <img src="images/clockwork.webp" width="64" alt="clockwork"> | `clockwork_animation` | `count` (`int >= 1`, default `3`) | Rotating interlocked geometric rings |
-| <img src="images/interference.webp" width="64" alt="interference"> | `interference_animation` | `count` (`int >= 1`, default `3`) | Overlapping circular wave emitters |
+| <img src="images/clockwork.webp" width="64" alt="clockwork"> | `clockwork_animation` | `count` (`int 1..3`, default `3`) | Rotating interlocked geometric rings |
+| <img src="images/interference.webp" width="64" alt="interference"> | `interference_animation` | `count` (`int 1..12`, default `3`) | Overlapping circular wave emitters |
 | <img src="images/julia.webp" width="64" alt="julia"> | `julia_animation` | — | Smooth orbit-colored Julia set fractal |
-| <img src="images/meatballs.webp" width="64" alt="meatballs"> | `meatballs_animation` | `count` (`int >= 1`, default `3`) | Blobby implicit metaball iso-surfaces |
+| <img src="images/meatballs.webp" width="64" alt="meatballs"> | `meatballs_animation` | `count` (`int 1..32`, default `3`) | Blobby implicit metaball iso-surfaces |
 | <img src="images/plasma.webp" width="64" alt="plasma"> | `plasma_animation` | — | Classic multi-sine harmonic plasma |
-| <img src="images/ripples.webp" width="64" alt="ripples"> | `ripples_animation` | `count` (`int >= 1`, default `8`) | Expanding damped drop ripples |
+| <img src="images/ripples.webp" width="64" alt="ripples"> | `ripples_animation` | `count` (`int 1..32`, default `8`) | Expanding damped drop ripples |
 | <img src="images/spectral.webp" width="64" alt="spectral"> | `spectral_animation` | `length` (`float >= 1.0`, default `12.0`) | Smooth harmonic equalizer bands |
 | <img src="images/spiral.webp" width="64" alt="spiral"> | `spiral_animation` | — | Rotating Archimedean swirl |
 | <img src="images/tunnel.webp" width="64" alt="tunnel"> | `tunnel_animation` | — | Perspective polar wormhole tunnel |
-| <img src="images/voronoi.webp" width="64" alt="voronoi"> | `voronoi_animation` | `count` (`int >= 1`, default `5`) | Animated cellular Voronoi tessellation |
+| <img src="images/voronoi.webp" width="64" alt="voronoi"> | `voronoi_animation` | `count` (`int 1..32`, default `5`) | Animated cellular Voronoi tessellation |
 | <img src="images/wave.webp" width="64" alt="wave"> | `wave_animation` | — | Soft undulating color wave background |
 
 ---
@@ -60,7 +59,7 @@ color_scheme:
 | Preview | YAML `type:` | Extra Options & Defaults | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="images/kaleidoscope.webp" width="64" alt="kaleidoscope"> | `kaleidoscope_animation` | `count` (`int 3..16`, default `6`) | Symmetric folded geometric mandala |
-| <img src="images/lavalamp.webp" width="64" alt="lavalamp"> | `lavalamp_animation` | `count` (`int 1..10`, default `5`) | Smooth-minimum (`sdf_smin`) rising wax blobs |
+| <img src="images/lavalamp.webp" width="64" alt="lavalamp"> | `lavalamp_animation` | `count` (`int 1..10`, default `5`) | Smoothly blended rising wax blobs |
 | <img src="images/morph.webp" width="64" alt="morph"> | `morph_animation` | — | Continuous SDF morph across circle, star, and rounded box |
 | <img src="images/shadows.webp" width="64" alt="shadows"> | `shadows_animation` | `count` (`int 1..8`, default `4`) | Orbiting light casting analytic SDF soft shadows |
 | <img src="images/topo.webp" width="64" alt="topo"> | `topo_animation` | `count` (`int 2..12`, default `5`) | Topographic elevation contour isolines |
@@ -75,10 +74,10 @@ color_scheme:
 | Preview | YAML `type:` | Extra Options & Defaults | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="images/fire.webp" width="64" alt="fire"> | `fire_animation` | `strength` (`0.0..5.0`, default `0.98`), `cooling` (`0.0..1.0`, default `0.02`) | Rising turbulent flame simulation |
-| <img src="images/frizzle.webp" width="64" alt="frizzle"> | `frizzle_animation` | `count` (`int >= 1`, default `6`) | Wandering multi-walker glowing trails |
-| <img src="images/lorenz.webp" width="64" alt="lorenz"> | `lorenz_animation` | `length` (`10..1000`, default `300`), `sigma` (`>= 0.1`, default `10.0`), `rho` (`28.0`), `beta` (`2.667`) | 3D chaotic Lorenz attractor trajectory |
+| <img src="images/frizzle.webp" width="64" alt="frizzle"> | `frizzle_animation` | `count` (`int 1..12`, default `6`) | Wandering multi-walker glowing trails |
+| <img src="images/lorenz.webp" width="64" alt="lorenz"> | `lorenz_animation` | `length` (`10..1000`, default `300`), `sigma` (`0.1..50.0`, default `10.0`), `rho` (`0.1..100.0`, default `28.0`), `beta` (`0.1..20.0`, default `2.667`) | 3D chaotic Lorenz attractor trajectory |
 | <img src="images/matrix.webp" width="64" alt="matrix"> | `matrix_animation` | `length` (`>= 1.0`, default `10.0`), `density` (`0.0..1.0`, default `0.5`) | Digital rain falling streaks |
-| <img src="images/splatter.webp" width="64" alt="splatter"> | `splatter_animation` | `count` (`int >= 1`, default `5`) | Expanding paint drops and rings |
+| <img src="images/splatter.webp" width="64" alt="splatter"> | `splatter_animation` | `count` (`int 1..8`, default `5`) | Expanding paint drops and rings |
 | <img src="images/stars.webp" width="64" alt="stars"> | `stars_animation` | `density` (`0.0..1.0`, default `0.05`) | Perspective 3D starfield warp |
 
 ---
@@ -90,7 +89,7 @@ color_scheme:
 | Preview | YAML `type:` | Extra Options & Defaults | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="images/blackhole.webp" width="64" alt="blackhole"> | `blackhole_animation` | Base options (`color_scheme`, `speed`) | Raymarched gravitational lensing & accretion disc |
-| <img src="images/solid_wire.webp" width="64" alt="solid wire"> | `solid_animation` | `shape` (default `icosahedron`), `mode: wire` | Wireframe showing all mesh edges |
+| <img src="images/solid_wire.webp" width="64" alt="solid wire"> | `solid_animation` | `shape` (default `icosahedron`), `mode: wire` (default) | Wireframe showing all mesh edges |
 | <img src="images/solid_hidden.webp" width="64" alt="solid hidden"> | `solid_animation` | `shape`, `mode: hidden` | Back-face & edge-occluded crisp wireframe |
 | <img src="images/solid_solid.webp" width="64" alt="solid shaded"> | `solid_animation` | `shape`, `mode: solid` | Anti-aliased lit polygonal faces mapped to `color_scheme` |
 

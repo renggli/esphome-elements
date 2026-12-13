@@ -30,9 +30,9 @@ draw: |-
   auto state = id(outside_weather).state;
   elements::Vec2 center = bounds.center();
   if (state == "sunny") {
-    canvas.fill_circle(center, 8.0f, elements::Color(0xffff00));
+    canvas.fill_circle(center, 8.0f, Color(0xffff00));
   } else {
-    canvas.fill_rect({center.x - 8.0f, center.y - 8.0f, 16.0f, 16.0f}, elements::Color(0x0000ff));
+    canvas.fill_rect({center.x - 8.0f, center.y - 8.0f, 16.0f, 16.0f}, Color(0x0000ff));
   }
 ```
 
@@ -41,6 +41,7 @@ draw: |-
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `draw` | lambda | Lissajous curve | Receives `element` (`CustomAnimationElement&`), `canvas` (`Canvas&`), `bounds` (`const Rect<float>&`), and `time` (`float`, `speed`-scaled seconds since show) |
+| `color_scheme` | [`ColorScheme`](colors.md#color-schemes-colorscheme) / [`Color`](colors.md#color-formats) | — | Optional palette accessed in `draw` via `element.get_color_scheme()` |
 | `speed` | float (`>= 0`) | `1.0` | Time multiplier passed to `time` |
 
 ---
@@ -67,7 +68,7 @@ All `Canvas` shape methods accept `Paint` (implicitly constructible from `Color`
 | :--- | :--- | :--- |
 | `fill_rect(rect, paint)` | `Rect<float>`, `Paint` | Fast-path filled rectangle (anti-aliased fractional edges) |
 | `fill_rounded_rect(rect, radius, paint)` | `Rect<float>`, `float`, `Paint` | Filled rounded rectangle |
-| `stroke_rounded_rect(rect, radius, stroke, paint)` | `Rect<float>`, `float`, `Stroke`, `Paint` | Inset-stroked rounded rectangle |
+| `stroke_rounded_rect(rect, radius, stroke, paint)` | `Rect<float>`, `float`, `Stroke`, `Paint` | Rounded rectangle stroked centered on perimeter |
 | `fill_circle(center, radius, paint)` | `Vec2`, `float`, `Paint` | Fast-path filled anti-aliased disc |
 | `stroke_circle(center, radius, stroke, paint)` | `Vec2`, `float`, `Stroke`, `Paint` | Anti-aliased ring centered on `radius` |
 | `stroke_line(a, b, stroke, paint)` | `Vec2`, `Vec2`, `Stroke`, `Paint` | Capsule-ended line segment (`LineCap::ROUND` or `BUTT`) |
@@ -85,9 +86,9 @@ All `Canvas` shape methods accept `Paint` (implicitly constructible from `Color`
 
 | Category | Key Methods |
 | :--- | :--- |
-| **Pixel Grid** | `clear(color)`, `set_pixel(x, y, color)`, `blend_pixel(x, y, color, alpha)`, `fill_span(y, x0, x1, color)`, `row_unchecked(sy)` (`RowView`) |
+| **Pixel Grid** | `clear(color)`, `set_pixel(x, y, color)`, `blend_pixel(x, y, color, alpha)`, `blend_pixel(x, y, color_f)`, `fill_span(y, x0, x1, color)`, `row_unchecked(sy)` (`RowView`) |
 | **Surfaces & Images** | `blit(src, x, y, alpha, mode)`, `draw_surface(src, dst, filter, alpha, mode, corner_radius)`, `draw_surface_transformed(...)`, `draw_image(img, dst, filter, alpha, mode, corner_radius)` |
-| **Typography** | `measure_text(text, font, style)`, `draw_text(pos, text, font, align, style)`, `printf(pos, font, align, style, fmt, ...)` (supports `StrokeFont::instance()`, `const SdfFont&`, or ESPHome `font::Font*`) |
+| **Typography** | `measure_text(text, font, style)`, `draw_text(pos, text, font, [metrics,] align, style)`, `printf(pos, font, align, style, fmt, ...)` (supports `StrokeFont::instance()`, `const SdfFont&`, or ESPHome `font::Font*`) |
 
 ---
 
@@ -95,6 +96,6 @@ All `Canvas` shape methods accept `Paint` (implicitly constructible from `Color`
 
 Combine pure `float` signed-distance helpers from `sdf.h` with `canvas.fill_sdf(...)` or `canvas.stroke_sdf(...)`:
 
-- **Shapes**: `sd_circle(px, py, cx, cy, r)`, `sd_box(px, py, cx, cy, hx, hy)`, `sd_rounded_box(px, py, cx, cy, hx, hy, r)`, `sd_segment(px, py, ax, ay, bx, by)`, `sd_regular_polygon(px, py, r, sides)`, `sd_star_polygon(px, py, r, points, inner_ratio)`
+- **Shapes**: `sd_circle(px, py, cx, cy, r)`, `sd_box(px, py, cx, cy, hx, hy)`, `sd_rounded_box(px, py, cx, cy, hx, hy, r)`, `sd_segment(px, py, ax, ay, bx, by)`, `sd_polygon(px, py, verts, count)`, `sd_regular_polygon(px, py, r, sides)`, `sd_star_polygon(px, py, r, points, inner_ratio)`
 - **Prepared / Fast-loop**: `prepare_uneven_capsule(...)` + `sd_prepared_uneven_capsule(...)`, `prepare_triangle(...)` + `sd_prepared_triangle(...)`, `prepare_polygon(...)` + `sd_prepared_polygon(...)`, `prepare_arc(...)` + `sd_prepared_arc(...)`
 - **Operations & Falloff**: `sdf_smin(a, b, k)` (smooth organic union), `sdf_clamp01(v)`, `sdf_smoothstep(edge0, edge1, x)`, `sdf_aa_coverage(dist, aa)`

@@ -17,7 +17,7 @@ Every element accepts these shared identifiers, predicates, and `Automation` lif
 | `when` | [`Condition`](#conditions-when) | always active | Declarative activeness gate (`is_active()` returns `false` when unsatisfied) |
 | `on_show` | Automation | — | Runs when the element transitions from hidden to visible |
 | `on_hide` | Automation | — | Runs when the element transitions from visible to hidden (transient caches released) |
-| `on_complete` | Automation | — | Runs when finite behavior completes (used by [`timeout`](delegates.md#timeout-delegate-type-timeout), [`repeat`](delegates.md#repeat-delegate-type-repeat), scrolling [`text`](text_and_icons.md#text-element-type-text), [`effect`](delegates.md#effect-delegate-type-effect) `FADE_IN`/`FADE_OUT`, and selection containers) |
+| `on_complete` | Automation | — | Runs when finite behavior completes (used by [`timeout`](delegates.md#timeout-delegate-type-timeout), [`repeat`](delegates.md#repeat-delegate-type-repeat), scrolling [`text`](text_and_icons.md#text-element-type-text), [`effect`](delegates.md#effect-delegate-type-effect) `FADE_IN`/`FADE_OUT`, layout containers, and [`priority`](layout_and_selection.md#selection-containers-type-priority-sequence-random)) |
 
 ---
 
@@ -30,7 +30,7 @@ Use `when:` on any element (and `night:` on [`weather`](media_and_widgets.md#wea
 | Shorthand ID | `when: smoke_alarm` | Referenced `binary_sensor` has state `true` |
 | Lambda | `when: !lambda 'return ...;'` | Lambda returns `true` (receives `Element& element`) |
 | `binary_sensor` | `{ binary_sensor: <id>, state: <bool=true> }` | `binary_sensor` state equals `state` |
-| `sensor` | `{ sensor: <id>, above?: <float>, below?: <float> }` | Finite sensor state satisfies `above` (`>`) and/or `below` (`<`) |
+| `sensor` | `{ sensor: <id>, above?: <float>, below?: <float> }` | Finite sensor state satisfies `above` (`>`) and/or `below` (`<`, with `above < below` when both set) |
 | `text_sensor` | `{ text_sensor: <id>, state?: <str>, non_empty?: <bool> }` | Text sensor matches exact `state` and/or `non_empty` check |
 | Boolean logic | `{ all: [...] }`, `{ any: [...] }`, `{ not: <cond> }` | Recursive AND, OR, or NOT over nested conditions |
 
@@ -54,7 +54,7 @@ Numeric sources on [`bar`](shapes_and_charts.md#bar-element-type-bar), [`gauge`]
 | Static | Bare `float` or `value: <float>` | Constant finite number |
 | Sensor | `sensor: <sensor_id>` | Reads `sensor->state` (`NAN` when unavailable; `bar` marks itself inactive, while `gauge` draws track/ticks only and `graph` skips `NaN` samples) |
 | Lambda | `lambda: !lambda 'return ...;'` | C++ lambda returning `float` |
-| `curve` | List of `[in, out]` pairs | Piecewise-linear mapping sorted by `in`, clamping outside the outer knots |
+| `curve` | List of `[in, out]` pairs | Piecewise-linear mapping (`>= 2` points with strictly increasing `in`), clamping outside the outer knots |
 | `smoothing` | [`Smoothing`](#smoothing-modes-smoothing) | Temporal filter (supported on `bar`, `gauge`, `transform`, and `light.brightness`) |
 
 ```yaml
@@ -73,7 +73,7 @@ smoothing:
 
 | Mode | Fields & Defaults | Motion Behavior |
 | :--- | :--- | :--- |
-| `none` | — | Immediate pass-through (default when omitted) |
+| `none` | — | Immediate pass-through (default when `smoothing:` is omitted; when `smoothing:` is present without `mode:`, `mode:` defaults to `SPRING`) |
 | `exponential` | `duration` (`350ms`), `snap_on_show` (`true`) | Exponential first-order approach toward target |
 | `linear` | `duration` (`350ms`), `snap_on_show` (`true`) | Constant-speed slew limited by full-span `duration` |
 | `spring` | `duration` (`350ms`), `snap_on_show` (`true`) | Critically damped spring response without overshoot |
@@ -88,8 +88,8 @@ String inputs on [`text`](text_and_icons.md#text-element-type-text) (`text:`) an
 | :--- | :--- | :--- |
 | Static | `value` (or bare string) | Fixed string |
 | Text sensor | `text_sensor` (ID), `fallback` (`""`) | Reads `text_sensor->state` when valid (`fallback` when unavailable/empty) |
-| Numeric sensor | `sensor` (ID), `format` (`"%.1f"`), `fallback` (`""`) | Formats `sensor->state` with `printf` syntax (`fallback` when `NaN`); also drives `color_map:` on `text` |
-| Lambda | `lambda` (or bare `!lambda '...'`) | C++ lambda returning `std::string` |
+| Numeric sensor | `sensor` (ID), `format` (`"%.1f"`), `fallback` (`""`) | Formats `sensor->state` with a single-float `printf` specifier (`%f`/`%e`/`%g`/`%a`, `fallback` when `NaN`); also drives `color_map:` on `text` |
+| Lambda | `lambda` (or bare `!lambda '...'`) | C++ lambda returning `std::string` (receives `TextElement& element` on `text`) |
 
 ```yaml
 - type: text

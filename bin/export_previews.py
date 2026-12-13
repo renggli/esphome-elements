@@ -1004,6 +1004,7 @@ namespace esphome::test {{
 uint32_t g_mock_millis = 1000;
 std::deque<uint32_t> g_mock_random_queue;
 uint32_t g_mock_random_state = 42;
+int g_mock_ram_alloc_fail_after = -1;
 }}  // namespace esphome::test
 
 namespace {{

@@ -63,12 +63,10 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   auto& px = scratch.px;
   auto& py = scratch.py;
   auto& pz = scratch.pz;
-  if (px.size() < num_points_) {
-    if (!px.resize(num_points_) || !py.resize(num_points_) ||
-        !pz.resize(num_points_) || !rz.resize(num_points_) ||
-        !fx.resize(num_points_) || !fy.resize(num_points_)) {
-      return;
-    }
+  if (!px.resize(num_points_) || !py.resize(num_points_) ||
+      !pz.resize(num_points_) || !rz.resize(num_points_) ||
+      !fx.resize(num_points_) || !fy.resize(num_points_)) {
+    return;
   }
 
   int min_py = height - 1;

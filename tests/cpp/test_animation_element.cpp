@@ -1037,4 +1037,31 @@ TEST(AnimationElement, ViewportRejectsNonFiniteAndHugeBounds) {
   EXPECT_EQ(count, size_t(1024));
 }
 
+TEST(SolidAnimationElement, PartialOomDoesNotCrashOnNextFrame) {
+  static constexpr Color kRamp[] = {{0, 0, 0}, {255, 255, 255}};
+  const ColorScheme scheme(kRamp, 2);
+  static constexpr Vec3 kVerts[4] = {
+      {0.0f, 0.5f, 0.0f},
+      {-0.5f, -0.5f, 0.0f},
+      {0.5f, -0.5f, 0.0f},
+      {0.0f, 0.0f, 0.5f},
+  };
+  static constexpr Edge kEdges[3] = {{0, 1}, {1, 2}, {2, 0}};
+
+  SolidAnimationElement solid(nullptr, nullptr);
+  solid.set_color_scheme(&scheme);
+  solid.set_points(kVerts, 4);
+  solid.set_edges(kEdges, 3);
+  solid.set_mode(SolidMode::WIRE);
+
+  TestCanvas c(16, 16);
+  const Rect<float> bounds{0.0f, 0.0f, 16.0f, 16.0f};
+  esphome::test::g_mock_ram_alloc_fail_after = 1;
+  solid.draw(c, bounds, 0.1f, make_ctx());
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
+
+  solid.draw(c, bounds, 0.2f, make_ctx());
+  EXPECT_GT(c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+}
+
 }  // namespace esphome::elements::test

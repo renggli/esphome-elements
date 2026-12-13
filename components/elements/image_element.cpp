@@ -21,10 +21,17 @@ void ImageElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const int src_h = image_->get_height();
   if (src_w <= 0 || src_h <= 0) return;
 
+  const float scaled_w = static_cast<float>(src_w) * scale_;
+  const float scaled_h = static_cast<float>(src_h) * scale_;
+  if (!std::isfinite(scaled_w) || !std::isfinite(scaled_h) ||
+      scaled_w > 32768.0f || scaled_h > 32768.0f) {
+    return;
+  }
+
   const int dst_w =
-      scale_ == 1.0f ? src_w : static_cast<int>(std::lround(src_w * scale_));
+      scale_ == 1.0f ? src_w : static_cast<int>(std::lround(scaled_w));
   const int dst_h =
-      scale_ == 1.0f ? src_h : static_cast<int>(std::lround(src_h * scale_));
+      scale_ == 1.0f ? src_h : static_cast<int>(std::lround(scaled_h));
   if (dst_w <= 0 || dst_h <= 0) return;
 
   const Vec2 point = anchor_.get_float(bounds);

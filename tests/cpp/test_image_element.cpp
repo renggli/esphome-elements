@@ -213,4 +213,26 @@ TEST(ImageElement, ImageElementUpscaleUsesBilinearSmoothing) {
   EXPECT_TRUE((p1.r > 40 && p1.b > 40) || (p2.r > 40 && p2.b > 40));
 }
 
+TEST(ImageElement, SetScaleRejectsNonFiniteNonPositiveAndHugeDimensions) {
+  image::Image img(4, 2);
+  img.set_pixel(1, 0, Color(255, 0, 0));
+
+  ImageElement elem(nullptr, nullptr);
+  elem.set_image(&img);
+  elem.set_anchor({.fraction = {.x = 0.0f, .y = 0.0f}});
+  elem.set_align(Align::TOP_LEFT);
+
+  for (float bad : {NAN, INFINITY, -INFINITY, -2.0f, 0.0f}) {
+    TestCanvas c(8, 8);
+    elem.set_scale(bad);
+    elem.draw(c, Rect<float>{0.0f, 0.0f, 8.0f, 8.0f}, make_ctx());
+    EXPECT_EQ(c.get_pixel(1, 0), Color(255, 0, 0));
+  }
+
+  TestCanvas huge_c(8, 8);
+  elem.set_scale(1e10f);
+  elem.draw(huge_c, Rect<float>{0.0f, 0.0f, 8.0f, 8.0f}, make_ctx());
+  EXPECT_EQ(huge_c.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
+}
+
 }  // namespace esphome::elements::test

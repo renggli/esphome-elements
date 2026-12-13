@@ -29,7 +29,7 @@ class ImageElement : public Element {
   void set_align(Align align) { set_locked_(align_, align); }
   void set_scale(float scale) {
     with_lock_([&] {
-      scale_ = scale;
+      scale_ = positive_finite(scale, 1.0f);
       invalidate_cache_();
     });
   }

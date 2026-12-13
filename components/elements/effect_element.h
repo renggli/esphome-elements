@@ -1,14 +1,9 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
-#include <cstddef>
 #include <cstdint>
-#include <functional>
-#include <utility>
 
 #include "delegate_element.h"
-#include "transition.h"
 
 namespace esphome::elements {
 

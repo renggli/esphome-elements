@@ -34,7 +34,6 @@ class ValueSmoother {
     }
   }
 
-  const SmoothingConfig& config() const { return cfg_; }
   bool enabled() const {
     return cfg_.mode != SmoothingMode::NONE && cfg_.duration_s > 0.0f;
   }

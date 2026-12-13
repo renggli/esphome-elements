@@ -136,8 +136,6 @@ class RowView {
   void set(int x, Color color);
   /// Composites `color` with linear-light `alpha` in `[0, 1]` over pixel `x`.
   void blend(int x, Color color, float alpha);
-  /// Composites straight-alpha `ColorF` over pixel `x`.
-  void blend(int x, ColorF color);
   /// Composites premultiplied normalized linear `ColorF` over pixel `x`.
   void blend_premul(int x, ColorF premul) {
     if (premul.a > 0.004f) {

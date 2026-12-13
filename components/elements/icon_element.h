@@ -37,7 +37,6 @@ class IconElement : public Element {
             const FrameContext& ctx) override;
 
   void set_icon(const SdfIcon* icon) { set_locked_(icon_, icon); }
-  const SdfIcon* get_icon() const { return get_locked_(icon_); }
 
   void set_color(Color color) {
     with_lock_([&] { color_.set_color(color); });

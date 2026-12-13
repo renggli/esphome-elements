@@ -44,7 +44,6 @@ class ContainerElement : public Element {
   void set_complete_mode(CompleteMode complete_mode) {
     set_locked_(complete_mode_, complete_mode);
   }
-  CompleteMode get_complete_mode() const { return get_locked_(complete_mode_); }
 
   virtual void add_element(Element* element);
 

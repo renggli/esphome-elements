@@ -8,7 +8,6 @@
 #include <optional>
 
 #include "element.h"
-#include "ram_buffer.h"
 
 namespace esphome::elements {
 
@@ -85,7 +84,6 @@ class GraphElement : public Element {
 
   /// Appends a finite sample directly into the history ring buffer.
   void push_sample(float value);
-  void clear_samples();
   size_t sample_count() const { return get_locked_(count_); }
   float sample_at(size_t index) const;
 

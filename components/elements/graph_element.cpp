@@ -66,12 +66,6 @@ void GraphElement::push_sample(float value) {
   }
 }
 
-void GraphElement::clear_samples() {
-  auto guard = lock_component_();
-  head_ = 0;
-  count_ = 0;
-}
-
 float GraphElement::sample_at(size_t index) const {
   auto guard = lock_component_();
   return sample_at_locked_(index);

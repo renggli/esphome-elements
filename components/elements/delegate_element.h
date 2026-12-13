@@ -55,7 +55,6 @@ class TimeoutElement : public DelegateElement {
  protected:
   uint32_t min_duration_ms_ = 0;
   uint32_t max_duration_ms_ = 0;
-  uint32_t start_time_ = 0;
   uint32_t last_time_ = 0;
   uint64_t elapsed_ms_accum_ = 0;
 };

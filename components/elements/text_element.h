@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -99,9 +98,6 @@ class TextElement : public Element {
   }
   void set_background_color(Color color) {
     set_locked_(background_color_, color);
-  }
-  void clear_background_color() {
-    with_lock_([&] { background_color_.reset(); });
   }
   void set_font_size(float size) {
     with_lock_([&] {

@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "element.h"
-#include "transition.h"
 
 namespace esphome::elements {
 
@@ -208,9 +207,6 @@ class RandomPushAction : public Action<Ts...> {
   void set_clear(bool clear) { clear_ = clear; }
   void set_advance(bool advance) { advance_ = advance; }
   void set_transition(TransitionType transition) { transition_ = transition; }
-  void set_elements(const std::vector<Element*>& elements) {
-    elements_ = elements;
-  }
   void add_element(Element* element) { elements_.push_back(element); }
 
   void play(const Ts&... x) override {

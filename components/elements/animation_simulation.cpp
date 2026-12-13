@@ -3,9 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "esphome/core/helpers.h"
-#include "fast_math.h"
-
 namespace esphome::elements {
 
 namespace {

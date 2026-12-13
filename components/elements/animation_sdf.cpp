@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "fast_math.h"
-
 namespace esphome::elements {
 
 namespace {

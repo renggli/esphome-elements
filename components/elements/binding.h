@@ -394,10 +394,6 @@ class ColorBinding {
   bool has_value() const { return kind_ != Kind::NONE; }
   Kind kind() const { return kind_; }
   Color static_color() const { return color_; }
-  const ColorScheme* scheme() const {
-    return kind_ == Kind::SCHEME ? scheme_ : nullptr;
-  }
-  const ColorMap* map() const { return kind_ == Kind::MAP ? map_ : nullptr; }
 
   Color resolve_color(float fallback_float = NAN,
                       std::string_view fallback_text = {}) const {

@@ -89,7 +89,6 @@ class BitmapFont final : public TextFont {
   explicit BitmapFont(font::Font* font = nullptr);
 
   void set_font(font::Font* font);
-  const font::Font* get_font() const { return font_; }
   bool valid() const { return font_ != nullptr; }
 
   TextMetrics measure(std::string_view text,
@@ -135,13 +134,6 @@ class SdfFont final : public TextFont {
         line_height_(line_height) {}
 
   const SdfGlyph* find_glyph(uint32_t code_point) const;
-
-  float atlas_size() const { return atlas_size_; }
-  float spread() const { return spread_; }
-  float ascent() const { return ascent_; }
-  float descent() const { return descent_; }
-  float line_height() const { return line_height_; }
-  size_t glyph_count() const { return glyph_count_; }
 
   TextMetrics measure(std::string_view text,
                       const TextStyle& style = {}) const override;

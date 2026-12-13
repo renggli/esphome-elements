@@ -84,9 +84,6 @@ class BarElement : public Element {
   }
   void set_gap(int gap) { set_locked_(gap_, std::max(0, gap)); }
   void set_tip_color(Color color) { set_locked_(tip_color_, color); }
-  void clear_tip_color() {
-    with_lock_([&] { tip_color_.reset(); });
-  }
   void set_tip_width(float width) {
     set_locked_(tip_width_, min_finite(width, 0.0f, 0.0f));
   }

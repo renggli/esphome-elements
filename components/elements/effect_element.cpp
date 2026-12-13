@@ -3,8 +3,6 @@
 #include <memory>
 #include <numbers>
 
-#include "fast_math.h"
-
 namespace esphome::elements {
 
 namespace {

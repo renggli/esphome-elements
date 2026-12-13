@@ -5,7 +5,6 @@
 #include <limits>
 
 #include "canvas.h"
-#include "esphome/core/helpers.h"
 
 #if __has_include("esphome/components/font/font.h")
 #define ELEMENTS_HAS_FONT 1

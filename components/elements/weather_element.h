@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -139,7 +138,6 @@ class WeatherElement : public Element {
   TextBinding condition_binding_{};
   std::function<bool()> night_fn_;
   float speed_ = 1.0f;
-  uint32_t start_time_ = 0;
   uint32_t last_frame_time_ = 0;
   uint64_t elapsed_ms_accum_ = 0;
   uint32_t state_cache_frame_ = 0;

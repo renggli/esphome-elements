@@ -587,10 +587,6 @@ void RowView::blend(int x, Color color, float alpha) {
   blend_u8(x, color, float_to_u8(alpha));
 }
 
-void RowView::blend(int x, ColorF color) {
-  blend_u8(x, color.to_color(), float_to_u8(color.a));
-}
-
 void RowView::blend_u8(int x, Color color, uint8_t alpha) {
   blend_pixel_ptr(row_, format_, x, color, alpha, BlendMode::NORMAL, *lut_);
 }

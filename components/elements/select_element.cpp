@@ -3,8 +3,6 @@
 #include <limits>
 #include <new>
 
-#include "transition.h"
-
 namespace esphome::elements {
 
 static const char* const SELECT_ELEMENT_TAG = "elements.select";

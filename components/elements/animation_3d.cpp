@@ -5,8 +5,6 @@
 #include <cstring>
 #include <new>
 
-#include "fast_math.h"
-
 namespace esphome::elements {
 
 namespace {

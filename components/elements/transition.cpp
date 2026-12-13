@@ -5,7 +5,6 @@
 #include <numbers>
 
 #include "element.h"
-#include "fast_math.h"
 
 namespace esphome::elements {
 

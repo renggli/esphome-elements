@@ -80,7 +80,6 @@ void TimeoutElement::update_state(const FrameContext& ctx) {
                               ? 0
                               : min_duration_ms_);
   if (limit > 0 && elapsed_ms_accum_ >= limit) {
-    start_time_ = now;
     last_time_ = now;
     elapsed_ms_accum_ = 0;
     on_complete();
@@ -88,8 +87,7 @@ void TimeoutElement::update_state(const FrameContext& ctx) {
 }
 
 void TimeoutElement::on_show() {
-  start_time_ = millis();
-  last_time_ = start_time_;
+  last_time_ = millis();
   elapsed_ms_accum_ = 0;
   DelegateElement::on_show();
 }
@@ -103,7 +101,6 @@ void TimeoutElement::on_child_complete(Element* /*child*/) {
     last_time_ = now;
   }
   if (elapsed_ms_accum_ >= min_duration_ms_) {
-    start_time_ = now;
     last_time_ = now;
     elapsed_ms_accum_ = 0;
     on_complete();

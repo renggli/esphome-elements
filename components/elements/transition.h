@@ -100,7 +100,6 @@ class TransitionRunner {
   void cancel();
   void update(uint32_t now);
 
-  TransitionType default_type() const { return type_; }
   int get_from_index() const { return from_index_; }
   bool is_active() const { return active_; }
 

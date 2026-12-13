@@ -57,7 +57,6 @@ class ElementComponent : public Component,
 
   /// Direct AddressableLight output configuration.
   void set_light(light::LightState* light_state);
-  light::LightState* get_light() const { return get_locked_(light_state_); }
   void set_light_dimensions(int width, int height) {
     with_lock_([&] {
       light_width_ = std::max(0, width);
@@ -96,7 +95,6 @@ class ElementComponent : public Component,
   void set_linear_lut(const LinearLut* lut) {
     set_locked_(lut_, lut != nullptr ? lut : &LinearLut::srgb_2_2());
   }
-  const LinearLut* get_linear_lut() const { return get_locked_(lut_); }
   LockedRef<FloatBinding> brightness_binding() {
     return lock_ref_(brightness_);
   }
@@ -145,9 +143,6 @@ class ElementComponent : public Component,
       }
     });
   }
-  TransitionType get_enable_transition() const {
-    return get_locked_(enable_transition_);
-  }
   void set_disable_transition(TransitionType type) {
     with_lock_([&] {
       has_disable_transition_ = true;
@@ -165,9 +160,6 @@ class ElementComponent : public Component,
       }
     });
   }
-  uint32_t get_transition_duration() const {
-    return get_locked_(transition_duration_ms_);
-  }
   void set_transition_easing(TransitionEasing easing) {
     with_lock_([&] {
       transition_easing_ = easing;
@@ -175,9 +167,6 @@ class ElementComponent : public Component,
         transition_->set_easing(easing);
       }
     });
-  }
-  TransitionEasing get_transition_easing() const {
-    return get_locked_(transition_easing_);
   }
 
   /// Registers a callback invoked every `loop()` with current `millis()`.

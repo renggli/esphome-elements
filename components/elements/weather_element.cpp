@@ -1,12 +1,9 @@
 #include "weather_element.h"
 
-#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
-
-#include "esphome/core/hal.h"
 
 namespace esphome::elements {
 
@@ -506,8 +503,7 @@ bool WeatherElement::is_active_self() {
 }
 
 void WeatherElement::on_show() {
-  start_time_ = millis();
-  last_frame_time_ = start_time_;
+  last_frame_time_ = millis();
   elapsed_ms_accum_ = 0;
   state_cached_ = false;
   Element::on_show();

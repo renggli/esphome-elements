@@ -437,6 +437,7 @@ void SolidAnimationElement::draw_line_depth_(Canvas& canvas,
 
   for (int y = y_start; y < y_end; ++y) {
     const float py = static_cast<float>(y) + 0.5f;
+    const float py_dy = (py - y0) * dy;
     int x_start = aabb_x0;
     int x_end = aabb_x1;
     if (use_band) {
@@ -450,13 +451,11 @@ void SolidAnimationElement::draw_line_depth_(Canvas& canvas,
     }
 
     const uint16_t* depth_row = &depth_buffer[static_cast<size_t>(y) * width];
-    for (int x = x_start; x < x_end; ++x) {
+    float dot_xy = (static_cast<float>(x_start) + 0.5f - x0) * dx + py_dy;
+    for (int x = x_start; x < x_end; ++x, dot_xy += dx) {
       const float px = static_cast<float>(x) + 0.5f;
       const float h =
-          len_sq > 1e-6f
-              ? std::clamp(((px - x0) * dx + (py - y0) * dy) * inv_len_sq, 0.0f,
-                           1.0f)
-              : 0.0f;
+          len_sq > 1e-6f ? std::clamp(dot_xy * inv_len_sq, 0.0f, 1.0f) : 0.0f;
       const float rx = px - (x0 + h * dx);
       const float ry = py - (y0 + h * dy);
       const float d_sq = rx * rx + ry * ry;
@@ -497,13 +496,17 @@ void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const float elev_phase = std::fmod(time * 0.50f, TWO_PI_F);
   const float elev = 0.28f + 0.12f * std::sin(elev_phase);
 
-  const float cx = cam_dist * std::cos(orbit_angle) * std::cos(elev);
+  const float cos_orb = std::cos(orbit_angle);
+  const float sin_orb = std::sin(orbit_angle);
+  const float cos_elev = std::cos(elev);
+  const float cx = cam_dist * cos_orb * cos_elev;
   const float cy = cam_dist * std::sin(elev);
-  const float cz = cam_dist * std::sin(orbit_angle) * std::cos(elev);
+  const float cz = cam_dist * sin_orb * cos_elev;
 
-  const float fwd_x = -cx / cam_dist;
-  const float fwd_y = -cy / cam_dist;
-  const float fwd_z = -cz / cam_dist;
+  constexpr float kInvCamDist = 1.0f / 3.6f;
+  const float fwd_x = -cx * kInvCamDist;
+  const float fwd_y = -cy * kInvCamDist;
+  const float fwd_z = -cz * kInvCamDist;
 
   const float rx = fwd_z;
   const float rz = -fwd_x;
@@ -529,20 +532,23 @@ void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const float dt = 0.18f;
   const int n_steps = 38;
   const float fov_scale = 0.85f;
-  const float inv_half_dim = 1.0f / ((float)min_dim * 0.5f);
+  const float ray_scale = fov_scale / (static_cast<float>(min_dim) * 0.5f);
+  const float half_w_1 = static_cast<float>(width - 1) * 0.5f;
+  const float half_h_1 = static_cast<float>(height - 1) * 0.5f;
 
   const int y_start = (vp.y0() / step) * step;
   const int x_start = (vp.x0() / step) * step;
   for (int y = y_start; y < vp.y1(); y += step) {
-    const float py =
-        ((float)(height - 1) * 0.5f - (float)y) * inv_half_dim * fov_scale;
+    const float py = (half_h_1 - static_cast<float>(y)) * ray_scale;
+    const float base_x_y = fwd_x + py * up_x;
+    const float base_y_y = fwd_y + py * up_y;
+    const float base_z_y = fwd_z + py * up_z;
     for (int x = x_start; x < vp.x1(); x += step) {
-      const float px =
-          ((float)x - (float)(width - 1) * 0.5f) * inv_half_dim * fov_scale;
+      const float px = (static_cast<float>(x) - half_w_1) * ray_scale;
 
-      float rdx = fwd_x + px * right_x + py * up_x;
-      float rdy = fwd_y + py * up_y;
-      float rdz = fwd_z + px * right_z + py * up_z;
+      float rdx = base_x_y + px * right_x;
+      float rdy = base_y_y;
+      float rdz = base_z_y + px * right_z;
       const float inv_len = fast_rsqrt(rdx * rdx + rdy * rdy + rdz * rdz);
       rdx *= inv_len;
       rdy *= inv_len;

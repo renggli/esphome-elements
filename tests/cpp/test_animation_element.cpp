@@ -1386,6 +1386,65 @@ TEST(AnimationElement, FireAndSplatterResizeShrinkBlackAndBlackholeCoarse) {
       EXPECT_EQ(bh_clip.get_pixel(x, y), bh_full.get_pixel(x, y));
     }
   }
+
+  // 4. Clipped wide Scratch animations (x0 > 0) match unclipped pixels and
+  // handle OOM cleanly via SmallScratch.
+  const Rect<float> wide_r{0.0f, 0.0f, 80.0f, 12.0f};
+  const Rect<float> clip_wide{13.0f, 2.0f, 65.0f, 8.0f};
+  auto check_clipped_wide = [&](auto& anim) {
+    anim.set_color_scheme(&kScheme);
+    anim.update_visibility(true);
+    TestCanvas full_c(80, 12), clip_c(80, 12), ro_c(80, 12), oom_c(80, 12);
+    anim.draw(full_c, wide_r, 0.7f, make_ctx(700));
+    {
+      auto clip = clip_c->push_clip(clip_wide);
+      anim.draw(clip_c, wide_r, 0.7f, make_ctx(700));
+    }
+    EXPECT_FALSE(clip_c.has_pixels_outside(clip_wide));
+    EXPECT_GT(clip_c.pixel_count_in(clip_wide), 0);
+    for (int y = 2; y < 10; ++y) {
+      for (int x = 13; x < 78; ++x) {
+        EXPECT_EQ(clip_c.get_pixel(x, y), full_c.get_pixel(x, y));
+      }
+    }
+    {
+      auto clip = ro_c->push_clip(clip_wide);
+      anim.draw(ro_c, wide_r, 0.7f, make_ctx(700, 0.0f, true));
+    }
+    for (int y = 2; y < 10; ++y) {
+      for (int x = 13; x < 78; ++x) {
+        EXPECT_EQ(ro_c.get_pixel(x, y), full_c.get_pixel(x, y));
+      }
+    }
+    anim.on_hide();
+    esphome::test::g_mock_ram_alloc_fail_after = 0;
+    anim.draw(oom_c, wide_r, 0.7f, make_ctx(700));
+    esphome::test::g_mock_ram_alloc_fail_after = -1;
+    EXPECT_EQ(oom_c.pixel_count_in(Rect<int>{0, 0, 80, 12}), 0);
+  };
+  {
+    PlasmaAnimationElement a(nullptr, nullptr);
+    check_clipped_wide(a);
+  }
+  {
+    WaveAnimationElement a(nullptr, nullptr);
+    check_clipped_wide(a);
+  }
+  {
+    InterferenceAnimationElement a(nullptr, nullptr);
+    a.set_count(4);
+    check_clipped_wide(a);
+  }
+  {
+    LavaLampAnimationElement a(nullptr, nullptr);
+    a.set_count(4);
+    check_clipped_wide(a);
+  }
+  {
+    TopoAnimationElement a(nullptr, nullptr);
+    a.set_count(4);
+    check_clipped_wide(a);
+  }
 }
 
 }  // namespace esphome::elements::test

@@ -12,11 +12,16 @@ class MetaballsAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "meatballs_animation"; }
 
   void set_count(int count) { set_locked_(count_, std::max(1, count)); }
+  void on_hide() override {
+    scratch_.reset();
+    Element::on_hide();
+  }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
   int count_{3};
+  RAMBuffer<float> scratch_;
   float get_time_scale_() const override { return 1.0f / 5.0f; }
 };
 
@@ -25,10 +30,15 @@ class PlasmaAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "plasma_animation"; }
 
+  void on_hide() override {
+    col_scratch_.reset();
+    Element::on_hide();
+  }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
+  RAMBuffer<float> col_scratch_;
   float get_time_scale_() const override { return 1.0f / 5.0f; }
 };
 
@@ -38,11 +48,16 @@ class RipplesAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "ripples_animation"; }
 
   void set_count(int count) { set_locked_(count_, std::max(1, count)); }
+  void on_hide() override {
+    scratch_.reset();
+    Element::on_hide();
+  }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
   int count_{8};
+  RAMBuffer<float> scratch_;
 };
 
 class SpiralAnimationElement : public AnimationElement {
@@ -63,11 +78,16 @@ class VoronoiAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "voronoi_animation"; }
 
   void set_count(int count) { set_locked_(count_, std::max(1, count)); }
+  void on_hide() override {
+    scratch_.reset();
+    Element::on_hide();
+  }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
   int count_{5};
+  RAMBuffer<float> scratch_;
   float get_time_scale_() const override { return 1.0f / 5.0f; }
 };
 
@@ -79,11 +99,16 @@ class InterferenceAnimationElement : public AnimationElement {
   }
 
   void set_count(int count) { set_locked_(count_, std::max(1, count)); }
+  void on_hide() override {
+    scratch_.reset();
+    Element::on_hide();
+  }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
   int count_{3};
+  RAMBuffer<float> scratch_;
   float get_time_scale_() const override { return 1.0f / 5.0f; }
 };
 
@@ -116,10 +141,15 @@ class WaveAnimationElement : public AnimationElement {
   using AnimationElement::AnimationElement;
   const char* get_type_name() const override { return "wave_animation"; }
 
+  void on_hide() override {
+    sin_x_scratch_.reset();
+    Element::on_hide();
+  }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
  protected:
+  RAMBuffer<float> sin_x_scratch_;
   float get_time_scale_() const override { return 1.0f / 3.0f; }
 };
 

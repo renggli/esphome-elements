@@ -218,7 +218,7 @@ void ShadowsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
 // ---------------------------------------------------------------------------
 
 void LavaLampAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
-                                    float time, const FrameContext& /*ctx*/) {
+                                    float time, const FrameContext& ctx) {
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty() || count_ <= 0) return;
   const int width = vp.width, height = vp.height;
@@ -248,27 +248,24 @@ void LavaLampAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   const NormGrid grid = NormGrid::from_bounds(width, height);
-  constexpr int kStackW = 64;
-  float stack_wave[kStackW];
-  RAMBuffer<float> heap_wave;
-  float* wave_x = stack_wave;
-  if (width > kStackW) {
-    if (!heap_wave.resize(static_cast<size_t>(width))) return;
-    wave_x = heap_wave.data();
-  }
+  const int x0 = vp.x0(), x1 = vp.x1();
+  const int vis_w = x1 - x0;
+  SmallScratch<float, 64> scratch;
+  float* wave_x = scratch.prepare(static_cast<size_t>(vis_w), &wave_x_scratch_,
+                                  ctx.read_only);
+  if (wave_x == nullptr) return;
   const float time_wave = wrap_phase(time * 1.4f);
-  const float nx0 = grid.norm_x(0);
+  const float vis_nx0 = grid.norm_x(x0);
   {
-    float nx = nx0;
-    for (int x = 0; x < width; ++x, nx += grid.scale) {
-      wave_x[x] = 0.03f * std::sin(nx * 3.2f + time_wave);
+    float nx = vis_nx0;
+    for (int xi = 0; xi < vis_w; ++xi, nx += grid.scale) {
+      wave_x[xi] = 0.03f * std::sin(nx * 3.2f + time_wave);
     }
   }
 
   const float inv_aa = grid.inv_px_size / 1.2f;
   constexpr float kInvCore = 1.0f / 0.24f;
   float dy_sq[kMaxBlobs];
-  const float vis_nx0 = grid.norm_x(vp.x0());
 
   for (int y = vp.y0(); y < vp.y1(); ++y) {
     const float ny = grid.norm_y(y);
@@ -278,8 +275,8 @@ void LavaLampAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     }
     float nx = vis_nx0;
     RowView row = canvas.row_unchecked(vp.oy + y);
-    for (int x = vp.x0(); x < vp.x1(); ++x, nx += grid.scale) {
-      const float wave = wave_x[x];
+    for (int xi = 0; xi < vis_w; ++xi, nx += grid.scale) {
+      const float wave = wave_x[xi];
       float d = std::min(0.86f - ny + wave, ny + 0.86f - wave);
       for (int i = 0; i < count; ++i) {
         const float dx = nx - blobs[i].cx;
@@ -297,7 +294,7 @@ void LavaLampAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
         const float halo = 0.12f * fast_exp_neg(std::max(d, 0.0f) * 6.0f);
         val += (1.0f - inside) * halo;
       }
-      row.set(vp.ox + x, get_color_(sdf_clamp01(val)));
+      row.set(vp.ox + x0 + xi, get_color_(sdf_clamp01(val)));
     }
   }
 }
@@ -517,7 +514,7 @@ void TruchetAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
 // ---------------------------------------------------------------------------
 
 void TopoAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
-                                float time, const FrameContext& /*ctx*/) {
+                                float time, const FrameContext& ctx) {
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty() || count_ < 2) return;
   const int width = vp.width, height = vp.height;
@@ -531,29 +528,27 @@ void TopoAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const float p3x = -0.35f * std::cos(wrap_phase(time * 0.43f) + 0.8f);
   const float p3y = 0.35f * std::sin(wrap_phase(time * 0.52f) + 2.7f);
 
-  constexpr int kStackW = 64;
-  float stack_cols[kStackW * 4];
-  RAMBuffer<float> heap_cols;
-  float* cols = stack_cols;
-  if (width > kStackW) {
-    if (!heap_cols.resize(static_cast<size_t>(width) * 4u)) return;
-    cols = heap_cols.data();
-  }
+  const int x0 = vp.x0(), x1 = vp.x1();
+  const int vis_w = x1 - x0;
+  SmallScratch<float, 64 * 4> scratch;
+  float* cols = scratch.prepare(static_cast<size_t>(vis_w) * 4u, &cols_scratch_,
+                                ctx.read_only);
+  if (cols == nullptr) return;
   float* ex1 = cols;
-  float* ex2 = cols + width;
-  float* ex3 = cols + width * 2;
-  float* sx = cols + width * 3;
+  float* ex2 = cols + vis_w;
+  float* ex3 = cols + vis_w * 2;
+  float* sx = cols + vis_w * 3;
   {
     const float t_wave = wrap_phase(time * 0.4f);
-    float nx = grid.norm_x(0);
-    for (int x = 0; x < width; ++x, nx += grid.scale) {
+    float nx = grid.norm_x(x0);
+    for (int xi = 0; xi < vis_w; ++xi, nx += grid.scale) {
       const float dx1 = nx - p1x;
       const float dx2 = nx - p2x;
       const float dx3 = nx - p3x;
-      ex1[x] = 0.36f * std::exp(-dx1 * dx1 * 2.3f);
-      ex2[x] = 0.28f * std::exp(-dx2 * dx2 * 2.8f);
-      ex3[x] = 0.24f * std::exp(-dx3 * dx3 * 2.5f);
-      sx[x] = std::sin(nx * 2.4f + t_wave);
+      ex1[xi] = 0.36f * std::exp(-dx1 * dx1 * 2.3f);
+      ex2[xi] = 0.28f * std::exp(-dx2 * dx2 * 2.8f);
+      ex3[xi] = 0.24f * std::exp(-dx3 * dx3 * 2.5f);
+      sx[xi] = std::sin(nx * 2.4f + t_wave);
     }
   }
 
@@ -569,9 +564,9 @@ void TopoAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     const float cy = std::cos(ny * 2.1f - t_cos);
     RowView row = canvas.row_unchecked(vp.oy + y);
 
-    for (int x = vp.x0(); x < vp.x1(); ++x) {
-      float elev = ex1[x] * ey1 + ex2[x] * ey2 + ex3[x] * ey3 +
-                   0.06f * (sx[x] * cy + 1.0f);
+    for (int xi = 0; xi < vis_w; ++xi) {
+      float elev = ex1[xi] * ey1 + ex2[xi] * ey2 + ex3[xi] * ey3 +
+                   0.06f * (sx[xi] * cy + 1.0f);
       elev = sdf_clamp01(elev);
 
       const float scaled = elev * bands;
@@ -580,7 +575,7 @@ void TopoAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
       const float base_val = 0.04f + 0.08f * elev;
       const float line_val = 0.22f + 0.78f * elev;
       const float val = base_val + (line_val - base_val) * line;
-      row.set(vp.ox + x, get_color_(sdf_clamp01(val)));
+      row.set(vp.ox + x0 + xi, get_color_(sdf_clamp01(val)));
     }
   }
 }

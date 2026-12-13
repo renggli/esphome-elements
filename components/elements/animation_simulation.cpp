@@ -1,24 +1,39 @@
 #include "animation_simulation.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 #include "esphome/core/helpers.h"
+#include "fast_math.h"
 
 namespace esphome::elements {
 
 namespace {
 
+static constexpr uint8_t kFireGammaU8[256] PROGMEM = {
+    0,   3,   5,   7,   9,   11,  13,  14,  16,  18,  19,  21,  22,  24,  25,
+    26,  28,  29,  31,  32,  33,  35,  36,  37,  39,  40,  41,  42,  44,  45,
+    46,  47,  48,  50,  51,  52,  53,  54,  56,  57,  58,  59,  60,  61,  63,
+    64,  65,  66,  67,  68,  69,  70,  71,  73,  74,  75,  76,  77,  78,  79,
+    80,  81,  82,  83,  84,  85,  86,  88,  89,  90,  91,  92,  93,  94,  95,
+    96,  97,  98,  99,  100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
+    111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 123, 124,
+    125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139,
+    140, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 151, 152,
+    153, 154, 155, 156, 157, 158, 159, 160, 161, 161, 162, 163, 164, 165, 166,
+    167, 168, 169, 169, 170, 171, 172, 173, 174, 175, 176, 177, 177, 178, 179,
+    180, 181, 182, 183, 183, 184, 185, 186, 187, 188, 189, 190, 190, 191, 192,
+    193, 194, 195, 196, 196, 197, 198, 199, 200, 201, 202, 202, 203, 204, 205,
+    206, 207, 207, 208, 209, 210, 211, 212, 212, 213, 214, 215, 216, 217, 217,
+    218, 219, 220, 221, 222, 222, 223, 224, 225, 226, 227, 227, 228, 229, 230,
+    231, 232, 232, 233, 234, 235, 236, 236, 237, 238, 239, 240, 240, 241, 242,
+    243, 244, 245, 245, 246, 247, 248, 249, 249, 250, 251, 252, 253, 253, 254,
+    255,
+};
+
 inline float fire_gamma_byte(uint8_t heat) {
-  static const std::array<float, 256> kGammaLut = [] {
-    std::array<float, 256> lut{};
-    for (int i = 0; i < 256; ++i) {
-      lut[i] = std::pow(static_cast<float>(i) / 255.0f, 0.8f);
-    }
-    return lut;
-  }();
-  return kGammaLut[heat];
+  return static_cast<float>(progmem_read_byte(&kFireGammaU8[heat])) *
+         (1.0f / 255.0f);
 }
 
 }  // namespace
@@ -33,22 +48,26 @@ void MatrixAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (vp.empty()) return;
   if (!std::isfinite(time)) time = 0.0f;
   const int height = vp.height;
+  const float fheight = static_cast<float>(height);
+  const float double_height = fheight * 2.0f;
+  const float threshold = 1.0f - density_;
+  const float inv_length = 1.0f / length_;
   for (int x = vp.x0(); x < vp.x1(); ++x) {
-    if (animation_noise(x, 0, 123) > (1.0f - density_)) {
+    if (animation_noise(x, 0, 123) > threshold) {
       uint32_t column_seed = animation_hash(x + start_time_);
-      float speed_mult = 0.5f + 1.0f * (animation_noise(x, 1, column_seed));
-      float drop_y = std::fmod(time * height * 2.0f * speed_mult +
-                                   animation_noise(x, 2, column_seed) * height,
-                               (float)height * 2.0f);
+      float speed_mult = 0.5f + animation_noise(x, 1, column_seed);
+      float drop_y = std::fmod(time * double_height * speed_mult +
+                                   animation_noise(x, 2, column_seed) * fheight,
+                               double_height);
       float gradient_offset =
           std::fmod(animation_noise(x, 3, column_seed) +
                         time * 0.05f * animation_noise(x, 4, column_seed),
                     1.0f);
       const int sx = vp.ox + x;
       for (int y = vp.y0(); y < vp.y1(); ++y) {
-        float dist = (float)y - drop_y;
-        if (dist < 0 && dist > -length_) {
-          float fade = 1.0f - (std::abs(dist) / length_);
+        float dist = static_cast<float>(y) - drop_y;
+        if (dist < 0.0f && dist > -length_) {
+          float fade = 1.0f - (-dist * inv_length);
           float val = std::fmod(fade * 0.8f + gradient_offset, 1.0f);
           canvas.row_unchecked(vp.oy + y).set(sx, get_color_(val));
         }
@@ -188,7 +207,7 @@ void StarsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
         float freq = 0.5f + animation_noise(x, y, seed + 1) * 2.0f;
         float phase = animation_noise(x, y, seed + 2) * TWO_PI_F;
         float twinkle =
-            (std::sin(wrap_cycles_rad(time, freq) + phase) + 1.0f) * 0.5f;
+            (fast_sin(wrap_cycles_rad(time, freq) + phase) + 1.0f) * 0.5f;
         float val = base_brightness * twinkle;
         row_view.set(vp.ox + x, get_color_(val));
       } else {
@@ -447,16 +466,21 @@ void SplatterAnimationElement::render_splat_(Canvas* canvas,
   const int min_y = std::max(y_lo, (int)(cy - cur_r * 2.0f));
   const int max_y = std::min(y_hi, (int)(cy + cur_r * 2.0f));
 
+  const float max_star_r = cur_r * 1.85f;
+  const float max_star_r2 = max_star_r * max_star_r;
   for (int y = min_y; y <= max_y; ++y) {
+    const float dy = static_cast<float>(y) - cy;
+    const float dy2 = dy * dy;
     for (int x = min_x; x <= max_x; ++x) {
-      float dx = (float)x - cx;
-      float dy = (float)y - cy;
-      float dist = std::sqrt(dx * dx + dy * dy);
-      float angle = std::atan2(dy, dx);
-      float star = 1.0f + 0.35f * std::sin(3.0f * angle + p1) +
-                   0.30f * std::cos(5.0f * angle + p2) +
-                   0.20f * std::sin(7.0f * angle + p3);
-      if (dist <= cur_r * star) {
+      const float dx = static_cast<float>(x) - cx;
+      const float d2 = dx * dx + dy2;
+      if (d2 > max_star_r2) continue;
+      const float angle = fast_atan2(dy, dx);
+      const float star = 1.0f + 0.35f * fast_sin(3.0f * angle + p1) +
+                         0.30f * fast_cos(5.0f * angle + p2) +
+                         0.20f * fast_sin(7.0f * angle + p3);
+      const float r_limit = cur_r * star;
+      if (d2 <= r_limit * r_limit) {
         if (to_canvas) {
           Color stored = color;
           stored.w = 1;
@@ -470,12 +494,13 @@ void SplatterAnimationElement::render_splat_(Canvas* canvas,
   }
 
   const int num_droplets = 3;
+  const float droplet_reach = 1.0f - fast_exp_neg(tau * 5.0f);
   for (int d = 0; d < num_droplets; ++d) {
     float fd = (float)d;
     float d_angle = fd * (TWO_PI_F / (float)num_droplets) +
                     0.8f * (animation_noise(d, 7, seed) - 0.5f);
     float travel = 1.0f + 2.0f * animation_noise(d, 8, seed);
-    float d_dist = cur_r + travel * (1.0f - std::exp(-tau * 5.0f));
+    float d_dist = cur_r + travel * droplet_reach;
     int dx_p = (int)(cx + std::cos(d_angle) * d_dist);
     int dy_p = (int)(cy + std::sin(d_angle) * d_dist);
     if (to_canvas) {

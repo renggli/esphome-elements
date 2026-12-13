@@ -33,6 +33,10 @@ class LavaLampAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "lavalamp_animation"; }
 
   void set_count(int count) { set_locked_(count_, std::clamp(count, 1, 10)); }
+  void on_hide() override {
+    wave_x_scratch_.reset();
+    Element::on_hide();
+  }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
@@ -41,6 +45,7 @@ class LavaLampAnimationElement : public AnimationElement {
 
  private:
   int count_{5};
+  RAMBuffer<float> wave_x_scratch_;
 };
 
 /// N-fold dihedral polar kaleidoscope over drifting glowing SDF primitives.
@@ -105,6 +110,10 @@ class TopoAnimationElement : public AnimationElement {
   const char* get_type_name() const override { return "topo_animation"; }
 
   void set_count(int count) { set_locked_(count_, std::clamp(count, 2, 12)); }
+  void on_hide() override {
+    cols_scratch_.reset();
+    Element::on_hide();
+  }
   void draw(Canvas& canvas, const Rect<float>& bounds, float time,
             const FrameContext& ctx) override;
 
@@ -113,6 +122,7 @@ class TopoAnimationElement : public AnimationElement {
 
  private:
   int count_{5};
+  RAMBuffer<float> cols_scratch_;
 };
 
 }  // namespace esphome::elements

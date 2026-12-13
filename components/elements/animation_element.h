@@ -82,6 +82,27 @@ inline bool checked_buffer_count(int width, int height, size_t& out_count) {
   return true;
 }
 
+/// Fixed-capacity stack scratch buffer with fallback to a persistent member
+/// `RAMBuffer<T>` (or an ephemeral local `RAMBuffer<T>` when `read_only` is
+/// true) whenever `count > N`.
+template <typename T, size_t N>
+class SmallScratch {
+ public:
+  T* prepare(size_t count, RAMBuffer<T>* member_buf, bool read_only) {
+    if (count <= N) return stack_;
+    RAMBuffer<T>& buf =
+        (!read_only && member_buf != nullptr) ? *member_buf : ro_buf_;
+    if (buf.size() < count && !buf.resize(count)) {
+      return nullptr;
+    }
+    return buf.data();
+  }
+
+ private:
+  T stack_[N];
+  RAMBuffer<T> ro_buf_;
+};
+
 inline AnimationViewport animation_viewport(const Canvas& canvas,
                                             const Rect<float>& bounds) {
   AnimationViewport vp{};

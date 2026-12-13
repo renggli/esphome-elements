@@ -22,9 +22,10 @@ Remains active whenever `when:` holds and never emits `on_complete` automaticall
 
 ### Property Visuals
 
-| Default (no `draw:`, `speed: 1.0`) | Default (`speed: 2.5`) |
-| :---: | :---: |
-| <img src="../images/custom_prop_default.webp" width="64" alt="custom default"> | <img src="../images/custom_prop_speed_fast.webp" width="64" alt="custom speed 2.5"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/custom_prop_default.webp" width="64" alt="custom default"> | Default (`draw:` omitted, `speed: 1.0`) | Built-in glowing Lissajous curve advancing at real-time speed. |
+| <img src="../images/custom_prop_speed_fast.webp" width="64" alt="custom speed 2.5"> | `speed: 2.5` | Accelerates the `time` parameter passed into `draw:`. |
 
 ---
 
@@ -32,11 +33,13 @@ Remains active whenever `when:` holds and never emits `on_complete` automaticall
 
 ### Sensor-Driven Custom `Canvas` Drawing
 
-| `sunny` Branch | `else` / `cloudy` Branch |
-| :---: | :---: |
-| <img src="../images/custom_ex_sunny.webp" width="64" alt="custom sunny"> | <img src="../images/custom_ex_cloudy.webp" width="64" alt="custom cloudy"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Branch | Output |
+| :---: | :--- | :--- |
+| <img src="../images/custom_ex_sunny.webp" width="64" alt="custom sunny"> | `state == "sunny"` | Centered yellow disc drawn with `canvas.fill_circle(...)`. |
+| <img src="../images/custom_ex_cloudy.webp" width="64" alt="custom cloudy"> | `else` (any other weather state) | Centered blue square drawn with `canvas.fill_rect(...)`. |
 
 ```yaml
+# Switch custom Canvas primitives based on a live Home Assistant weather text sensor.
 type: custom
 when:
   text_sensor: outside_weather

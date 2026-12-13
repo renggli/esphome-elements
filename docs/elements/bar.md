@@ -33,30 +33,31 @@ Renders a continuous progress bar or discrete segmented meter along a horizontal
 
 All previews inset `bar` inside [`padding`](padding.md) (`12px` across the bar's minor axis, `2px` at major ends) over a slate track:
 
-#### `direction` & `reverse`
-| `direction: HORIZONTAL` | `direction: VERTICAL` | `reverse: true` |
-| :---: | :---: | :---: |
-| <img src="../images/bar_prop_dir_horiz.webp" width="64" alt="horizontal bar"> | <img src="../images/bar_prop_dir_vert.webp" width="64" alt="vertical bar"> | <img src="../images/bar_prop_reverse.webp" width="64" alt="reversed bar"> |
+### Property Visuals
 
-#### `fill`, `background`, `border_radius` & `tip_color`/`tip_width`
-| Gradient `fill` | Custom `background` | `border_radius: 4` | `tip_color` + `tip_width` |
-| :---: | :---: | :---: | :---: |
-| <img src="../images/bar_prop_fill_grad.webp" width="64" alt="gradient bar"> | <img src="../images/bar_prop_background.webp" width="64" alt="bar background"> | <img src="../images/bar_prop_radius.webp" width="64" alt="rounded bar"> | <img src="../images/bar_prop_tip.webp" width="64" alt="leading tip"> |
-
-#### `segments` & `gap`
-| `segments: 5` (`gap: 1`) | `gap: 0` | `gap: 3` |
-| :---: | :---: | :---: |
-| <img src="../images/bar_prop_segments_5.webp" width="64" alt="5 segments"> | <img src="../images/bar_prop_gap_0.webp" width="64" alt="gap 0"> | <img src="../images/bar_prop_gap_3.webp" width="64" alt="gap 3"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/bar_prop_dir_horiz.webp" width="64" alt="horizontal bar"> | `direction: HORIZONTAL` | Fills left-to-right across the longer bar axis (default). |
+| <img src="../images/bar_prop_dir_vert.webp" width="64" alt="vertical bar"> | `direction: VERTICAL` | Fills bottom-to-top inside vertical bounds. |
+| <img src="../images/bar_prop_reverse.webp" width="64" alt="reversed bar"> | `reverse: true` | Flips growth direction (right-to-left / top-to-bottom). |
+| <img src="../images/bar_prop_fill_grad.webp" width="64" alt="gradient bar"> | Gradient `fill` | Evaluates a `ColorScheme` along `fill_direction`. |
+| <img src="../images/bar_prop_background.webp" width="64" alt="bar background"> | Custom `background` | Renders a tinted track behind unfilled capacity. |
+| <img src="../images/bar_prop_radius.webp" width="64" alt="rounded bar"> | `border_radius: 4` | Rounds both the unfilled track and active fill bar. |
+| <img src="../images/bar_prop_tip.webp" width="64" alt="leading tip"> | `tip_color` + `tip_width` | Draws a bright leading-edge indicator stripe at the fill value. |
+| <img src="../images/bar_prop_segments_5.webp" width="64" alt="5 segments"> | `segments: 5`, `gap: 1` | Splits the bar into discrete LED cells separated by `gap` pixels. |
+| <img src="../images/bar_prop_gap_0.webp" width="64" alt="gap 0"> | `segments: 5`, `gap: 0` | Removes inter-cell spacing while keeping discrete step thresholds. |
+| <img src="../images/bar_prop_gap_3.webp" width="64" alt="gap 3"> | `segments: 5`, `gap: 3` | Widens separation gaps between discrete segments. |
 
 ---
 
 ## Examples
 
-| Battery Level (`color_map` + Spring Smoothing) | Vertical Segmented VU / CO2 Meter |
-| :---: | :---: |
-| <img src="../images/bar_ex_battery.webp" width="64" alt="battery bar example"> | <img src="../images/bar_ex_vu_vertical.webp" width="64" alt="vu vertical example"> |
+### Battery Level (`color_map` + Spring Smoothing)
+
+<img src="../images/bar_ex_battery.webp" width="64" alt="battery bar example">
 
 ```yaml
+# Rounded horizontal charge bar driven by a color-mapped sensor with spring smoothing and a bright leading tip.
 type: padding
 vertical: 11
 horizontal: 2
@@ -76,7 +77,12 @@ element:
     color_map: battery_colors
 ```
 
+### Vertical Segmented VU / CO2 Meter
+
+<img src="../images/bar_ex_vu_vertical.webp" width="64" alt="vu vertical example">
+
 ```yaml
+# Eight-segment vertical level meter filled with a vertical rainbow gradient.
 type: padding
 vertical: 2
 horizontal: 10

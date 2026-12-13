@@ -26,9 +26,10 @@ Abstract base class for screen-switching containers ([`priority`](priority.md), 
 
 ### Behavioral Visuals
 
-| [`sequence`](sequence.md) (`slide_left`) | [`priority`](priority.md) (Alert Preemption) |
-| :---: | :---: |
-| <img src="../images/select_prop_sequence.webp" width="64" alt="sequence transition"> | <img src="../images/select_prop_priority.webp" width="64" alt="priority preemption"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Subclass | Selection Behavior |
+| :---: | :--- | :--- |
+| <img src="../images/select_prop_sequence.webp" width="64" alt="sequence transition"> | [`sequence`](sequence.md) | Cycles through active screens in order (`slide_left` shown) whenever the active screen completes or `elements.next` runs. |
+| <img src="../images/select_prop_priority.webp" width="64" alt="priority preemption"> | [`priority`](priority.md) | Always renders the highest-priority active screen, immediately preempting lower screens when alerts activate. |
 
 ## Navigation Actions
 
@@ -44,7 +45,12 @@ See [`random`](random.md#queue-actions) for `elements.push` and `elements.clear_
 
 ## Examples
 
+### Sliding Clock & Weather Carousel
+
+<img src="../images/select_ex_carousel.webp" width="64" alt="select carousel example">
+
 ```yaml
+# Cycle between timed clock and weather screens with slide_left transitions and change logging.
 type: sequence
 id: main_carousel
 transition: slide_left

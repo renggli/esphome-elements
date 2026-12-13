@@ -41,7 +41,12 @@ See [Lifecycle & Events](../events.md) for full details on activeness roll-up an
 
 ## Examples
 
+### Conditional Visibility & Lifecycle Logging
+
+<img src="../images/element_ex_when.webp" width="64" alt="conditional element example">
+
 ```yaml
+# Show an ONLINE status banner only while system_ready is true, logging show and hide events.
 type: text
 id: status_banner
 font: stroke

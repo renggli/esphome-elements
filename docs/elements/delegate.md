@@ -19,9 +19,12 @@ Abstract base class for single-child wrapper elements ([`timeout`](timeout.md), 
 
 ## Examples
 
-Delegates compose cleanly around any child element without altering the child's implementation:
+### Composed Timeout, Padding & Pulse Wrapper
+
+<img src="../images/delegate_ex_composed.webp" width="64" alt="composed delegates example">
 
 ```yaml
+# Chain delegates (timeout -> padding -> effect) around a child element cleanly without altering it.
 type: timeout
 duration: 15s
 element:

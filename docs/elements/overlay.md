@@ -37,27 +37,55 @@ Attach these optional compositing or sub-box placement fields directly onto any 
 
 ### Property Visuals
 
-#### Layer Stacking & Sub-Box Placement (`width`, `height`, `anchor`, `align`, `offset`)
-| Stacking Order (back → front) | Sub-Box Placement (badge + bottom bar) |
-| :---: | :---: |
-| <img src="../images/overlay_prop_stack.webp" width="64" alt="overlay stack"> | <img src="../images/overlay_prop_placement.webp" width="64" alt="overlay placement"> |
-
-#### `alpha` (Static & Dynamic `FloatBinding`)
-| `alpha: 1.0` (default) | `alpha: 0.45` | `alpha:` (`wave:` sine) |
-| :---: | :---: | :---: |
-| <img src="../images/overlay_prop_alpha_full.webp" width="64" alt="alpha 1.0"> | <img src="../images/overlay_prop_alpha_half.webp" width="64" alt="alpha 0.45"> | <img src="../images/overlay_prop_alpha_wave.webp" width="64" alt="alpha wave"> |
-
 See [`BlendMode`](../colors.md#blend-modes-blendmode) for animated previews of `NORMAL`, `ADD`, `SCREEN`, `MULTIPLY`, `LIGHTEN`, and `DARKEN`.
+
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/overlay_prop_stack.webp" width="64" alt="overlay stack"> | Layer stacking order | Paints `elements` back-to-front cleanly within the shared parent bounds. |
+| <img src="../images/overlay_prop_placement.webp" width="64" alt="overlay placement"> | Sub-box placement (`width`, `height`, `anchor`, `align`, `offset`) | Positions corner pips and pinned status bars inside the overlay without extra `padding` wrappers. |
+| <img src="../images/overlay_prop_alpha_full.webp" width="64" alt="alpha 1.0"> | `alpha: 1.0` | Fully opaque top layer (default). |
+| <img src="../images/overlay_prop_alpha_half.webp" width="64" alt="alpha 0.45"> | `alpha: 0.45` | Half-transparent offscreen layer revealing layers underneath. |
+| <img src="../images/overlay_prop_alpha_wave.webp" width="64" alt="alpha wave"> | `alpha:` (`wave:` sine) | Smoothly pulses the overlaid layer opacity over time. |
 
 ---
 
 ## Examples
 
-| Wave Backdrop + Padded Card | Screen-Blended Badge & Status Strip |
-| :---: | :---: |
-| <img src="../images/overlay_ex_card.webp" width="64" alt="overlay card example"> | <img src="../images/overlay_ex_badge.webp" width="64" alt="overlay badge example"> |
+### Wave Backdrop + Padded Card
+
+<img src="../images/overlay_ex_card.webp" width="64" alt="overlay card example">
 
 ```yaml
+# Stack a full-screen wave_animation beneath a padded rounded card and crisp white centered text.
+type: overlay
+elements:
+  - type: wave_animation
+    color_scheme:
+      type: gradient
+      from: "#241800"
+      to: "#ff8f00"
+  - type: padding
+    vertical: 6
+    horizontal: 3
+    element:
+      type: rectangle
+      fill: "#0d1b2a"
+      border: "#4fc3f7"
+      border_width: 1
+      border_radius: 5
+  - type: text
+    font: font_roboto_sdf
+    font_size: 7
+    color: "#ffffff"
+    text: "OVRL"
+```
+
+### Screen-Blended Badge & Status Strip
+
+<img src="../images/overlay_ex_badge.webp" width="64" alt="overlay badge example">
+
+```yaml
+# Use width, height, anchor, align, and blend_mode: SCREEN to pin a notification pip and bottom strip.
 type: overlay
 elements:
   - type: rectangle

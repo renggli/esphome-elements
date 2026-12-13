@@ -28,7 +28,7 @@ Free-positioned elements ([`text`](elements/text.md), [`icon`](elements/icon.md)
    $$\text{anchor\_pos} = \text{bounds.origin} + \text{bounds.size} \times \text{anchor.fraction} + \text{anchor.offset}$$
 2. **`align`** selects which point of the child's own bounding box lands on `anchor_pos`.
 
-| Preview | Type | Accepted Syntax & Values | Description |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Type | Accepted Syntax & Values | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="images/concept_anchor_align.webp" width="64" alt="anchor and align"> | `Anchor` | `{ fraction: { x, y }, offset: { x, y } }` (plus preset strings on `overlay` children) | `fraction` (`0.0..1.0`, default `{0.5, 0.5}` on standalone elements, `{0.0, 0.0}` on placed `overlay` children) + pixel `offset` (`{0, 0}` default). String presets (`TOP_LEFT`..`BOTTOM_RIGHT`, `TOP`, `BOTTOM`, `LEFT`, `RIGHT`) work on `overlay` children |
 | — | `Align` | Enum | `TOP`, `CENTER_VERTICAL`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER`, `CENTER_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT`, plus `BASELINE`, `BASELINE_LEFT`, `BASELINE_CENTER`, `BASELINE_RIGHT` (`text` only) |

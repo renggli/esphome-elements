@@ -20,7 +20,9 @@ _This element adds no properties beyond those inherited from its parent class._
 
 ### Behavior
 
-<img src="../images/select_prop_priority.webp" width="64" alt="priority preemption">
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Priority Rule |
+| :---: | :--- |
+| <img src="../images/select_prop_priority.webp" width="64" alt="priority preemption"> | Evaluates children strictly top-to-bottom on every frame and displays the first active child; whenever a higher-priority screen activates or clears, it preempts or falls back using `transition`. |
 
 ```mermaid
 flowchart TD
@@ -33,7 +35,12 @@ flowchart TD
 
 ## Examples
 
+### Smoke Alert Preempting Ambient Carousel
+
+<img src="../images/priority_ex_smoke_preempt.webp" width="64" alt="priority smoke alert example">
+
 ```yaml
+# Preempt the rotating clock/weather carousel immediately when smoke_alarm turns ON.
 type: priority
 transition: fade
 transition_duration: 400ms

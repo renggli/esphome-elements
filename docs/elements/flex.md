@@ -39,42 +39,44 @@ Attach these optional sizing fields directly onto any child entry inside `elemen
 
 Every visual below uses **uniform colored blocks** to isolate the exact effect of each layout property:
 
-#### `direction` (`ROW` / `horizontal` vs. `COLUMN` / `vertical`)
-| `direction: ROW` (`type: horizontal`) | `direction: COLUMN` (`type: vertical`) |
-| :---: | :---: |
-| <img src="../images/flex_prop_dir_row.webp" width="64" alt="direction row"> | <img src="../images/flex_prop_dir_col.webp" width="64" alt="direction column"> |
+#### Direction, Gap & Axis Distribution (`justify_content`)
 
-#### `gap`
-| `gap: 0` (default) | `gap: 2` | `gap: 5` |
-| :---: | :---: | :---: |
-| <img src="../images/flex_prop_gap_0.webp" width="64" alt="gap 0"> | <img src="../images/flex_prop_gap_2.webp" width="64" alt="gap 2"> | <img src="../images/flex_prop_gap_5.webp" width="64" alt="gap 5"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/flex_prop_dir_row.webp" width="64" alt="direction row"> | `direction: ROW` (`type: horizontal`) | Packs children side-by-side left-to-right. |
+| <img src="../images/flex_prop_dir_col.webp" width="64" alt="direction column"> | `direction: COLUMN` (`type: vertical`) | Stacks children top-to-bottom. |
+| <img src="../images/flex_prop_gap_0.webp" width="64" alt="gap 0"> | `gap: 0` | Leaves zero spacing between adjacent children (default). |
+| <img src="../images/flex_prop_gap_2.webp" width="64" alt="gap 2"> | `gap: 2` | Inserts a 2-pixel gap between adjacent active children. |
+| <img src="../images/flex_prop_gap_5.webp" width="64" alt="gap 5"> | `gap: 5` | Widens inter-child spacing to 5 pixels. |
+| <img src="../images/flex_prop_justify_start.webp" width="64" alt="justify start"> | `justify_content: START` | Packs non-growing children against the start edge (default). |
+| <img src="../images/flex_prop_justify_center.webp" width="64" alt="justify center"> | `justify_content: CENTER` | Centers children together along the main axis. |
+| <img src="../images/flex_prop_justify_end.webp" width="64" alt="justify end"> | `justify_content: END` | Packs children against the end edge. |
+| <img src="../images/flex_prop_justify_between.webp" width="64" alt="space between"> | `justify_content: SPACE_BETWEEN` | Puts outer children flush to edges and distributes remaining space evenly inside. |
+| <img src="../images/flex_prop_justify_around.webp" width="64" alt="space around"> | `justify_content: SPACE_AROUND` | Equal space around each child (`1:2:2:1` gaps). |
+| <img src="../images/flex_prop_justify_evenly.webp" width="64" alt="space evenly"> | `justify_content: SPACE_EVENLY` | Identical spacing before, between, and after every child (`1:1:1:1`). |
 
-#### `justify_content` (three `flex_basis: 6` children inside `32px`)
-| `START` (default) | `CENTER` | `END` | `SPACE_BETWEEN` | `SPACE_AROUND` | `SPACE_EVENLY` |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| <img src="../images/flex_prop_justify_start.webp" width="64" alt="justify start"> | <img src="../images/flex_prop_justify_center.webp" width="64" alt="justify center"> | <img src="../images/flex_prop_justify_end.webp" width="64" alt="justify end"> | <img src="../images/flex_prop_justify_between.webp" width="64" alt="space between"> | <img src="../images/flex_prop_justify_around.webp" width="64" alt="space around"> | <img src="../images/flex_prop_justify_evenly.webp" width="64" alt="space evenly"> |
+#### Flex Sizing & Inactive Collapse (`flex*`, `collapse_inactive`)
 
-#### `collapse_inactive` (middle green child inactive)
-| `collapse_inactive: true` (default) | `collapse_inactive: false` |
-| :---: | :---: |
-| <img src="../images/flex_prop_collapse_true.webp" width="64" alt="collapse true"> | <img src="../images/flex_prop_collapse_false.webp" width="64" alt="collapse false"> |
-
-#### Per-Child `flex`, `flex_grow`, `flex_basis` & `flex_shrink`
-| Equal `flex: 1` (`1:1:1`) | Weighted `flex: 1`, `2`, `1` | Fixed `flex_basis: 8` + `flex: 1` | Equal `flex_shrink: 1` (3×16px) | First `flex_shrink: 0` (keeps 16px) |
-| :---: | :---: | :---: | :---: | :---: |
-| <img src="../images/flex_prop_grow_equal.webp" width="64" alt="equal flex"> | <img src="../images/flex_prop_grow_weighted.webp" width="64" alt="weighted flex"> | <img src="../images/flex_prop_basis_fixed.webp" width="64" alt="fixed basis"> | <img src="../images/flex_prop_shrink_equal.webp" width="64" alt="equal shrink"> | <img src="../images/flex_prop_shrink_zero.webp" width="64" alt="zero shrink"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/flex_prop_collapse_true.webp" width="64" alt="collapse true"> | `collapse_inactive: true` | Inactive middle child yields its space so active neighbors expand (default). |
+| <img src="../images/flex_prop_collapse_false.webp" width="64" alt="collapse false"> | `collapse_inactive: false` | Preserves the inactive middle child's blank slot geometry. |
+| <img src="../images/flex_prop_grow_equal.webp" width="64" alt="equal flex"> | Equal `flex: 1` (`1:1:1`) | Splits remaining space equally across all three children. |
+| <img src="../images/flex_prop_grow_weighted.webp" width="64" alt="weighted flex"> | Weighted `flex: 1`, `2`, `1` | Allocates `25%` / `50%` / `25%` width proportions. |
+| <img src="../images/flex_prop_basis_fixed.webp" width="64" alt="fixed basis"> | Fixed `flex_basis: 8` + `flex: 1` | Pins the first child to 8px while the remaining child fills the rest. |
+| <img src="../images/flex_prop_shrink_equal.webp" width="64" alt="equal shrink"> | Equal `flex_shrink: 1` (3×16px) | Shrinks overflowing children proportionally to fit 32px bounds. |
+| <img src="../images/flex_prop_shrink_zero.webp" width="64" alt="zero shrink"> | First `flex_shrink: 0` | Locks the first child at 16px while shrinking remaining children. |
 
 ---
 
 ## Examples
 
-| Fixed Header + Clock Body (`vertical`) | Icon + Value + Progress Bar (`horizontal` + `vertical`) |
-| :---: | :---: |
-| <img src="../images/flex_ex_header_clock.webp" width="64" alt="header clock example"> | <img src="../images/flex_ex_sensor_row.webp" width="64" alt="sensor row example"> |
-
 ### Fixed Header + Live Clock Body
 
+<img src="../images/flex_ex_header_clock.webp" width="64" alt="header clock example">
+
 ```yaml
+# Top fixed-height header banner (flex_basis: 10) paired with a live clock filling remaining vertical space (flex: 1).
 type: vertical
 gap: 1
 elements:
@@ -104,7 +106,10 @@ elements:
 
 ### Compact Power Meter Dashboard
 
+<img src="../images/flex_ex_sensor_row.webp" width="64" alt="sensor row example">
+
 ```yaml
+# Nested vertical + horizontal split pairing an icon and numeric readout row above a slim power bar.
 type: padding
 vertical: 4
 horizontal: 2

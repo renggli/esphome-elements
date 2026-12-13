@@ -19,17 +19,20 @@ _This element adds no properties beyond those inherited from its parent class._
 
 ### Behavior
 
-<img src="../images/select_prop_sequence.webp" width="64" alt="sequence rotation">
-
-- Advances index `0 → 1 → 2 → 0`, skipping inactive screens automatically.
-- `elements.prev` steps backward and automatically plays the inverse transition (for example `slide_left` → `slide_right`) when `reverse_on_prev: true`.
-- When hidden (for example preempted by a higher-priority screen), `reset_on_hide: true` resets back to the first active child on the next show.
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Sequence Behavior |
+| :---: | :--- |
+| <img src="../images/select_prop_sequence.webp" width="64" alt="sequence rotation"> | Advances index `0 → 1 → 2 → 0` across active children (skipping inactive ones). `elements.prev` plays the inverse transition when `reverse_on_prev: true`, and `reset_on_hide: true` resets back to the first active child on the next show. |
 
 ---
 
 ## Examples
 
+### Three-Screen Weather Carousel
+
+<img src="../images/sequence_ex_weather_carousel.webp" width="64" alt="sequence weather carousel example">
+
 ```yaml
+# Rotate in order through clock -> weather -> temperature graph every 8 seconds using cubic easing.
 type: sequence
 id: weather_carousel
 transition: slide_left

@@ -185,6 +185,17 @@ PreparedPaint PreparedPaint::prepare(const Paint& paint, float origin_x,
   if (pp.dir == GradientDirection::RADIAL) {
     const float max_r = std::sqrt(half_w * half_w + half_h * half_h);
     pp.inv_max_r = max_r > 0.0f ? 1.0f / max_r : 0.0f;
+  } else if (pp.dir == GradientDirection::CONIC) {
+    constexpr float kPi = std::numbers::pi_v<float>;
+    constexpr float kTwoPi = 2.0f * kPi;
+    pp.conic_start_rad = std::isfinite(paint.conic_start_rad)
+                             ? paint.conic_start_rad
+                             : -0.5f * kPi;
+    const float sweep = std::isfinite(paint.conic_sweep_rad)
+                            ? std::clamp(paint.conic_sweep_rad, 1e-4f, kTwoPi)
+                            : kTwoPi;
+    pp.inv_conic_sweep = 1.0f / sweep;
+    pp.conic_mid_gap = 0.5f * (sweep + kTwoPi);
   }
   return pp;
 }
@@ -211,11 +222,21 @@ Color PreparedPaint::sample_surface(float sx, float sy) const {
       break;
     }
     case GradientDirection::CONIC: {
-      constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
-      constexpr float kInvTwoPi = 1.0f / kTwoPi;
-      float angle = fast_atan2(sx - cx, cy - sy);
-      if (angle < 0.0f) angle += kTwoPi;
-      p = angle * kInvTwoPi;
+      const float dx = sx - cx;
+      const float dy = sy - cy;
+      if (dx == 0.0f && dy == 0.0f) {
+        p = 0.0f;
+      } else {
+        constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
+        constexpr float kInvTwoPi = 1.0f / kTwoPi;
+        float delta = fast_atan2(dy, dx) - conic_start_rad;
+        delta -= kTwoPi * std::floor(delta * kInvTwoPi);
+        if (delta > conic_mid_gap) {
+          p = 0.0f;
+        } else {
+          p = std::min(1.0f, delta * inv_conic_sweep);
+        }
+      }
       break;
     }
   }

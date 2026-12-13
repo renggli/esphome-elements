@@ -224,7 +224,7 @@ PREVIEW_KEYS = (
     "clock_prop_smooth_on",
     "clock_prop_pause_off",
     "clock_prop_pause_on",
-    "clock_ex_swiss",
+    "clock_ex_railway",
     "clock_ex_neon",
     "clock_ex_minimal",
     # Flex: Pure Conceptual Property Visuals + Recipes
@@ -407,6 +407,21 @@ PREVIEW_KEYS = (
     "anim_kaleidoscope_count_4",
     "anim_kaleidoscope_count_12",
     "anim_ex_backdrop",
+    "anim_ex_solid_3d",
+    # Remaining element examples
+    "element_ex_when",
+    "container_ex_scroll_lines",
+    "delegate_ex_composed",
+    "image_ex_centered_badge",
+    "pad_ex_cpu_bar",
+    "priority_ex_smoke_preempt",
+    "select_ex_carousel",
+    "sequence_ex_weather_carousel",
+    "random_ex_ambient",
+    "timeout_ex_clock",
+    "timeout_ex_bounded_ticker",
+    "repeat_ex_double_scroll",
+    "weather_ex_forecast_night",
 )
 
 # Short name -> (C++ class, warmup_frames, rec_frames, dt_ms, speed)
@@ -706,6 +721,18 @@ def generate_cpp_renderer(
     add_palette("header_blue", "#1565c0", steps=1)
 
     add_palette("grad_cyan", {"type": "gradient", "from": "#001030", "to": "#00e5ff"})
+    if is_selected("anim_ex_solid_3d"):
+        ssd_mesh = animation_data.SHAPE_DATA["small_stellated_dodecahedron"]
+        ssd_out = (out_dir / "anim_ex_solid_3d.rgb").as_posix()
+        render_calls.append(
+            f'  render_solid("{ssd_out}", "anim_ex_solid_3d", kScheme_grad_cyan, SolidMode::SOLID,\n'
+            f"               kVerts_small_stellated_dodecahedron, {len(ssd_mesh['verts'])},\n"
+            f"               kEdges_small_stellated_dodecahedron, {len(ssd_mesh['edges'])},\n"
+            f"               kFaces_small_stellated_dodecahedron, kNorms_small_stellated_dodecahedron,\n"
+            f"               kFEdges_small_stellated_dodecahedron, {len(ssd_mesh['faces'])},\n"
+            f"               {SOLID_FRAMES}, {SOLID_ANIM_REC_FRAMES}, {SOLID_ANIM_DT_MS}u, "
+            f"{SOLID_ANIM_SPEED:.6f}f);"
+        )
     add_palette("grad_amber", {"type": "gradient", "from": "#3e1000", "to": "#ff8f00"})
     add_palette("grad_red", {"type": "gradient", "from": "#33050a", "to": "#ff2424"})
     add_palette("grad_magenta", {"type": "gradient", "from": "#1a0033", "to": "#ff00aa"})
@@ -868,6 +895,7 @@ namespace {{
 
 using esphome::Color;
 using esphome::ESPTime;
+using esphome::elements::ActiveMode;
 using esphome::elements::Align;
 using esphome::elements::Anchor;
 using esphome::elements::BarDirection;
@@ -883,6 +911,7 @@ using esphome::elements::ColorMap;
 using esphome::elements::ColorMapCase;
 using esphome::elements::ColorMapStop;
 using esphome::elements::ColorScheme;
+using esphome::elements::CompleteMode;
 using esphome::elements::CustomAnimationElement;
 using esphome::elements::Edge;
 using esphome::elements::EffectElement;
@@ -919,8 +948,10 @@ using esphome::elements::OverlayItem;
 using esphome::elements::PaddingElement;
 using esphome::elements::PlasmaAnimationElement;
 using esphome::elements::PriorityElement;
+using esphome::elements::RandomElement;
 using esphome::elements::Rect;
 using esphome::elements::RectangleElement;
+using esphome::elements::RepeatElement;
 using esphome::elements::RipplesAnimationElement;
 using esphome::elements::ScrollMode;
 using esphome::elements::ScrollStyle;
@@ -943,6 +974,7 @@ using esphome::elements::SurfacePool;
 using esphome::elements::TextElement;
 using esphome::elements::TextMetrics;
 using esphome::elements::TextStyle;
+using esphome::elements::TimeoutElement;
 using esphome::elements::TopoAnimationElement;
 using esphome::elements::TransformElement;
 using esphome::elements::TransitionEasing;
@@ -1899,26 +1931,26 @@ void render_clock_previews() {{
   {{
     ClockElement c(nullptr, nullptr);
     apply_baseline_clock(c, rtc);
-    c.set_second_hand(make_clock_opt(-0.30f, 0.68f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, false, 0));
+    c.set_second_hand(make_clock_opt(-0.24f, 0.80f, 0.032f, 0.032f, 0.0f, Color(229, 25, 25), true, false, 0));
     render_clock_seconds_anim("clock_prop_smooth_off", c, rtc, false, false);
   }}
   {{
     ClockElement c(nullptr, nullptr);
     apply_baseline_clock(c, rtc);
-    c.set_second_hand(make_clock_opt(-0.30f, 0.68f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 0));
+    c.set_second_hand(make_clock_opt(-0.24f, 0.80f, 0.032f, 0.032f, 0.0f, Color(229, 25, 25), true, true, 0));
     render_clock_seconds_anim("clock_prop_smooth_on", c, rtc, true, false);
   }}
   // Animated pause: 0ms vs 1500ms
   {{
     ClockElement c(nullptr, nullptr);
     apply_baseline_clock(c, rtc);
-    c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 0));
+    c.set_second_hand(make_clock_opt(-0.24f, 0.80f, 0.032f, 0.032f, 0.0f, Color(229, 25, 25), true, true, 0));
     render_clock_seconds_anim("clock_prop_pause_off", c, rtc, true, true, 0);
   }}
   {{
     ClockElement c(nullptr, nullptr);
     apply_baseline_clock(c, rtc);
-    c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 1500));
+    c.set_second_hand(make_clock_opt(-0.24f, 0.80f, 0.032f, 0.032f, 0.0f, Color(229, 25, 25), true, true, 1500));
     render_clock_seconds_anim("clock_prop_pause_on", c, rtc, true, true, 10);
   }}
 
@@ -1935,7 +1967,7 @@ void render_clock_previews() {{
     c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 1500));
     c.set_minute_hand(make_clock_opt(-0.24f, 0.88f, 0.095f, 0.062f, 0.0f, dark, true));
     c.set_hour_hand(make_clock_opt(-0.22f, 0.60f, 0.115f, 0.085f, 0.0f, dark, true));
-    render_clock_seconds_anim("clock_ex_swiss", c, rtc, true, true, 10);
+    render_clock_seconds_anim("clock_ex_railway", c, rtc, true, true, 10);
   }}
   {{
     ClockElement c(nullptr, nullptr);
@@ -2862,6 +2894,14 @@ void render_icon_and_image_previews() {{
     el.set_align(Align::BOTTOM_RIGHT);
     render_key_once("image_prop_align_br", el);
   }}
+  {{
+    ImageElement el(nullptr, nullptr);
+    el.set_image(&cat32);
+    el.set_scale(0.5f);
+    el.set_anchor(Anchor{{.offset = {{0, 0}}, .fraction = {{0.5f, 0.5f}}}});
+    el.set_align(Align::CENTER);
+    render_key_once("image_ex_centered_badge", el);
+  }}
 }}
 
 // ---------------------------------------------------------------------------
@@ -3473,6 +3513,402 @@ void render_custom_and_anim_extra_previews() {{
   }}
 }}
 
+void render_remaining_example_previews() {{
+  auto render_custom_loop = [&](const char* key, int frames, uint32_t dt_ms,
+                                Element& root,
+                                std::function<void(int)> per_frame) {{
+    if (!should_render(key)) return;
+    constexpr int kSize = {tile_px};
+    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+    Surface surf;
+    surf.resize(kSize, kSize, Surface::Format::RGB888);
+    SurfacePool pool;
+    std::vector<uint8_t> rgb;
+    rgb.reserve(static_cast<size_t>(frames) * kSize * kSize * 3u);
+    esphome::test::g_mock_millis = 1000;
+    esphome::test::g_mock_random_state = 42;
+    root.update_visibility(true);
+    for (int f = 0; f < frames; ++f) {{
+      if (per_frame) per_frame(f);
+      const uint32_t ms = 1000u + static_cast<uint32_t>(f) * dt_ms;
+      esphome::test::g_mock_millis = ms;
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
+      FrameContext ctx{{ms, static_cast<float>(dt_ms) * 0.001f, false}};
+      root.update_state(ctx);
+      root.update_visibility(true);
+      root.draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
+    std::string out_path = std::string("{out_dir_str}/") + key + ".rgb";
+    write_rgb_bytes(out_path.c_str(), rgb);
+    record_timing(key, dt_ms);
+  }};
+
+  auto make_card = [&](OverlayElement& ov, RectangleElement& bg, TextElement& txt,
+                       Color bg_col, Color fg_col, const char* label, float sz = 9.0f) {{
+    bg.set_fill_color(bg_col);
+    txt.set_font(&StrokeFont::instance());
+    txt.set_font_size(sz);
+    txt.set_color(fg_col);
+    txt.set_text(label);
+    ov.add_element(&bg);
+    ov.add_element(&txt);
+  }};
+
+  // 1. element_ex_when: conditional ONLINE banner gating via when:
+  {{
+    bool system_ready = true;
+    OverlayElement online_ov(nullptr, nullptr);
+    RectangleElement online_bg(nullptr, nullptr);
+    TextElement online_txt(nullptr, nullptr);
+    make_card(online_ov, online_bg, online_txt, Color(8, 24, 16), Color(105, 240, 174), "ONLINE", 8.5f);
+    online_ov.set_condition([&](Element&) {{ return system_ready; }});
+
+    RectangleElement off_bg(nullptr, nullptr);
+    off_bg.set_fill_color(Color(8, 12, 18));
+    off_bg.set_border_color(Color(38, 50, 56));
+    off_bg.set_border_width(1);
+
+    PriorityElement prio(nullptr, nullptr);
+    prio.set_transition(TransitionType::FADE, 250, TransitionEasing::EASE_IN_OUT, false);
+    prio.add_element(&online_ov);
+    prio.add_element(&off_bg);
+    render_custom_loop("element_ex_when", 44, 75, prio, [&](int f) {{
+      system_ready = (f < 18 || f >= 34);
+    }});
+  }}
+
+  // 2. container_ex_scroll_lines: Flex vertical ActiveMode::ANY + CompleteMode::ALL
+  {{
+    FlexElement col(nullptr, nullptr);
+    col.set_direction(FlexDirection::COLUMN);
+    col.set_active_mode(ActiveMode::ANY);
+    col.set_complete_mode(CompleteMode::ALL);
+    TextElement t1(nullptr, &col);
+    t1.set_font(&StrokeFont::instance());
+    t1.set_font_size(8.0f);
+    t1.set_color(Color(0, 229, 255));
+    t1.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    t1.set_scroll_style(ScrollStyle::RESET);
+    t1.set_scroll_speed(26.0f);
+    t1.set_text("LINE 1");
+    TextElement t2(nullptr, &col);
+    t2.set_font(&StrokeFont::instance());
+    t2.set_font_size(8.0f);
+    t2.set_color(Color(105, 240, 174));
+    t2.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    t2.set_scroll_style(ScrollStyle::RESET);
+    t2.set_scroll_speed(26.0f);
+    t2.set_text("SCROLLING 2");
+    col.add_element(&t1);
+    col.add_element(&t2);
+    render_key_frames("container_ex_scroll_lines", col, 48, 75, 1000, 8);
+  }}
+
+  // 3. delegate_ex_composed: Timeout -> Padding -> Effect(pulse) -> Text
+  {{
+    TimeoutElement to(nullptr, nullptr);
+    to.set_duration(15000);
+    PaddingElement pad(nullptr, &to);
+    pad.set_insets(Insets{{2, 2, 2, 2}});
+    EffectElement eff(nullptr, &pad);
+    eff.set_effect(EffectType::PULSE);
+    eff.set_period(1600);
+    eff.set_min_alpha(0.4f);
+    TextElement txt(nullptr, &eff);
+    txt.set_font(&StrokeFont::instance());
+    txt.set_font_size(8.5f);
+    txt.set_color(Color(0, 229, 255));
+    txt.set_text("PULSE");
+    eff.set_element(&txt);
+    pad.set_element(&eff);
+    to.set_element(&pad);
+    render_key_frames("delegate_ex_composed", to, 32, 75);
+  }}
+
+  // 4. pad_ex_cpu_bar: Padding insets around BarElement with frame reference
+  {{
+    RectangleElement frame(nullptr, nullptr);
+    frame.set_border_color(Color(69, 90, 100));
+    frame.set_border_width(1);
+    BarElement bar(nullptr, nullptr);
+    bar.set_min(0.0f);
+    bar.set_max(100.0f);
+    bar.fill_binding()->set_scheme(&kScheme_cyan_solid);
+    bar.background_binding()->set_scheme(&kScheme_bar_track);
+    bar.value_binding()->set_fn([]() -> float {{
+      const float p = static_cast<float>(esphome::test::g_mock_millis - 1000u) / 1800.0f;
+      return 25.0f + 65.0f * (0.5f - 0.5f * std::cos(p * 2.0f * 3.14159265f));
+    }});
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{2, 4, 4, 4}});
+    pad.set_element(&bar);
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&frame);
+    ov.add_element(&pad);
+    render_key_frames("pad_ex_cpu_bar", ov, 24, 75);
+  }}
+
+  // Shared RTC helper for clock/selector examples
+  RealTimeClock rtc;
+  rtc.set_time(ESPTime{{.second = 35, .minute = 9, .hour = 10, .valid = true}});
+
+  // 5. priority_ex_smoke_preempt: blinking SMOKE alert preempting clock/weather carousel
+  {{
+    bool smoke_alarm = false;
+    PriorityElement prio(nullptr, nullptr);
+    prio.set_transition(TransitionType::FADE, 400, TransitionEasing::EASE_IN_OUT, false);
+
+    EffectElement alert_eff(nullptr, &prio);
+    alert_eff.set_condition([&](Element&) {{ return smoke_alarm; }});
+    alert_eff.set_effect(EffectType::BLINK);
+    alert_eff.set_period(700);
+    OverlayElement alert_ov(nullptr, &alert_eff);
+    RectangleElement alert_bg(nullptr, nullptr);
+    TextElement alert_txt(nullptr, nullptr);
+    make_card(alert_ov, alert_bg, alert_txt, Color(54, 10, 15), Color(255, 82, 82), "SMOKE", 8.5f);
+    alert_eff.set_element(&alert_ov);
+
+    SequenceElement seq(nullptr, &prio);
+    seq.set_auto_advance(true);
+    seq.set_transition(TransitionType::SLIDE_LEFT, 350, TransitionEasing::EASE_IN_OUT, false);
+    TimeoutElement t1(nullptr, &seq); t1.set_duration(1200);
+    ClockElement clk(nullptr, &t1); apply_baseline_clock(clk, rtc);
+    t1.set_element(&clk);
+    TimeoutElement t2(nullptr, &seq); t2.set_duration(1200);
+    WeatherElement w(nullptr, &t2); w.set_condition(std::string("partlycloudy")); w.set_night(false);
+    t2.set_element(&w);
+    seq.add_element(&t1);
+    seq.add_element(&t2);
+
+    prio.add_element(&alert_eff);
+    prio.add_element(&seq);
+    render_custom_loop("priority_ex_smoke_preempt", 56, 80, prio, [&](int f) {{
+      smoke_alarm = (f >= 16 && f < 40);
+      rtc.set_time(ESPTime{{.second = static_cast<uint8_t>((35 + f) % 60), .minute = 9, .hour = 10, .valid = true}});
+    }});
+  }}
+
+  // 6. select_ex_carousel: Sequence sliding between clock & weather
+  {{
+    SequenceElement seq(nullptr, nullptr);
+    seq.set_auto_advance(true);
+    seq.set_transition(TransitionType::SLIDE_LEFT, 400, TransitionEasing::EASE_IN_OUT, true);
+    TimeoutElement t1(nullptr, &seq); t1.set_duration(1600);
+    ClockElement clk(nullptr, &t1); apply_baseline_clock(clk, rtc);
+    t1.set_element(&clk);
+    TimeoutElement t2(nullptr, &seq); t2.set_duration(1600);
+    WeatherElement w(nullptr, &t2); w.set_condition(std::string("partlycloudy")); w.set_night(false);
+    t2.set_element(&w);
+    seq.add_element(&t1);
+    seq.add_element(&t2);
+    render_custom_loop("select_ex_carousel", 48, 80, seq, [&](int f) {{
+      rtc.set_time(ESPTime{{.second = static_cast<uint8_t>((35 + f) % 60), .minute = 9, .hour = 10, .valid = true}});
+    }});
+  }}
+
+  // 7. sequence_ex_weather_carousel: Sequence cycling clock -> weather -> temp graph
+  {{
+    SequenceElement seq(nullptr, nullptr);
+    seq.set_auto_advance(true);
+    seq.set_transition(TransitionType::SLIDE_LEFT, 350, TransitionEasing::EASE_IN_OUT_CUBIC, true);
+    TimeoutElement t1(nullptr, &seq); t1.set_duration(1200);
+    ClockElement clk(nullptr, &t1); apply_baseline_clock(clk, rtc);
+    t1.set_element(&clk);
+    TimeoutElement t2(nullptr, &seq); t2.set_duration(1200);
+    WeatherElement w(nullptr, &t2); w.set_condition(std::string("rainy")); w.set_night(false);
+    t2.set_element(&w);
+    TimeoutElement t3(nullptr, &seq); t3.set_duration(1200);
+    GraphElement g(nullptr, &t3);
+    g.set_style(GraphStyle::AREA);
+    g.set_fill_alpha(0.45f);
+    g.set_min(10.0f); g.set_max(26.0f); g.set_max_samples(24);
+    g.color_binding()->set_scheme(&kScheme_grad_sun);
+    g.set_color_direction(GradientDirection::VERTICAL);
+    for (uint32_t i = 0; i < 24; ++i) {{
+      const float tt = static_cast<float>(i) * 0.28f;
+      g.push_sample(18.0f + 5.0f * std::sin(tt) + 2.0f * std::cos(tt * 2.0f));
+    }}
+    t3.set_element(&g);
+    seq.add_element(&t1);
+    seq.add_element(&t2);
+    seq.add_element(&t3);
+    render_custom_loop("sequence_ex_weather_carousel", 60, 80, seq, [&](int f) {{
+      rtc.set_time(ESPTime{{.second = static_cast<uint8_t>((35 + f) % 60), .minute = 9, .hour = 10, .valid = true}});
+    }});
+  }}
+
+  // 8. random_ex_ambient: Random shuffling clock, weather, and plasma
+  {{
+    RandomElement rnd(nullptr, nullptr);
+    rnd.set_auto_advance(true);
+    rnd.set_transition(TransitionType::FADE, 450, TransitionEasing::EASE_IN_OUT, false);
+    TimeoutElement t1(nullptr, &rnd); t1.set_duration(1200);
+    ClockElement clk(nullptr, &t1); apply_baseline_clock(clk, rtc);
+    t1.set_element(&clk);
+    TimeoutElement t2(nullptr, &rnd); t2.set_duration(1200);
+    WeatherElement w(nullptr, &t2); w.set_condition(std::string("sunny")); w.set_night(false);
+    t2.set_element(&w);
+    TimeoutElement t3(nullptr, &rnd); t3.set_duration(1200);
+    PlasmaAnimationElement pl(nullptr, &t3); pl.set_color_scheme(&kScheme_plasma);
+    t3.set_element(&pl);
+    rnd.add_element(&t1);
+    rnd.add_element(&t2);
+    rnd.add_element(&t3);
+    render_custom_loop("random_ex_ambient", 60, 80, rnd, [&](int f) {{
+      rtc.set_time(ESPTime{{.second = static_cast<uint8_t>((35 + f) % 60), .minute = 9, .hour = 10, .valid = true}});
+    }});
+  }}
+
+  // 9. timeout_ex_clock: fixed timeout clock holding then advancing to NEXT
+  {{
+    SequenceElement seq(nullptr, nullptr);
+    seq.set_auto_advance(true);
+    seq.set_transition(TransitionType::SLIDE_LEFT, 350, TransitionEasing::EASE_IN_OUT, false);
+    TimeoutElement t1(nullptr, &seq); t1.set_duration(1500);
+    ClockElement clk(nullptr, &t1); apply_baseline_clock(clk, rtc);
+    t1.set_element(&clk);
+    TimeoutElement t2(nullptr, &seq); t2.set_duration(1100);
+    OverlayElement nxt_ov(nullptr, &t2);
+    RectangleElement nxt_bg(nullptr, nullptr);
+    TextElement nxt_txt(nullptr, nullptr);
+    make_card(nxt_ov, nxt_bg, nxt_txt, Color(5, 22, 51), Color(0, 229, 255), "NEXT", 9.0f);
+    t2.set_element(&nxt_ov);
+    seq.add_element(&t1);
+    seq.add_element(&t2);
+    render_custom_loop("timeout_ex_clock", 42, 80, seq, [&](int f) {{
+      rtc.set_time(ESPTime{{.second = static_cast<uint8_t>((35 + f) % 60), .minute = 9, .hour = 10, .valid = true}});
+    }});
+  }}
+
+  // 10. timeout_ex_bounded_ticker: min/max bounded scrolling text inside Sequence
+  {{
+    SequenceElement seq(nullptr, nullptr);
+    seq.set_auto_advance(true);
+    seq.set_transition(TransitionType::FADE, 300, TransitionEasing::EASE_IN_OUT, false);
+    TimeoutElement t1(nullptr, &seq);
+    t1.set_min_duration(1800);
+    t1.set_max_duration(4500);
+    TextElement txt(nullptr, &t1);
+    txt.set_font(&kFont_roboto_sdf);
+    txt.set_font_size(9.0f);
+    txt.set_color(Color::WHITE);
+    txt.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    txt.set_scroll_style(ScrollStyle::RESET);
+    txt.set_scroll_speed(28.0f);
+    txt.set_text("NEW ALERT");
+    t1.set_element(&txt);
+    TimeoutElement t2(nullptr, &seq); t2.set_duration(1000);
+    OverlayElement ok_ov(nullptr, &t2);
+    RectangleElement ok_bg(nullptr, nullptr);
+    TextElement ok_txt(nullptr, nullptr);
+    make_card(ok_ov, ok_bg, ok_txt, Color(4, 36, 43), Color(105, 240, 174), "OK", 10.0f);
+    t2.set_element(&ok_ov);
+    seq.add_element(&t1);
+    seq.add_element(&t2);
+    // Use 8-frame warmup so scrolled text enters frame immediately
+    if (should_render("timeout_ex_bounded_ticker")) {{
+      constexpr int kSize = {tile_px};
+      constexpr uint32_t kDt = 75;
+      const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+      Surface surf; surf.resize(kSize, kSize, Surface::Format::RGB888);
+      SurfacePool pool;
+      std::vector<uint8_t> rgb;
+      esphome::test::g_mock_millis = 1000;
+      seq.update_visibility(true);
+      for (int w = 0; w < 8; ++w) {{
+        esphome::test::g_mock_millis += kDt;
+        surf.clear({{0, 0, 0, 255}});
+        Canvas c(surf, &pool);
+        FrameContext ctx{{esphome::test::g_mock_millis, 0.075f, false}};
+        seq.update_state(ctx);
+        seq.draw(c, bounds, ctx);
+      }}
+      for (int f = 0; f < 46; ++f) {{
+        esphome::test::g_mock_millis += kDt;
+        surf.clear({{0, 0, 0, 255}});
+        Canvas c(surf, &pool);
+        FrameContext ctx{{esphome::test::g_mock_millis, 0.075f, false}};
+        seq.update_state(ctx);
+        seq.draw(c, bounds, ctx);
+        append_surface_rgb(rgb, surf, kSize);
+      }}
+      write_rgb_bytes("{out_dir_str}/timeout_ex_bounded_ticker.rgb", rgb);
+      record_timing("timeout_ex_bounded_ticker", kDt);
+    }}
+  }}
+
+  // 11. repeat_ex_double_scroll: RepeatElement(count: 2) before advancing to DONE
+  {{
+    SequenceElement seq(nullptr, nullptr);
+    seq.set_auto_advance(true);
+    seq.set_transition(TransitionType::FADE, 300, TransitionEasing::EASE_IN_OUT, false);
+    TimeoutElement to(nullptr, &seq);
+    to.set_max_duration(6000);
+    RepeatElement rep(nullptr, &to);
+    rep.set_count(2);
+    TextElement txt(nullptr, &rep);
+    txt.set_font(&kFont_roboto_sdf);
+    txt.set_font_size(9.0f);
+    txt.set_color(Color(0, 229, 255));
+    txt.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    txt.set_scroll_style(ScrollStyle::RESET);
+    txt.set_scroll_speed(38.0f);
+    txt.set_text("PASS 1-2");
+    rep.set_element(&txt);
+    to.set_element(&rep);
+    TimeoutElement t2(nullptr, &seq); t2.set_duration(900);
+    OverlayElement done_ov(nullptr, &t2);
+    RectangleElement done_bg(nullptr, nullptr);
+    TextElement done_txt(nullptr, nullptr);
+    make_card(done_ov, done_bg, done_txt, Color(4, 36, 43), Color(105, 240, 174), "DONE", 8.5f);
+    t2.set_element(&done_ov);
+    seq.add_element(&to);
+    seq.add_element(&t2);
+    if (should_render("repeat_ex_double_scroll")) {{
+      constexpr int kSize = {tile_px};
+      constexpr uint32_t kDt = 75;
+      const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+      Surface surf; surf.resize(kSize, kSize, Surface::Format::RGB888);
+      SurfacePool pool;
+      std::vector<uint8_t> rgb;
+      esphome::test::g_mock_millis = 1000;
+      seq.update_visibility(true);
+      for (int w = 0; w < 6; ++w) {{
+        esphome::test::g_mock_millis += kDt;
+        surf.clear({{0, 0, 0, 255}});
+        Canvas c(surf, &pool);
+        FrameContext ctx{{esphome::test::g_mock_millis, 0.075f, false}};
+        seq.update_state(ctx);
+        seq.draw(c, bounds, ctx);
+      }}
+      for (int f = 0; f < 58; ++f) {{
+        esphome::test::g_mock_millis += kDt;
+        surf.clear({{0, 0, 0, 255}});
+        Canvas c(surf, &pool);
+        FrameContext ctx{{esphome::test::g_mock_millis, 0.075f, false}};
+        seq.update_state(ctx);
+        seq.draw(c, bounds, ctx);
+        append_surface_rgb(rgb, surf, kSize);
+      }}
+      write_rgb_bytes("{out_dir_str}/repeat_ex_double_scroll.rgb", rgb);
+      record_timing("repeat_ex_double_scroll", kDt);
+    }}
+  }}
+
+  // 12. weather_ex_forecast_night: partlycloudy shifting from day to night (+3h sunset offset)
+  {{
+    bool is_night = false;
+    WeatherElement w(nullptr, nullptr);
+    w.set_condition(std::string("partlycloudy"));
+    w.set_night_fn([&]() {{ return is_night; }});
+    render_custom_loop("weather_ex_forecast_night", 48, 75, w, [&](int f) {{
+      is_night = (f >= 24);
+    }});
+  }}
+}}
+
 }}  // namespace
 
 int main() {{
@@ -3490,6 +3926,7 @@ int main() {{
   render_shape_and_chart_previews();
   render_delegate_previews();
   render_custom_and_anim_extra_previews();
+  render_remaining_example_previews();
   if (g_timings_file != nullptr) {{
     std::fclose(g_timings_file);
     g_timings_file = nullptr;

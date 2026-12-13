@@ -156,6 +156,25 @@ TEST(Color, PaintAndPreparedPaintGradients) {
             colors[0]);  // 12 o'clock -> 0.0
   EXPECT_EQ(conic.sample_surface(14.5f, 22.5f),
             colors[1]);  // 3 o'clock -> 0.25..0.5
+
+  // Custom conic start (135 deg = 7:30) and sweep (270 deg -> 45 deg = 4:30)
+  // keeps 12 o'clock (-90 deg) continuous at mid-gradient (0.5).
+  Paint custom_conic = Paint::gradient(&scheme, GradientDirection::CONIC, box);
+  constexpr float kPi = std::numbers::pi_v<float>;
+  custom_conic.conic_start_rad = 0.75f * kPi;
+  custom_conic.conic_sweep_rad = 1.5f * kPi;
+  const PreparedPaint arc_conic = PreparedPaint::prepare(custom_conic);
+  // Start at 7:30 (-2, +2) -> 0.0 (colors[0])
+  EXPECT_EQ(arc_conic.sample_surface(10.5f, 24.5f), colors[0]);
+  // Slightly before 7:30 on rounded start cap (e.g. 6:30: dx=-0.2, dy=+2.0) ->
+  // clamps to 0.0 instead of wrapping to 1.0
+  EXPECT_EQ(arc_conic.sample_surface(12.3f, 24.5f), colors[0]);
+  // 12 o'clock continuous across top (just left & just right of center) -> mid
+  // (colors[1])
+  EXPECT_EQ(arc_conic.sample_surface(12.4f, 20.5f), colors[1]);
+  EXPECT_EQ(arc_conic.sample_surface(12.6f, 20.5f), colors[1]);
+  // Finish at 4:30 (+2, +2) -> 1.0 (colors[2])
+  EXPECT_EQ(arc_conic.sample_surface(14.5f, 24.5f), colors[2]);
 }
 
 TEST(Color, LinearLutDarkPrecisionAndIdentity) {

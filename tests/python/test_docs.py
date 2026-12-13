@@ -18,6 +18,7 @@ if str(BIN_DIR) not in sys.path:
 
 from esphome import const as ec
 from esphome import yaml_util
+from PIL import Image, ImageSequence
 from esphome.components import (
     binary_sensor,
     display,
@@ -329,6 +330,14 @@ class TestDocs(unittest.TestCase):
                     if not target_file.exists():
                         errors.append(f"{rel_file}:{idx}: broken link target '{target}'")
                         continue
+                    if target_file.suffix.lower() in {".webp", ".png", ".gif", ".jpg", ".jpeg"}:
+                        try:
+                            with Image.open(target_file) as im:
+                                im.verify()
+                        except Exception as exc:  # noqa: BLE001
+                            errors.append(
+                                f"{rel_file}:{idx}: corrupt/unreadable image '{target}': {exc}"
+                            )
                     if anchor:
                         if target_file not in slug_cache:
                             errors.append(
@@ -345,14 +354,32 @@ class TestDocs(unittest.TestCase):
 
     def test_preview_images_in_sync(self):
         expected_keys = set(export_previews.all_preview_keys())
-        actual_files = {p.stem: p for p in IMAGES_DIR.glob("*.webp")}
+        all_files_in_dir = [p for p in IMAGES_DIR.iterdir() if p.is_file()]
+        non_webp = sorted(p.name for p in all_files_in_dir if p.suffix.lower() != ".webp")
+        self.assertFalse(
+            non_webp,
+            f"Unexpected non-WebP files in docs/images: {non_webp}",
+        )
+
+        actual_files = {p.stem: p for p in all_files_in_dir}
         missing = sorted(expected_keys - set(actual_files.keys()))
         extra_files = sorted(set(actual_files.keys()) - expected_keys)
         self.assertFalse(missing, f"Missing preview WebP files: {missing}")
         self.assertFalse(extra_files, f"Unexpected uncataloged WebP files in docs/images: {extra_files}")
 
+        corrupt: list[str] = []
+        for p in sorted(all_files_in_dir):
+            try:
+                with Image.open(p) as im:
+                    frames = [f.size for f in ImageSequence.Iterator(im)]
+                    if not frames or im.size != (96, 96):
+                        corrupt.append(f"{p.name}: unexpected size={im.size}, frames={len(frames)}")
+            except Exception as exc:  # noqa: BLE001
+                corrupt.append(f"{p.name}: {exc}")
+        self.assertFalse(corrupt, f"Corrupt or invalid preview images in docs/images: {corrupt}")
+
         referenced: set[str] = set()
-        img_ref_re = re.compile(r"docs/images/([A-Za-z0-9_.-]+\.webp)|(?:\.\./|\./)?images/([A-Za-z0-9_.-]+\.webp)")
+        img_ref_re = re.compile(r"docs/images/([A-Za-z0-9_.-]+)|(?:\.\./|\./)?images/([A-Za-z0-9_.-]+)")
         for md_file in _all_markdown_files():
             text = _strip_fenced_and_inline_code(md_file.read_text(encoding="utf-8"))
             for m in img_ref_re.finditer(text):
@@ -428,6 +455,108 @@ class TestDocs(unittest.TestCase):
                     if needle in line:
                         hits.append(f"{rel}:{lineno}: contains '{needle}'")
         self.assertFalse(hits, "Machine-specific paths found:\n" + "\n".join(hits))
+
+    def test_visual_tables_layout(self):
+        spacer = "&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;"
+        errors: list[str] = []
+        for md_file in _all_markdown_files():
+            rel = md_file.relative_to(PROJECT_ROOT).as_posix()
+            stripped = _strip_fenced_and_inline_code(md_file.read_text(encoding="utf-8"))
+            max_img_cols = 2 if rel == "docs/elements/weather.md" else 1
+            table_header_cells: list[str] = []
+            table_header_line = 0
+            in_table = False
+            checked_table_header = False
+            in_examples = False
+
+            for lineno, line in enumerate(stripped.splitlines(), start=1):
+                s = line.strip()
+                if s.startswith("## "):
+                    in_examples = s.lower().startswith("## examples")
+                if "<table>" in s.lower() or "</table>" in s.lower():
+                    errors.append(f"{rel}:{lineno}: raw HTML <table> is not allowed in documentation")
+                if s.startswith("|"):
+                    cells = [c.strip() for c in s.strip("|").split("|")]
+                    if not in_table:
+                        in_table = True
+                        table_header_cells = cells
+                        table_header_line = lineno
+                        checked_table_header = False
+                        if re.search(r"\|\s*Preview\s*\|", s):
+                            errors.append(
+                                f"{rel}:{lineno}: table header uses forbidden 'Preview' column title"
+                            )
+                        continue
+                    img_indices = [idx for idx, cell in enumerate(cells) if "<img" in cell]
+                    if img_indices:
+                        if len(img_indices) > max_img_cols:
+                            errors.append(
+                                f"{rel}:{lineno}: pipe table row has {len(img_indices)} image columns (expected <= {max_img_cols})"
+                            )
+                        if any(idx >= max_img_cols for idx in img_indices):
+                            errors.append(
+                                f"{rel}:{lineno}: image appears in non-leading pipe table column {img_indices}"
+                            )
+                        if not checked_table_header:
+                            checked_table_header = True
+                            expected_cols = range(len(img_indices))
+                            for cidx in expected_cols:
+                                if cidx >= len(table_header_cells) or table_header_cells[cidx] != spacer:
+                                    errors.append(
+                                        f"{rel}:{table_header_line}: visual column {cidx + 1} header must use '{spacer}'"
+                                    )
+                else:
+                    in_table = False
+                    if "<img" in s and not in_examples:
+                        errors.append(
+                            f"{rel}:{lineno}: standalone <img outside pipe table or ## Examples"
+                        )
+
+        if errors:
+            self.fail("Visual table layout violations:\n" + "\n".join(errors))
+
+    def test_every_example_has_preview(self):
+        errors: list[str] = []
+        for p in sorted((DOCS_DIR / "elements").glob("*.md")):
+            rel = p.relative_to(PROJECT_ROOT).as_posix()
+            text = _strip_fenced_and_inline_code(p.read_text(encoding="utf-8"))
+            lines = text.splitlines()
+            ex_idx = None
+            for i, line in enumerate(lines):
+                if line.strip().lower() == "## examples":
+                    ex_idx = i
+                    break
+            if ex_idx is None:
+                errors.append(f"{rel}: missing '## Examples' section")
+                continue
+
+            sub_start: int | None = None
+            sub_title = ""
+            sub_has_img = False
+            saw_heading = False
+            for offset, line in enumerate(lines[ex_idx + 1 :], start=ex_idx + 2):
+                s = line.strip()
+                if s.startswith("## "):
+                    break
+                if s.startswith("### "):
+                    if saw_heading and not sub_has_img:
+                        errors.append(f"{rel}:{sub_start}: example '{sub_title}' has no preview image")
+                    saw_heading = True
+                    sub_start = offset
+                    sub_title = s[4:].strip()
+                    sub_has_img = False
+                elif '<img src="../images/' in s:
+                    if not saw_heading:
+                        errors.append(f"{rel}:{offset}: example image appears before any '###' title")
+                    sub_has_img = True
+
+            if not saw_heading:
+                errors.append(f"{rel}:{ex_idx + 1}: '## Examples' must organize examples under '###' headings")
+            elif not sub_has_img:
+                errors.append(f"{rel}:{sub_start}: example '{sub_title}' has no preview image")
+
+        if errors:
+            self.fail("Example preview coverage violations:\n" + "\n".join(errors))
 
 
 if __name__ == "__main__":

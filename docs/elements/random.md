@@ -30,7 +30,12 @@ In addition to [`SelectElement` navigation actions](select.md#navigation-actions
 
 ## Examples
 
+### Shuffled Ambient Screens & Priority Queue Push
+
+<img src="../images/random_ex_ambient.webp" width="64" alt="random ambient screens example">
+
 ```yaml
+# Shuffle non-repeating ambient screens (clock, weather, plasma) with fade transitions.
 type: random
 id: ambient_screens
 transition: fade
@@ -57,9 +62,8 @@ elements:
       type: plasma_animation
 ```
 
-Triggering an ordered wake-up sequence on button press:
-
 ```yaml no-validate
+# Trigger an ordered wake-up sequence on button press using elements.push.
 on_press:
   - elements.push:
       id: ambient_screens

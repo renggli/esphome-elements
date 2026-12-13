@@ -32,20 +32,17 @@ Reports inactive when `icon:` is unset or `when:` evaluates `false`; never emits
 
 ### Property Visuals
 
-#### `size`
-| `size: 14` | `size: 22` | `size: 30` |
-| :---: | :---: | :---: |
-| <img src="../images/icon_prop_size_sm.webp" width="64" alt="icon size 14"> | <img src="../images/icon_prop_size_md.webp" width="64" alt="icon size 22"> | <img src="../images/icon_prop_size_lg.webp" width="64" alt="icon size 30"> |
-
-#### `weight`
-| `weight: -0.8` | `weight: 0.0` (default) | `weight: 1.2` |
-| :---: | :---: | :---: |
-| <img src="../images/icon_prop_weight_thin.webp" width="64" alt="icon weight thin"> | <img src="../images/icon_prop_size_md.webp" width="64" alt="icon weight normal"> | <img src="../images/icon_prop_weight_bold.webp" width="64" alt="icon weight bold"> |
-
-#### `color`/`direction`, `outline_*`, `glow_*` & `anchor`/`align`
-| Gradient `color` + `direction` | `outline_color` + `outline_width` | `glow_color` + `glow_radius` | `anchor` + `align` |
-| :---: | :---: | :---: | :---: |
-| <img src="../images/icon_prop_gradient.webp" width="64" alt="icon gradient"> | <img src="../images/icon_prop_outline.webp" width="64" alt="icon outline"> | <img src="../images/icon_prop_glow.webp" width="64" alt="icon glow"> | <img src="../images/icon_prop_align.webp" width="64" alt="icon align"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/icon_prop_size_sm.webp" width="64" alt="icon size 14"> | `size: 14` | Compact 14px icon leaving room for labels or padding. |
+| <img src="../images/icon_prop_size_md.webp" width="64" alt="icon size 22"> | `size: 22` (`weight: 0.0`) | Balanced mid-size icon at default morphological weight. |
+| <img src="../images/icon_prop_size_lg.webp" width="64" alt="icon size 30"> | `size: 30` | Full-tile hero icon scaled up cleanly from the SDF atlas. |
+| <img src="../images/icon_prop_weight_thin.webp" width="64" alt="icon weight thin"> | `weight: -0.8` | Thins vector strokes using negative SDF edge bias. |
+| <img src="../images/icon_prop_weight_bold.webp" width="64" alt="icon weight bold"> | `weight: 1.2` | Boldens strokes using positive SDF edge bias. |
+| <img src="../images/icon_prop_gradient.webp" width="64" alt="icon gradient"> | Gradient `color` + `direction` | Shades the icon interior along `direction`. |
+| <img src="../images/icon_prop_outline.webp" width="64" alt="icon outline"> | `outline_color` + `outline_width` | Adds an anti-aliased SDF outer border around the glyph. |
+| <img src="../images/icon_prop_glow.webp" width="64" alt="icon glow"> | `glow_color` + `glow_radius` | Adds a soft halo behind the icon silhouette. |
+| <img src="../images/icon_prop_align.webp" width="64" alt="icon align"> | `anchor` + `align` | Places any edge/corner of the icon onto a normalized `anchor`. |
 
 ---
 
@@ -56,6 +53,7 @@ Reports inactive when `icon:` is unset or `when:` evaluates `false`; never emits
 <img src="../images/icon_ex_svg_star.webp" width="64" alt="glowing svg icon example">
 
 ```yaml
+# Load a custom .svg icon into sdf_icons: and render it with a warm amber outer glow.
 elements:
   light:
     id: led_light

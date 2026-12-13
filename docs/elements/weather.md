@@ -39,27 +39,31 @@ For live or hourly forecast slots, `night:` accepts a `sun.sun` schedule using I
 
 #### `condition` & `night` (`false` vs. `true`)
 
-| Condition (`condition:`) | Day (`night: false`) | Night (`night: true`) | Scene Description |
-| :--- | :---: | :---: | :--- |
-| `sunny` / `clear-night` | <img src="../images/weather_day_sunny.webp" width="64" alt="sunny day"> | <img src="../images/weather_night_clear-night.webp" width="64" alt="clear night"> | Radiating sun vs twinkling crescent moon and stars |
-| `partlycloudy` | <img src="../images/weather_day_partlycloudy.webp" width="64" alt="partlycloudy day"> | <img src="../images/weather_night_partlycloudy.webp" width="64" alt="partlycloudy night"> | Drifting cloud partially covering sun or moon |
-| `cloudy` | <img src="../images/weather_day_cloudy.webp" width="64" alt="cloudy day"> | <img src="../images/weather_night_cloudy.webp" width="64" alt="cloudy night"> | Layered drifting cloud banks |
-| `fog` | <img src="../images/weather_day_fog.webp" width="64" alt="fog day"> | <img src="../images/weather_night_fog.webp" width="64" alt="fog night"> | Soft oscillating horizontal mist bands |
-| `rainy` | <img src="../images/weather_day_rainy.webp" width="64" alt="rainy day"> | <img src="../images/weather_night_rainy.webp" width="64" alt="rainy night"> | Falling rain streaks beneath cloud |
-| `pouring` | <img src="../images/weather_day_pouring.webp" width="64" alt="pouring day"> | <img src="../images/weather_night_pouring.webp" width="64" alt="pouring night"> | Dense heavy downpour |
-| `hail` | <img src="../images/weather_day_hail.webp" width="64" alt="hail day"> | <img src="../images/weather_night_hail.webp" width="64" alt="hail night"> | Falling ice pellets beneath storm cloud |
-| `snowy` | <img src="../images/weather_day_snowy.webp" width="64" alt="snowy day"> | <img src="../images/weather_night_snowy.webp" width="64" alt="snowy night"> | Soft swaying snowflakes |
-| `snowy-rainy` | <img src="../images/weather_day_snowy-rainy.webp" width="64" alt="snowy-rainy day"> | <img src="../images/weather_night_snowy-rainy.webp" width="64" alt="snowy-rainy night"> | Interleaved rain streaks and snowflakes |
-| `lightning` | <img src="../images/weather_day_lightning.webp" width="64" alt="lightning day"> | <img src="../images/weather_night_lightning.webp" width="64" alt="lightning night"> | Flashing lightning bolt beneath dark cloud |
-| `lightning-rainy` | <img src="../images/weather_day_lightning-rainy.webp" width="64" alt="lightning-rainy day"> | <img src="../images/weather_night_lightning-rainy.webp" width="64" alt="lightning-rainy night"> | Flashing storm bolt paired with falling rain |
-| `windy` | <img src="../images/weather_day_windy.webp" width="64" alt="windy day"> | <img src="../images/weather_night_windy.webp" width="64" alt="windy night"> | Curled animated wind streams |
-| `windy-variant` | <img src="../images/weather_day_windy-variant.webp" width="64" alt="windy-variant day"> | <img src="../images/weather_night_windy-variant.webp" width="64" alt="windy-variant night"> | Cloud combined with swirling gusts |
-| `exceptional` | <img src="../images/weather_day_exceptional.webp" width="64" alt="exceptional day"> | <img src="../images/weather_night_exceptional.webp" width="64" alt="exceptional night"> | Pulsing severe-weather alert emblem |
+Day (`night: false`, left) and night (`night: true`, right) scenes for every Home Assistant weather condition:
+
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Condition (`condition:`) | Scene Description |
+| :---: | :---: | :--- | :--- |
+| <img src="../images/weather_day_sunny.webp" width="64" alt="sunny day"> | <img src="../images/weather_night_clear-night.webp" width="64" alt="clear night"> | `sunny` / `clear-night` | Radiating sun vs twinkling crescent moon and stars |
+| <img src="../images/weather_day_partlycloudy.webp" width="64" alt="partlycloudy day"> | <img src="../images/weather_night_partlycloudy.webp" width="64" alt="partlycloudy night"> | `partlycloudy` | Drifting cloud partially covering sun or moon |
+| <img src="../images/weather_day_cloudy.webp" width="64" alt="cloudy day"> | <img src="../images/weather_night_cloudy.webp" width="64" alt="cloudy night"> | `cloudy` | Layered drifting cloud banks |
+| <img src="../images/weather_day_fog.webp" width="64" alt="fog day"> | <img src="../images/weather_night_fog.webp" width="64" alt="fog night"> | `fog` | Soft oscillating horizontal mist bands |
+| <img src="../images/weather_day_rainy.webp" width="64" alt="rainy day"> | <img src="../images/weather_night_rainy.webp" width="64" alt="rainy night"> | `rainy` | Falling rain streaks beneath cloud |
+| <img src="../images/weather_day_pouring.webp" width="64" alt="pouring day"> | <img src="../images/weather_night_pouring.webp" width="64" alt="pouring night"> | `pouring` | Dense heavy downpour |
+| <img src="../images/weather_day_hail.webp" width="64" alt="hail day"> | <img src="../images/weather_night_hail.webp" width="64" alt="hail night"> | `hail` | Falling ice pellets beneath storm cloud |
+| <img src="../images/weather_day_snowy.webp" width="64" alt="snowy day"> | <img src="../images/weather_night_snowy.webp" width="64" alt="snowy night"> | `snowy` | Soft swaying snowflakes |
+| <img src="../images/weather_day_snowy-rainy.webp" width="64" alt="snowy-rainy day"> | <img src="../images/weather_night_snowy-rainy.webp" width="64" alt="snowy-rainy night"> | `snowy-rainy` | Interleaved rain streaks and snowflakes |
+| <img src="../images/weather_day_lightning.webp" width="64" alt="lightning day"> | <img src="../images/weather_night_lightning.webp" width="64" alt="lightning night"> | `lightning` | Flashing lightning bolt beneath dark cloud |
+| <img src="../images/weather_day_lightning-rainy.webp" width="64" alt="lightning-rainy day"> | <img src="../images/weather_night_lightning-rainy.webp" width="64" alt="lightning-rainy night"> | `lightning-rainy` | Flashing storm bolt paired with falling rain |
+| <img src="../images/weather_day_windy.webp" width="64" alt="windy day"> | <img src="../images/weather_night_windy.webp" width="64" alt="windy night"> | `windy` | Curled animated wind streams |
+| <img src="../images/weather_day_windy-variant.webp" width="64" alt="windy-variant day"> | <img src="../images/weather_night_windy-variant.webp" width="64" alt="windy-variant night"> | `windy-variant` | Cloud combined with swirling gusts |
+| <img src="../images/weather_day_exceptional.webp" width="64" alt="exceptional day"> | <img src="../images/weather_night_exceptional.webp" width="64" alt="exceptional night"> | `exceptional` | Pulsing severe-weather alert emblem |
 
 #### `speed`
-| `speed: 0.4` (Slow) | `speed: 1.0` (Default) | `speed: 2.2` (Fast) |
-| :---: | :---: | :---: |
-| <img src="../images/weather_prop_speed_slow.webp" width="64" alt="weather slow"> | <img src="../images/weather_day_rainy.webp" width="64" alt="weather normal"> | <img src="../images/weather_prop_speed_fast.webp" width="64" alt="weather fast"> |
+
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/weather_prop_speed_slow.webp" width="64" alt="weather slow"> | `speed: 0.4` | Gentle slow particle and cloud motion. |
+| <img src="../images/weather_prop_speed_fast.webp" width="64" alt="weather fast"> | `speed: 2.2` | Accelerated storm, rain, and wind motion. |
 
 ---
 
@@ -70,6 +74,7 @@ For live or hourly forecast slots, `night:` accepts a `sun.sun` schedule using I
 <img src="../images/weather_ex_card.webp" width="64" alt="weather split card example">
 
 ```yaml
+# Vertical split combining an expanding live weather scene with a fixed-height outdoor temperature label.
 type: vertical
 gap: 1
 elements:
@@ -91,7 +96,10 @@ elements:
 
 ### Hourly Forecast Slot Using `sun.sun` Day/Night Schedule
 
+<img src="../images/weather_ex_forecast_night.webp" width="64" alt="forecast sun schedule day to night example">
+
 ```yaml
+# Forecast +3h ahead; switches automatically from day to night rendering when sunset falls within the offset window.
 type: weather
 condition:
   text_sensor: weather_condition_3h

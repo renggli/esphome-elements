@@ -50,27 +50,37 @@ Every marker ring (`minute_markers`, `hour_markers`, `quarter_markers`) and hand
 
 ### Property Visuals
 
-Each pair/group below changes **only one property** against the clean neutral baseline (`10:09:35`) so you can see exactly what each setting controls:
+Each row below changes **only one property** against the clean neutral baseline (`10:09:35`) so you can see exactly what each setting controls:
 
-#### Dial Backdrop, Border & Center Pivot
-| Baseline (no bg/border) | `background_color: "#0d1b2a"` | `border_width: 0.04` | `border_width: 0.12` | `center_radius: 0.055` | `center_radius: 0.16` |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| <img src="../images/clock_prop_baseline.webp" width="64" alt="baseline clock"> | <img src="../images/clock_prop_bg.webp" width="64" alt="clock background"> | <img src="../images/clock_prop_border_thin.webp" width="64" alt="thin border"> | <img src="../images/clock_prop_border_thick.webp" width="64" alt="thick border"> | <img src="../images/clock_prop_center_small.webp" width="64" alt="small center"> | <img src="../images/clock_prop_center_large.webp" width="64" alt="large center"> |
+#### Dial Backdrop, Border, Pivot & Markers
 
-#### Tick Rings (`minute_markers`, `quarter_markers`)
-| Baseline (`minute_markers` hidden) | `minute_markers: { visible: true }` | `quarter_markers` emphasized (`start: 0.62`, `width: 0.10`) |
-| :---: | :---: | :---: |
-| <img src="../images/clock_prop_baseline.webp" width="64" alt="default markers"> | <img src="../images/clock_prop_minute_markers.webp" width="64" alt="minute markers"> | <img src="../images/clock_prop_quarter_markers.webp" width="64" alt="quarter markers"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/clock_prop_baseline.webp" width="64" alt="baseline clock"> | Neutral baseline | Plain black dial, 4% subtle border, no minute markers, `10:09:35`. |
+| <img src="../images/clock_prop_bg.webp" width="64" alt="clock background"> | `background_color: "#0d1b2a"` | Fills the circular clock face behind ticks and hands. |
+| <img src="../images/clock_prop_border_thin.webp" width="64" alt="thin border"> | `border_width: 0.04` | Draws a subtle thin outer ring (4% of radius). |
+| <img src="../images/clock_prop_border_thick.webp" width="64" alt="thick border"> | `border_width: 0.12` | Draws a thick prominent outer bezel (12% of radius). |
+| <img src="../images/clock_prop_center_small.webp" width="64" alt="small center"> | `center_radius: 0.055` | Small pivot cap over the center shaft (default). |
+| <img src="../images/clock_prop_center_large.webp" width="64" alt="large center"> | `center_radius: 0.16` | Oversized center cap overlapping the hand bases. |
+| <img src="../images/clock_prop_minute_markers.webp" width="64" alt="minute markers"> | `minute_markers: { visible: true }` | Adds 60 fine perimeter tick marks around the dial. |
+| <img src="../images/clock_prop_quarter_markers.webp" width="64" alt="quarter markers"> | `quarter_markers` emphasized | Highlights 12, 3, 6, and 9 o'clock markers (`start: 0.62`, `width: 0.10`). |
 
-#### Hand Radial Span (`start`, `end`) & Taper (`width`, `tip_width`)
-| `start: 0.0` (no tail) | `start: -0.35` (counterweight) | `end` short (`0.55` / `0.42`) | `end` long (`0.94` / `0.72`) | `width == tip_width` (flat) | `width > tip_width` (pointed) |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| <img src="../images/clock_prop_start_zero.webp" width="64" alt="start zero"> | <img src="../images/clock_prop_start_tail.webp" width="64" alt="start tail"> | <img src="../images/clock_prop_end_short.webp" width="64" alt="end short"> | <img src="../images/clock_prop_end_long.webp" width="64" alt="end long"> | <img src="../images/clock_prop_taper_flat.webp" width="64" alt="flat hand"> | <img src="../images/clock_prop_taper_pointed.webp" width="64" alt="pointed hand"> |
+#### Hand Geometry & Second-Hand Motion
 
-#### Second Hand Tip Disc (`tip_radius`), Sweep (`smooth`) & Top Dwell (`pause`)
-| `tip_radius: 0.0` | `tip_radius: 0.13` | `smooth: false` (step) | `smooth: true` (sweep) | `pause: 0ms` (continuous) | `pause: 1500ms` (dwell at 12) |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| <img src="../images/clock_prop_tip_radius_off.webp" width="64" alt="no tip disc"> | <img src="../images/clock_prop_tip_radius_on.webp" width="64" alt="with tip disc"> | <img src="../images/clock_prop_smooth_off.webp" width="64" alt="step second hand"> | <img src="../images/clock_prop_smooth_on.webp" width="64" alt="smooth second hand"> | <img src="../images/clock_prop_pause_off.webp" width="64" alt="pause 0ms"> | <img src="../images/clock_prop_pause_on.webp" width="64" alt="pause 1500ms"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/clock_prop_start_zero.webp" width="64" alt="start zero"> | `start: 0.0` | Hands begin directly at the center hub with no counterweight tail. |
+| <img src="../images/clock_prop_start_tail.webp" width="64" alt="start tail"> | `start: -0.35` | Extends counterweight tails behind the center pivot. |
+| <img src="../images/clock_prop_end_short.webp" width="64" alt="end short"> | Short `end` (`0.55` / `0.42`) | Pulls hand tips well inside the tick rings. |
+| <img src="../images/clock_prop_end_long.webp" width="64" alt="end long"> | Long `end` (`0.94` / `0.72`) | Reaches hands almost to the outer rim markers. |
+| <img src="../images/clock_prop_taper_flat.webp" width="64" alt="flat hand"> | `width == tip_width` | Parallel rectangular hands with blunt ends. |
+| <img src="../images/clock_prop_taper_pointed.webp" width="64" alt="pointed hand"> | `width > tip_width` | Strongly tapered hands narrowing toward pointed tips. |
+| <img src="../images/clock_prop_tip_radius_off.webp" width="64" alt="no tip disc"> | `second_hand.tip_radius: 0.0` | Plain needle second hand without a tip circle. |
+| <img src="../images/clock_prop_tip_radius_on.webp" width="64" alt="with tip disc"> | `second_hand.tip_radius: 0.13` | Adds a circular tip disc at the end of the hand. |
+| <img src="../images/clock_prop_smooth_off.webp" width="64" alt="step second hand"> | `second_hand.smooth: false` | Discrete one-second tick steps. |
+| <img src="../images/clock_prop_smooth_on.webp" width="64" alt="smooth second hand"> | `second_hand.smooth: true` | Continuous smooth sweep across sub-second frames. |
+| <img src="../images/clock_prop_pause_off.webp" width="64" alt="pause 0ms"> | `second_hand.pause: 0ms` | Second hand sweeps continuously across 12 o'clock without stopping. |
+| <img src="../images/clock_prop_pause_on.webp" width="64" alt="pause 1500ms"> | `second_hand.pause: 1500ms` | Sweeps slightly faster and dwells at 12 o'clock before the next minute. |
 
 <details>
 <summary>Built-In Default Clock Geometry</summary>
@@ -132,13 +142,12 @@ hour_hand:
 
 ## Examples
 
-| Swiss Railway | Dark Neon Dial | Minimal Amber |
-| :---: | :---: | :---: |
-| <img src="../images/clock_ex_swiss.webp" width="64" alt="swiss railway clock"> | <img src="../images/clock_ex_neon.webp" width="64" alt="neon clock"> | <img src="../images/clock_ex_minimal.webp" width="64" alt="minimal amber clock"> |
+### Railway Clock
 
-### Swiss Railway Clock
+<img src="../images/clock_ex_railway.webp" width="64" alt="railway clock">
 
 ```yaml
+# Light dial with bold hour/quarter markers, paddle second hand with red tip disc, and 1500ms top-of-minute pause.
 type: clock
 time: current_time
 background_color: "#eceff1"
@@ -168,7 +177,10 @@ hour_hand:
 
 ### Dark Neon Clock
 
+<img src="../images/clock_ex_neon.webp" width="64" alt="neon clock">
+
 ```yaml
+# Deep navy dial with cyan bezel and subtle minute ticks, keeping default tapered white hands and sweeping second hand.
 type: clock
 time: current_time
 background_color: "#0d1b2a"
@@ -177,4 +189,42 @@ border_width: 0.06
 minute_markers:
   visible: true
   color: "#1e3a5f"
+```
+
+### Minimal Amber Clock
+
+<img src="../images/clock_ex_minimal.webp" width="64" alt="minimal amber clock">
+
+```yaml
+# Warm amber-on-espresso face with subtle hour markers, bright quarter ticks, and hidden second hand for ambient display.
+type: clock
+time: current_time
+background_color: "#1a1408"
+border_color: "#ffb300"
+border_width: 0.05
+center_color: "#ffb300"
+hour_markers:
+  start: 0.80
+  end: 0.94
+  width: 0.045
+  color: "#8c6414"
+quarter_markers:
+  start: 0.72
+  end: 0.94
+  width: 0.075
+  color: "#ffb300"
+second_hand:
+  visible: false
+minute_hand:
+  start: -0.20
+  end: 0.86
+  width: 0.090
+  tip_width: 0.055
+  color: "#fff3e0"
+hour_hand:
+  start: -0.18
+  end: 0.58
+  width: 0.110
+  tip_width: 0.080
+  color: "#fff3e0"
 ```

@@ -39,7 +39,10 @@ flowchart LR
 
 ### Fixed 10-Second Clock Screen
 
+<img src="../images/timeout_ex_clock.webp" width="64" alt="fixed timeout clock example">
+
 ```yaml
+# Hold the continuous clock screen for exactly 10s before emitting on_complete to advance the selector.
 type: timeout
 duration: 10s
 element:
@@ -49,7 +52,10 @@ element:
 
 ### Bounded Marquee Ticker (At Least 6s, At Most 25s)
 
+<img src="../images/timeout_ex_bounded_ticker.webp" width="64" alt="bounded timeout ticker example">
+
 ```yaml
+# Keep the scrolling notification visible at least 6s (even for short text) and advance no later than 25s.
 type: timeout
 min_duration: 6s
 max_duration: 25s

@@ -593,13 +593,16 @@ def _describe_validator(val: Any) -> str:
     return ""
 
 
+_SPACER = "&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;"
+
+
 def render_animations_table(group_id: str, schema_cache: dict[str, dict[str, IntrospectedField]]) -> str:
     registry = element_registry._ELEMENT_REGISTRY
     for gid, _, items in meta.ANIMATION_GROUPS:
         if gid != group_id:
             continue
         rows = [
-            "| Preview | YAML `type:` | Extra Properties & Defaults | Description |",
+            f"| {_SPACER} | YAML `type:` | Extra Properties & Defaults | Description |",
             "| :---: | :--- | :--- | :--- |",
         ]
         for anim_type, img_key, desc in items:
@@ -631,7 +634,7 @@ def render_shapes_table(group_id: str) -> str:
         if gid != group_id:
             continue
         rows = [
-            "| Preview | YAML `shape:` | Description |",
+            f"| {_SPACER} | YAML `shape:` | Description |",
             "| :---: | :--- | :--- |",
         ]
         for shape_name, desc in items:

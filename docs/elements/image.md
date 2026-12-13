@@ -24,21 +24,24 @@ Reports inactive when `image:` is unset or `when:` evaluates `false`; never emit
 
 ### Property Visuals
 
-#### `scale`
-| `scale: 0.5` (32×32 → 16×16 box filter) | `scale: 1.0` (16×16 native) | `scale: 1.5` (16×16 → 24×24 bilinear) |
-| :---: | :---: | :---: |
-| <img src="../images/image_prop_scale_down.webp" width="64" alt="scale 0.5"> | <img src="../images/image_prop_scale_native.webp" width="64" alt="scale 1.0"> | <img src="../images/image_prop_scale_up.webp" width="64" alt="scale 1.5"> |
-
-#### `anchor` & `align`
-| `TOP_LEFT` (`offset: {1, 1}`) | `CENTER` (default) | `BOTTOM_RIGHT` (`offset: {-1, -1}`) |
-| :---: | :---: | :---: |
-| <img src="../images/image_prop_align_tl.webp" width="64" alt="top left"> | <img src="../images/image_prop_scale_native.webp" width="64" alt="center"> | <img src="../images/image_prop_align_br.webp" width="64" alt="bottom right"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/image_prop_scale_down.webp" width="64" alt="scale 0.5"> | `scale: 0.5` | Downscales cleanly (`32×32 → 16×16`) via cached box filter. |
+| <img src="../images/image_prop_scale_native.webp" width="64" alt="scale 1.0"> | `scale: 1.0`, `align: CENTER` | Exact `1:1` native pixel blit centered in bounds (default). |
+| <img src="../images/image_prop_scale_up.webp" width="64" alt="scale 1.5"> | `scale: 1.5` | Upscales (`16×16 → 24×24`) with bilinear interpolation. |
+| <img src="../images/image_prop_align_tl.webp" width="64" alt="top left"> | `anchor` + `align: TOP_LEFT` | Places top-left corner of image onto `{ fraction: {0, 0}, offset: {1, 1} }`. |
+| <img src="../images/image_prop_align_br.webp" width="64" alt="bottom right"> | `anchor` + `align: BOTTOM_RIGHT` | Places bottom-right corner of image onto `{ fraction: {1, 1}, offset: {-1, -1} }`. |
 
 ---
 
 ## Examples
 
+### Half-Scale Centered Badge
+
+<img src="../images/image_ex_centered_badge.webp" width="64" alt="centered badge image example">
+
 ```yaml
+# Downscale a 32x32 image cleanly to 50% with box filtering and center it inside bounds.
 type: image
 image: badge_img
 scale: 0.5

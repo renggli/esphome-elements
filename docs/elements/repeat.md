@@ -23,7 +23,10 @@ Counts child `on_complete` emissions (such as marquee/scroll cycles on [`text`](
 
 ### Play a Scrolling Message Twice (Capped at 30s)
 
+<img src="../images/repeat_ex_double_scroll.webp" width="64" alt="repeat double scroll example">
+
 ```yaml
+# Repeat the scrolling text twice (two on_complete pulses) and advance cleanly, capped at 30s max.
 type: timeout
 max_duration: 30s
 element:

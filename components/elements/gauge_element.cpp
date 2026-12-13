@@ -114,6 +114,10 @@ void GaugeElement::draw(Canvas& canvas, const Rect<float>& bounds,
     Paint active_paint = color_.has_value()
                              ? color_.resolve_paint(color_dir_, bounds, raw_v)
                              : Paint::solid(Color(0, 229, 255));
+    if (color_dir_ == GradientDirection::CONIC && !active_paint.is_solid()) {
+      active_paint.conic_start_rad = a0;
+      active_paint.conic_sweep_rad = sweep_rad;
+    }
     canvas.stroke_arc(center, radius, a0, a0 + sweep_rad * frac,
                       Stroke(thick, cap_), active_paint);
   }

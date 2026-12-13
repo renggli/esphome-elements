@@ -1,3 +1,4 @@
+#include <array>
 #include <cmath>
 
 #include "gauge_element.h"
@@ -168,6 +169,48 @@ TEST(GaugeElementTests, ExtremeRangeSpanDoesNotOverflowToNan) {
   TestCanvas c(16, 16);
   g.draw(c.canvas, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f}, make_ctx(0));
   EXPECT_GT(c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+}
+
+TEST(GaugeElementTests, ConicGradientAlignedWithArcSweepNoSeamAt12) {
+  std::array<Color, 32> grad{};
+  for (size_t i = 0; i < grad.size(); ++i) {
+    const float t = static_cast<float>(i) / 31.0f;
+    grad[i] = Color(static_cast<uint8_t>(255.0f + (201.0f - 255.0f) * t),
+                    static_cast<uint8_t>(224.0f + (42.0f - 224.0f) * t),
+                    static_cast<uint8_t>(102.0f + (42.0f - 102.0f) * t));
+  }
+  ColorScheme scheme(grad.data(), grad.size());
+
+  GaugeElement gauge(nullptr, nullptr);
+  gauge.set_min(0.0f);
+  gauge.set_max(100.0f);
+  gauge.set_value(100.0f);
+  gauge.set_start_angle(135.0f);
+  gauge.set_sweep_angle(270.0f);
+  gauge.set_thickness(3.5f);
+  gauge.set_needle(false);
+  gauge.color_binding()->set_scheme(&scheme);
+  gauge.set_color_direction(GradientDirection::CONIC);
+  gauge.update_visibility(true);
+
+  TestCanvas tc(32, 32);
+  gauge.draw(tc.canvas, Rect<float>{0.0f, 0.0f, 32.0f, 32.0f}, make_ctx(0));
+
+  // Top arc at 12 o'clock (radius ~14.25 -> y ~2) must transition smoothly
+  // around the 50% midpoint with no color jump between left and right pixels.
+  const Color top_left = tc.get_pixel(15, 2);
+  const Color top_right = tc.get_pixel(16, 2);
+  EXPECT_GT(top_left.r, 150);
+  EXPECT_GT(top_right.r, 150);
+  EXPECT_LT(
+      std::abs(static_cast<int>(top_left.g) - static_cast<int>(top_right.g)),
+      25);
+
+  // Start end (bottom-left, ~7:30) stays yellower (higher green) than finish
+  // end (bottom-right, ~4:30, which is deeper red with lower green).
+  const Color start_px = tc.get_pixel(6, 26);
+  const Color end_px = tc.get_pixel(25, 26);
+  EXPECT_GT(start_px.g, end_px.g + 80);
 }
 
 }  // namespace esphome::elements::test

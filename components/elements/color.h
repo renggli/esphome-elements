@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 
 #include "esphome/core/color.h"
 #include "geometry.h"
@@ -225,7 +226,9 @@ struct Paint {
   Color color = Color::WHITE;           ///< Solid fill/stroke color.
   const ColorScheme* scheme = nullptr;  ///< Optional gradient palette.
   GradientDirection gradient_dir = GradientDirection::HORIZONTAL;
-  Rect<float> gradient_bounds{};             ///< Domain mapped to `[0, 1]`.
+  Rect<float> gradient_bounds{};  ///< Domain mapped to `[0, 1]`.
+  float conic_start_rad = -0.5f * std::numbers::pi_v<float>;
+  float conic_sweep_rad = 2.0f * std::numbers::pi_v<float>;
   float alpha = 1.0f;                        ///< Alpha multiplier in `[0, 1]`.
   BlendMode blend_mode = BlendMode::NORMAL;  ///< Compositing operator.
 
@@ -276,6 +279,9 @@ struct PreparedPaint {
   float cx = 0.0f;
   float cy = 0.0f;
   float inv_max_r = 0.0f;
+  float conic_start_rad = -0.5f * std::numbers::pi_v<float>;
+  float inv_conic_sweep = 1.0f / (2.0f * std::numbers::pi_v<float>);
+  float conic_mid_gap = 2.0f * std::numbers::pi_v<float>;
 
   static PreparedPaint prepare(const Paint& paint, float origin_x = 0.0f,
                                float origin_y = 0.0f);

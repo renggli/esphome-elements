@@ -34,30 +34,31 @@ Always active unless gated by `when:` (unavailable `NaN` values omit the active 
 
 ### Property Visuals
 
-#### `start_angle` & `sweep_angle`
-| `start_angle: 135`, `sweep_angle: 270` (default) | `start_angle: 180`, `sweep_angle: 180` | `start_angle: -90`, `sweep_angle: 360` |
-| :---: | :---: | :---: |
-| <img src="../images/gauge_prop_arc_270.webp" width="64" alt="270 arc"> | <img src="../images/gauge_prop_arc_180.webp" width="64" alt="180 semi"> | <img src="../images/gauge_prop_arc_360.webp" width="64" alt="360 ring"> |
-
-#### `thickness`, `cap` & `track_color`
-| `thickness: 2.0` | `thickness: 5.0` | `cap: ROUND` | `cap: BUTT` | `track_color` set | `track_color: null` |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| <img src="../images/gauge_prop_thick_thin.webp" width="64" alt="thin arc"> | <img src="../images/gauge_prop_thick_wide.webp" width="64" alt="wide arc"> | <img src="../images/gauge_prop_cap_round.webp" width="64" alt="round cap"> | <img src="../images/gauge_prop_cap_butt.webp" width="64" alt="butt cap"> | <img src="../images/gauge_prop_track_on.webp" width="64" alt="track on"> | <img src="../images/gauge_prop_track_off.webp" width="64" alt="track off"> |
-
-#### `color`/`color_direction`, `needle` & `ticks`
-| Conic Rainbow `color` | `needle: true` | `ticks: 9` |
-| :---: | :---: | :---: |
-| <img src="../images/gauge_prop_color_conic.webp" width="64" alt="conic gauge"> | <img src="../images/gauge_prop_needle.webp" width="64" alt="needle gauge"> | <img src="../images/gauge_prop_ticks.webp" width="64" alt="ticks gauge"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/gauge_prop_arc_270.webp" width="64" alt="270 arc"> | `start_angle: 135`, `sweep_angle: 270` | Classic 270° dial opening at the bottom (default). |
+| <img src="../images/gauge_prop_arc_180.webp" width="64" alt="180 semi"> | `start_angle: 180`, `sweep_angle: 180` | Top 180° semicircular arch gauge. |
+| <img src="../images/gauge_prop_arc_360.webp" width="64" alt="360 ring"> | `start_angle: -90`, `sweep_angle: 360` | Full 360° ring starting at 12 o'clock. |
+| <img src="../images/gauge_prop_thick_thin.webp" width="64" alt="thin arc"> | `thickness: 2.0` | Slim ring stroke leaving generous center space for labels. |
+| <img src="../images/gauge_prop_thick_wide.webp" width="64" alt="wide arc"> | `thickness: 5.0` | Bold high-visibility ring band. |
+| <img src="../images/gauge_prop_cap_round.webp" width="64" alt="round cap"> | `cap: ROUND` | Rounded circular endpoints on track and active fill (default). |
+| <img src="../images/gauge_prop_cap_butt.webp" width="64" alt="butt cap"> | `cap: BUTT` | Crisp flat radial cut endpoints. |
+| <img src="../images/gauge_prop_track_on.webp" width="64" alt="track on"> | `track_color` set | Renders a muted background arc showing total range (default `#262630`). |
+| <img src="../images/gauge_prop_track_off.webp" width="64" alt="track off"> | `track_color: null` | Hides the background track, leaving only the active arc. |
+| <img src="../images/gauge_prop_color_conic.webp" width="64" alt="conic gauge"> | `color` + `color_direction: CONIC` | Sweeps a `ColorScheme` or rainbow cleanly around the arc angle. |
+| <img src="../images/gauge_prop_needle.webp" width="64" alt="needle gauge"> | `needle: true` | Adds a crisp radial pointer needle at the current value. |
+| <img src="../images/gauge_prop_ticks.webp" width="64" alt="ticks gauge"> | `ticks: 9` | Draws evenly spaced rim tick marks around the dial. |
 
 ---
 
 ## Examples
 
-| Solar Power Dial (`needle` + `ticks` + `spring`) | 360° Ring + Centered Percentage |
-| :---: | :---: |
-| <img src="../images/gauge_ex_solar.webp" width="64" alt="solar gauge example"> | <img src="../images/gauge_ex_ring_value.webp" width="64" alt="ring value example"> |
+### Solar Power Dial (`needle` + `ticks` + `spring`)
+
+<img src="../images/gauge_ex_solar.webp" width="64" alt="solar gauge example">
 
 ```yaml
+# 270-degree conic gradient gauge with rim ticks, white needle, and spring smoothing.
 type: gauge
 sensor: solar_power_kw
 min: 0
@@ -78,7 +79,12 @@ color:
   to: "#c92a2a"
 ```
 
+### 360° Ring + Centered Percentage
+
+<img src="../images/gauge_ex_ring_value.webp" width="64" alt="ring value example">
+
 ```yaml
+# Full-circle battery ring overlaid with centered percentage text.
 type: overlay
 elements:
   - type: gauge

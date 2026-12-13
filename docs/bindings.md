@@ -47,9 +47,13 @@ Ranges: `second` (`0..60`), `minute` (`0..60`), `hour` (`0..24`), `hour_12` (`0.
 | `reset_on_show` | boolean | `false` | Reset wave phase back to `phase` whenever the owning element becomes visible. |
 <!-- END:GENERATED_SUBPROPS:wave -->
 
-| `sine` | `cosine` | `triangle` | `ramp` | `square` |
-| :---: | :---: | :---: | :---: | :---: |
-| <img src="images/concept_wave_sine.webp" width="64" alt="sine wave"> | <img src="images/concept_wave_cosine.webp" width="64" alt="cosine wave"> | <img src="images/concept_wave_triangle.webp" width="64" alt="triangle wave"> | <img src="images/concept_wave_ramp.webp" width="64" alt="ramp wave"> | <img src="images/concept_wave_square.webp" width="64" alt="square wave"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | `type` | Waveform |
+| :---: | :--- | :--- |
+| <img src="images/concept_wave_sine.webp" width="64" alt="sine wave"> | `SINE` | Smooth sinusoidal oscillation (default) |
+| <img src="images/concept_wave_cosine.webp" width="64" alt="cosine wave"> | `COSINE` | Quarter-cycle phase-shifted sinusoid starting at maximum |
+| <img src="images/concept_wave_triangle.webp" width="64" alt="triangle wave"> | `TRIANGLE` | Constant-speed linear rise and fall |
+| <img src="images/concept_wave_ramp.webp" width="64" alt="ramp wave"> | `RAMP` | Linear ramp from `min` to `max` with instant wrap back to `min` |
+| <img src="images/concept_wave_square.webp" width="64" alt="square wave"> | `SQUARE` | Binary step between `max` and `min` controlled by `duty_cycle` |
 
 ### Smoothing Modes (`smoothing:`)
 
@@ -63,9 +67,12 @@ Each preview jumps a [`bar`](elements/bar.md) back and forth between `15%` and `
 | `snap_on_show` | boolean | `true` | Jump immediately to the first live value on `on_show` instead of ramping from zero/stale state. |
 <!-- END:GENERATED_SUBPROPS:smoothing -->
 
-| `none` (instant) | `exponential` | `linear` | `spring` |
-| :---: | :---: | :---: | :---: |
-| <img src="images/concept_smooth_none.webp" width="64" alt="none smoothing"> | <img src="images/concept_smooth_exponential.webp" width="64" alt="exponential smoothing"> | <img src="images/concept_smooth_linear.webp" width="64" alt="linear smoothing"> | <img src="images/concept_smooth_spring.webp" width="64" alt="spring smoothing"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | `mode` | Response |
+| :---: | :--- | :--- |
+| <img src="images/concept_smooth_none.webp" width="64" alt="none smoothing"> | `NONE` | Instant jump with no temporal filtering |
+| <img src="images/concept_smooth_exponential.webp" width="64" alt="exponential smoothing"> | `EXPONENTIAL` | Fast initial attack with asymptotic exponential settle |
+| <img src="images/concept_smooth_linear.webp" width="64" alt="linear smoothing"> | `LINEAR` | Constant-rate slew capped by `duration` |
+| <img src="images/concept_smooth_spring.webp" width="64" alt="spring smoothing"> | `SPRING` | Critically damped physics spring with smooth acceleration and deceleration |
 
 > [!NOTE]
 > When `smoothing:` is omitted entirely, `mode` defaults to `NONE`. When a `smoothing:` block is present without `mode:`, `mode` defaults to `SPRING`.

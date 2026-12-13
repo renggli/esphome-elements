@@ -27,15 +27,23 @@ Insets the `Rect<float>` bounds passed down to its wrapped `element:` by non-neg
 
 Each preview places a cyan rounded [`rectangle`](rectangle.md) inside `padding` over a 1px slate frame:
 
-| `all: 4` | `horizontal: 6` | `vertical: 6` | `top: 2`, `right: 6`, `bottom: 8`, `left: 4` |
-| :---: | :---: | :---: | :---: |
-| <img src="../images/pad_prop_all.webp" width="64" alt="padding all"> | <img src="../images/pad_prop_horiz.webp" width="64" alt="padding horizontal"> | <img src="../images/pad_prop_vert.webp" width="64" alt="padding vertical"> | <img src="../images/pad_prop_asym.webp" width="64" alt="padding asymmetric"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Inset Result |
+| :---: | :--- | :--- |
+| <img src="../images/pad_prop_all.webp" width="64" alt="padding all"> | `all: 4` | Uniform 4-pixel margin around all four sides. |
+| <img src="../images/pad_prop_horiz.webp" width="64" alt="padding horizontal"> | `horizontal: 6` | 6-pixel left/right margins with 0 top/bottom inset. |
+| <img src="../images/pad_prop_vert.webp" width="64" alt="padding vertical"> | `vertical: 6` | 6-pixel top/bottom margins with 0 left/right inset. |
+| <img src="../images/pad_prop_asym.webp" width="64" alt="padding asymmetric"> | `top: 2`, `right: 6`, `bottom: 8`, `left: 4` | Independent edge-by-edge pixel insets. |
 
 ---
 
 ## Examples
 
+### Inset CPU Usage Bar
+
+<img src="../images/pad_ex_cpu_bar.webp" width="64" alt="padded cpu bar example">
+
 ```yaml
+# Add asymmetric 2px top, 4px left/right, and 4px bottom margins around a CPU usage bar.
 type: padding
 top: 2
 horizontal: 4

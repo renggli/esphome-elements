@@ -35,20 +35,20 @@ Always active unless gated by `when:` (renders `background` and `grid_color` whi
 
 ### Property Visuals
 
-#### `style`
-| `style: LINE` | `style: AREA` | `style: BARS` |
-| :---: | :---: | :---: |
-| <img src="../images/graph_prop_style_line.webp" width="64" alt="line style"> | <img src="../images/graph_prop_style_area.webp" width="64" alt="area style"> | <img src="../images/graph_prop_style_bars.webp" width="64" alt="bars style"> |
-
-#### `line_width`, `fill_alpha` & `show_current_dot`
-| `line_width: 0.8` | `line_width: 2.5` | `fill_alpha: 0.15` | `fill_alpha: 0.65` | `show_current_dot: true` | `show_current_dot: false` |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| <img src="../images/graph_prop_line_width_thin.webp" width="64" alt="thin line"> | <img src="../images/graph_prop_line_width_thick.webp" width="64" alt="thick line"> | <img src="../images/graph_prop_fill_alpha_low.webp" width="64" alt="low fill alpha"> | <img src="../images/graph_prop_fill_alpha_high.webp" width="64" alt="high fill alpha"> | <img src="../images/graph_prop_dot_on.webp" width="64" alt="current dot on"> | <img src="../images/graph_prop_dot_off.webp" width="64" alt="current dot off"> |
-
-#### `background`/`grid_color` & Fixed vs. Auto-Scaled Range (`min`/`max`)
-| `background` + `grid_color` | Fixed (`min: 10`, `max: 26`) | Auto-scaled (`min`/`max` omitted) |
-| :---: | :---: | :---: |
-| <img src="../images/graph_prop_bg_grid.webp" width="64" alt="grid and background"> | <img src="../images/graph_prop_range_fixed.webp" width="64" alt="fixed range"> | <img src="../images/graph_prop_range_auto.webp" width="64" alt="auto range"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/graph_prop_style_line.webp" width="64" alt="line style"> | `style: LINE` | Crisp anti-aliased polyline curve (default). |
+| <img src="../images/graph_prop_style_area.webp" width="64" alt="area style"> | `style: AREA` | Polylined trace paired with a translucent shaded fill underneath. |
+| <img src="../images/graph_prop_style_bars.webp" width="64" alt="bars style"> | `style: BARS` | Vertical column bars anchored from the chart baseline. |
+| <img src="../images/graph_prop_line_width_thin.webp" width="64" alt="thin line"> | `line_width: 0.8` | Fine stroke suited for dense multi-point series. |
+| <img src="../images/graph_prop_line_width_thick.webp" width="64" alt="thick line"> | `line_width: 2.5` | Bold stroke for high contrast on small LED matrices. |
+| <img src="../images/graph_prop_fill_alpha_low.webp" width="64" alt="low fill alpha"> | `style: AREA`, `fill_alpha: 0.15` | Subtle translucent area tint beneath the line. |
+| <img src="../images/graph_prop_fill_alpha_high.webp" width="64" alt="high fill alpha"> | `style: AREA`, `fill_alpha: 0.65` | Stronger solid-looking area fill beneath the line. |
+| <img src="../images/graph_prop_dot_on.webp" width="64" alt="current dot on"> | `show_current_dot: true` | Highlights the newest sample on the right with a dot (default). |
+| <img src="../images/graph_prop_dot_off.webp" width="64" alt="current dot off"> | `show_current_dot: false` | Renders a plain line without a terminal dot. |
+| <img src="../images/graph_prop_bg_grid.webp" width="64" alt="grid and background"> | `background` + `grid_color` | Adds a backdrop fill plus subtle horizontal baseline/midline guides. |
+| <img src="../images/graph_prop_range_fixed.webp" width="64" alt="fixed range"> | Fixed `min: 10`, `max: 26` | Locks Y-axis bounds to a fixed range across time. |
+| <img src="../images/graph_prop_range_auto.webp" width="64" alt="auto range"> | `min` / `max` omitted | Auto-scales Y-axis dynamically to fit visible min/max samples. |
 
 ---
 
@@ -59,6 +59,7 @@ Always active unless gated by `when:` (renders `background` and `grid_color` whi
 <img src="../images/graph_ex_temp_area.webp" width="64" alt="temperature area graph example">
 
 ```yaml
+# Four-hour rolling temperature history with vertical warm gradient, area shading, backdrop, and gridlines.
 type: graph
 sensor: outside_temperature
 style: area

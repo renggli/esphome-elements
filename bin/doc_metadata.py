@@ -768,7 +768,7 @@ PROP_DOCS: dict[tuple[str, str], PropDoc] = {
     ("animation", "color_scheme"): PropDoc(
         "[`ColorScheme`](../colors.md#color-schemes-colorscheme) / [`Color`](../colors.md#color-formats)",
         "Color palette or solid color sampled by the animation shader/simulation.",
-        default_override="per animation",
+        default_override="`#000000` → `#ffffff`",
     ),
     ("animation", "speed"): PropDoc(
         "float (`>= 0`)",

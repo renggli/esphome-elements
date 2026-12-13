@@ -16,22 +16,25 @@ All `*_animation` elements stay continuously active unless gated by [`when:`](el
 <!-- BEGIN:GENERATED_PROPS -->
 | Property | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `color_scheme` | [`ColorScheme`](../colors.md#color-schemes-colorscheme) / [`Color`](../colors.md#color-formats) | per animation | Color palette or solid color sampled by the animation shader/simulation. |
+| `color_scheme` | [`ColorScheme`](../colors.md#color-schemes-colorscheme) / [`Color`](../colors.md#color-formats) | `#000000` → `#ffffff` | Color palette or solid color sampled by the animation shader/simulation. |
 | `speed` | float (`>= 0`) | `1.0` | Time progression multiplier (`0.0` pauses animation cleanly). |
 <!-- END:GENERATED_PROPS -->
 
 ### Base Property Visuals
 
-| Default `color_scheme` | Custom `color_scheme` (Cyan Gradient) | `speed: 0.35` (Slow) | `speed: 2.2` (Fast) |
-| :---: | :---: | :---: | :---: |
-| <img src="../images/anim_prop_scheme_default.webp" width="64" alt="default scheme"> | <img src="../images/anim_prop_scheme_custom.webp" width="64" alt="custom scheme"> | <img src="../images/anim_prop_speed_slow.webp" width="64" alt="slow speed"> | <img src="../images/anim_prop_speed_fast.webp" width="64" alt="fast speed"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/anim_prop_scheme_default.webp" width="64" alt="default scheme"> | Default `color_scheme` | Uses the built-in black-to-white (`#000000` → `#ffffff`) grayscale gradient when `color_scheme` is omitted. |
+| <img src="../images/anim_prop_scheme_custom.webp" width="64" alt="custom scheme"> | Custom `color_scheme` | Replaces palette lookup with a navy-to-cyan linear-light gradient. |
+| <img src="../images/anim_prop_speed_slow.webp" width="64" alt="slow speed"> | `speed: 0.35` | Slows animation phase progression for calm ambient motion. |
+| <img src="../images/anim_prop_speed_fast.webp" width="64" alt="fast speed"> | `speed: 2.2` | Accelerates animation speed (`2.2×` real time). |
 
 ---
 
 ## 2D Shader Animations
 
 <!-- BEGIN:GENERATED_ANIMATIONS_TABLE:2d_shaders -->
-| Preview | YAML `type:` | Extra Properties & Defaults | Description |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | YAML `type:` | Extra Properties & Defaults | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="../images/anim_caustics.webp" width="64" alt="caustics"> | `caustics_animation` | — | Water caustic light interference |
 | <img src="../images/anim_clockwork.webp" width="64" alt="clockwork"> | `clockwork_animation` | `count` (default `3`) | Rotating interlocked geometric rings |
@@ -52,7 +55,7 @@ All `*_animation` elements stay continuously active unless gated by [`when:`](el
 ## 2D SDF Animations
 
 <!-- BEGIN:GENERATED_ANIMATIONS_TABLE:2d_sdf -->
-| Preview | YAML `type:` | Extra Properties & Defaults | Description |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | YAML `type:` | Extra Properties & Defaults | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="../images/anim_kaleidoscope.webp" width="64" alt="kaleidoscope"> | `kaleidoscope_animation` | `count` (default `6`) | Symmetric folded geometric mandala |
 | <img src="../images/anim_lavalamp.webp" width="64" alt="lavalamp"> | `lavalamp_animation` | `count` (default `5`) | Smoothly blended rising wax blobs |
@@ -67,7 +70,7 @@ All `*_animation` elements stay continuously active unless gated by [`when:`](el
 ## Simulations
 
 <!-- BEGIN:GENERATED_ANIMATIONS_TABLE:simulations -->
-| Preview | YAML `type:` | Extra Properties & Defaults | Description |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | YAML `type:` | Extra Properties & Defaults | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="../images/anim_fire.webp" width="64" alt="fire"> | `fire_animation` | `strength` (float, default `0.98`), `cooling` (float, default `0.02`) | Rising turbulent flame simulation |
 | <img src="../images/anim_frizzle.webp" width="64" alt="frizzle"> | `frizzle_animation` | `count` (default `6`) | Wandering multi-walker glowing trails |
@@ -83,20 +86,23 @@ All `*_animation` elements stay continuously active unless gated by [`when:`](el
 
 Representative previews isolating animation-specific parameters (`count`, `cooling`, `density`) around their defaults:
 
-| `meatballs_animation` `count: 2` | `meatballs_animation` `count: 8` | `fire_animation` `cooling: 0.01` | `fire_animation` `cooling: 0.08` |
-| :---: | :---: | :---: | :---: |
-| <img src="../images/anim_meatballs_count_2.webp" width="64" alt="meatballs count 2"> | <img src="../images/anim_meatballs_count_8.webp" width="64" alt="meatballs count 8"> | <img src="../images/anim_fire_cool_low.webp" width="64" alt="fire cooling 0.01"> | <img src="../images/anim_fire_cool_high.webp" width="64" alt="fire cooling 0.08"> |
-
-| `matrix_animation` `density: 0.15` | `matrix_animation` `density: 0.90` | `kaleidoscope_animation` `count: 4` | `kaleidoscope_animation` `count: 12` |
-| :---: | :---: | :---: | :---: |
-| <img src="../images/anim_matrix_density_low.webp" width="64" alt="matrix density 0.15"> | <img src="../images/anim_matrix_density_high.webp" width="64" alt="matrix density 0.90"> | <img src="../images/anim_kaleidoscope_count_4.webp" width="64" alt="kaleidoscope count 4"> | <img src="../images/anim_kaleidoscope_count_12.webp" width="64" alt="kaleidoscope count 12"> |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Setting | Effect |
+| :---: | :--- | :--- |
+| <img src="../images/anim_meatballs_count_2.webp" width="64" alt="meatballs count 2"> | `meatballs_animation` (`count: 2`) | Fewer, larger coalescing metaball blobs. |
+| <img src="../images/anim_meatballs_count_8.webp" width="64" alt="meatballs count 8"> | `meatballs_animation` (`count: 8`) | Dense cluster of finer organic blobs. |
+| <img src="../images/anim_fire_cool_low.webp" width="64" alt="fire cooling 0.01"> | `fire_animation` (`cooling: 0.01`) | Tall bright flames reaching higher toward the top edge. |
+| <img src="../images/anim_fire_cool_high.webp" width="64" alt="fire cooling 0.08"> | `fire_animation` (`cooling: 0.08`) | Short embers that cool and fade rapidly near the base. |
+| <img src="../images/anim_matrix_density_low.webp" width="64" alt="matrix density 0.15"> | `matrix_animation` (`density: 0.15`) | Sparse isolated digital rain columns. |
+| <img src="../images/anim_matrix_density_high.webp" width="64" alt="matrix density 0.90"> | `matrix_animation` (`density: 0.90`) | Heavy packed falling code streaks. |
+| <img src="../images/anim_kaleidoscope_count_4.webp" width="64" alt="kaleidoscope count 4"> | `kaleidoscope_animation` (`count: 4`) | Broad 4-fold mirror symmetry pattern. |
+| <img src="../images/anim_kaleidoscope_count_12.webp" width="64" alt="kaleidoscope count 12"> | `kaleidoscope_animation` (`count: 12`) | Intricate 12-fold angular mandala tiling. |
 
 ---
 
 ## 3D Raymarching & Polyhedra (`blackhole_animation`, `solid_animation`)
 
 <!-- BEGIN:GENERATED_ANIMATIONS_TABLE:3d -->
-| Preview | YAML `type:` | Extra Properties & Defaults | Description |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | YAML `type:` | Extra Properties & Defaults | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="../images/anim_blackhole.webp" width="64" alt="blackhole"> | `blackhole_animation` | — | Raymarched gravitational lensing & accretion disc |
 | <img src="../images/solid_prop_solid.webp" width="64" alt="solid"> | `solid_animation` | `shape` (default `icosahedron`), `mode` (default `wire`) | Spinning 3D polyhedral meshes (`wire`, `hidden`, `solid`) |
@@ -104,20 +110,18 @@ Representative previews isolating animation-specific parameters (`count`, `cooli
 
 ### `solid_animation` Rendering Modes (`mode:`)
 
-| `mode: wire` (default) | `mode: hidden` | `mode: solid` |
-| :---: | :---: | :---: |
-| <img src="../images/solid_prop_wire.webp" width="64" alt="solid wire"> | <img src="../images/solid_prop_hidden.webp" width="64" alt="solid hidden"> | <img src="../images/solid_prop_solid.webp" width="64" alt="solid shaded"> |
-
-- **`WIRE`**: Draws all mesh edges transparently without hidden-line culling.
-- **`HIDDEN`**: Culls back-facing and occluded edges for crisp wireframe silhouettes.
-- **`SOLID`**: Renders anti-aliased lit polygonal faces mapped across `color_scheme`.
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Mode | Rendering Behavior |
+| :---: | :--- | :--- |
+| <img src="../images/solid_prop_wire.webp" width="64" alt="solid wire"> | `WIRE` | Draws all mesh edges transparently without hidden-line culling (default). |
+| <img src="../images/solid_prop_hidden.webp" width="64" alt="solid hidden"> | `HIDDEN` | Culls back-facing and occluded edges for crisp wireframe silhouettes. |
+| <img src="../images/solid_prop_solid.webp" width="64" alt="solid shaded"> | `SOLID` | Renders anti-aliased lit polygonal faces mapped across `color_scheme`. |
 
 ### All 37 `solid_animation` Shapes (`shape:`)
 
 #### Platonic & Star Polyhedra
 
 <!-- BEGIN:GENERATED_SHAPES_TABLE:platonic_star -->
-| Preview | YAML `shape:` | Description |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | YAML `shape:` | Description |
 | :---: | :--- | :--- |
 | <img src="../images/shape_tetrahedron.webp" width="64" alt="tetrahedron"> | `tetrahedron` | Platonic solid with 4 equilateral triangular faces. |
 | <img src="../images/shape_cube.webp" width="64" alt="cube"> | `cube` | Platonic solid with 6 square faces meeting at right angles. |
@@ -134,7 +138,7 @@ Representative previews isolating animation-specific parameters (`count`, `cooli
 #### Archimedean Solids
 
 <!-- BEGIN:GENERATED_SHAPES_TABLE:archimedean -->
-| Preview | YAML `shape:` | Description |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | YAML `shape:` | Description |
 | :---: | :--- | :--- |
 | <img src="../images/shape_truncated_tetrahedron.webp" width="64" alt="truncated_tetrahedron"> | `truncated_tetrahedron` | 4 triangles and 4 hexagons. |
 | <img src="../images/shape_cuboctahedron.webp" width="64" alt="cuboctahedron"> | `cuboctahedron` | 8 triangles and 6 squares. |
@@ -154,7 +158,7 @@ Representative previews isolating animation-specific parameters (`count`, `cooli
 #### Primitives, Prisms & Others
 
 <!-- BEGIN:GENERATED_SHAPES_TABLE:primitives -->
-| Preview | YAML `shape:` | Description |
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | YAML `shape:` | Description |
 | :---: | :--- | :--- |
 | <img src="../images/shape_pyramid.webp" width="64" alt="pyramid"> | `pyramid` | Square pyramid with 1 square base and 4 triangular sides. |
 | <img src="../images/shape_cylinder.webp" width="64" alt="cylinder"> | `cylinder` | 8-sided prism approximation of a cylinder with flat caps. |
@@ -181,6 +185,7 @@ Representative previews isolating animation-specific parameters (`count`, `cooli
 <img src="../images/anim_ex_backdrop.webp" width="64" alt="animation backdrop example">
 
 ```yaml
+# Slowed dark navy-to-cyan wave_animation layer behind outlined white stroke text for clear LED matrix legibility.
 type: overlay
 elements:
   - type: wave_animation
@@ -200,7 +205,10 @@ elements:
 
 ### Spinning Shaded 3D Polyhedron
 
+<img src="../images/anim_ex_solid_3d.webp" width="64" alt="spinning shaded 3d polyhedron example">
+
 ```yaml
+# Small stellated dodecahedron rendered with solid polygon face shading mapped across a navy-to-cyan gradient.
 type: solid_animation
 shape: small_stellated_dodecahedron
 mode: solid

@@ -36,9 +36,13 @@ Abstract base class for multi-child layout and stacking containers ([`flex`](fle
 
 ## Examples
 
+### Scroll-Synchronized Dual Status Lines
+
+<img src="../images/container_ex_scroll_lines.webp" width="64" alt="scroll synchronized lines example">
+
 ```yaml
-# Stay active as long as at least one child sensor line has text,
-# and complete only after every active line finishes one scroll pass.
+# Stay active while at least one child sensor line has text (active_mode: ANY),
+# and emit on_complete only after every active line finishes scrolling (complete_mode: ALL).
 type: vertical
 active_mode: ANY
 complete_mode: ALL

@@ -197,6 +197,24 @@ TEST(TransitionTests, EnableAndDisableEndpointsSingleAndDualBufferModes) {
     EXPECT_GT(lit, 0);
     EXPECT_GT(dark, 0);
   }
+
+  // RGB565 destination surface also exercises IRIS_OUT composite_mask row
+  // reads.
+  {
+    TransitionRunner runner(TransitionType::IRIS_OUT, 200,
+                            TransitionEasing::LINEAR, false);
+    runner.start(TransitionType::IRIS_OUT);
+    Surface rgb565_surface;
+    ASSERT_TRUE(rgb565_surface.resize(16, 16, Surface::Format::RGB565));
+    rgb565_surface.clear({0, 0, 0, 255});
+    SurfacePool pool;
+    Canvas c(rgb565_surface, &pool);
+    runner.draw(
+        nullptr, &panel, c, bounds,
+        FrameContext{.frame_time = 2100, .dt = 0.05f, .read_only = false});
+    EXPECT_GT(rgb565_surface.get_pixel(8, 8).r, 180);
+    EXPECT_EQ(rgb565_surface.get_pixel(0, 0).r, 0);
+  }
 }
 
 }  // namespace esphome::elements::test

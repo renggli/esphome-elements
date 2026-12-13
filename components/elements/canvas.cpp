@@ -31,26 +31,6 @@ inline uint8_t unpremul_channel(uint8_t premul, uint8_t a) {
   return static_cast<uint8_t>(std::min<uint16_t>(255u, val));
 }
 
-inline Color read_pixel_rgb(const uint8_t* row, Surface::Format fmt, int x) {
-  switch (fmt) {
-    case Surface::Format::RGB888: {
-      const uint8_t* p = row + static_cast<size_t>(x) * 3u;
-      return Color(p[0], p[1], p[2], 0);
-    }
-    case Surface::Format::RGBA8888_PREMUL: {
-      const uint8_t* p = row + static_cast<size_t>(x) * 4u;
-      return Color(p[0], p[1], p[2], 0);
-    }
-    case Surface::Format::RGB565: {
-      const uint8_t* p = row + static_cast<size_t>(x) * 2u;
-      const uint16_t v =
-          static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
-      return rgb565_to_color(v);
-    }
-  }
-  return Color::BLACK;
-}
-
 inline Rgba8 read_pixel_rgba_premul(const uint8_t* row, Surface::Format fmt,
                                     int x) {
   switch (fmt) {
@@ -912,7 +892,7 @@ void Canvas::apply_edge_fade(const Rect<float>& bounds, float left_px,
         p[2] = mul_u8(p[2], fu8);
         p[3] = mul_u8(p[3], fu8);
       } else {
-        const Color c = read_pixel_rgb(row, fmt, sx);
+        const Color c = Surface::read_pixel_rgb(row, fmt, sx);
         write_pixel_opaque(row, fmt, sx,
                            Color(lut.scale_u8(c.r, f), lut.scale_u8(c.g, f),
                                  lut.scale_u8(c.b, f), 0));
@@ -1025,7 +1005,8 @@ void Canvas::blit_surface_(const Surface& src, int dx, int dy, uint8_t alpha_u8,
     } else {
       for (int step_x = 0; step_x < dst_rect.w; ++step_x) {
         const int col_i = rev_cols ? (dst_rect.w - 1 - step_x) : step_x;
-        const Color sc = read_pixel_rgb(src_row, src_fmt, src_x0 + col_i);
+        const Color sc =
+            Surface::read_pixel_rgb(src_row, src_fmt, src_x0 + col_i);
         blend_pixel_ptr(dst_row, dst_fmt, dst_rect.x + col_i, sc, alpha_u8,
                         mode, *lut_);
       }

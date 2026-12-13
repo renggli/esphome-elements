@@ -672,9 +672,14 @@ void BitmapFont::draw_measured(Canvas& canvas, float x, float y,
     if (glyph == nullptr) {
       if (!font_->get_glyphs().empty()) {
         const int gw = font_->get_glyphs()[0].advance;
-        draw_missing_glyph_box(canvas, pen_x - canvas.origin().x, y,
-                               static_cast<float>(gw),
-                               static_cast<float>(height_), style);
+        if (pen_x < static_cast<float>(clip.x2()) &&
+            pen_x + static_cast<float>(gw) > static_cast<float>(clip.x) &&
+            surf_y < static_cast<float>(clip.y2()) &&
+            surf_y + static_cast<float>(height_) > static_cast<float>(clip.y)) {
+          draw_missing_glyph_box(canvas, pen_x - canvas.origin().x, y,
+                                 static_cast<float>(gw),
+                                 static_cast<float>(height_), style);
+        }
         pen_x += static_cast<float>(gw) + safe_spacing;
       }
       continue;
@@ -724,6 +729,11 @@ void BitmapFont::draw_measured(Canvas& canvas, float x, float y,
           bitmask >>= 1;
         }
         if (!row_vis || pixel == 0) continue;
+        const bool col_vis =
+            subpixel_x ? (ix0 + gx >= clip.x - 1 && ix0 + gx < clip.x2())
+                       : (ix0 + gx + x_shift >= clip.x &&
+                          ix0 + gx + x_shift < clip.x2());
+        if (!col_vis) continue;
         const float cov = static_cast<float>(pixel) * inv_bpp_max;
         if (subpixel_x && subpixel_y) {
           const float wx0 = 1.0f - fx;
@@ -1053,7 +1063,7 @@ bool is_space_byte(char c) { return c == ' ' || c == '\t'; }
 void append_char_wrapped(std::string_view sv, const TextFont& font,
                          const TextStyle& style, float max_width, int line_cap,
                          std::vector<TextLine>& out,
-                         std::string* trailing_out = nullptr) {
+                         std::string_view* trailing_out = nullptr) {
   size_t pos = 0;
   while (pos < sv.size()) {
     if (line_cap > 0 && static_cast<int>(out.size()) >= line_cap) return;
@@ -1066,14 +1076,14 @@ void append_char_wrapped(std::string_view sv, const TextFont& font,
       }
       line_end = next_end;
     }
-    std::string piece(sv.substr(pos, line_end - pos));
+    const std::string_view piece = sv.substr(pos, line_end - pos);
     pos = line_end;
     if (pos == sv.size() && trailing_out != nullptr) {
-      *trailing_out = std::move(piece);
+      *trailing_out = piece;
       return;
     }
     const TextMetrics m = font.measure(piece, style);
-    out.push_back(TextLine{std::move(piece), m});
+    out.push_back(TextLine{std::string(piece), m});
   }
 }
 
@@ -1081,49 +1091,55 @@ void wrap_paragraph_word(std::string_view para, const TextFont& font,
                          const TextStyle& style, float max_width, int line_cap,
                          std::vector<TextLine>& out) {
   const size_t start_count = out.size();
-  std::string cur;
+  size_t cur_start = 0;
+  size_t cur_end = 0;
   size_t i = 0;
   while (i < para.size()) {
     if (line_cap > 0 && static_cast<int>(out.size()) >= line_cap) return;
     const size_t ws_start = i;
     while (i < para.size() && is_space_byte(para[i])) ++i;
     if (i >= para.size()) {
-      if (cur.empty() && out.size() == start_count) {
+      if (cur_start == cur_end && out.size() == start_count) {
         out.push_back(TextLine{std::string(), font.measure("", style)});
       }
       break;
     }
     const size_t word_start = i;
     while (i < para.size() && !is_space_byte(para[i])) ++i;
-    const std::string_view word = para.substr(word_start, i - word_start);
 
-    if (cur.empty()) {
+    if (cur_start == cur_end) {
       const size_t full_start = (ws_start == 0) ? 0 : word_start;
       const std::string_view initial = para.substr(full_start, i - full_start);
       if (font.measure(initial, style).width <= max_width) {
-        cur.assign(initial);
+        cur_start = full_start;
+        cur_end = i;
       } else {
+        std::string_view trailing;
         append_char_wrapped(initial, font, style, max_width, line_cap, out,
-                            &cur);
+                            &trailing);
+        if (!trailing.empty()) {
+          cur_start = static_cast<size_t>(trailing.data() - para.data());
+          cur_end = cur_start + trailing.size();
+        }
       }
       continue;
     }
 
-    const std::string_view sep = para.substr(ws_start, word_start - ws_start);
-    std::string candidate = cur;
-    candidate.append(sep);
-    candidate.append(word);
+    const std::string_view candidate = para.substr(cur_start, i - cur_start);
     if (font.measure(candidate, style).width <= max_width) {
-      cur = std::move(candidate);
+      cur_end = i;
     } else {
-      out.push_back(TextLine{cur, font.measure(cur, style)});
-      cur.clear();
+      const std::string_view cur = para.substr(cur_start, cur_end - cur_start);
+      out.push_back(TextLine{std::string(cur), font.measure(cur, style)});
+      cur_start = 0;
+      cur_end = 0;
       i = word_start;
     }
   }
-  if (!cur.empty() &&
+  if (cur_start < cur_end &&
       (line_cap <= 0 || static_cast<int>(out.size()) < line_cap)) {
-    out.push_back(TextLine{cur, font.measure(cur, style)});
+    const std::string_view cur = para.substr(cur_start, cur_end - cur_start);
+    out.push_back(TextLine{std::string(cur), font.measure(cur, style)});
   }
 }
 
@@ -1188,11 +1204,14 @@ TextMetrics measure_layout(std::string_view text, const TextFont& font,
       static constexpr std::string_view kEllipsis = "...";
       std::string cand = std::move(lines.back().text);
       trim_trailing_spaces(cand);
+      cand.reserve(cand.size() + kEllipsis.size());
       if (max_w > 0.0f) {
         while (!cand.empty()) {
-          std::string test = cand;
-          test.append(kEllipsis);
-          if (font.measure(test, style).width <= max_w) break;
+          const size_t base_len = cand.size();
+          cand.append(kEllipsis);
+          const bool fits = font.measure(cand, style).width <= max_w;
+          cand.resize(base_len);
+          if (fits) break;
           pop_utf8_char(cand);
           trim_trailing_spaces(cand);
         }

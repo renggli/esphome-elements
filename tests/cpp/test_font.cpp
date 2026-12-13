@@ -646,4 +646,19 @@ TEST(Font, WrapWordPreservesWhitespaceParagraphAfterFirstAndMaxLinesIntMax) {
   EXPECT_EQ(lines[2].text, "There");
 }
 
+TEST(Font, BitmapFontCullsGlyphsAndMissingBoxOutsideClip) {
+  const uint8_t data_8bpp[] = {255, 255, 255, 255};
+  const font::Glyph bmp_glyphs[] = {{'A', data_8bpp, 3, 0, 0, 2, 2}};
+  font::Font f_bmp(bmp_glyphs, 1, 2, 3, 1, 0, 0, 8);
+  BitmapFont bf(&f_bmp);
+
+  TestCanvas tc(16, 16);
+  {
+    auto clip = tc->push_clip(Rect<float>{4.0f, 4.0f, 4.0f, 4.0f});
+    tc->draw_text({0.0f, 0.0f}, "?A", bf, Align::TOP_LEFT,
+                  {.fill = Paint::solid(Color::WHITE)});
+  }
+  EXPECT_EQ(tc.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+}
+
 }  // namespace esphome::elements::test

@@ -105,7 +105,7 @@ class TextBinding {
 
   void set_fn(std::function<std::string()> fn) {
     fn_ = std::move(fn);
-    if (!fn_) text_.clear();
+    std::string().swap(text_);
   }
 
   bool is_dynamic() const { return static_cast<bool>(fn_); }

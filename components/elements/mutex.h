@@ -20,9 +20,18 @@ class ElementMutex {
   void lock() {}
   void unlock() {}
 #elif defined(USE_ESP32) || defined(USE_LIBRETINY)
-  ElementMutex() : handle_(xSemaphoreCreateRecursiveMutex()) {}
+  ElementMutex() {
+#if defined(configSUPPORT_STATIC_ALLOCATION) && configSUPPORT_STATIC_ALLOCATION
+    handle_ = xSemaphoreCreateRecursiveMutexStatic(&storage_);
+#else
+    handle_ = xSemaphoreCreateRecursiveMutex();
+#endif
+  }
   ~ElementMutex() {
+#if !(defined(configSUPPORT_STATIC_ALLOCATION) && \
+      configSUPPORT_STATIC_ALLOCATION)
     if (handle_ != nullptr) vSemaphoreDelete(handle_);
+#endif
   }
   void lock() {
     if (handle_ != nullptr) xSemaphoreTakeRecursive(handle_, portMAX_DELAY);
@@ -32,6 +41,9 @@ class ElementMutex {
   }
 
  private:
+#if defined(configSUPPORT_STATIC_ALLOCATION) && configSUPPORT_STATIC_ALLOCATION
+  StaticSemaphore_t storage_{};
+#endif
   SemaphoreHandle_t handle_ = nullptr;
 #else
   ElementMutex() = default;

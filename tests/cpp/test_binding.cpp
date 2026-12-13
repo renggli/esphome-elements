@@ -66,6 +66,14 @@ TEST(Binding, ColorMapsAndColorBinding) {
 
   cb.set_map(&cases);
   EXPECT_EQ(cb.resolve_color(NAN, "AIR"), Color(0, 200, 255));
+
+  TextBinding tb;
+  tb.set_static(std::string(128, 'X'));
+  EXPECT_EQ(tb.static_text().size(), 128u);
+  tb.set_fn([]() { return std::string("dyn"); });
+  EXPECT_TRUE(tb.static_text().empty());
+  EXPECT_LT(tb.static_text().capacity(), 128u);
+  EXPECT_EQ(tb.eval(), "dyn");
 }
 
 }  // namespace esphome::elements::test

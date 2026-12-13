@@ -53,10 +53,14 @@ void ElementComponent::setup() {
   // If we have a display, setup automatic drawing. Otherwise users with a
   // direct AddressableLight run via loop(), or manually call `draw(...)`.
 #ifdef USE_LIGHT
-  if (light_state_ != nullptr) {
-    light_ = static_cast<light::AddressableLight*>(light_state_->get_output());
-    if (light_ != nullptr) {
-      light_->set_effect_active(true);
+  {
+    auto guard = lock();
+    if (light_state_ != nullptr) {
+      light_ =
+          static_cast<light::AddressableLight*>(light_state_->get_output());
+      if (light_ != nullptr) {
+        light_->set_effect_active(true);
+      }
     }
   }
 #endif
@@ -77,10 +81,13 @@ void ElementComponent::setup() {
   }
 
 #ifdef USE_WEBSERVER
-  web_handler_ = register_web_server_handler(this);
+  auto* handler = register_web_server_handler(this);
 #endif
 
   auto guard = lock();
+#ifdef USE_WEBSERVER
+  web_handler_ = handler;
+#endif
   setup_done_ = true;
   if (power_state_ == PowerState::DISABLED) {
     clear_light_locked_();

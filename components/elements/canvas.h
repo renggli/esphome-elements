@@ -69,6 +69,27 @@ class Surface {
     return buffer_.data() + static_cast<size_t>(y) * stride_bytes();
   }
 
+  /// Decodes RGB pixel `x` from a Surface row of `fmt`.
+  static Color read_pixel_rgb(const uint8_t* row, Format fmt, int x) {
+    switch (fmt) {
+      case Format::RGB888: {
+        const uint8_t* p = row + static_cast<size_t>(x) * 3u;
+        return Color(p[0], p[1], p[2], 0);
+      }
+      case Format::RGBA8888_PREMUL: {
+        const uint8_t* p = row + static_cast<size_t>(x) * 4u;
+        return Color(p[0], p[1], p[2], 0);
+      }
+      case Format::RGB565: {
+        const uint8_t* p = row + static_cast<size_t>(x) * 2u;
+        const uint16_t v =
+            static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
+        return rgb565_to_color(v);
+      }
+    }
+    return Color::BLACK;
+  }
+
   /// Single pixel readout (primarily for unit tests and dissolve transitions).
   Color get_pixel(int x, int y) const;
 

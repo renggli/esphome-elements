@@ -255,20 +255,24 @@ void composite_mask(const Surface& from_buf, const Surface& to_buf,
       canvas.lut() != nullptr ? canvas.lut() : &LinearLut::srgb_2_2();
   const int bx0 = static_cast<int>(std::lround(bounds.x + canvas.origin().x));
   const int by0 = static_cast<int>(std::lround(bounds.y + canvas.origin().y));
+  const Surface::Format from_fmt = from_buf.format();
+  const Surface::Format to_fmt = to_buf.format();
 
   for (int sy = vis.y; sy < vis.y2(); ++sy) {
     const int ly = std::clamp(sy - by0, 0, bh - 1);
+    const uint8_t* from_row = from_buf.row_ptr(ly);
+    const uint8_t* to_row = to_buf.row_ptr(ly);
     RowView row = canvas.row_unchecked(sy);
     for (int sx = vis.x; sx < vis.x2(); ++sx) {
       const int lx = std::clamp(sx - bx0, 0, bw - 1);
       const float cov = mask_fn(lx, ly);
       if (!(cov > 0.0f)) {
-        row.set(sx, from_buf.get_pixel(lx, ly));
+        row.set(sx, Surface::read_pixel_rgb(from_row, from_fmt, lx));
       } else if (cov >= 1.0f) {
-        row.set(sx, to_buf.get_pixel(lx, ly));
+        row.set(sx, Surface::read_pixel_rgb(to_row, to_fmt, lx));
       } else {
-        const Color fc = from_buf.get_pixel(lx, ly);
-        const Color tc = to_buf.get_pixel(lx, ly);
+        const Color fc = Surface::read_pixel_rgb(from_row, from_fmt, lx);
+        const Color tc = Surface::read_pixel_rgb(to_row, to_fmt, lx);
         const uint8_t a = float_to_u8(cov);
         row.set(sx, Color(lut->blend_u8(fc.r, tc.r, a),
                           lut->blend_u8(fc.g, tc.g, a),

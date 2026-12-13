@@ -162,14 +162,25 @@ def render_svg_sdf(svg_text: str, atlas_size: int, spread: int):
         svg_string=svg_text, width=inner_px, height=inner_px
     )
     img = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
+    img_w, img_h = img.size
+    if img_w > inner_px or img_h > inner_px:
+        resampling = getattr(Image, "Resampling", Image)
+        scale = min(inner_px / max(1, img_w), inner_px / max(1, img_h))
+        new_w = max(1, min(inner_px, int(round(img_w * scale))))
+        new_h = max(1, min(inner_px, int(round(img_h * scale))))
+        img = img.resize((new_w, new_h), resampling.LANCZOS)
+        img_w, img_h = img.size
+
     alphas = img.getchannel("A").tobytes()
+    off_x = pad_px + (inner_px - img_w) // 2
+    off_y = pad_px + (inner_px - img_h) // 2
 
     inside_mask = [False] * (full_w * full_h)
     outside_mask = [True] * (full_w * full_h)
-    for sy in range(inner_px):
-        src_off = sy * inner_px
-        dst_off = (sy + pad_px) * full_w + pad_px
-        for sx in range(inner_px):
+    for sy in range(img_h):
+        src_off = sy * img_w
+        dst_off = (sy + off_y) * full_w + off_x
+        for sx in range(img_w):
             is_in = alphas[src_off + sx] >= 128
             inside_mask[dst_off + sx] = is_in
             outside_mask[dst_off + sx] = not is_in

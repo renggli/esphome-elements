@@ -35,6 +35,28 @@ class IconElementTests(unittest.TestCase):
         self.assertEqual(data[0], 0)
         self.assertEqual(data[32 * 32 - 1], 0)
 
+    def test_render_svg_sdf_non_square_viewbox_centered(self):
+        wide_svg = (
+            '<svg viewBox="0 0 48 24" xmlns="http://www.w3.org/2000/svg">'
+            '<rect x="4" y="4" width="40" height="16" fill="#ffffff"/>'
+            "</svg>"
+        )
+        tall_svg = (
+            '<svg viewBox="0 0 24 48" xmlns="http://www.w3.org/2000/svg">'
+            '<rect x="4" y="4" width="16" height="40" fill="#ffffff"/>'
+            "</svg>"
+        )
+        for svg in (wide_svg, tall_svg):
+            w, h, content_size, data = icon_element.render_svg_sdf(
+                svg, atlas_size=24, spread=4
+            )
+            self.assertEqual(w, 32)
+            self.assertEqual(h, 32)
+            self.assertEqual(content_size, 24.0)
+            self.assertEqual(len(data), 32 * 32)
+            self.assertGreater(data[16 * 32 + 16], 180)
+            self.assertEqual(data[0], 0)
+
     def test_icon_source_validation_and_prefetch(self):
         cfg_mdi = icon_element.SDF_ICON_SCHEMA(
             {"id": "ic_home", "source": "mdi:home", "atlas_size": 32, "spread": 4}

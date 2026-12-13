@@ -194,18 +194,46 @@ void StarsAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
 // ---------------------------------------------------------------------------
 
 void LorenzAnimationElement::step_() {
-  float dt = 0.012f;
-  float dx = sigma_ * (y_ - x_) * dt;
-  float dy = (x_ * (rho_ - z_) - y_) * dt;
-  float dz = (x_ * y_ - beta_ * z_) * dt;
-  x_ += dx;
-  y_ += dy;
-  z_ += dz;
+  constexpr float kSubDt = 0.003f;
+  for (int s = 0; s < 4; ++s) {
+    const float dx1 = sigma_ * (y_ - x_);
+    const float dy1 = x_ * (rho_ - z_) - y_;
+    const float dz1 = x_ * y_ - beta_ * z_;
+    const float mx = x_ + dx1 * (0.5f * kSubDt);
+    const float my = y_ + dy1 * (0.5f * kSubDt);
+    const float mz = z_ + dz1 * (0.5f * kSubDt);
+    const float dx2 = sigma_ * (my - mx);
+    const float dy2 = mx * (rho_ - mz) - my;
+    const float dz2 = mx * my - beta_ * mz;
+    x_ += dx2 * kSubDt;
+    y_ += dy2 * kSubDt;
+    z_ += dz2 * kSubDt;
+    if (!std::isfinite(x_) || !std::isfinite(y_) || !std::isfinite(z_) ||
+        std::abs(x_) > 1e4f || std::abs(y_) > 1e4f || std::abs(z_) > 1e4f) {
+      x_ = 0.1f;
+      y_ = 0.0f;
+      z_ = 0.0f;
+    }
+  }
+}
+
+void LorenzAnimationElement::push_point_(const Vec3& pt) {
+  const size_t cap = points_.size();
+  if (cap == 0) return;
+  if (point_count_ < cap) {
+    points_[(point_head_ + point_count_) % cap] = pt;
+    ++point_count_;
+  } else {
+    points_[point_head_] = pt;
+    point_head_ = (point_head_ + 1) % cap;
+  }
 }
 
 void LorenzAnimationElement::on_show() {
   AnimationElement::on_show();
-  std::deque<Vec3>().swap(points_);
+  points_.reset();
+  point_head_ = 0;
+  point_count_ = 0;
   sim_accum_ = 0.0f;
   x_ = (animation_noise(1, 0, start_time_) - 0.5f) * 10.0f;
   y_ = (animation_noise(2, 0, start_time_) - 0.5f) * 10.0f;
@@ -216,7 +244,9 @@ void LorenzAnimationElement::on_show() {
 }
 
 void LorenzAnimationElement::on_hide() {
-  std::deque<Vec3>().swap(points_);
+  points_.reset();
+  point_head_ = 0;
+  point_count_ = 0;
   sim_accum_ = 0.0f;
   Element::on_hide();
 }
@@ -228,6 +258,17 @@ void LorenzAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (clip.is_empty()) return;
   if (!std::isfinite(time)) time = 0.0f;
   if (!ctx.read_only) {
+    const size_t target_cap =
+        static_cast<size_t>(std::clamp(length_, 10, 1000));
+    if (points_.size() != target_cap) {
+      if (!points_.resize(target_cap)) {
+        point_head_ = 0;
+        point_count_ = 0;
+        return;
+      }
+      point_head_ = 0;
+      point_count_ = 0;
+    }
     constexpr float kLorenzStep = 0.025f;
     constexpr int kMaxLorenzSteps = 8;
     if (!std::isfinite(sim_accum_) || sim_accum_ < 0.0f) sim_accum_ = 0.0f;
@@ -238,36 +279,35 @@ void LorenzAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     while (sim_accum_ >= kLorenzStep && steps < kMaxLorenzSteps) {
       sim_accum_ -= kLorenzStep;
       this->step_();
-      points_.push_back({x_, y_, z_});
+      push_point_({x_, y_, z_});
       ++steps;
     }
     sim_accum_ = std::clamp(sim_accum_, 0.0f, kLorenzStep);
-    while (points_.size() > (size_t)length_) {
-      points_.pop_front();
-    }
   }
-  if (points_.size() < 2) return;
+  if (point_count_ < 2 || points_.empty()) return;
   float ax = time * TWO_PI_F * 0.2f;
   float ay = time * TWO_PI_F * 0.3f;
   float cx_r = std::cos(ax), sx_r = std::sin(ax);
   float cy_r = std::cos(ay), sy_r = std::sin(ay);
-  float scale = std::min(bounds.w, bounds.h) * 0.015f;
+  const float z_center = std::max(1.0f, rho_ - 4.0f);
+  const float scale =
+      std::min(bounds.w, bounds.h) * 0.015f * (28.0f / std::max(28.0f, rho_));
   float ox = bounds.x + bounds.w * 0.5f, oy = bounds.y + bounds.h * 0.5f;
   auto project = [&](const Vec3& pt) -> Vec2 {
-    const float pz = pt.z - 24.0f;
+    const float pz = pt.z - z_center;
     const float y1 = pt.y * cx_r - pz * sx_r;
     const float z1 = pt.y * sx_r + pz * cx_r;
     const float x2 = pt.x * cy_r + z1 * sy_r;
     return {ox + x2 * scale, oy - y1 * scale};
   };
   const Stroke kLorenzStroke(0.60f, LineCap::ROUND, 0.60f);
-  Vec2 prev_p = project(points_[0]);
-  const float inv_count = 1.0f / static_cast<float>(points_.size());
-  for (size_t i = 1; i < points_.size(); i++) {
-    const Vec2 cur_p = project(points_[i]);
+  Vec2 prev_p = project(point_at_(0));
+  const float inv_count = 1.0f / static_cast<float>(point_count_);
+  for (size_t i = 1; i < point_count_; i++) {
+    const Vec2 cur_p = project(point_at_(i));
     const float dx = cur_p.x - prev_p.x;
     const float dy = cur_p.y - prev_p.y;
-    if (i + 1 < points_.size() && (dx * dx + dy * dy) < 2.25f) {
+    if (i + 1 < point_count_ && (dx * dx + dy * dy) < 2.25f) {
       continue;
     }
     canvas.stroke_line(prev_p, cur_p, kLorenzStroke,

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <deque>
 
 #include "animation_element.h"
 
@@ -81,11 +80,13 @@ class LorenzAnimationElement : public AnimationElement {
     set_locked_(length_, std::clamp(length, 10, 1000));
   }
   void set_sigma(float sigma) {
-    set_locked_(sigma_, min_finite(sigma, 0.1f, 10.0f));
+    set_locked_(sigma_, clamp_finite(sigma, 0.1f, 50.0f, 10.0f));
   }
-  void set_rho(float rho) { set_locked_(rho_, min_finite(rho, 0.1f, 28.0f)); }
+  void set_rho(float rho) {
+    set_locked_(rho_, clamp_finite(rho, 0.1f, 100.0f, 28.0f));
+  }
   void set_beta(float beta) {
-    set_locked_(beta_, min_finite(beta, 0.1f, 8.0f / 3.0f));
+    set_locked_(beta_, clamp_finite(beta, 0.1f, 20.0f, 8.0f / 3.0f));
   }
 
   void on_show() override;
@@ -95,8 +96,14 @@ class LorenzAnimationElement : public AnimationElement {
 
  protected:
   void step_();
+  void push_point_(const Vec3& pt);
+  const Vec3& point_at_(size_t idx) const {
+    return points_[(point_head_ + idx) % points_.size()];
+  }
 
-  std::deque<Vec3> points_;
+  RAMBuffer<Vec3> points_;
+  size_t point_head_{0};
+  size_t point_count_{0};
   float x_{0.1f}, y_{0.0f}, z_{0.0f};
   float sim_accum_{0.0f};
   int length_{300};

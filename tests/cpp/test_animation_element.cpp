@@ -1162,4 +1162,43 @@ TEST(AnimationElement, NegativeHugeSpeedNonFiniteTimeAndBadDtAreSafe) {
   }
 }
 
+TEST(LorenzAnimationElement, ExtremeRhoDoesNotDivergeAndHandlesOom) {
+  static constexpr Color kRamp[] = {{40, 80, 120}, {255, 255, 255}};
+  const ColorScheme scheme(kRamp, 2);
+  LorenzAnimationElement lorenz(nullptr, nullptr);
+  lorenz.set_color_scheme(&scheme);
+  lorenz.set_sigma(50.0f);
+  lorenz.set_rho(100.0f);
+  lorenz.set_beta(20.0f);
+  lorenz.update_visibility(true);
+
+  const Rect<float> bounds{0.0f, 0.0f, 32.0f, 32.0f};
+  TestCanvas c(32, 32);
+  for (int i = 0; i < 20; ++i) {
+    c.fill(Color::BLACK);
+    lorenz.draw(c, bounds, static_cast<float>(i) * 0.05f,
+                make_ctx(static_cast<uint32_t>(i) * 50u, 0.05f, false));
+  }
+  EXPECT_GT(c.pixel_count_in(Rect<int>{0, 0, 32, 32}), 0);
+
+  // OOM on trail buffer allocation degrades cleanly without crashing.
+  LorenzAnimationElement oom_lorenz(nullptr, nullptr);
+  oom_lorenz.set_color_scheme(&scheme);
+  oom_lorenz.update_visibility(true);
+  TestCanvas oom_c(16, 16);
+  esphome::test::g_mock_ram_alloc_fail_after = 0;
+  oom_lorenz.draw(oom_c, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f}, 0.1f,
+                  make_ctx(100, 0.05f, false));
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
+  EXPECT_EQ(oom_c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+
+  for (int i = 0; i < 4; ++i) {
+    oom_lorenz.draw(
+        oom_c, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f},
+        0.2f + static_cast<float>(i) * 0.05f,
+        make_ctx(150u + static_cast<uint32_t>(i) * 50u, 0.05f, false));
+  }
+  EXPECT_GT(oom_c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+}
+
 }  // namespace esphome::elements::test

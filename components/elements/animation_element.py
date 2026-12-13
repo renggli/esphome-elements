@@ -124,9 +124,9 @@ _ANIMATIONS = (
         "LorenzAnimationElement",
         {
             cv.Optional(CONF_LENGTH, default=300): cv.int_range(min=10, max=1000),
-            cv.Optional(CONF_SIGMA, default=10.0): shared.finite_float_range(min=0.1),
-            cv.Optional(CONF_RHO, default=28.0): shared.finite_float_range(min=0.1),
-            cv.Optional(CONF_BETA, default=8.0 / 3.0): shared.finite_float_range(min=0.1),
+            cv.Optional(CONF_SIGMA, default=10.0): shared.finite_float_range(min=0.1, max=50.0),
+            cv.Optional(CONF_RHO, default=28.0): shared.finite_float_range(min=0.1, max=100.0),
+            cv.Optional(CONF_BETA, default=8.0 / 3.0): shared.finite_float_range(min=0.1, max=20.0),
         },
         (
             (CONF_LENGTH, "set_length"),

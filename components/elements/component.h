@@ -198,7 +198,7 @@ class ElementComponent : public Component,
   float brightness_scale_ = 1.0f;
   Surface surface_;
   SurfacePool pool_;
-  std::unique_ptr<TransitionRunner> transition_;
+  std::shared_ptr<TransitionRunner> transition_;
   TransitionType enable_transition_ = TransitionType::NONE;
   TransitionType disable_transition_ = TransitionType::NONE;
   bool has_disable_transition_ = false;
@@ -212,6 +212,9 @@ class ElementComponent : public Component,
   bool has_loop_time_ = false;
   uint32_t last_draw_time_ = 0;
   bool has_draw_time_ = false;
+  int draw_depth_ = 0;
+  bool pending_disable_cleanup_ = false;
+  uint32_t pending_disable_time_ = 0;
   mutable ElementMutex lock_;
 #ifdef USE_WEBSERVER
   ElementComponentHandler* web_handler_ = nullptr;

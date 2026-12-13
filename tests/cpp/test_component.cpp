@@ -770,4 +770,52 @@ TEST(ComponentTests, ConcurrentAccessorsLockedSafe) {
   mutator.join();
 }
 
+TEST(ComponentTests, ReentrantDisableDuringDrawAndTransitionSafe) {
+  esphome::test::g_mock_millis = 100;
+  ElementComponent comp;
+  MockDisplay disp(16, 16);
+  comp.set_display(&disp);
+
+  // 1. Re-entrant disable during normal ContainerElement draw must not free
+  // the active Surface while sibling elements still render into Canvas.
+  OverlayElement root1(&comp, nullptr);
+  MockElement trigger(&comp, &root1);
+  RectangleElement sibling(&comp, &root1);
+  sibling.set_fill_color(Color::WHITE);
+  trigger.draw_callback = [&](Canvas&, const Rect<float>&) {
+    comp.set_enabled(false, TransitionType::NONE);
+  };
+  root1.add_element(&trigger);
+  root1.add_element(&sibling);
+
+  comp.set_root(&root1);
+  comp.setup();
+  comp.draw(disp, make_ctx(100, 0.0f));
+  EXPECT_FALSE(comp.is_enabled());
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
+
+  // 2. Re-entrant disable during an active TransitionRunner::draw must not
+  // delete the running TransitionRunner (heap UAF) or active Surface.
+  ElementComponent comp2;
+  MockDisplay disp2(16, 16);
+  comp2.set_display(&disp2);
+  MockElement root2(&comp2, nullptr);
+  int draw_calls = 0;
+  root2.draw_callback = [&](Canvas& c, const Rect<float>& b) {
+    ++draw_calls;
+    c.fill_rect(b, Color::WHITE);
+    comp2.set_enabled(false, TransitionType::NONE);
+  };
+  comp2.set_root(&root2);
+  comp2.set_enable_transition(TransitionType::FADE);
+  comp2.set_transition_duration(200);
+  comp2.set_enabled(false, TransitionType::NONE);
+  comp2.setup();
+  comp2.set_enabled(true, TransitionType::FADE);
+  comp2.draw(disp2, make_ctx(150, 0.05f));
+  EXPECT_EQ(draw_calls, 1);
+  EXPECT_FALSE(comp2.is_enabled());
+  EXPECT_EQ(disp2.get_pixel(0, 0), Color::BLACK);
+}
+
 }  // namespace esphome::elements::test

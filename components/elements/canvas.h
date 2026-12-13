@@ -241,8 +241,10 @@ class Canvas {
   SurfacePool* pool() const { return pool_; }
   const LinearLut* lut() const { return lut_; }
 
-  /// True when the active clip rect is empty (skip entire subtree).
-  bool is_empty() const { return clip_.empty(); }
+  /// True when the active clip rect is empty or target surface is invalid.
+  bool is_empty() const {
+    return target_ == nullptr || !target_->valid() || clip_.empty();
+  }
 
   /// True if `local_bounds` (after current translation) overlaps `clip_rect()`.
   bool is_visible(const Rect<float>& local_bounds) const;

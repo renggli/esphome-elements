@@ -232,6 +232,12 @@ void ElementComponent::flush_to_light_locked_(const Surface& src,
 void ElementComponent::finish_disable_locked_(uint32_t now) {
   power_state_ = PowerState::DISABLED;
   enabled_.store(false, std::memory_order_release);
+  if (draw_depth_ > 0) {
+    pending_disable_cleanup_ = true;
+    pending_disable_time_ = now;
+    return;
+  }
+  pending_disable_cleanup_ = false;
   if (transition_ != nullptr) {
     transition_->cancel();
     transition_.reset();
@@ -270,6 +276,7 @@ void ElementComponent::set_enabled(bool enabled,
                                    std::optional<TransitionType> transition) {
   auto guard = lock();
   if (enabled) {
+    pending_disable_cleanup_ = false;
     if (power_state_ == PowerState::ENABLED) {
       return;
     }
@@ -298,7 +305,7 @@ void ElementComponent::set_enabled(bool enabled,
     }
     if (!transition_) {
       transition_ =
-          std::unique_ptr<TransitionRunner>(new (std::nothrow) TransitionRunner(
+          std::shared_ptr<TransitionRunner>(new (std::nothrow) TransitionRunner(
               enable_transition_, transition_duration_ms_, transition_easing_,
               true));
     } else {
@@ -331,7 +338,7 @@ void ElementComponent::set_enabled(bool enabled,
   power_state_ = PowerState::DISABLING;
   if (!transition_) {
     transition_ =
-        std::unique_ptr<TransitionRunner>(new (std::nothrow) TransitionRunner(
+        std::shared_ptr<TransitionRunner>(new (std::nothrow) TransitionRunner(
             disable_transition_, transition_duration_ms_, transition_easing_,
             true));
   } else {
@@ -508,18 +515,32 @@ void ElementComponent::draw_to_surface_locked_(Surface& target,
     if (power_state_ == PowerState::DISABLED) return;
   }
   target.clear({0, 0, 0, 255});
-  Canvas canvas(target, &pool, lut_);
-  const Rect<float> bounds{0.0f, 0.0f, static_cast<float>(target.width()),
-                           static_cast<float>(target.height())};
-  if (transition_ != nullptr && transition_->is_active() &&
-      (power_state_ == PowerState::ENABLING ||
-       power_state_ == PowerState::DISABLING)) {
-    Element* from = power_state_ == PowerState::ENABLING ? nullptr : root_;
-    Element* to = power_state_ == PowerState::ENABLING ? root_ : nullptr;
-    transition_->draw(from, to, canvas, bounds, ctx);
-    return;
+  struct DrawDepthGuard {
+    int& depth;
+    explicit DrawDepthGuard(int& d) : depth(d) { ++depth; }
+    ~DrawDepthGuard() { --depth; }
+  };
+  {
+    DrawDepthGuard depth_guard(draw_depth_);
+    Canvas canvas(target, &pool, lut_);
+    const Rect<float> bounds{0.0f, 0.0f, static_cast<float>(target.width()),
+                             static_cast<float>(target.height())};
+    if (transition_ != nullptr && transition_->is_active() &&
+        (power_state_ == PowerState::ENABLING ||
+         power_state_ == PowerState::DISABLING)) {
+      Element* from = power_state_ == PowerState::ENABLING ? nullptr : root_;
+      Element* to = power_state_ == PowerState::ENABLING ? root_ : nullptr;
+      auto active_tr = transition_;
+      active_tr->draw(from, to, canvas, bounds, ctx);
+    } else {
+      root_->draw(canvas, bounds, ctx);
+    }
   }
-  root_->draw(canvas, bounds, ctx);
+  if (draw_depth_ == 0 && pending_disable_cleanup_) {
+    pending_disable_cleanup_ = false;
+    target.clear({0, 0, 0, 255});
+    finish_disable_locked_(pending_disable_time_);
+  }
 }
 
 void ElementComponent::draw_locked_(display::Display& display,

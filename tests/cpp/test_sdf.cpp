@@ -195,4 +195,21 @@ TEST(Sdf, DegenerateAndCollinearTrianglesAreFiniteAndNonFlooding) {
   EXPECT_EQ(s.get_pixel(0, 5), Color::BLACK);
 }
 
+TEST(Sdf, EnclosingUnevenCapsulesCollapseToLargerCircle) {
+  const PreparedUnevenCapsule c1 =
+      prepare_uneven_capsule(0.0f, 0.0f, 2.0f, 0.0f, 10.0f, 4.0f);
+  const PreparedUnevenCapsule c2 =
+      prepare_uneven_capsule(0.0f, 0.0f, 2.0f, 0.0f, 4.0f, 10.0f);
+  for (float py = -12.0f; py <= 12.0f; py += 3.0f) {
+    for (float px = -12.0f; px <= 14.0f; px += 3.0f) {
+      const float d1 = sd_prepared_uneven_capsule(px, py, c1);
+      const float d2 = sd_prepared_uneven_capsule(px, py, c2);
+      EXPECT_TRUE(std::isfinite(d1));
+      EXPECT_TRUE(std::isfinite(d2));
+      EXPECT_NEAR(d1, sd_circle(px, py, 0.0f, 0.0f, 10.0f), 1e-4f);
+      EXPECT_NEAR(d2, sd_circle(px, py, 2.0f, 0.0f, 10.0f), 1e-4f);
+    }
+  }
+}
+
 }  // namespace esphome::elements::test

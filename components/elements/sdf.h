@@ -89,6 +89,8 @@ struct PreparedUnevenCapsule {
 inline PreparedUnevenCapsule prepare_uneven_capsule(float ax, float ay,
                                                     float bx, float by,
                                                     float ra, float rb) {
+  ra = std::max(0.0f, ra);
+  rb = std::max(0.0f, rb);
   PreparedUnevenCapsule cap{};
   cap.ax = ax;
   cap.ay = ay;
@@ -97,13 +99,25 @@ inline PreparedUnevenCapsule prepare_uneven_capsule(float ax, float ay,
   cap.bax = bx - ax;
   cap.bay = by - ay;
   cap.l2 = cap.bax * cap.bax + cap.bay * cap.bay;
-  cap.degenerate = cap.l2 < 1e-6f;
-  if (!cap.degenerate) {
-    cap.rr = ra - rb;
-    cap.a2 = cap.l2 - cap.rr * cap.rr;
-    cap.il2 = 1.0f / cap.l2;
-    cap.k_sign = std::copysign(1.0f, cap.rr) * cap.rr * cap.rr;
+  cap.rr = ra - rb;
+  cap.a2 = cap.l2 - cap.rr * cap.rr;
+  cap.degenerate = cap.l2 < 1e-6f || cap.a2 <= 0.0f;
+  if (cap.degenerate) {
+    if (rb > ra) {
+      cap.ax = bx;
+      cap.ay = by;
+      cap.ra = rb;
+    } else {
+      cap.rb = ra;
+    }
+    cap.min_x = cap.ax - cap.ra;
+    cap.max_x = cap.ax + cap.ra;
+    cap.min_y = cap.ay - cap.ra;
+    cap.max_y = cap.ay + cap.ra;
+    return cap;
   }
+  cap.il2 = 1.0f / cap.l2;
+  cap.k_sign = std::copysign(1.0f, cap.rr) * cap.rr * cap.rr;
   cap.min_x = std::min(ax - ra, bx - rb);
   cap.max_x = std::max(ax + ra, bx + rb);
   cap.min_y = std::min(ay - ra, by - rb);

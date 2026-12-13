@@ -1441,6 +1441,8 @@ void Canvas::fill_capsule(Vec2 a, Vec2 b, float ra, float rb,
       !std::isfinite(rb) || (!(ra > 0.0f) && !(rb > 0.0f))) {
     return;
   }
+  ra = std::max(0.0f, ra);
+  rb = std::max(0.0f, rb);
   const PreparedUnevenCapsule cap =
       prepare_uneven_capsule(a.x, a.y, b.x, b.y, ra, rb);
   const Rect<float> aabb{cap.min_x, cap.min_y, cap.max_x - cap.min_x,

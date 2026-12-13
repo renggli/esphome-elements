@@ -907,4 +907,24 @@ TEST(Canvas, ExtremeAndTinyFloatGeometryDoesNotOverflowOrReadOob) {
   }
 }
 
+TEST(Canvas, FillCapsuleHandlesEnclosingCirclesAndNegativeRadius) {
+  Surface s;
+  EXPECT_TRUE(s.resize(20, 16, Surface::Format::RGB888));
+  Canvas c(s);
+
+  // Enclosing capsule: circle (8, 8, r=6) encloses (10, 8, r=2).
+  s.clear({0, 0, 0, 255});
+  c.fill_capsule(Vec2{8.0f, 8.0f}, Vec2{10.0f, 8.0f}, 6.0f, 2.0f, Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(s, 8, 8), Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(s, 10, 12), Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(s, 16, 8), Color::BLACK);
+
+  // One negative radius clamps to 0 instead of producing NaN a2.
+  s.clear({0, 0, 0, 255});
+  c.fill_capsule(Vec2{6.0f, 8.0f}, Vec2{14.0f, 8.0f}, 8.0f, -5.0f,
+                 Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(s, 4, 8), Color::WHITE);
+  EXPECT_EQ(read_surface_rgb(s, 16, 8), Color::BLACK);
+}
+
 }  // namespace esphome::elements::test

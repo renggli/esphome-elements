@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,7 +9,7 @@ from esphome.core import CORE
 
 import test_helpers
 import elements
-from elements import component, element_registry, icon_element
+from elements import component, icon_element
 
 
 class IconElementTests(unittest.TestCase):

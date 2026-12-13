@@ -4,7 +4,7 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 
 import test_helpers
-from elements import container_element, element_registry
+from elements import element_registry
 
 
 def _custom_child(cid):

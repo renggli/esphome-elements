@@ -6,7 +6,6 @@ from esphome.components import sensor
 from esphome.core import Lambda
 
 import test_helpers
-import elements
 from elements import graph_element
 
 

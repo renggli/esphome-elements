@@ -3,7 +3,7 @@ import unittest
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import sensor
-from esphome.core import CORE, Lambda
+from esphome.core import Lambda
 
 import test_helpers
 import elements

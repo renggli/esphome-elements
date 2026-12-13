@@ -3,7 +3,7 @@ import unittest
 import esphome.automation as automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.core import CORE, ID
+from esphome.core import ID
 
 import test_helpers
 from elements import element, element_registry, select_element, transition

@@ -1,7 +1,6 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import sensor
-from esphome.const import CONF_COLOR, CONF_ID, CONF_LAMBDA, CONF_SENSOR, CONF_VALUE
+from esphome.const import CONF_COLOR, CONF_ID
 
 from . import (
     binding,
@@ -10,17 +9,14 @@ from . import (
     element_registry,
     rectangle_element,
     shared,
-    smoothing,
 )
 
 CONF_CAP = "cap"
 CONF_COLOR_DIRECTION = "color_direction"
-CONF_CURVE = "curve"
 CONF_MAX = "max"
 CONF_MIN = "min"
 CONF_NEEDLE = "needle"
 CONF_NEEDLE_COLOR = "needle_color"
-CONF_SMOOTHING = "smoothing"
 CONF_START_ANGLE = "start_angle"
 CONF_SWEEP_ANGLE = "sweep_angle"
 CONF_THICKNESS = "thickness"
@@ -38,30 +34,11 @@ GaugeElement = shared.elements_ns.class_("GaugeElement", element.Element)
 GaugeElementRef = GaugeElement.operator("ref")
 
 
-def _validate_gauge(config):
-    sources = [k for k in (CONF_VALUE, CONF_LAMBDA, CONF_SENSOR) if k in config]
-    if len(sources) > 1:
-        raise cv.Invalid(
-            f"At most one of '{CONF_VALUE}', '{CONF_LAMBDA}', or '{CONF_SENSOR}' may be specified"
-        )
-    if config[CONF_MAX] <= config[CONF_MIN]:
-        raise cv.Invalid(
-            f"'{CONF_MAX}' ({config[CONF_MAX]}) must be greater than '{CONF_MIN}' ({config[CONF_MIN]})"
-        )
-    return config
-
-
 GAUGE_ELEMENT_SCHEMA = cv.All(
     element.ELEMENT_SCHEMA.extend(
         {
             cv.GenerateID(CONF_ID): cv.declare_id(GaugeElement),
-            cv.Optional(CONF_VALUE): shared.finite_float,
-            cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
-            cv.Optional(CONF_LAMBDA): cv.returning_lambda,
-            cv.Optional(CONF_CURVE): binding.CURVE_SCHEMA,
-            cv.Optional(CONF_SMOOTHING): smoothing.SMOOTHING_SCHEMA,
-            cv.Optional(CONF_MIN, default=0.0): shared.finite_float,
-            cv.Optional(CONF_MAX, default=100.0): shared.finite_float,
+            **binding.flat_float_source_schema(default_min=0.0, default_max=100.0),
             cv.Optional(CONF_START_ANGLE, default=135.0): shared.finite_float,
             cv.Optional(CONF_SWEEP_ANGLE, default=270.0): shared.finite_float_range(
                 min=1.0, max=360.0
@@ -83,7 +60,7 @@ GAUGE_ELEMENT_SCHEMA = cv.All(
             cv.Optional(CONF_TICK_COLOR, default="#666677"): color.COLOR_SCHEMA,
         }
     ),
-    _validate_gauge,
+    binding.validate_flat_chart_range,
 )
 
 

@@ -80,13 +80,13 @@ TEXT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
             ),
             cv.Optional(CONF_BACKGROUND_COLOR): color.COLOR_SCHEMA,
             cv.Optional(CONF_FONT_SIZE): shared.finite_float_range(min=1.0),
-            cv.Optional(CONF_WEIGHT): cv.float_range(min=-4.0, max=4.0),
-            cv.Optional(CONF_LETTER_SPACING): cv.float_range(min=-8.0, max=16.0),
+            cv.Optional(CONF_WEIGHT): shared.finite_float_range(min=-4.0, max=4.0),
+            cv.Optional(CONF_LETTER_SPACING): shared.finite_float_range(min=-8.0, max=16.0),
             cv.Optional(CONF_OUTLINE_COLOR): color.COLOR_SCHEMA,
-            cv.Optional(CONF_OUTLINE_WIDTH): cv.float_range(min=0.0, max=8.0),
+            cv.Optional(CONF_OUTLINE_WIDTH): shared.finite_float_range(min=0.0, max=8.0),
             cv.Optional(CONF_GLOW_COLOR): color.COLOR_SCHEMA,
-            cv.Optional(CONF_GLOW_RADIUS): cv.float_range(min=0.0, max=16.0),
-            cv.Optional(CONF_GLOW_ALPHA): cv.float_range(min=0.0, max=1.0),
+            cv.Optional(CONF_GLOW_RADIUS): shared.finite_float_range(min=0.0, max=16.0),
+            cv.Optional(CONF_GLOW_ALPHA): shared.finite_float_range(min=0.0, max=1.0),
             cv.Optional(CONF_ANCHOR, default={}): geometry.anchor_schema(),
             cv.Optional(CONF_ALIGN, default="CENTER"): cv.enum(
                 geometry.ALIGN, upper=True, space="_"

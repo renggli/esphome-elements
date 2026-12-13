@@ -92,9 +92,9 @@ def _rgb_validation(value):
 
 _HSV_SCHEMA = cv.Schema(
     {
-        cv.Required("h"): cv.float_range(min=0.0, max=360.0),
-        cv.Required("s"): cv.float_range(min=0.0, max=1.0),
-        cv.Required("v"): cv.float_range(min=0.0, max=1.0),
+        cv.Required("h"): shared.finite_float_range(min=0.0, max=360.0),
+        cv.Required("s"): shared.finite_float_range(min=0.0, max=1.0),
+        cv.Required("v"): shared.finite_float_range(min=0.0, max=1.0),
     }
 )
 
@@ -414,7 +414,7 @@ INVERSE_CS_SCHEMA = CS_BASE_SCHEMA.extend(
 MONOCHROMATIC_CS_SCHEMA = CS_BASE_SCHEMA.extend(
     {
         cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_MIN_BRIGHTNESS, default=0.2): cv.float_range(
+        cv.Optional(CONF_CS_MIN_BRIGHTNESS, default=0.2): shared.finite_float_range(
             min=0.0, max=1.0
         ),
     }
@@ -424,7 +424,7 @@ def _sweep_cs_schema(default_sweep: float, max_sweep: float):
     return CS_BASE_SCHEMA.extend(
         {
             cv.Required(CONF_COLOR): COLOR_SCHEMA,
-            cv.Optional(CONF_CS_SWEEP, default=default_sweep): cv.float_range(
+            cv.Optional(CONF_CS_SWEEP, default=default_sweep): shared.finite_float_range(
                 min=0.0, max=max_sweep
             ),
         }
@@ -439,9 +439,9 @@ SQUARE_CS_SCHEMA = _sweep_cs_schema(15.0, 45.0)
 
 RAINBOW_CS_SCHEMA = CS_BASE_SCHEMA.extend(
     {
-        cv.Optional(CONF_CS_HUE_OFFSET, default=0.0): cv.float_range(min=0.0, max=360.0),
-        cv.Optional(CONF_CS_SATURATION_SCALE, default=1.0): cv.float_range(min=0.0, max=1.0),
-        cv.Optional(CONF_CS_VALUE_SCALE, default=1.0): cv.float_range(min=0.0, max=1.0),
+        cv.Optional(CONF_CS_HUE_OFFSET, default=0.0): shared.finite_float_range(min=0.0, max=360.0),
+        cv.Optional(CONF_CS_SATURATION_SCALE, default=1.0): shared.finite_float_range(min=0.0, max=1.0),
+        cv.Optional(CONF_CS_VALUE_SCALE, default=1.0): shared.finite_float_range(min=0.0, max=1.0),
     }
 )
 

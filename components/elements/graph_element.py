@@ -1,7 +1,6 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import sensor
-from esphome.const import CONF_COLOR, CONF_ID, CONF_LAMBDA, CONF_SENSOR, CONF_VALUE
+from esphome.const import CONF_COLOR, CONF_ID
 
 from . import (
     binding,
@@ -14,7 +13,6 @@ from . import (
 
 CONF_BACKGROUND = "background"
 CONF_COLOR_DIRECTION = "color_direction"
-CONF_CURVE = "curve"
 CONF_DURATION = "duration"
 CONF_FILL_ALPHA = "fill_alpha"
 CONF_GRID_COLOR = "grid_color"
@@ -39,21 +37,7 @@ GraphElementRef = GraphElement.operator("ref")
 
 
 def _validate_graph(config):
-    sources = [k for k in (CONF_VALUE, CONF_LAMBDA, CONF_SENSOR) if k in config]
-    if len(sources) > 1:
-        raise cv.Invalid(
-            f"At most one of '{CONF_VALUE}', '{CONF_LAMBDA}', or '{CONF_SENSOR}' may be specified"
-        )
-    has_min = CONF_MIN in config
-    has_max = CONF_MAX in config
-    if has_min != has_max:
-        raise cv.Invalid(
-            f"'{CONF_MIN}' and '{CONF_MAX}' must both be specified together for fixed scaling"
-        )
-    if has_min and has_max and config[CONF_MAX] <= config[CONF_MIN]:
-        raise cv.Invalid(
-            f"'{CONF_MAX}' ({config[CONF_MAX]}) must be greater than '{CONF_MIN}' ({config[CONF_MIN]})"
-        )
+    binding.validate_flat_chart_range(config, require_paired_range=True)
     if CONF_DURATION in config and CONF_MAX_SAMPLES in config:
         raise cv.Invalid(
             f"Specify at most one of '{CONF_DURATION}' or '{CONF_MAX_SAMPLES}'"
@@ -65,10 +49,7 @@ GRAPH_ELEMENT_SCHEMA = cv.All(
     element.ELEMENT_SCHEMA.extend(
         {
             cv.GenerateID(CONF_ID): cv.declare_id(GraphElement),
-            cv.Optional(CONF_VALUE): shared.finite_float,
-            cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
-            cv.Optional(CONF_LAMBDA): cv.returning_lambda,
-            cv.Optional(CONF_CURVE): binding.CURVE_SCHEMA,
+            **binding.flat_float_source_schema(include_smoothing=False),
             cv.Optional(
                 CONF_SAMPLE_INTERVAL, default="60s"
             ): shared.positive_time_period_ms(10),

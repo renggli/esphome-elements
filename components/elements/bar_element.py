@@ -1,27 +1,21 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import sensor
 from esphome.const import CONF_ID
 
-from . import binding, color, element, element_registry, rectangle_element, shared, smoothing
+from . import binding, color, element, element_registry, rectangle_element, shared
 
 CONF_BACKGROUND = "background"
 CONF_BORDER_RADIUS = "border_radius"
-CONF_CURVE = "curve"
 CONF_DIRECTION = "direction"
 CONF_FILL = "fill"
 CONF_FILL_DIRECTION = "fill_direction"
 CONF_GAP = "gap"
-CONF_LAMBDA = "lambda"
 CONF_MAX = "max"
 CONF_MIN = "min"
 CONF_REVERSE = "reverse"
 CONF_SEGMENTS = "segments"
-CONF_SENSOR = "sensor"
-CONF_SMOOTHING = "smoothing"
 CONF_TIP_COLOR = "tip_color"
 CONF_TIP_WIDTH = "tip_width"
-CONF_VALUE = "value"
 
 BarDirection = shared.elements_ns.enum("BarDirection", is_class=True)
 
@@ -33,31 +27,11 @@ BAR_DIRECTION = {
 BarElement = shared.elements_ns.class_("BarElement", element.Element)
 BarElementRef = BarElement.operator("ref")
 
-
-def _validate_bar(config):
-    sources = [k for k in (CONF_VALUE, CONF_LAMBDA, CONF_SENSOR) if k in config]
-    if len(sources) > 1:
-        raise cv.Invalid(
-            f"At most one of '{CONF_VALUE}', '{CONF_LAMBDA}', or '{CONF_SENSOR}' may be specified"
-        )
-    if config[CONF_MAX] <= config[CONF_MIN]:
-        raise cv.Invalid(
-            f"'{CONF_MAX}' ({config[CONF_MAX]}) must be greater than '{CONF_MIN}' ({config[CONF_MIN]})"
-        )
-    return config
-
-
 BAR_ELEMENT_SCHEMA = cv.All(
     element.ELEMENT_SCHEMA.extend(
         {
             cv.GenerateID(CONF_ID): cv.declare_id(BarElement),
-            cv.Optional(CONF_VALUE): shared.finite_float,
-            cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
-            cv.Optional(CONF_LAMBDA): cv.returning_lambda,
-            cv.Optional(CONF_CURVE): binding.CURVE_SCHEMA,
-            cv.Optional(CONF_SMOOTHING): smoothing.SMOOTHING_SCHEMA,
-            cv.Optional(CONF_MIN, default=0.0): shared.finite_float,
-            cv.Optional(CONF_MAX, default=1.0): shared.finite_float,
+            **binding.flat_float_source_schema(default_min=0.0, default_max=1.0),
             cv.Optional(CONF_DIRECTION, default="HORIZONTAL"): cv.enum(
                 BAR_DIRECTION, upper=True
             ),
@@ -74,7 +48,7 @@ BAR_ELEMENT_SCHEMA = cv.All(
             cv.Optional(CONF_BORDER_RADIUS, default=0): cv.int_range(min=0),
         }
     ),
-    _validate_bar,
+    binding.validate_flat_chart_range,
 )
 
 

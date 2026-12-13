@@ -247,6 +247,45 @@ def _validate_float_binding(value):
 FLOAT_BINDING_SCHEMA = _validate_float_binding
 
 
+def flat_float_source_schema(*, default_min=None, default_max=None, include_smoothing=True):
+    fields = {
+        cv.Optional(CONF_VALUE): shared.finite_float,
+        cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
+        cv.Optional(CONF_LAMBDA): cv.returning_lambda,
+        cv.Optional(CONF_CURVE): CURVE_SCHEMA,
+    }
+    if include_smoothing:
+        fields[cv.Optional(CONF_SMOOTHING)] = smoothing.SMOOTHING_SCHEMA
+    if default_min is not None:
+        fields[cv.Optional(CONF_MIN, default=default_min)] = shared.finite_float
+    else:
+        fields[cv.Optional(CONF_MIN)] = shared.finite_float
+    if default_max is not None:
+        fields[cv.Optional(CONF_MAX, default=default_max)] = shared.finite_float
+    else:
+        fields[cv.Optional(CONF_MAX)] = shared.finite_float
+    return fields
+
+
+def validate_flat_chart_range(config, *, require_paired_range=False):
+    sources = [k for k in (CONF_VALUE, CONF_LAMBDA, CONF_SENSOR) if k in config]
+    if len(sources) > 1:
+        raise cv.Invalid(
+            f"At most one of '{CONF_VALUE}', '{CONF_LAMBDA}', or '{CONF_SENSOR}' may be specified"
+        )
+    has_min = CONF_MIN in config
+    has_max = CONF_MAX in config
+    if require_paired_range and has_min != has_max:
+        raise cv.Invalid(
+            f"'{CONF_MIN}' and '{CONF_MAX}' must both be specified together for fixed scaling"
+        )
+    if has_min and has_max and config[CONF_MAX] <= config[CONF_MIN]:
+        raise cv.Invalid(
+            f"'{CONF_MAX}' ({config[CONF_MAX]}) must be greater than '{CONF_MIN}' ({config[CONF_MIN]})"
+        )
+    return config
+
+
 def sensor_float_lambda(sensor_var):
     return cg.RawExpression(
         f"[]() -> float {{ return ({sensor_var})->has_state() ? static_cast<float>(({sensor_var})->state) : NAN; }}"

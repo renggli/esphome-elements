@@ -48,7 +48,7 @@ def anchor_schema(offset_x=0, offset_y=0, fraction_x=0.5, fraction_y=0.5):
             cv.Optional(CONF_FRACTION, default={}): point_schema(
                 x=fraction_x,
                 y=fraction_y,
-                validation=cv.float_range(min=0.0, max=1.0),
+                validation=shared.finite_float_range(min=0.0, max=1.0),
             ),
         }
     )

@@ -99,7 +99,7 @@ _ANIMATIONS = (
         "MatrixAnimationElement",
         {
             cv.Optional(CONF_LENGTH, default=10.0): shared.finite_float_range(min=1.0),
-            cv.Optional(CONF_DENSITY, default=0.5): cv.float_range(min=0.0, max=1.0),
+            cv.Optional(CONF_DENSITY, default=0.5): shared.finite_float_range(min=0.0, max=1.0),
         },
         ((CONF_LENGTH, "set_length"), (CONF_DENSITY, "set_density")),
     ),
@@ -107,8 +107,8 @@ _ANIMATIONS = (
         "fire_animation",
         "FireAnimationElement",
         {
-            cv.Optional(CONF_STRENGTH, default=0.98): cv.float_range(min=0.0, max=5.0),
-            cv.Optional(CONF_COOLING, default=0.02): cv.float_range(min=0.0, max=1.0),
+            cv.Optional(CONF_STRENGTH, default=0.98): shared.finite_float_range(min=0.0, max=5.0),
+            cv.Optional(CONF_COOLING, default=0.02): shared.finite_float_range(min=0.0, max=1.0),
         },
         ((CONF_STRENGTH, "set_strength"), (CONF_COOLING, "set_cooling")),
     ),
@@ -117,7 +117,7 @@ _ANIMATIONS = (
     (
         "stars_animation",
         "StarsAnimationElement",
-        {cv.Optional(CONF_DENSITY, default=0.05): cv.float_range(min=0.0, max=1.0)},
+        {cv.Optional(CONF_DENSITY, default=0.05): shared.finite_float_range(min=0.0, max=1.0)},
         ((CONF_DENSITY, "set_density"),),
     ),
     (

@@ -7,7 +7,7 @@ from esphome.core import CORE, Lambda
 
 import test_helpers
 import elements
-from elements import binding, component, element_registry, smoothing
+from elements import binding, color, component, element_registry, smoothing
 
 
 class BindingTests(unittest.TestCase):
@@ -336,3 +336,50 @@ class BindingTests(unittest.TestCase):
         self.assertIn("wx_2->set_night_fn(", main_cpp)
         self.assertIn("custom_2->set_draw(", main_cpp)
         self.assertIn("rect_1->fill_binding()->set_color(", main_cpp)
+
+    def test_non_finite_float_ranges_rejected(self):
+        for bad_element in (
+            {
+                "type": "overlay",
+                "id": "ov_nan",
+                "alpha": float("nan"),
+                "elements": [],
+            },
+            {
+                "type": "clock",
+                "id": "clk_inf",
+                "border_width": float("inf"),
+            },
+            {
+                "type": "text",
+                "id": "txt_nan",
+                "font": "stroke",
+                "text": "A",
+                "weight": float("nan"),
+            },
+            {
+                "type": "bar",
+                "id": "bar_bad_range",
+                "min": 10.0,
+                "max": 10.0,
+            },
+            {
+                "type": "gauge",
+                "id": "gauge_bad_range",
+                "min": 20.0,
+                "max": 10.0,
+            },
+            {
+                "type": "graph",
+                "id": "graph_partial_range",
+                "min": 0.0,
+            },
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(bad_element)
+
+        with self.assertRaises(cv.Invalid):
+            color.COLOR_SCHEMA({"h": float("inf"), "s": 1.0, "v": 1.0})
+
+        with self.assertRaises(cv.Invalid):
+            color.RAINBOW_CS_SCHEMA({"saturation_scale": float("nan")})

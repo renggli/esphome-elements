@@ -153,7 +153,7 @@ def _validate_overlay_child(value):
     align_raw = child.pop(CONF_ALIGN, None) if use_overlay_placement else None
 
     blend_mode = cv.enum(BLEND_MODE, upper=True, space="_")(blend_mode)
-    alpha = cv.float_range(min=0.0, max=1.0)(alpha)
+    alpha = shared.finite_float_range(min=0.0, max=1.0)(alpha)
 
     has_placement = use_overlay_placement and any(
         x is not None for x in (width, height, anchor_raw, align_raw, offset_raw)

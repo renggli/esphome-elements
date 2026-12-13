@@ -61,15 +61,15 @@ def clock_options_schema(
         return config
 
     fields = {
-        cv.Optional(CONF_START, default=start): cv.float_range(-1, 1),
-        cv.Optional(CONF_END, default=end): cv.float_range(-1, 1),
-        cv.Optional(CONF_WIDTH, default=width): cv.float_range(0, 1),
-        cv.Optional(CONF_TIP_WIDTH, default=default_tip_width): cv.float_range(0, 1),
+        cv.Optional(CONF_START, default=start): shared.finite_float_range(-1, 1),
+        cv.Optional(CONF_END, default=end): shared.finite_float_range(-1, 1),
+        cv.Optional(CONF_WIDTH, default=width): shared.finite_float_range(0, 1),
+        cv.Optional(CONF_TIP_WIDTH, default=default_tip_width): shared.finite_float_range(0, 1),
         cv.Optional(CONF_COLOR, default=default_color): color.COLOR_SCHEMA,
         cv.Optional(CONF_VISIBLE, default=visible): cv.boolean,
     }
     if tip_radius is not None:
-        fields[cv.Optional(CONF_TIP_RADIUS, default=tip_radius)] = cv.float_range(0, 1)
+        fields[cv.Optional(CONF_TIP_RADIUS, default=tip_radius)] = shared.finite_float_range(0, 1)
     if smooth is not None:
         fields[cv.Optional(CONF_SMOOTH, default=smooth)] = cv.boolean
     if pause is not None:
@@ -104,9 +104,9 @@ CLOCK_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
         cv.Required(CONF_TIME): cv.use_id(time.RealTimeClock),
         cv.Optional(CONF_BACKGROUND_COLOR): color.COLOR_SCHEMA,
         cv.Optional(CONF_BORDER_COLOR): color.COLOR_SCHEMA,
-        cv.Optional(CONF_BORDER_WIDTH, default=0.04): cv.float_range(0, 1),
+        cv.Optional(CONF_BORDER_WIDTH, default=0.04): shared.finite_float_range(0, 1),
         cv.Optional(CONF_CENTER_COLOR): color.COLOR_SCHEMA,
-        cv.Optional(CONF_CENTER_RADIUS, default=0.055): cv.float_range(0, 1),
+        cv.Optional(CONF_CENTER_RADIUS, default=0.055): shared.finite_float_range(0, 1),
         cv.Optional(CONF_MINUTE_MARKERS, default={}): clock_options_schema(
             0.88, 0.96, "#cccccc", width=0.025, visible=False
         ),

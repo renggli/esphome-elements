@@ -36,8 +36,11 @@ def _ensure_esphome_python() -> None:
             if parts:
                 resolved = shutil.which(parts[0]) or parts[0]
                 if len(parts) > 1 and os.path.basename(resolved) == "env":
-                    arg_resolved = shutil.which(parts[1]) or parts[1]
-                    if os.path.abspath(arg_resolved) != os.path.abspath(sys.executable):
+                    arg = next((p for p in parts[1:] if not p.startswith("-")), None)
+                    arg_resolved = shutil.which(arg) or arg if arg else None
+                    if arg_resolved and os.path.abspath(arg_resolved) != os.path.abspath(
+                        sys.executable
+                    ):
                         os.execvp(parts[0], [*parts, *sys.argv])
                 elif os.path.abspath(resolved) != os.path.abspath(sys.executable):
                     os.execvp(resolved, [resolved, *parts[1:], *sys.argv])

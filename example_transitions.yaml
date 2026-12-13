@@ -18,7 +18,6 @@ elements:
     element:
       type: sequence
       id: primary_elements
-      reverse_on_prev: true
       elements:
         # 1. None (instant switch)
         - type: timeout

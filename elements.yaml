@@ -300,8 +300,6 @@ elements:
           id: primary_elements
           transition: slide_left
           transition_duration: 450ms
-          transition_easing: ease_in_out
-          reverse_on_prev: true
           elements:
             # MeteoSwiss Weather Warning (8003)
             - type: timeout
@@ -388,7 +386,6 @@ elements:
                       - type: sequence
                         transition: slide_up
                         transition_duration: 350ms
-                        transition_easing: ease_in_out
                         reset_on_hide: true
                         elements:
                           - type: timeout

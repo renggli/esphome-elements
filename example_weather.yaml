@@ -16,7 +16,6 @@ elements:
       id: primary_elements
       transition: fade
       transition_duration: 400ms
-      reverse_on_prev: true
       elements:
         - type: timeout
           duration: 4s

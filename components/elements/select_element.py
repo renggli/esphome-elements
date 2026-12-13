@@ -40,7 +40,6 @@ SELECT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
             CONF_TRANSITION_DURATION, default="300ms"
         ): cv.positive_time_period_milliseconds,
         cv.Optional(CONF_TRANSITION_EASING, default="EASE_IN_OUT"): transition.TRANSITION_EASING_VALIDATOR,
-        cv.Optional(CONF_REVERSE_ON_PREV, default=True): cv.boolean,
         cv.Optional(CONF_ON_CHANGE): automation.validate_automation(
             {
                 cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(
@@ -79,18 +78,19 @@ async def select_element_to_code(config, component, parent):
         cg.add(var.set_auto_advance(False))
     if config.get(CONF_RESET_ON_HIDE, False):
         cg.add(var.set_reset_on_hide(True))
+    reverse_on_prev = config.get(CONF_REVERSE_ON_PREV, True)
     if (
         config.get(CONF_TRANSITION, "NONE") != "NONE"
         or config[CONF_TRANSITION_DURATION].total_milliseconds != 300
         or config[CONF_TRANSITION_EASING] != "EASE_IN_OUT"
-        or not config[CONF_REVERSE_ON_PREV]
+        or not reverse_on_prev
     ):
         cg.add(
             var.set_transition(
                 config[CONF_TRANSITION],
                 config[CONF_TRANSITION_DURATION],
                 config[CONF_TRANSITION_EASING],
-                config[CONF_REVERSE_ON_PREV],
+                reverse_on_prev,
             )
         )
     if CONF_ON_CHANGE in config:
@@ -190,6 +190,7 @@ RANDOM_ELEMENT_SCHEMA = SELECT_ELEMENT_SCHEMA.extend(
         cv.GenerateID(CONF_ID): cv.declare_id(RandomElement),
         cv.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
         cv.Optional(CONF_RESET_ON_HIDE, default=False): cv.boolean,
+        cv.Optional(CONF_REVERSE_ON_PREV, default=True): cv.boolean,
     }
 )
 
@@ -261,6 +262,7 @@ SEQUENCE_ELEMENT_SCHEMA = SELECT_ELEMENT_SCHEMA.extend(
         cv.GenerateID(CONF_ID): cv.declare_id(SequenceElement),
         cv.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
         cv.Optional(CONF_RESET_ON_HIDE, default=False): cv.boolean,
+        cv.Optional(CONF_REVERSE_ON_PREV, default=True): cv.boolean,
     }
 )
 

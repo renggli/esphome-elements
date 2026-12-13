@@ -16,5 +16,4 @@ elements:
       id: primary_elements
       transition: fade
       transition_duration: 500ms
-      reverse_on_prev: true
       elements: !include common/animations.yaml

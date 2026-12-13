@@ -33,7 +33,6 @@ elements:
           id: primary_elements
           transition: fade
           transition_duration: 400ms
-          reverse_on_prev: true
           elements:
             # 1. Rectangle GradientDirections (horizontal, vertical, diagonal, radial, conic)
             - type: timeout

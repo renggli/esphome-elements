@@ -43,16 +43,17 @@ class SelectElementTests(unittest.TestCase):
                 self.assertIn("set_reset_on_hide(true)", cpp)
             self.assertIn("SelectElementChangeTrigger(", cpp)
 
-        # reset_on_hide is not accepted on priority
-        with self.assertRaises(cv.Invalid):
-            element_registry.TYPED_ELEMENT_SCHEMA(
-                {
-                    "type": "priority",
-                    "id": "prio_bad",
-                    "reset_on_hide": True,
-                    "elements": [_custom_child("c1")],
-                }
-            )
+        # reset_on_hide, reverse_on_prev, and auto_advance are not accepted on priority
+        for bad_key in ("reset_on_hide", "reverse_on_prev", "auto_advance"):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(
+                    {
+                        "type": "priority",
+                        "id": f"prio_bad_{bad_key}",
+                        bad_key: True,
+                        "elements": [_custom_child("c1")],
+                    }
+                )
 
     def test_transitions_schema_and_to_code(self):
         comp = cg.MockObj("comp", "->")

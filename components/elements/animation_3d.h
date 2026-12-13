@@ -132,4 +132,12 @@ class BlackholeAnimationElement : public AnimationElement {
   float get_time_scale_() const override { return 1.0f / 1.25f; }
 };
 
+/// Returns interpolation factor `t in [0, 1]` where linear segment `(pos_y ->
+/// next_y)` crosses `y = 0`, guarded against exact zero denominator.
+inline float blackhole_disk_crossing_t(float pos_y, float next_y) {
+  const float denom = next_y - pos_y;
+  if (denom == 0.0f) return 0.0f;
+  return std::clamp(-pos_y / denom, 0.0f, 1.0f);
+}
+
 }  // namespace esphome::elements

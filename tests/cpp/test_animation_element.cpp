@@ -1280,4 +1280,20 @@ TEST(SolidAnimationElement, SwappingFacesClearsStaleFaceEdgesSafely) {
   EXPECT_GT(c2.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 }
 
+TEST(BlackholeAnimationElement, DiskCrossingIsFiniteAtExactNegativeEpsilon) {
+  EXPECT_NEAR(blackhole_disk_crossing_t(1e-9f, 0.0f), 1.0f, 1e-6f);
+  EXPECT_NEAR(blackhole_disk_crossing_t(-1e-9f, 0.0f), 1.0f, 1e-6f);
+  EXPECT_NEAR(blackhole_disk_crossing_t(0.4f, -0.6f), 0.4f, 1e-6f);
+  EXPECT_NEAR(blackhole_disk_crossing_t(0.0f, 0.0f), 0.0f, 1e-6f);
+
+  BlackholeAnimationElement bh(nullptr, nullptr);
+  bh.set_color_scheme(&kScheme);
+  TestCanvas c(32, 32);
+  for (float t : {0.0f, 0.7f, 1.9f, 3.1f}) {
+    c.fill(Color::BLACK);
+    bh.draw(c, Rect<float>{0.0f, 0.0f, 32.0f, 32.0f}, t, make_ctx());
+    EXPECT_GT(c.pixel_count_in(Rect<int>{0, 0, 32, 32}), 0);
+  }
+}
+
 }  // namespace esphome::elements::test

@@ -593,7 +593,7 @@ void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
         // Check if ray crosses the equatorial accretion disk plane y = 0
         if ((pos_y > 0.0f && next_y <= 0.0f) ||
             (pos_y < 0.0f && next_y >= 0.0f)) {
-          const float t_c = -pos_y / (next_y - pos_y + 1e-9f);
+          const float t_c = blackhole_disk_crossing_t(pos_y, next_y);
           const float cx_p = pos_x + rdx * dt * t_c;
           const float cz_p = pos_z + rdz * dt * t_c;
           const float r_disk_sq = cx_p * cx_p + cz_p * cz_p;

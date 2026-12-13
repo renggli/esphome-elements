@@ -106,5 +106,40 @@ TEST(WebServerEsp32, StreamSocketOpsStayOnHttpdTaskAndIgnoreReusedFd) {
   EXPECT_EQ(env.off_task_violations, 0);
 }
 
+TEST(WebServerEsp32, StallTimeoutWorksWhenStallStartsAtZeroMillis) {
+  auto& env = esp32_mock::mock_env();
+  env.reset();
+  ::esphome::test::g_mock_millis = 0;
+
+  web_server_base::WebServerBase ws;
+  web_server_base::global_web_server_base = &ws;
+
+  MockDisplay disp(8, 8);
+  MockElement root;
+  ElementComponent comp;
+  comp.set_display(&disp);
+  comp.set_root(&root);
+  comp.setup();
+
+  ASSERT_TRUE(ws.handlers().size() == 1);
+  auto* handler = static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
+
+  httpd_req_t req{};
+  const int fd = open_stream_client(handler, req);
+  env.sockets[fd].sent_bytes.clear();
+  env.sockets[fd].eagain_remaining = 10;
+
+  std::vector<uint16_t> frame(64, 0xF800);
+  handler->poll(0);
+  handler->publish_frame(frame.data(), 8, 8, 0);
+  env.run_all_queued_work();
+  EXPECT_EQ(env.sockets[fd].sent_bytes.size(), size_t(0));
+  EXPECT_TRUE(handler->has_clients());
+
+  handler->poll(ElementComponentHandler::SEND_STALL_TIMEOUT_MS);
+  env.run_all_queued_work();
+  EXPECT_EQ(env.sockets[fd].shutdown_calls, 1);
+}
+
 }  // namespace esphome::elements::test
 #endif

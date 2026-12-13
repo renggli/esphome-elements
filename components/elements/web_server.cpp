@@ -402,6 +402,7 @@ struct ElementComponentHandler::StreamSession {
   uint32_t last_send_ms{0};
   uint32_t last_lru_refresh_ms{0};
   std::atomic<uint32_t> stall_started_ms{0};
+  std::atomic<bool> stall_timer_active{false};
   bool has_sent_frame{false};
   uint32_t last_sent_seq{0};
   std::mutex send_mutex;
@@ -681,6 +682,7 @@ void ElementComponentHandler::request_close_(StreamSession* session) {
     session->pending_chunk.clear();
     session->pending_offset = 0;
     session->stall_started_ms.store(0, std::memory_order_relaxed);
+    session->stall_timer_active.store(false, std::memory_order_release);
     session->has_pending_data.store(false, std::memory_order_release);
   }
   if (session->fd.load(std::memory_order_acquire) == 0 ||
@@ -733,6 +735,7 @@ void ElementComponentHandler::send_work_(void* arg) {
         session->pending_chunk.clear();
         session->pending_offset = 0;
         session->stall_started_ms.store(0, std::memory_order_relaxed);
+        session->stall_timer_active.store(false, std::memory_order_release);
         session->has_pending_data.store(false, std::memory_order_release);
         session->close_requested.store(true, std::memory_order_release);
         shutdown(fd, SHUT_RDWR);
@@ -744,6 +747,7 @@ void ElementComponentHandler::send_work_(void* arg) {
       session->pending_chunk.clear();
       session->pending_offset = 0;
       session->stall_started_ms.store(0, std::memory_order_relaxed);
+      session->stall_timer_active.store(false, std::memory_order_release);
       session->has_pending_data.store(false, std::memory_order_release);
     }
   } else {
@@ -751,6 +755,7 @@ void ElementComponentHandler::send_work_(void* arg) {
     session->pending_chunk.clear();
     session->pending_offset = 0;
     session->stall_started_ms.store(0, std::memory_order_relaxed);
+    session->stall_timer_active.store(false, std::memory_order_release);
     session->has_pending_data.store(false, std::memory_order_release);
   }
   session->send_work_queued.store(false, std::memory_order_release);
@@ -798,6 +803,7 @@ bool ElementComponentHandler::send_chunk_(StreamSession* session,
                                   reinterpret_cast<const uint8_t*>(kCrlf) + 2);
     session->pending_offset = 0;
     session->stall_started_ms.store(now, std::memory_order_relaxed);
+    session->stall_timer_active.store(true, std::memory_order_release);
     session->has_pending_data.store(true, std::memory_order_release);
   }
   queue_send_work_(session);
@@ -812,7 +818,8 @@ void ElementComponentHandler::drain_pending_(StreamSession* session,
   }
   const uint32_t stall_ms =
       session->stall_started_ms.load(std::memory_order_relaxed);
-  if (stall_ms != 0 && elapsed_ms(now, stall_ms) >= SEND_STALL_TIMEOUT_MS) {
+  if (session->stall_timer_active.load(std::memory_order_acquire) &&
+      elapsed_ms(now, stall_ms) >= SEND_STALL_TIMEOUT_MS) {
     request_close_(session);
     return;
   }

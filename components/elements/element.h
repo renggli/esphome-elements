@@ -59,8 +59,10 @@ class Element : protected LockedAccessMixin<Element> {
   /// Property of an element indicating if it wants to be shown. Parents
   /// might decide to skip the display of the element if it returns false.
   bool is_active() {
-    if (condition_ && !(*condition_)(*this)) return false;
-    return is_active_self();
+    return with_lock_([this]() -> bool {
+      if (condition_ && !(*condition_)(*this)) return false;
+      return is_active_self();
+    });
   }
 
   /// Subclass-specific activeness check evaluated after any `when` condition.

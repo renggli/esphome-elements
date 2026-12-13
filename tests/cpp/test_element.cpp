@@ -1,3 +1,6 @@
+#include <atomic>
+#include <thread>
+
 #include "element.h"
 #include "mocks/test_helpers.h"
 #include "test_framework.h"
@@ -104,6 +107,35 @@ TEST(Element, RAMBufferLifecycleAndSwap) {
   moved.reset();
   EXPECT_TRUE(moved.empty());
   EXPECT_EQ(moved.data(), nullptr);
+}
+
+TEST(Element, ConcurrentSetConditionAndIsActiveIsSafe) {
+  ElementComponent comp;
+  MockElement elem(&comp, nullptr);
+  std::atomic<bool> stop{false};
+
+  std::thread writer([&] {
+    for (int i = 0; i < 20000; ++i) {
+      int a = i, b = i + 1, c = i + 2, d = i + 3, e = i + 4, f = i + 5;
+      if ((i & 1) == 0) {
+        elem.set_condition([a, b, c, d, e, f](Element&) {
+          return (a + b + c + d + e + f) >= 0;
+        });
+      } else {
+        elem.set_condition({});
+      }
+    }
+    stop.store(true, std::memory_order_release);
+  });
+
+  int active_reads = 0;
+  while (!stop.load(std::memory_order_acquire)) {
+    if (elem.is_active()) {
+      ++active_reads;
+    }
+  }
+  writer.join();
+  EXPECT_GE(active_reads, 0);
 }
 
 }  // namespace esphome::elements::test

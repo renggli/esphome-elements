@@ -272,7 +272,11 @@ TEST(WebServer, ConcurrentPublishAndStreamRequestSafe) {
       tint.store(t);
       comp.draw(disp, false);
       std::fill(buf.begin(), buf.end(), color_to_rgb565(Color(t, 100, 150)));
-      handler->publish_frame(buf.data(), 32, 32, static_cast<uint32_t>(i * 20));
+      {
+        auto guard = comp.lock();
+        handler->publish_frame(buf.data(), 32, 32,
+                               static_cast<uint32_t>(i * 20));
+      }
     }
     stop.store(true);
   });

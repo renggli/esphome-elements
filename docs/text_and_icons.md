@@ -120,7 +120,7 @@ elements:
     - id: font_roboto_sdf
       file: "gfonts://Roboto"
       atlas_size: 24
-      glyphs: "°%+-."
+      glyphs: "0123456789°%+-. "
   element:
     type: text
     font: font_roboto_sdf
@@ -136,7 +136,7 @@ elements:
 | `file` | FontFile | **Required** | Local `.ttf`/`.otf`, URL, or `"gfonts://<Family>"` |
 | `atlas_size` | int (`8..64`) | `24` | Baked raster size in pixels per glyph (`24` gives crisp edges down to `6px`) |
 | `spread` | int (`2..16`) | `4` | Distance field padding radius around glyphs |
-| `glyphs` | list[str] / str | `[]` | Additional Unicode characters beyond default ASCII + `°` |
+| `glyphs` | list[str] / str | `[]` | Explicit character set replacing the default printable ASCII + `°` set when non-empty |
 | `glyphsets` | list[str] | `[]` | ESPHome glyphsets (for example `GF_Latin_Core`) |
 
 ---

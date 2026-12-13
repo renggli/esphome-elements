@@ -167,7 +167,7 @@ Applies static or sensor-driven 2D translation (`offset_x`, `offset_y`), anisotr
 
 ```yaml
 type: transform
-pivot: CENTER
+pivot: { fraction: { x: 0.5, y: 0.5 } }
 angle:
   lambda: "return fmodf(millis() * 0.09f, 360.0f);"
 element:

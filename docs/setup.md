@@ -144,5 +144,5 @@ device: elements
 | `pad` | float (`0..0.5`) | `0.2` | Gap ratio between rendered pixels (`0` for flush squares) |
 | `shape` | enum | `circle` | Pixel shape (`circle` or `square`) |
 | `aspect_ratio` | string | auto | Optional CSS aspect ratio override |
-| `background` | string | `#000000` | Card background CSS color |
-| `off_color` | string | `#111111` | Pixel color when display is disabled or LED is dark |
+| `background` | string | `#0a0a0d` | Card background CSS color |
+| `off_color` | string | `#17171c` | Pixel color when display is disabled or LED is dark |

@@ -55,7 +55,7 @@ When implementing or modifying elements, animations, typography, or transitions,
 - Always early-out when invisible: `if (bounds.empty() || !canvas.is_visible(bounds)) return;`.
 - Constrain child/effect drawing with RAII guards:
   - `auto clip = canvas.push_clip(bounds); if (clip.is_empty()) return;` (`push_clip(Rect<int>)` delegates to `Rect<float>` so both match under fractional origins).
-  - `auto xf = canvas.push_transform(offset);` for zero-buffer translation (scrolling, slide transitions, sub-layouts).
+  - `auto xf = canvas.push_translate(offset);` for zero-buffer translation (scrolling, slide transitions, sub-layouts).
   - `auto layer = canvas.push_layer(bounds, alpha, blend_mode);` (`RGBA8888_PREMUL` pooled via `SurfacePool`) for group opacity or blend modes (`NORMAL`, `ADD`, `SCREEN`, `MULTIPLY`, `LIGHTEN`, `DARKEN`). Never allocate ad-hoc offscreen `Surface`s when `push_layer` works.
 
 ### 3. Choosing the Right Drawing Path

@@ -17,7 +17,7 @@ Wherever an attribute expects a `Color`, pass any of:
 | :--- | :--- | :--- |
 | Hex string | `"#00e5ff"` | 6-digit RGB hex color |
 | ESPHome `color:` ID | `my_accent_color` | Reference to a top-level `color:` block |
-| RGB map | `{ r: 0, g: 229, b: 255 }` | Component channels (`0..255` or `0%..100%`) |
+| RGB map | `{ r: 0, g: 229, b: 255 }` | Integer component channels (`0..255`, optional `w: 0..255`) |
 | HSV map | `{ h: 190, s: 1.0, v: 1.0 }` | Hue (`0..360`), saturation (`0..1`), value (`0..1`) |
 
 > [!TIP]
@@ -81,9 +81,9 @@ Declare reusable value-to-color lookup tables under top-level `elements:` `color
 
 | Preview | Mode | Required Keys | Optional Keys | Behavior & Preview Snippet |
 | :---: | :--- | :--- | :--- | :--- |
-| <img src="images/cmap_stepped.webp" width="64" alt="stepped color map"> | `stepped` | `stops` (`{ value, color }` list) | `mode: stepped`, `default` (`#ffffff`) | Picks first ascending stop with `value <= stop.value` (`25: cyan`, `55: green`, `80: yellow`, `100: red`) |
-| <img src="images/cmap_interpolate.webp" width="64" alt="interpolated color map"> | `interpolate` | `color_scheme`, `min`, `max` | `mode: interpolate`, `default` (`#ffffff`) | Normalizes `value` into `[min, max]` and samples `color_scheme` (`0..100` blue → amber → red) |
-| <img src="images/cmap_cases.webp" width="64" alt="cases color map"> | `cases` | `cases` (`string: color` map) | `default` (`#ffffff`) | Exact string match on `text_sensor` / `TextElement` (`OK`, `WARN`, `ERR`) |
+| <img src="images/cmap_stepped.webp" width="64" alt="stepped color map"> | `stepped` | `stops` (`{ value, color }` list) | `mode: stepped` | Picks first ascending stop with `value <= stop.value`, clamping outside range (`25: cyan`, `55: green`, `80: yellow`, `100: red`) |
+| <img src="images/cmap_interpolate.webp" width="64" alt="interpolated color map"> | `interpolate` | `color_scheme`, `min`, `max` | `mode: interpolate` | Normalizes `value` into `[min, max]` and samples `color_scheme` (`0..100` blue → amber → red) |
+| <img src="images/cmap_cases.webp" width="64" alt="cases color map"> | `cases` | `cases` (`string: color` map) | `default` (`#ffffff`) | Exact string match on `text_sensor` / `TextElement` (`OK`, `WARN`, `ERR`), falling back to `default` |
 
 ```yaml
 elements:

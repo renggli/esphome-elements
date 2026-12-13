@@ -28,11 +28,11 @@ type: custom
 when: !lambda 'return id(outside_weather).has_state();'
 draw: |-
   auto state = id(outside_weather).state;
-  Vec2 center = bounds.center();
+  elements::Vec2 center = bounds.center();
   if (state == "sunny") {
-    canvas.fill_circle(center, 8.0f, Color(0xffff00));
+    canvas.fill_circle(center, 8.0f, elements::Color(0xffff00));
   } else {
-    canvas.fill_rect({center.x - 8.0f, center.y - 8.0f, 16.0f, 16.0f}, Color(0x0000ff));
+    canvas.fill_rect({center.x - 8.0f, center.y - 8.0f, 16.0f, 16.0f}, elements::Color(0x0000ff));
   }
 ```
 
@@ -87,7 +87,7 @@ All `Canvas` shape methods accept `Paint` (implicitly constructible from `Color`
 | :--- | :--- |
 | **Pixel Grid** | `clear(color)`, `set_pixel(x, y, color)`, `blend_pixel(x, y, color, alpha)`, `fill_span(y, x0, x1, color)`, `row_unchecked(sy)` (`RowView`) |
 | **Surfaces & Images** | `blit(src, x, y, alpha, mode)`, `draw_surface(src, dst, filter, alpha, mode, corner_radius)`, `draw_surface_transformed(...)`, `draw_image(img, dst, filter, alpha, mode, corner_radius)` |
-| **Typography** | `measure_text(text, font, style)`, `draw_text(pos, text, font, align, style)`, `printf(pos, font, align, style, fmt, ...)` (supports `StrokeFont::instance()`, `SdfFont*`, or ESPHome `font::Font*`) |
+| **Typography** | `measure_text(text, font, style)`, `draw_text(pos, text, font, align, style)`, `printf(pos, font, align, style, fmt, ...)` (supports `StrokeFont::instance()`, `const SdfFont&`, or ESPHome `font::Font*`) |
 
 ---
 

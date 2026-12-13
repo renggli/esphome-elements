@@ -104,7 +104,7 @@ element:
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `value` / `sensor` / `lambda` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) | — | Static value, bound `sensor`, or lambda (`BarElement& element`) |
+| `value` / `sensor` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Static value, bound `sensor`, or lambda (`BarElement& element`) |
 | `curve` | list of `[x, y]` | identity | Piecewise-linear value remapping |
 | `smoothing` | [`Smoothing`](events_and_bindings.md#smoothing-modes-smoothing) | `none` | Temporal smoothing filter (`exponential`, `linear`, `spring`) |
 | `min` / `max` | float | `0.0` / `1.0` | Scale endpoints (`max > min`) |
@@ -123,7 +123,7 @@ element:
 
 ## Gauge Element (`type: gauge`)
 
-Anti-aliased radial arc meter inside its bounding square with configurable angular span, rim ticks, indicator needle, `FloatBinding` smoothing, and dynamic gradients / `color_maps:`. Unavailable (`NaN`) values report inactive.
+Anti-aliased radial arc meter inside its bounding square with configurable angular span, rim ticks, indicator needle, `FloatBinding` smoothing, and dynamic gradients / `color_maps:`. Always active unless gated by `when:` (unavailable `NaN` values omit the active arc and needle while keeping track/ticks visible).
 
 ### Gallery
 
@@ -163,7 +163,7 @@ color:
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `value` / `sensor` / `lambda` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) | — | Static value, bound `sensor`, or lambda (`GaugeElement& element`) |
+| `value` / `sensor` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Static value, bound `sensor`, or lambda (`GaugeElement& element`) |
 | `curve` | list of `[x, y]` | identity | Piecewise-linear value remapping |
 | `smoothing` | [`Smoothing`](events_and_bindings.md#smoothing-modes-smoothing) | `none` | Temporal smoothing filter |
 | `min` / `max` | float | `0.0` / `100.0` | Scale endpoints (`max > min`) |
@@ -183,7 +183,7 @@ color:
 
 ## Graph Element (`type: graph`)
 
-Maintains a PSRAM-aware history ring buffer sampled continuously by `ElementComponent` even while hidden or disabled, and plots `LINE`, `AREA`, or `BARS` charts. Remains inactive until at least one valid sample is collected (unless overridden by `when:`).
+Maintains a PSRAM-aware history ring buffer sampled continuously by `ElementComponent` even while hidden or disabled, and plots `LINE`, `AREA`, or `BARS` charts. Always active unless gated by `when:` (renders background/grid while awaiting the first finite sample).
 
 ### Gallery
 
@@ -213,7 +213,7 @@ color: "#00e5ff"
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `value` / `sensor` / `lambda` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) | — | Sampled numeric source (`GraphElement& element`) with optional `curve` |
+| `value` / `sensor` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Sampled numeric source (`GraphElement& element`) with optional `curve` |
 | `sample_interval` | time | `60s` | Background sampling cadence (active even when screen is hidden or disabled) |
 | `max_samples` | int (`2..256`) | `32` | Ring buffer depth in samples (mutually exclusive with `duration`) |
 | `duration` | time | — | History window (`duration / sample_interval` clamped `2..256`) |

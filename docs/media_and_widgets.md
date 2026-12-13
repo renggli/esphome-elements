@@ -15,7 +15,7 @@ Draws static or animated ESPHome `image:` assets using pixel-exact integer blits
 
 | Preview | Style | YAML Options |
 | :---: | :--- | :--- |
-| <img src="images/image_native.webp" width="64" alt="native"> | **Native 1:1** | `scale: 1.0`, `anchor: CENTER`, `align: CENTER` |
+| <img src="images/image_native.webp" width="64" alt="native"> | **Native 1:1** | `scale: 1.0`, default centered `anchor` (`{ fraction: { x: 0.5, y: 0.5 } }`), `align: CENTER` |
 | <img src="images/image_top_left.webp" width="64" alt="top left"> | **Top-left aligned** | `anchor: { fraction: { x: 0, y: 0 }, offset: { x: 1, y: 1 } }`, `align: TOP_LEFT` |
 | <img src="images/image_bottom_right.webp" width="64" alt="bottom right"> | **Bottom-right aligned** | `anchor: { fraction: { x: 1, y: 1 }, offset: { x: -1, y: -1 } }`, `align: BOTTOM_RIGHT` |
 | <img src="images/image_scale_up.webp" width="64" alt="scale 1.5x"> | **Bilinear upscale** | `scale: 1.5` (16×16 → 24×24) |
@@ -35,7 +35,7 @@ elements:
     type: image
     image: badge_img
     scale: 0.5
-    anchor: CENTER
+    anchor: { fraction: { x: 0.5, y: 0.5 } }
     align: CENTER
 ```
 

@@ -140,8 +140,8 @@ elements:
 | `blend_mode` | enum | `NORMAL` | `NORMAL`, `ADD`, `SCREEN`, `MULTIPLY`, `LIGHTEN`, or `DARKEN` |
 | `alpha` | float (`0.0..1.0`) | `1.0` | Layer opacity applied via pooled `RGBA8888_PREMUL` buffer |
 | `width` / `height` | int (`>= 1`) | parent size | Placed sub-box dimensions inside parent bounds |
-| `anchor` | [`Anchor`](positioning_and_transitions.md#positioning-anchor--align) | `{0.5, 0.5}` | Reference point for placed sub-box |
-| `align` | [`Align`](positioning_and_transitions.md#positioning-anchor--align) | `CENTER` | Sub-box alignment point placed onto `anchor` |
+| `anchor` | [`Anchor`](positioning_and_transitions.md#positioning-anchor--align) or preset string | `{0.0, 0.0}` (unless named preset) | Reference point for placed sub-box (`TOP_LEFT`..`BOTTOM_RIGHT`, `TOP`, `BOTTOM`, `LEFT`, `RIGHT`, or `{ fraction, offset }`) |
+| `align` | [`Align`](positioning_and_transitions.md#positioning-anchor--align) | `TOP_LEFT` (or matching preset) | Sub-box alignment point placed onto `anchor` (cardinal presets `TOP`/`BOTTOM`/`LEFT`/`RIGHT` center the perpendicular axis) |
 | `offset` | `{ x: int, y: int }` | `{0, 0}` | Convenience pixel offset added to `anchor` |
 
 ---
@@ -187,7 +187,8 @@ elements:
         duration: 10s
         element:
           type: weather
-          condition: ha_weather_condition
+          condition:
+            text_sensor: ha_weather_condition
 ```
 
 ### Attributes
@@ -208,5 +209,6 @@ elements:
 | :--- | :--- | :--- |
 | `elements.next` | `id` (Required), `transition` (Optional [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Advances `sequence` / `random` to next active element |
 | `elements.prev` | `id` (Required), `transition` (Optional [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Steps backward (`sequence` index or `random` history stack) |
-| `elements.select` | `id` (Required), `index` or `element`, `transition` (Optional [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Jumps directly to an element (supports `priority`, `sequence`, `random`) |
-| `elements.randomize` | `id` (Required), `clear`, `advance`, `element`/`elements`, `transition` | Resets random history and optional pinned-priority queue on `random` |
+| `elements.go_to` | `id` (Required), `index` or `element`, `transition` (Optional [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Jumps directly to a child index or element ID (supports `priority`, `sequence`, `random`) |
+| `elements.push` | `id` (Required), `element` / `elements`, `clear` (`false`), `advance` (`true`), `transition` | Pushes prioritized screen(s) onto a `random` selector queue |
+| `elements.clear_queue` | `id` (Required) | Clears the queued override list on a `random` selector |

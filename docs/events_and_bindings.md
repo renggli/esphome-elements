@@ -13,7 +13,7 @@ Every element accepts these shared identifiers, predicates, and `Automation` lif
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | ID | — | Optional identifier used for actions ([`elements.select`](layout_and_selection.md#navigation-actions)), conditions, or C++ calls |
+| `id` | ID | — | Optional identifier used for actions ([`elements.go_to`](layout_and_selection.md#navigation-actions)), conditions, or C++ calls |
 | `when` | [`Condition`](#conditions-when) | always active | Declarative activeness gate (`is_active()` returns `false` when unsatisfied) |
 | `on_show` | Automation | — | Runs when the element transitions from hidden to visible |
 | `on_hide` | Automation | — | Runs when the element transitions from visible to hidden (transient caches released) |
@@ -47,12 +47,12 @@ when:
 
 ## Numeric Bindings (`FloatBinding`)
 
-Numeric attributes on [`bar`](shapes_and_charts.md#bar-element-type-bar), [`gauge`](shapes_and_charts.md#gauge-element-type-gauge), [`graph`](shapes_and_charts.md#graph-element-type-graph), [`transform`](delegates.md#transform-delegate-type-transform), and [`light.brightness`](setup.md#direct-addressable-light-output-light) accept a bare `float` or a structured binding:
+Numeric sources on [`bar`](shapes_and_charts.md#bar-element-type-bar), [`gauge`](shapes_and_charts.md#gauge-element-type-gauge), [`graph`](shapes_and_charts.md#graph-element-type-graph) (flat attributes directly on the element), [`transform`](delegates.md#transform-delegate-type-transform), and [`light.brightness`](setup.md#direct-addressable-light-output-light) (nested under the attribute key) accept a bare `float` or binding fields:
 
 | Field | Accepted Value | Description |
 | :--- | :--- | :--- |
 | Static | Bare `float` or `value: <float>` | Constant finite number |
-| Sensor | `sensor: <sensor_id>` | Reads `sensor->state` (`NAN` when unavailable; `bar` and `gauge` mark themselves inactive) |
+| Sensor | `sensor: <sensor_id>` | Reads `sensor->state` (`NAN` when unavailable; `bar` marks itself inactive, while `gauge` draws track/ticks only and `graph` skips `NaN` samples) |
 | Lambda | `lambda: !lambda 'return ...;'` | C++ lambda returning `float` |
 | `curve` | List of `[in, out]` pairs | Piecewise-linear mapping sorted by `in`, clamping outside the outer knots |
 | `smoothing` | [`Smoothing`](#smoothing-modes-smoothing) | Temporal filter (supported on `bar`, `gauge`, `transform`, and `light.brightness`) |

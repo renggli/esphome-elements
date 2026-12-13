@@ -15,7 +15,7 @@ $$\text{anchor\_pos} = \text{bounds.origin} + \text{bounds.size} \times \text{an
 
 | Preview | Option | Accepted Syntax & Values | Description |
 | :---: | :--- | :--- | :--- |
-| <img src="images/anchor_align.webp" width="64" alt="anchor and align"> | `anchor` | Named shorthand or `{ fraction: { x, y }, offset: { x, y } }` | Point inside parent bounds (default `{ fraction: { x: 0.5, y: 0.5 }, offset: { x: 0, y: 0 } }`). Shorthands: `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER`, `CENTER_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT` |
+| <img src="images/anchor_align.webp" width="64" alt="anchor and align"> | `anchor` | `{ fraction: { x, y }, offset: { x, y } }` (or preset string on [`overlay`](layout_and_selection.md#overlay-container-type-overlay) children) | Point inside parent bounds (default `{ fraction: { x: 0.5, y: 0.5 }, offset: { x: 0, y: 0 } }` on standalone elements; `{0.0, 0.0}` on placed `overlay` children). String shorthands (`TOP_LEFT`..`BOTTOM_RIGHT`, `TOP`, `BOTTOM`, `LEFT`, `RIGHT`) apply to `overlay` children only |
 | — | `align` | Enum | Point on the child aligned onto `anchor` (default `CENTER`): `TOP`, `CENTER_VERTICAL`, `BASELINE`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER`, `CENTER_RIGHT`, `BASELINE_LEFT`, `BASELINE_CENTER`, `BASELINE_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT` |
 
 The five colored pips in the preview above are placed directly with `overlay`:
@@ -66,7 +66,7 @@ transition_duration: 600ms
 transition_easing: ease_in_out_cubic
 reverse_on_prev: true # plays iris_in when stepping backward with elements.prev
 elements:
-  - type: metaballs_animation
+  - type: meatballs_animation
   - type: wave_animation
 ```
 

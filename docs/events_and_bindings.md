@@ -106,7 +106,7 @@ curve:
 
 ## String Bindings (`TextBinding`)
 
-String inputs on [`text`](text_and_icons.md#text-element-type-text) (`text:`) and [`weather`](media_and_widgets.md#weather-element-type-weather) (`condition:`) accept either a bare string or a structured binding:
+String inputs on [`text`](text_and_icons.md#text-element-type-text) (`text:`) and [`weather`](media_and_widgets.md#weather-element-type-weather) (`condition:`, limited to static strings, `text_sensor`, `text_entity`, and 0-argument `lambda` — `sensor`, `number`, `time`, and `format` are rejected) accept either a bare string or a structured binding:
 
 | Source | Fields & Defaults | Behavior |
 | :--- | :--- | :--- |
@@ -115,7 +115,7 @@ String inputs on [`text`](text_and_icons.md#text-element-type-text) (`text:`) an
 | Text entity | `text_entity` (ID), `fallback` (`""`), `case` (`none`) | Reads `text::Text->state` when valid (`fallback` when unavailable/empty) |
 | Numeric sensor / number | `sensor` or `number` (ID), `format` (`"%.1f"`), `fallback` (`""`), `case` (`none`) | Formats numeric `state` with a single-float `printf` specifier (`%f`/`%e`/`%g`/`%a`, `fallback` when `NaN`); also drives `color_map:` on `text` |
 | Time | `time` (`RealTimeClock` ID), `format` (`"%H:%M"`), `fallback` (`""`), `case` (`none`) | Formats `clock->now()` with `strftime`, pre-expanding portable unpadded `%-d`/`%-m`/`%-H`/`%-I`/`%-M`/`%-S` specifiers (ESP-IDF newlib safe) |
-| Lambda | `lambda` (or bare `!lambda '...'`), `case` (`none`) | C++ lambda returning `std::string` (receives `TextElement& element` on `text`) |
+| Lambda | `lambda` (or bare `!lambda '...'`), `case` (`none`) | C++ lambda returning `std::string` (receives `TextElement& element` on `text`, or 0 arguments on `weather.condition`) |
 
 ```yaml
 - type: text

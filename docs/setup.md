@@ -25,7 +25,7 @@
 | `color_maps` | list | `[]` | Reusable severity/value-to-color LUTs ([see `color_maps:`](colors.md#color-maps-color_maps)) |
 
 > [!IMPORTANT]
-> Configure exactly one of `light:` or `display:` on `elements:`.
+> Configure **at most one** of `light:` or `display:` on `elements:`. Omitting both is also valid when driving rendering manually from C++ `draw()` calls.
 
 ---
 

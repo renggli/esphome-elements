@@ -15,7 +15,7 @@ Wherever an attribute expects a `Color`, pass any of:
 
 | Format | Example | Notes |
 | :--- | :--- | :--- |
-| Hex string | `"#00e5ff"` | 3-, 4-, 6-, or 8-digit hex color (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`) |
+| Hex string | `"#00e5ff"` | 3-, 4-, 6-, or 8-digit hex color (`#RGB`, `#RGBW`, `#RRGGBB`, `#RRGGBBWW`; the 4th channel sets ESPHome `Color`'s white `w` channel, not alpha) |
 | ESPHome `color:` ID | `my_accent_color` | Reference to a top-level `color:` block |
 | RGB map | `{ r: 0, g: 229, b: 255 }` | Integer component channels (`0..255`, optional `w: 0..255`) |
 | HSV map | `{ h: 190, s: 1.0, v: 1.0 }` | Hue (`0..360`), saturation (`0..1`), value (`0..1`) |

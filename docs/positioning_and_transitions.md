@@ -53,7 +53,7 @@ elements:
 
 ## Screen Transitions (`TransitionType`)
 
-Both outgoing (`A`) and incoming (`B`) elements stay live while transitioning across screens in [`priority` / `sequence` / `random`](layout_and_selection.md#selection-containers-type-priority-sequence-random) or on [`elements.enable` / `elements.disable`](setup.md#power-lifecycle-actions). Each preview cycles `1s` on `A` → `2s` transition to `B` → `1s` on `B` → `2s` reversed return to `A` (`none` cuts immediately at the same switch points over the same `6s` loop).
+Both outgoing (`A`) and incoming (`B`) elements stay live while transitioning across screens in [`priority` / `sequence` / `random`](layout_and_selection.md#selection-containers-type-priority-sequence-random) or on [`elements.enable` / `elements.disable`](setup.md#power-lifecycle-actions--conditions). Each preview cycles `1s` on `A` → `2s` transition to `B` → `1s` on `B` → `2s` reversed return to `A` (`none` cuts immediately at the same switch points over the same `6s` loop).
 
 ```yaml
 type: sequence

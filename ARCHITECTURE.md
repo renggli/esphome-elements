@@ -65,7 +65,7 @@ To avoid heap fragmentation during animations and transitions, `SurfacePool` mai
 Every draw honors stacked RAII guards:
 
 - **`ScopedTransform`** (`push_translate(Vec2)`): shifts the local drawing origin by fractional pixel offsets without allocating intermediate buffers (used for sub-pixel scrolling, slide transitions, and nested layout placement).
-- **`ScopedClip`** (`push_clip(Rect<float>)` / `push_clip(Rect<int>)`): intersects the active clip rectangle in world pixels and restores it automatically on scope exit. `push_clip(Rect<int>)` delegates directly to `push_clip(Rect<float>)` so `round_out()` rounding matches under fractional transforms.
+- **`ScopedClip`** (`push_clip(Rect<float>)` / `push_clip(Rect<int>)`): intersects the active clip rectangle in world pixels and restores it automatically on scope exit. `push_clip(Rect<int>)` delegates directly to `push_clip(Rect<float>)` so `visible_rect()` rounding matches under fractional transforms.
 - **`ScopedLayer`** (`push_layer(Rect<float>, alpha, BlendMode)`): borrows a tight-fitted `RGBA8888_PREMUL` `Surface` from `SurfacePool`, redirects drawing into the offscreen buffer, and composites back into the parent target on scope exit using `BlendMode::NORMAL`, `ADD`, `SCREEN`, `MULTIPLY`, `LIGHTEN`, or `DARKEN`. Nested transforms/clips outside the layer bounds skip allocation cleanly (`is_empty() == true`).
 
 ### Linear-Light Compositing (`LinearLut`)
@@ -144,7 +144,7 @@ At compile time, `element_registry.py` maps each element type name to its schema
 Two runtime loops drive `ElementComponent`:
 
 1. **Control loop (`ElementComponent::loop`)**: Runs on ESPHome's main loop, maintains `web_handler_->poll(now)`, reconciles prior visibility changes, runs `update_state(ctx)` across selectors and timers, and propagates new visibility (`on_show` / `on_hide`) before the next draw.
-2. **Render loop (`draw_locked_` / `flush_to_light_`)**: Triggered either by ESPHome's `DisplayPage` writer (`display_writer_t`, calling `Surface::flush_to(display)` once per frame) or by `ElementComponent`'s direct `light:` timer inside `loop()` (flushing linear-light `RGB888` pixels with `LinearLut`, `brightness`, `color_balance`, and dithering via `AddressableLight::set_raw()`).
+2. **Render loop (`draw_locked_` / `flush_to_light_locked_`)**: Triggered either by ESPHome's `DisplayPage` writer (`display_writer_t`, calling `Surface::flush_to(display)` once per frame) or by `ElementComponent`'s direct `light:` timer inside `loop()` (flushing linear-light `RGB888` pixels with `LinearLut`, `brightness`, `color_balance`, and dithering via `AddressableLight::set_raw()`).
 
 **Thread safety**: A recursive `ElementMutex` (`mutex.h`, accessible via `ElementComponent::lock()` and `Element::lock_component_()`) synchronizes the control loop, display refresh, runtime YAML setters across `Element` subclasses, and HTTP web preview handlers. `ElementComponent::enabled_` uses atomic acquire/release ordering so callers can short-circuit cleanly.
 

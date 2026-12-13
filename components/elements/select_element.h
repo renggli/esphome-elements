@@ -58,7 +58,7 @@ class SelectElement : public Element {
       std::optional<TransitionType> transition = std::nullopt) = 0;
 
   /// Register a callback for when the selection changes.
-  /// Receives (from_index, from_element, to_index, to_element).
+  /// Receives (element, from_index, to_index).
   /// Not fired during initial setup (when there is no previous selection).
   void add_on_change_callback(
       std::function<void(SelectElement*, int, int)>&& callback) {

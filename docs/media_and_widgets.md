@@ -105,7 +105,7 @@ night:
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `condition` | [`TextBinding`](events_and_bindings.md#string-bindings-textbinding) | `NONE` | Condition string (`-` or `_`, case-insensitive) or dynamic `TextBinding`; unknown/empty marks element inactive |
+| `condition` | [`TextBinding`](events_and_bindings.md#string-bindings-textbinding) (subset) | `NONE` | Static condition string (`-` or `_`, case-insensitive), `text_sensor`, `text_entity`, or 0-argument `!lambda` (`sensor`, `number`, `time`, and `format` are not supported); unknown/empty marks element inactive |
 | `night` | boolean / [`Condition`](events_and_bindings.md#conditions-when) / sun schedule | `false` | Static boolean, live condition (`binary_sensor`, `sensor` threshold, etc.), or `{time, next_rising, next_setting, offset, fallback}` sun schedule |
 | `speed` | float (`>= 0`) | `1.0` | Motion speed multiplier (`0.0` pauses animation) |
 
@@ -152,14 +152,14 @@ minute_hand:
 | `border_width` | float (`0.0..1.0`) | `0.04` | Outer bezel thickness as fraction of dial radius |
 | `center_color` | [`Color`](colors.md#color-formats) | top visible hand | Center pivot disc color |
 | `center_radius` | float (`0.0..1.0`) | `0.055` | Center pivot disc radius fraction |
-| `minute_markers` | `AnalogClockOptions` | hidden | Minute tick configuration |
-| `hour_markers` | `AnalogClockOptions` | visible | Hour tick configuration |
-| `quarter_markers` | `AnalogClockOptions` | visible | 12/3/6/9 o'clock tick configuration |
-| `second_hand` | `AnalogClockOptions` | visible | Second sweep hand (`pause: 1500ms` default) |
-| `minute_hand` | `AnalogClockOptions` | visible | Minute hand |
-| `hour_hand` | `AnalogClockOptions` | visible | Hour hand |
+| `minute_markers` | `ClockOptions` | hidden | Minute tick configuration |
+| `hour_markers` | `ClockOptions` | visible | Hour tick configuration |
+| `quarter_markers` | `ClockOptions` | visible | 12/3/6/9 o'clock tick configuration |
+| `second_hand` | `ClockOptions` | visible | Second sweep hand (`pause: 1500ms` default) |
+| `minute_hand` | `ClockOptions` | visible | Minute hand |
+| `hour_hand` | `ClockOptions` | visible | Hour hand |
 
-#### `AnalogClockOptions` Sub-Fields
+#### `ClockOptions` Sub-Fields
 
 | Attribute | Type | Default Range | Description |
 | :--- | :--- | :--- | :--- |

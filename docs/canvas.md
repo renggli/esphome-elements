@@ -43,7 +43,6 @@ draw: |-
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `draw` | lambda | Lissajous curve | Receives `element` (`CustomAnimationElement&`), `canvas` (`Canvas&`), `bounds` (`const Rect<float>&`), and `time` (`float`, `speed`-scaled seconds since show) |
-| `color_scheme` | [`ColorScheme`](colors.md#color-schemes-colorscheme) / [`Color`](colors.md#color-formats) | — | Optional palette accessed in `draw` via `element.get_color_scheme()` |
 | `speed` | float (`>= 0`) | `1.0` | Time multiplier passed to `time` |
 
 ---

@@ -83,7 +83,8 @@ class TextFont {
 };
 
 /// `TextFont` adapter over ESPHome's compiled bitmap `esphome::font::Font`
-/// (1/2/4/8 bpp) using linear-light compositing and sub-pixel X interpolation.
+/// (1/2/4/8 bpp) using linear-light compositing and 2D sub-pixel X+Y
+/// interpolation.
 class BitmapFont final : public TextFont {
  public:
   explicit BitmapFont(font::Font* font = nullptr);

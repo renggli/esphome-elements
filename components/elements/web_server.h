@@ -4,11 +4,14 @@
 
 #ifdef USE_WEBSERVER
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
+
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
+#include <atomic>
 #include <mutex>
 #include <vector>
+#endif
 
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "ram_buffer.h"
@@ -28,8 +31,6 @@ inline constexpr size_t FRAME_HEADER_SIZE = 10;
 /// into `out` with a 10-byte header, picking PackBits RLE (`0x02`) when
 /// smaller than raw RGB565 (`0x01`). Returns total encoded byte count.
 size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
-                           uint16_t height, std::vector<uint8_t>& out);
-size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
                            uint16_t height, RAMBuffer<uint8_t>& out);
 
 /// HTTP handler serving the `/preview` live canvas and `/stream` binary frame
@@ -45,7 +46,11 @@ class ElementComponentHandler : public AsyncWebHandler {
 
   explicit ElementComponentHandler(ElementComponent* component)
       : component_(component) {}
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   ~ElementComponentHandler() override;
+#else
+  ~ElementComponentHandler() override = default;
+#endif
 
   bool canHandle(AsyncWebServerRequest* request) const override;
   void handleRequest(AsyncWebServerRequest* request) override;
@@ -69,14 +74,14 @@ class ElementComponentHandler : public AsyncWebHandler {
   void push_black_frame(int width, int height, uint32_t now);
 
  protected:
-  struct StreamSession;
-
   void handle_preview_request_(AsyncWebServerRequest* request);
   void handle_stream_request_(AsyncWebServerRequest* request);
-  void adopt_pending_sessions_();
-  void send_to_ready_sessions_(uint32_t now, bool force);
 
 #if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
+  struct StreamSession;
+
+  void adopt_pending_sessions_();
+  void send_to_ready_sessions_(uint32_t now, bool force);
   static int nonblocking_send_(httpd_handle_t hd, int sockfd, const char* buf,
                                size_t buf_len, int flags);
   static void send_work_(void* arg);
@@ -98,11 +103,13 @@ class ElementComponentHandler : public AsyncWebHandler {
   uint32_t frame_seq_{0};
   RAMBuffer<uint8_t> encoded_buf_;
 
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   std::vector<StreamSession*> sessions_;
   std::vector<StreamSession*> pending_sessions_;
   mutable std::mutex pending_mutex_;
   std::atomic<bool> has_pending_sessions_{false};
   std::atomic<size_t> active_socket_count_{0};
+#endif
 };
 
 /// Registers the ElementComponent web handler when global_web_server_base is

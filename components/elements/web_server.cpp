@@ -7,7 +7,6 @@
 #include <cstring>
 #include <limits>
 #include <string>
-#include <vector>
 
 #ifdef USE_ESP32
 #include <netinet/tcp.h>
@@ -17,7 +16,6 @@
 #endif
 
 #include "element.h"
-#include "esphome/components/display/display.h"
 
 namespace esphome::elements {
 
@@ -358,21 +356,6 @@ size_t encode_frame_rgb565_into(const uint16_t* pixels, uint16_t width,
 }  // namespace
 
 size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
-                           uint16_t height, std::vector<uint8_t>& out) {
-  const size_t total = static_cast<size_t>(width) * static_cast<size_t>(height);
-  if (total > (std::numeric_limits<size_t>::max() - FRAME_HEADER_SIZE) / 2) {
-    out.clear();
-    return 0;
-  }
-  const size_t raw_size = total * 2;
-  out.resize(FRAME_HEADER_SIZE + raw_size);
-  const size_t used =
-      encode_frame_rgb565_into(pixels, width, height, out.data(), raw_size);
-  out.resize(used);
-  return used;
-}
-
-size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
                            uint16_t height, RAMBuffer<uint8_t>& out) {
   const size_t total = static_cast<size_t>(width) * static_cast<size_t>(height);
   if (total > (std::numeric_limits<size_t>::max() - FRAME_HEADER_SIZE) / 2) {
@@ -387,8 +370,8 @@ size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
   return used;
 }
 
-struct ElementComponentHandler::StreamSession {
 #if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
+struct ElementComponentHandler::StreamSession {
   ElementComponentHandler* owner{nullptr};
   httpd_handle_t hd{nullptr};
   std::atomic<int> fd{0};
@@ -444,11 +427,9 @@ struct ElementComponentHandler::StreamSession {
     }
     session->release();
   }
-#endif
 };
 
 ElementComponentHandler::~ElementComponentHandler() {
-#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   std::vector<StreamSession*> active;
   active.swap(sessions_);
   std::vector<StreamSession*> pending;
@@ -463,18 +444,8 @@ ElementComponentHandler::~ElementComponentHandler() {
   for (StreamSession* session : pending) {
     session->detach_and_release();
   }
-#else
-  for (StreamSession* session : sessions_) {
-    delete session;
-  }
-  sessions_.clear();
-  std::lock_guard<std::mutex> lock(pending_mutex_);
-  for (StreamSession* session : pending_sessions_) {
-    delete session;
-  }
-  pending_sessions_.clear();
-#endif
 }
+#endif
 
 ElementComponentHandler* register_web_server_handler(
     ElementComponent* component) {
@@ -524,8 +495,12 @@ void ElementComponentHandler::handle_preview_request_(
 }
 
 bool ElementComponentHandler::has_clients() const {
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   return !sessions_.empty() ||
          has_pending_sessions_.load(std::memory_order_acquire);
+#else
+  return false;
+#endif
 }
 
 bool ElementComponentHandler::wants_frame(uint32_t now) const {
@@ -570,12 +545,18 @@ void ElementComponentHandler::publish_frame(const uint16_t* pixels, int width,
     last_height_ = height;
     ++frame_seq_;
   }
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   send_to_ready_sessions_(now, false);
+#else
+  (void)now;
+#endif
 }
 
 void ElementComponentHandler::push_black_frame(int width, int height,
                                                uint32_t now) {
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   adopt_pending_sessions_();
+#endif
   if (width <= 0 || height <= 0) return;
   const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
   if (encode_frame_rgb565(nullptr, static_cast<uint16_t>(width),
@@ -592,11 +573,15 @@ void ElementComponentHandler::push_black_frame(int width, int height,
   last_width_ = width;
   last_height_ = height;
   ++frame_seq_;
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   send_to_ready_sessions_(now, true);
+#else
+  (void)now;
+#endif
 }
 
-void ElementComponentHandler::adopt_pending_sessions_() {
 #if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
+void ElementComponentHandler::adopt_pending_sessions_() {
   if (!has_pending_sessions_.load(std::memory_order_acquire)) return;
   std::vector<StreamSession*> incoming;
   {
@@ -611,12 +596,10 @@ void ElementComponentHandler::adopt_pending_sessions_() {
     }
     sessions_.push_back(session);
   }
-#endif
 }
 
 void ElementComponentHandler::send_to_ready_sessions_(uint32_t now,
                                                       bool force) {
-#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
   if (encoded_buf_.empty()) return;
   for (StreamSession* session : sessions_) {
     if (session->close_requested.load(std::memory_order_acquire) ||
@@ -637,8 +620,8 @@ void ElementComponentHandler::send_to_ready_sessions_(uint32_t now,
       session->last_send_ms = now;
     }
   }
-#endif
 }
+#endif
 
 void ElementComponentHandler::poll(uint32_t now) {
 #if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)

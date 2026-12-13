@@ -13,25 +13,28 @@ namespace esphome::elements::test {
 
 namespace {
 
-std::vector<uint16_t> decode_frame_packet(const std::vector<uint8_t>& pkt,
-                                          uint16_t& width_out,
+std::vector<uint16_t> decode_frame_packet(const uint8_t* pkt_data,
+                                          size_t pkt_size, uint16_t& width_out,
                                           uint16_t& height_out,
                                           uint8_t& format_out) {
-  if (pkt.size() < FRAME_HEADER_SIZE || pkt[0] != FRAME_MAGIC) return {};
-  format_out = pkt[1];
-  width_out = static_cast<uint16_t>(pkt[2] | (pkt[3] << 8));
-  height_out = static_cast<uint16_t>(pkt[4] | (pkt[5] << 8));
-  const uint32_t plen = static_cast<uint32_t>(pkt[6]) |
-                        (static_cast<uint32_t>(pkt[7]) << 8) |
-                        (static_cast<uint32_t>(pkt[8]) << 16) |
-                        (static_cast<uint32_t>(pkt[9]) << 24);
-  if (pkt.size() != FRAME_HEADER_SIZE + plen) return {};
+  if (pkt_data == nullptr || pkt_size < FRAME_HEADER_SIZE ||
+      pkt_data[0] != FRAME_MAGIC) {
+    return {};
+  }
+  format_out = pkt_data[1];
+  width_out = static_cast<uint16_t>(pkt_data[2] | (pkt_data[3] << 8));
+  height_out = static_cast<uint16_t>(pkt_data[4] | (pkt_data[5] << 8));
+  const uint32_t plen = static_cast<uint32_t>(pkt_data[6]) |
+                        (static_cast<uint32_t>(pkt_data[7]) << 8) |
+                        (static_cast<uint32_t>(pkt_data[8]) << 16) |
+                        (static_cast<uint32_t>(pkt_data[9]) << 24);
+  if (pkt_size != FRAME_HEADER_SIZE + plen) return {};
 
   const size_t total = static_cast<size_t>(width_out) * height_out;
   std::vector<uint16_t> out;
   out.reserve(total);
 
-  const uint8_t* data = pkt.data() + FRAME_HEADER_SIZE;
+  const uint8_t* data = pkt_data + FRAME_HEADER_SIZE;
   if (format_out == FRAME_FORMAT_RGB565_RAW) {
     if (plen != total * 2) return {};
     for (size_t i = 0; i < total; ++i) {
@@ -67,11 +70,27 @@ std::vector<uint16_t> decode_frame_packet(const std::vector<uint8_t>& pkt,
   return {};
 }
 
+std::vector<uint16_t> decode_frame_packet(const std::vector<uint8_t>& pkt,
+                                          uint16_t& width_out,
+                                          uint16_t& height_out,
+                                          uint8_t& format_out) {
+  return decode_frame_packet(pkt.data(), pkt.size(), width_out, height_out,
+                             format_out);
+}
+
+std::vector<uint16_t> decode_frame_packet(const RAMBuffer<uint8_t>& pkt,
+                                          uint16_t& width_out,
+                                          uint16_t& height_out,
+                                          uint8_t& format_out) {
+  return decode_frame_packet(pkt.data(), pkt.size(), width_out, height_out,
+                             format_out);
+}
+
 }  // namespace
 
 TEST(WebServer, EncodeFrameRgb565AndRleRoundTrip) {
   // 1. All-black 32x32 frame compresses heavily with RLE
-  std::vector<uint8_t> out;
+  RAMBuffer<uint8_t> out;
   const size_t black_bytes = encode_frame_rgb565(nullptr, 32, 32, out);
   EXPECT_EQ(black_bytes, out.size());
   EXPECT_LT(black_bytes, size_t(64));
@@ -208,6 +227,17 @@ TEST(WebServer, HandlerRoutesStreamFrameAndPreviewHtml) {
     EXPECT_EQ(p, uint16_t(0));
   }
 
+  // Re-enabling without connected stream clients still serves live pixels
+  // (disable must not poison the cached frame on non-ESP32 targets).
+  comp.set_enabled(true);
+  AsyncWebServerRequest reenabled_stream(HTTP_GET, "/stream");
+  handler->handleRequest(&reenabled_stream);
+  EXPECT_EQ(reenabled_stream.response_code(), 200);
+  pixels = decode_frame_packet(reenabled_stream.response_bytes(), w, h, fmt);
+  ASSERT_TRUE(pixels.size() == 12);
+  EXPECT_EQ(pixels[0], color_to_rgb565(Color(248, 0, 0)));
+  EXPECT_EQ(pixels[3 + 2 * 4], color_to_rgb565(Color(0, 252, 0)));
+
   // /preview serves self-contained HTML referencing <canvas and /stream
   handler->handleRequest(&ok_preview);
   EXPECT_EQ(ok_preview.response_code(), 200);
@@ -226,7 +256,7 @@ TEST(WebServer, EncodeFrameLarge320x480RoundTrip) {
   for (size_t i = 0; i < pixels.size(); ++i) {
     pixels[i] = static_cast<uint16_t>((i * 2654435761u) >> 16);
   }
-  std::vector<uint8_t> out;
+  RAMBuffer<uint8_t> out;
   const size_t encoded = encode_frame_rgb565(pixels.data(), kW, kH, out);
   EXPECT_EQ(encoded, out.size());
   EXPECT_EQ(out.size(), FRAME_HEADER_SIZE + pixels.size() * 2);

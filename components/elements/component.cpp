@@ -281,7 +281,8 @@ void ElementComponent::finish_disable_locked_(uint32_t now) {
 #ifdef USE_WEBSERVER
   const int w = get_width();
   const int h = get_height();
-  if (web_handler_ != nullptr && w > 0 && h > 0) {
+  if (web_handler_ != nullptr && web_handler_->has_clients() && w > 0 &&
+      h > 0) {
     web_handler_->push_black_frame(w, h, now);
   }
   capture_buf_.reset();

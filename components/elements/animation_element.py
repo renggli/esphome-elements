@@ -241,9 +241,3 @@ element_registry.register_element(
     CUSTOM_ANIMATION_ELEMENT_SCHEMA,
     custom_animation_to_code,
 )
-
-element_registry.register_element(
-    "custom_animation",
-    CUSTOM_ANIMATION_ELEMENT_SCHEMA,
-    custom_animation_to_code,
-)

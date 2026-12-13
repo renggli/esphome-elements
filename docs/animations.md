@@ -5,7 +5,7 @@
 
 > **Element Reference** — All elements below accept universal attributes (`id`, [`when`](events_and_bindings.md#conditions-when), `on_show`, `on_hide`, `on_complete`), stay continuously active unless gated by `when:`, and never emit `on_complete`.
 
-26 procedural shader, SDF, simulation, and 3D animations (`solid_animation` includes 37 polyhedral and geometric meshes). For programmable lambda drawing, see [`custom` / `custom_animation`](canvas.md#custom-element-type-custom-custom_animation).
+26 procedural shader, SDF, simulation, and 3D animations (`solid_animation` includes 37 polyhedral and geometric meshes). For programmable lambda drawing, see [`custom`](canvas.md#custom-element-type-custom).
 
 ---
 

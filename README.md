@@ -121,7 +121,7 @@ flowchart TD
 | [Procedural Animations](docs/animations.md) | All 26 live `*_animation` backgrounds/effects and 37 spinning `solid_animation` 3D shapes |
 | [Layouts & Screen Selection](docs/layout_and_selection.md) | `flex`, `horizontal`, `vertical`, `overlay`, `priority`, `sequence`, `random`, and next/prev actions |
 | [Delegates](docs/delegates.md) | `timeout`, `repeat`, `padding`, `effect`, `transform` |
-| [Custom Elements & Canvas Drawing](docs/canvas.md) | `custom`, `custom_animation`, and writing custom C++ drawing lambdas |
+| [Custom Elements & Canvas Drawing](docs/canvas.md) | `custom` element and writing custom C++ drawing lambdas |
 
 ### Element Index (A–Z)
 
@@ -130,7 +130,7 @@ flowchart TD
 | [`bar`](docs/shapes_and_charts.md#bar-element-type-bar) | Shape / Chart | Continuous progress bar or segmented level meter |
 | [`blackhole_animation`](docs/animations.md#3d-raymarching--polyhedra-blackhole_animation-solid_animation) | Animation (3D) | Swirling glowing accretion disc |
 | [`clock`](docs/media_and_widgets.md#clock-element-type-clock) | Widget | Configurable analog clock with sweeping second hand and top-of-minute pause |
-| [`custom`](docs/canvas.md#custom-element-type-custom-custom_animation) / [`custom_animation`](docs/canvas.md#custom-element-type-custom-custom_animation) | Custom | Custom C++ drawing lambda |
+| [`custom`](docs/canvas.md#custom-element-type-custom) | Custom | Custom C++ drawing lambda |
 | [`effect`](docs/delegates.md#effect-delegate-type-effect) | Delegate | Smooth pulsing, blinking, fade-in, or fade-out effects |
 | [`flex`](docs/layout_and_selection.md#flex-containers-type-flex-horizontal-vertical) / [`horizontal`](docs/layout_and_selection.md#flex-containers-type-flex-horizontal-vertical) / [`vertical`](docs/layout_and_selection.md#flex-containers-type-flex-horizontal-vertical) | Layout | Flexible rows and columns with gaps and proportional sizing |
 | [`gauge`](docs/shapes_and_charts.md#gauge-element-type-gauge) | Shape / Chart | Circular arc dial with optional needle, ticks, and smoothing |

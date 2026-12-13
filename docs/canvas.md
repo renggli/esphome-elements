@@ -3,21 +3,21 @@
 
 # Custom Elements & Canvas Drawing
 
-> **Element Reference** — `custom` and `custom_animation` accept universal attributes (`id`, [`when`](events_and_bindings.md#conditions-when), `on_show`, `on_hide`, `on_complete`), remain active whenever `when:` holds, and never emit `on_complete` automatically.
+> **Element Reference** — `custom` accepts universal attributes (`id`, [`when`](events_and_bindings.md#conditions-when), `on_show`, `on_hide`, `on_complete`), remains active whenever `when:` holds, and never emits `on_complete` automatically.
 
-Write custom widgets, sensor graphics, or procedural overlays using `type: custom` or `type: custom_animation`, backed by the linear-light `Canvas` API and analytic SDF helpers (`sdf.h`).
+Write custom widgets, sensor graphics, or procedural overlays using `type: custom`, backed by the linear-light `Canvas` API and analytic SDF helpers (`sdf.h`).
 
 ---
 
-## Custom Element (`type: custom`, `custom_animation`)
+## Custom Element (`type: custom`)
 
-Both types execute the same C++ `draw:` lambda inside element `bounds`; omitting `draw:` renders the built-in multicolor Lissajous curve.
+Executes a C++ `draw:` lambda inside element `bounds`; omitting `draw:` renders the built-in multicolor Lissajous curve.
 
 ### Gallery
 
 | Preview | Variant | YAML Options |
 | :---: | :--- | :--- |
-| <img src="images/custom_default.webp" width="64" alt="custom default"> | **Default (no `draw:`)** | `type: custom_animation` (omits `draw:`) |
+| <img src="images/custom_default.webp" width="64" alt="custom default"> | **Default (no `draw:`)** | `type: custom` (omits `draw:`) |
 | <img src="images/custom_sunny.webp" width="64" alt="custom sunny"> | **`sunny` branch** | `draw:` calls `canvas.fill_circle(center, 8.0f, Color(0xffff00))` |
 | <img src="images/custom_cloudy.webp" width="64" alt="custom cloudy"> | **`else` / `cloudy` branch** | `draw:` calls `canvas.fill_rect({center.x - 8, center.y - 8, 16, 16}, Color(0x0000ff))` |
 

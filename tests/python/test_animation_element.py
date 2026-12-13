@@ -113,9 +113,11 @@ class AnimationElementTests(unittest.TestCase):
         self.assertEqual(solid_cpp2.count("solid_shape_cube_face_edges"), 3)  # 1 decl + 2 calls
 
         test_helpers.reset_core()
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA({"type": "custom_animation", "id": "cust_old"})
         custom_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
             {
-                "type": "custom_animation",
+                "type": "custom",
                 "id": "cust1",
                 "draw": Lambda("canvas.clear();"),
                 "when": Lambda("return false;"),

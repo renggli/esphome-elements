@@ -682,7 +682,7 @@ def load_configs() -> (
             mode = str(entry.get("mode", "hidden")).upper()
             if shape_name not in shape_configs:
                 shape_configs[shape_name] = (mode, _sample_lut(entry["color_scheme"]))
-        elif anim_type == "custom_animation":
+        elif anim_type == "custom":
             continue
         elif anim_type.endswith("_animation"):
             short_name = anim_type.removesuffix("_animation")

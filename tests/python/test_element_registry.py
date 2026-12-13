@@ -14,7 +14,7 @@ class ElementRegistryTests(unittest.TestCase):
     def test_all_expected_elements_registered(self):
         expected = {
             "bar", "blackhole_animation", "caustics_animation", "clock",
-            "clockwork_animation", "custom", "custom_animation",
+            "clockwork_animation", "custom",
             "effect",
             "fire_animation", "flex", "frizzle_animation", "gauge", "graph",
             "horizontal", "icon",

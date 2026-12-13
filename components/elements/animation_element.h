@@ -144,7 +144,7 @@ class AnimationElement : public Element {
 class CustomAnimationElement : public AnimationElement {
  public:
   using AnimationElement::AnimationElement;
-  const char* get_type_name() const override { return "custom_animation"; }
+  const char* get_type_name() const override { return "custom"; }
 
   using DrawFunction = std::function<void(CustomAnimationElement&, Canvas&,
                                           const Rect<float>&, float)>;

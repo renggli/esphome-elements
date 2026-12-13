@@ -695,131 +695,131 @@ elements:
                       - type: horizontal
                         elements:
                           - type: icon
-                            flex_basis: 8
+                            flex_basis: 9
                             icon: icon_airplane
                             size: 8
                             color: amber_300
-                          - type: text
-                            text:
-                              text_sensor: flight_current_flight_number
+                          - type: sequence
                             flex: 1
-                            font: font_roboto_condensed_sdf
-                            font_size: 8.5
-                            weight: 0.04
-                            color: amber_300
-                            scroll_mode: LEFT_TO_RIGHT
-                            scroll_edge_fade: 2.0
-                            scroll_overflow_only: true
-                  - type: horizontal
+                            transition: slide_up
+                            transition_duration: 350ms
+                            reset_on_hide: true
+                            elements:
+                              - type: timeout
+                                duration: 5s
+                                element:
+                                  type: text
+                                  text:
+                                    text_sensor: flight_current_flight_number
+                                  font: font_roboto_condensed_sdf
+                                  font_size: 9
+                                  weight: 0.06
+                                  color: amber_300
+                                  scroll_mode: LEFT_TO_RIGHT
+                                  scroll_style: MARQUEE
+                                  scroll_edge_fade: 2.0
+                                  scroll_overflow_only: true
+                              - type: timeout
+                                duration: 5s
+                                element:
+                                  type: text
+                                  text:
+                                    text_sensor: flight_current_aircraft_code
+                                  font: font_roboto_condensed_sdf
+                                  font_size: 9
+                                  weight: 0.06
+                                  color: blue_gray_200
+                                  scroll_mode: LEFT_TO_RIGHT
+                                  scroll_style: MARQUEE
+                                  scroll_edge_fade: 2.0
+                                  scroll_overflow_only: true
+                  - type: padding
                     flex: 1
-                    active_mode: any
-                    elements:
-                      - type: text
-                        text:
-                          text_sensor: flight_current_origin
-                        flex: 1
-                        font: font_roboto_condensed_sdf
-                        font_size: 7
-                        color: white
-                      - type: text
-                        flex_basis: 4
-                        font: stroke
-                        font_size: 6
-                        color: amber_400
-                        text: ">"
-                        when:
-                          any:
-                            - text_sensor: flight_current_origin
-                              non_empty: true
-                            - text_sensor: flight_current_destination
-                              non_empty: true
-                      - type: text
-                        text:
-                          text_sensor: flight_current_destination
-                        flex: 1
-                        font: font_roboto_condensed_sdf
-                        font_size: 7
-                        color: white
-                  - type: overlay
-                    flex_basis: 8
-                    active_mode: all
-                    elements:
-                      - type: rectangle
-                        fill: "#0f1722"
-                      - type: text
-                        text:
-                          text_sensor: flight_current_aircraft_code
-                        font: stroke
-                        font_size: 6.5
-                        color: blue_gray_200
+                    all: 1
+                    element:
+                      type: vertical
+                      active_mode: any
+                      gap: 1
+                      elements:
+                        - type: text
+                          text:
+                            text_sensor: flight_current_origin
+                          flex: 1
+                          font: font_roboto_condensed_sdf
+                          font_size: 9.5
+                          color: white
+                          scroll_mode: LEFT_TO_RIGHT
+                          scroll_style: MARQUEE
+                          scroll_speed: 14
+                          scroll_edge_fade: 2.0
+                          scroll_overflow_only: true
+                        - type: text
+                          text:
+                            text_sensor: flight_current_destination
+                          flex: 1
+                          font: font_roboto_condensed_sdf
+                          font_size: 9.5
+                          color: light_blue_200
+                          scroll_mode: LEFT_TO_RIGHT
+                          scroll_style: MARQUEE
+                          scroll_speed: 14
+                          scroll_edge_fade: 2.0
+                          scroll_overflow_only: true
             # Temperature
             - type: timeout
               id: temperature_element
               duration: 10s
               element:
-                type: overlay
+                type: vertical
                 elements:
-                  - type: graph
-                    sensor: outside_temperature
-                    style: area
-                    sample_interval: 10min
-                    min_span: 4.0
-                    line_width: 1.0
-                    show_current_dot: false
-                    color: "#0b3b52"
-                  - type: vertical
+                  - type: horizontal
+                    flex: 1
                     elements:
-                      - type: horizontal
-                        flex_basis: 15
-                        elements:
-                          - type: icon
-                            flex_basis: 8
-                            icon: icon_tree
-                            size: 8
-                            color: green_a400
-                          - type: text
-                            text:
-                              sensor: outside_temperature
-                              format: "%.1f°"
-                            color:
-                              color_map: temp_color_map
-                            flex: 1
-                            font: font_roboto_condensed_sdf
-                            font_size: 10.5
-                            align: CENTER_RIGHT
-                            anchor:
-                              offset: { x: -1, y: 0 }
-                              fraction: { x: 1.0, y: 0.5 }
-                            scroll_mode: LEFT_TO_RIGHT
-                            scroll_edge_fade: 2.0
-                            scroll_overflow_only: true
-                      - type: rectangle
-                        flex_basis: 1
-                        fill: "#222222"
-                      - type: horizontal
+                      - type: icon
+                        flex_basis: 8
+                        icon: icon_tree
+                        size: 8
+                        color: green_a400
+                      - type: text
+                        text:
+                          sensor: outside_temperature
+                          format: "%.1f°"
+                        color:
+                          color_map: temp_color_map
                         flex: 1
-                        elements:
-                          - type: icon
-                            flex_basis: 8
-                            icon: icon_house
-                            size: 8
-                            color: light_blue_300
-                          - type: text
-                            text:
-                              sensor: inside_temperature
-                              format: "%.1f°"
-                            color:
-                              color_map: temp_color_map
-                            flex: 1
-                            font: font_roboto_condensed_sdf
-                            font_size: 10.5
-                            align: CENTER_RIGHT
-                            anchor:
-                              offset: { x: -1, y: 0 }
-                              fraction: { x: 1.0, y: 0.5 }
-                            scroll_mode: LEFT_TO_RIGHT
-                            scroll_edge_fade: 2.0
-                            scroll_overflow_only: true
+                        font: font_roboto_condensed_sdf
+                        font_size: 10.5
+                        align: CENTER_RIGHT
+                        anchor:
+                          offset: { x: -1, y: 0 }
+                          fraction: { x: 1.0, y: 0.5 }
+                        scroll_mode: LEFT_TO_RIGHT
+                        scroll_edge_fade: 2.0
+                        scroll_overflow_only: true
+                  - type: horizontal
+                    flex: 1
+                    elements:
+                      - type: icon
+                        flex_basis: 8
+                        icon: icon_house
+                        size: 8
+                        color: light_blue_300
+                      - type: text
+                        text:
+                          sensor: inside_temperature
+                          format: "%.1f°"
+                        color:
+                          color_map: temp_color_map
+                        flex: 1
+                        font: font_roboto_condensed_sdf
+                        font_size: 10.5
+                        align: CENTER_RIGHT
+                        anchor:
+                          offset: { x: -1, y: 0 }
+                          fraction: { x: 1.0, y: 0.5 }
+                        scroll_mode: LEFT_TO_RIGHT
+                        scroll_edge_fade: 2.0
+                        scroll_overflow_only: true
             # Air Quality
             - type: timeout
               duration: 10s
@@ -930,10 +930,6 @@ elements:
                   const float offset = 3.0f;
                   const elements::Vec2 center = bounds.center();
                   const float radius = std::min(bounds.w, bounds.h) * 0.5f - offset;
-                  const float ring_r = radius + 1.0f;
-                  canvas.stroke_circle(center, ring_r, 1.0f, Color(24, 24, 24));
-                  canvas.fill_rect({center.x - 0.5f, center.y - ring_r - 1.0f, 1.0f, 2.0f},
-                                   Color(96, 96, 96));
                   bool has_sun = valid(id(sun_azimuth)) && valid(id(sun_elevation)) && id(sun_elevation).state > 0.0f;
                   bool has_moon = valid(id(moon_azimuth)) && valid(id(moon_elevation)) && id(moon_elevation).state > 0.0f;
                   bool has_wind = valid(id(wind_direction)) && valid(id(wind_speed));

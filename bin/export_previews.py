@@ -1976,7 +1976,7 @@ void render_clock_previews() {{
     c.set_border_color(Color(79, 195, 247));
     c.set_border_width(0.06f);
     c.set_minute_markers(make_clock_opt(0.88f, 0.96f, 0.025f, 0.025f, 0.0f, Color(30, 58, 95), true));
-    c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 1500));
+    c.set_second_hand(make_clock_opt(-0.30f, 0.85f, 0.032f, 0.028f, 0.0f, Color(229, 25, 25), true, true, 0));
     render_clock_seconds_anim("clock_ex_neon", c, rtc, true, false);
   }}
   {{

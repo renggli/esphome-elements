@@ -126,6 +126,37 @@ TEST(AnimationElement, TimingAndDefaultColorScheme) {
   lissajous.set_condition([](Element&) { return false; });
   EXPECT_FALSE(lissajous.is_active());
   verify_animation_bounds(_ctx, lissajous, true);
+
+  // Default color_scheme renders a smooth multi-step black-to-white gradient.
+  struct InspectableWave : public WaveAnimationElement {
+    using WaveAnimationElement::WaveAnimationElement;
+    Color sample(float p) const { return get_color_(p); }
+  };
+  InspectableWave wave(nullptr, nullptr);
+  EXPECT_EQ(wave.sample(0.0f), Color(0, 0, 0));
+  EXPECT_EQ(wave.sample(1.0f), Color(255, 255, 255));
+  const Color mid = wave.sample(0.5f);
+  EXPECT_EQ(mid.r, mid.g);
+  EXPECT_EQ(mid.g, mid.b);
+  EXPECT_GT(mid.r, 100);
+  EXPECT_LT(mid.r, 160);
+
+  TestCanvas wave_canvas(32, 32);
+  wave.draw(wave_canvas, Rect<float>{0, 0, 32, 32}, 1.0f, make_ctx(1000));
+  bool seen[256] = {};
+  int mid_shades = 0;
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      const Color c = wave_canvas.get_pixel(x, y);
+      EXPECT_EQ(c.r, c.g);
+      EXPECT_EQ(c.g, c.b);
+      if (c.r > 0 && c.r < 255 && !seen[c.r]) {
+        seen[c.r] = true;
+        ++mid_shades;
+      }
+    }
+  }
+  EXPECT_GT(mid_shades, 8);
 }
 
 TEST(AnimationElement, AllProceduralAnimationsRenderInsideBounds) {

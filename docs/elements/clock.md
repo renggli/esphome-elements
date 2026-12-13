@@ -180,7 +180,7 @@ hour_hand:
 <img src="../images/clock_ex_neon.webp" width="64" alt="neon clock">
 
 ```yaml
-# Deep navy dial with cyan bezel and subtle minute ticks, keeping default tapered white hands and sweeping second hand.
+# Deep navy dial with cyan bezel, subtle minute ticks, tapered white hands, and a plain sweeping red second needle.
 type: clock
 time: current_time
 background_color: "#0d1b2a"
@@ -189,6 +189,10 @@ border_width: 0.06
 minute_markers:
   visible: true
   color: "#1e3a5f"
+second_hand:
+  end: 0.85
+  tip_radius: 0.0
+  pause: 0ms
 ```
 
 ### Minimal Amber Clock

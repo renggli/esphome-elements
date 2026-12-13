@@ -106,22 +106,19 @@ TEST(Color, ColorFRgb565AndLinearLut) {
   const uint8_t half_lin = lut.blend_u8(0, 255, 128);
   EXPECT_GT(half_lin, 175u);
   EXPECT_LT(half_lin, 195u);
-
-  const LinearLut lut28 = LinearLut::build(2.8f);
-  EXPECT_GT(lut28.blend_u8(0, 255, 128), half_lin);
 }
 
 TEST(Color, PaintAndPreparedPaintGradients) {
   Paint implicit_paint = Color(10, 20, 30);
   EXPECT_TRUE(implicit_paint.is_solid());
-  EXPECT_TRUE(implicit_paint.is_opaque_normal());
   EXPECT_FALSE(implicit_paint.is_invisible());
-  EXPECT_EQ(implicit_paint.sample(0.0f, 0.0f), Color(10, 20, 30));
+  PreparedPaint pp_solid = PreparedPaint::prepare(implicit_paint);
+  EXPECT_TRUE(pp_solid.is_opaque_normal);
+  EXPECT_EQ(pp_solid.sample_surface(0.0f, 0.0f), Color(10, 20, 30));
 
-  const Paint faded =
-      implicit_paint.with_alpha(0.0f).with_blend(BlendMode::ADD);
+  const Paint faded = Paint::solid(Color(10, 20, 30), 0.0f, BlendMode::ADD);
   EXPECT_TRUE(faded.is_invisible());
-  EXPECT_FALSE(faded.is_opaque_normal());
+  EXPECT_FALSE(PreparedPaint::prepare(faded).is_opaque_normal);
 
   static const Color colors[] = {
       {255, 0, 0, 0},
@@ -131,28 +128,34 @@ TEST(Color, PaintAndPreparedPaintGradients) {
   ColorScheme scheme(colors, 3);
   const Rect<float> box{10.0f, 20.0f, 5.0f, 5.0f};
 
-  const Paint horiz =
-      Paint::gradient(&scheme, GradientDirection::HORIZONTAL, box);
-  EXPECT_FALSE(horiz.is_solid());
-  EXPECT_EQ(horiz.sample(10.5f, 22.5f), colors[0]);
-  EXPECT_EQ(horiz.sample(12.5f, 22.5f), colors[1]);
-  EXPECT_EQ(horiz.sample(14.5f, 22.5f), colors[2]);
+  const PreparedPaint horiz = PreparedPaint::prepare(
+      Paint::gradient(&scheme, GradientDirection::HORIZONTAL, box));
+  EXPECT_FALSE(horiz.is_solid);
+  EXPECT_EQ(horiz.sample_surface(10.5f, 22.5f), colors[0]);
+  EXPECT_EQ(horiz.sample_surface(12.5f, 22.5f), colors[1]);
+  EXPECT_EQ(horiz.sample_surface(14.5f, 22.5f), colors[2]);
 
-  const Paint vert = Paint::gradient(&scheme, GradientDirection::VERTICAL, box);
-  EXPECT_EQ(vert.sample(12.5f, 20.5f), colors[0]);
-  EXPECT_EQ(vert.sample(12.5f, 24.5f), colors[2]);
+  const PreparedPaint vert = PreparedPaint::prepare(
+      Paint::gradient(&scheme, GradientDirection::VERTICAL, box));
+  EXPECT_EQ(vert.sample_surface(12.5f, 20.5f), colors[0]);
+  EXPECT_EQ(vert.sample_surface(12.5f, 24.5f), colors[2]);
 
-  const Paint diag = Paint::gradient(&scheme, GradientDirection::DIAGONAL, box);
-  EXPECT_EQ(diag.sample(10.5f, 20.5f), colors[0]);
-  EXPECT_EQ(diag.sample(14.5f, 24.5f), colors[2]);
+  const PreparedPaint diag = PreparedPaint::prepare(
+      Paint::gradient(&scheme, GradientDirection::DIAGONAL, box));
+  EXPECT_EQ(diag.sample_surface(10.5f, 20.5f), colors[0]);
+  EXPECT_EQ(diag.sample_surface(14.5f, 24.5f), colors[2]);
 
-  const Paint rad = Paint::gradient(&scheme, GradientDirection::RADIAL, box);
-  EXPECT_EQ(rad.sample(12.5f, 22.5f), colors[0]);
-  EXPECT_EQ(rad.sample(14.5f, 24.5f), colors[2]);
+  const PreparedPaint rad = PreparedPaint::prepare(
+      Paint::gradient(&scheme, GradientDirection::RADIAL, box));
+  EXPECT_EQ(rad.sample_surface(12.5f, 22.5f), colors[0]);
+  EXPECT_EQ(rad.sample_surface(14.5f, 24.5f), colors[2]);
 
-  const Paint conic = Paint::gradient(&scheme, GradientDirection::CONIC, box);
-  EXPECT_EQ(conic.sample(12.5f, 20.5f), colors[0]);  // 12 o'clock -> 0.0
-  EXPECT_EQ(conic.sample(14.5f, 22.5f), colors[1]);  // 3 o'clock -> 0.25..0.5
+  const PreparedPaint conic = PreparedPaint::prepare(
+      Paint::gradient(&scheme, GradientDirection::CONIC, box));
+  EXPECT_EQ(conic.sample_surface(12.5f, 20.5f),
+            colors[0]);  // 12 o'clock -> 0.0
+  EXPECT_EQ(conic.sample_surface(14.5f, 22.5f),
+            colors[1]);  // 3 o'clock -> 0.25..0.5
 }
 
 TEST(Color, LinearLutDarkPrecisionAndIdentity) {
@@ -167,19 +170,6 @@ TEST(Color, LinearLutDarkPrecisionAndIdentity) {
   const uint8_t mid_dark = lut.blend_u8(4, 12, 128);
   EXPECT_GT(mid_dark, 4u);
   EXPECT_LT(mid_dark, 12u);
-
-  const LinearLut built = LinearLut::build(2.2f);
-  EXPECT_EQ(built.blend_u8(8, 8, 128), 8u);
-  EXPECT_EQ(built.blend_u8(0, 8, 255), 8u);
-
-  // Non-finite gamma, Paint alpha, and mix_color factor must not produce NaN or
-  // UB.
-  const LinearLut inf_lut = LinearLut::build(INFINITY);
-  EXPECT_EQ(inf_lut.blend_u8(0, 255, 128),
-            LinearLut::build(2.2f).blend_u8(0, 255, 128));
-  const LinearLut nan_lut = LinearLut::build(NAN);
-  EXPECT_EQ(nan_lut.blend_u8(0, 255, 128),
-            LinearLut::build(2.2f).blend_u8(0, 255, 128));
 
   const PreparedPaint nan_pp =
       PreparedPaint::prepare(Paint::solid(Color::WHITE, NAN));

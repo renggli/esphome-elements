@@ -16,19 +16,25 @@ TEST(Geometry, PointEquality) {
   EXPECT_FALSE(a == c);
 }
 
-TEST(Geometry, AnchorGetWithOriginOffsetsAndFractions) {
+TEST(Geometry, AnchorGetFloatWithOriginOffsetsAndFractions) {
   Rect<int> bounds{10, 20, 100, 50};
 
   Anchor center;
-  EXPECT_EQ(center.get(bounds), (Point<int>{.x = 60, .y = 45}));
+  const Point<float> c = center.get_float(bounds);
+  EXPECT_NEAR(c.x, 60.0f, 1e-5f);
+  EXPECT_NEAR(c.y, 45.0f, 1e-5f);
 
   Anchor top_left{.offset = {.x = 2, .y = -3},
                   .fraction = {.x = 0.0f, .y = 0.0f}};
-  EXPECT_EQ(top_left.get(bounds), (Point<int>{.x = 12, .y = 17}));
+  const Point<float> tl = top_left.get_float(bounds);
+  EXPECT_NEAR(tl.x, 12.0f, 1e-5f);
+  EXPECT_NEAR(tl.y, 17.0f, 1e-5f);
 
   Anchor bottom_right{.offset = {.x = -1, .y = 4},
                       .fraction = {.x = 1.0f, .y = 1.0f}};
-  EXPECT_EQ(bottom_right.get(bounds), (Point<int>{.x = 109, .y = 74}));
+  const Point<float> br = bottom_right.get_float(bounds);
+  EXPECT_NEAR(br.x, 109.0f, 1e-5f);
+  EXPECT_NEAR(br.y, 74.0f, 1e-5f);
 }
 
 TEST(Geometry, InsetsDefaults) {
@@ -39,7 +45,7 @@ TEST(Geometry, InsetsDefaults) {
   EXPECT_EQ(insets.left, 0);
 }
 
-TEST(Geometry, RectOperationsAndRoundOut) {
+TEST(Geometry, RectOperations) {
   Rect<int> a{.x = 2, .y = 3, .w = 10, .h = 8};
   Rect<int> b{.x = 6, .y = 5, .w = 10, .h = 10};
   EXPECT_EQ(a.x2(), 12);
@@ -54,8 +60,6 @@ TEST(Geometry, RectOperationsAndRoundOut) {
   EXPECT_TRUE(a.intersect(disjoint).empty());
 
   Rect<float> f{.x = 1.2f, .y = 2.8f, .w = 3.5f, .h = 2.4f};
-  // x in [1.2, 4.7) -> [1, 5), y in [2.8, 5.2) -> [2, 6)
-  EXPECT_EQ(f.round_out(), (Rect<int>{.x = 1, .y = 2, .w = 4, .h = 4}));
   EXPECT_NEAR(f.center().x, 2.95f, 1e-5f);
   EXPECT_NEAR(f.center().y, 4.0f, 1e-5f);
 
@@ -64,7 +68,9 @@ TEST(Geometry, RectOperationsAndRoundOut) {
   const Point<float> pf = anchor.get_float(f);
   EXPECT_NEAR(pf.x, 3.95f, 1e-5f);
   EXPECT_NEAR(pf.y, 3.0f, 1e-5f);
-  EXPECT_EQ(anchor.get(a), (Point<int>{.x = 8, .y = 6}));
+  const Point<float> pa = anchor.get_float(a);
+  EXPECT_NEAR(pa.x, 8.0f, 1e-5f);
+  EXPECT_NEAR(pa.y, 6.0f, 1e-5f);
 }
 
 TEST(Geometry, AlignFlags) {

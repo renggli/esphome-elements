@@ -192,9 +192,8 @@ struct LinearLut {
   uint8_t to_srgb_low[256];    ///< Exact sRGB map for dark linear `[0..255]`.
   uint8_t to_srgb_high[1024];  ///< sRGB map for linear `lin >> 6` (`>= 256`).
 
-  /// Default sRGB (gamma 2.2) LUT in Flash; custom gamma builds on demand.
+  /// Default sRGB (gamma 2.2) LUT in Flash.
   static const LinearLut& srgb_2_2();
-  static LinearLut build(float gamma);
 
   /// Linear-light blend of `src` over `dst` with coverage `alpha` in
   /// `[0..255]`.
@@ -254,26 +253,8 @@ struct Paint {
     return p;
   }
 
-  /// Fluent immutable modifiers.
-  Paint with_alpha(float a) const {
-    Paint copy = *this;
-    copy.alpha = a;
-    return copy;
-  }
-  Paint with_blend(BlendMode mode) const {
-    Paint copy = *this;
-    copy.blend_mode = mode;
-    return copy;
-  }
-
   bool is_invisible() const { return !(alpha > 0.0f); }
   bool is_solid() const { return scheme == nullptr || scheme->is_solid(); }
-  bool is_opaque_normal() const {
-    return alpha >= 1.0f && blend_mode == BlendMode::NORMAL;
-  }
-
-  /// Samples the paint's RGB color at continuous canvas coordinate `(x, y)`.
-  Color sample(float x, float y) const;
 };
 
 /// Precomputed gradient/alpha parameters hoisted outside pixel loops.

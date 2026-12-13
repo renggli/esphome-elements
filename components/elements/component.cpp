@@ -499,12 +499,6 @@ void ElementComponent::draw(display::Display& display, bool read_only) {
   draw_locked_(display, make_frame_context_(read_only));
 }
 
-void ElementComponent::draw(display::Display& display,
-                            const FrameContext& ctx) {
-  auto guard = lock();
-  draw_locked_(display, ctx);
-}
-
 void ElementComponent::draw(Surface& target, bool read_only) {
   auto guard = lock();
   if (power_state_ == PowerState::DISABLED || !target.valid() ||
@@ -514,17 +508,6 @@ void ElementComponent::draw(Surface& target, bool read_only) {
   SurfacePool local_pool;
   SurfacePool& active_pool = read_only ? local_pool : pool_;
   draw_to_surface_locked_(target, active_pool, make_frame_context_(read_only));
-}
-
-void ElementComponent::draw(Surface& target, const FrameContext& ctx) {
-  auto guard = lock();
-  if (power_state_ == PowerState::DISABLED || !target.valid() ||
-      root_ == nullptr) {
-    return;
-  }
-  SurfacePool local_pool;
-  SurfacePool& active_pool = ctx.read_only ? local_pool : pool_;
-  draw_to_surface_locked_(target, active_pool, ctx);
 }
 
 void ElementComponent::draw_to_surface_locked_(Surface& target,

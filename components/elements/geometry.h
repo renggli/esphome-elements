@@ -113,32 +113,6 @@ struct Rect {
     return {.x = nx, .y = ny, .w = nx2 - nx, .h = ny2 - ny};
   }
 
-  /// Returns the smallest integer pixel rectangle covering this rectangle.
-  Rect<int> round_out() const {
-    if (empty()) return {};
-    if constexpr (std::is_floating_point_v<T>) {
-      constexpr float kMinCoord = -8388608.0f;
-      constexpr float kMaxCoord = 8388608.0f;
-      const int ix0 = static_cast<int>(
-          std::clamp(std::floor(static_cast<float>(x)), kMinCoord, kMaxCoord));
-      const int iy0 = static_cast<int>(
-          std::clamp(std::floor(static_cast<float>(y)), kMinCoord, kMaxCoord));
-      const int ix1 = static_cast<int>(std::clamp(
-          std::ceil(static_cast<float>(x2())), kMinCoord, kMaxCoord));
-      const int iy1 = static_cast<int>(std::clamp(
-          std::ceil(static_cast<float>(y2())), kMinCoord, kMaxCoord));
-      if (ix1 <= ix0 || iy1 <= iy0) return {};
-      return {.x = ix0, .y = iy0, .w = ix1 - ix0, .h = iy1 - iy0};
-    } else {
-      const int ix0 = static_cast<int>(x);
-      const int iy0 = static_cast<int>(y);
-      const int ix1 = static_cast<int>(x2());
-      const int iy1 = static_cast<int>(y2());
-      if (ix1 <= ix0 || iy1 <= iy0) return {};
-      return {.x = ix0, .y = iy0, .w = ix1 - ix0, .h = iy1 - iy0};
-    }
-  }
-
   bool operator==(const Rect& other) const = default;
 };
 
@@ -200,16 +174,6 @@ struct Anchor {
              fraction.x * static_cast<float>(bounds.w),
         .y = static_cast<float>(bounds.y) + static_cast<float>(offset.y) +
              fraction.y * static_cast<float>(bounds.h),
-    };
-  }
-
-  template <typename T>
-  Point<int> get(const Rect<T>& bounds) const {
-    return {
-        .x = static_cast<int>(bounds.x) + offset.x +
-             static_cast<int>(fraction.x * static_cast<float>(bounds.w)),
-        .y = static_cast<int>(bounds.y) + offset.y +
-             static_cast<int>(fraction.y * static_cast<float>(bounds.h)),
     };
   }
 };

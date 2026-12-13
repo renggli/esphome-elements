@@ -96,7 +96,6 @@ class TransitionRunner {
 
   void start(int from_index, bool reversed,
              std::optional<TransitionType> type_override = std::nullopt);
-  void start(TransitionType type) { start(-1, false, type); }
   void cancel();
   void update(uint32_t now);
 

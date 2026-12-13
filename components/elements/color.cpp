@@ -151,38 +151,6 @@ constexpr LinearLut kSrgb22Lut = {
 
 const LinearLut& LinearLut::srgb_2_2() { return kSrgb22Lut; }
 
-LinearLut LinearLut::build(float gamma) {
-  LinearLut lut{};
-  const float safe_g =
-      std::isfinite(gamma) ? std::clamp(gamma, 0.1f, 10.0f) : 2.2f;
-  const float inv_g = 1.0f / safe_g;
-  for (int i = 0; i < 256; ++i) {
-    const float x = static_cast<float>(i) / 255.0f;
-    lut.to_linear[i] =
-        static_cast<uint16_t>(std::lround(std::pow(x, safe_g) * 65535.0f));
-    const float lin_low = static_cast<float>(i) / 65535.0f;
-    const int val_low =
-        static_cast<int>(std::lround(std::pow(lin_low, inv_g) * 255.0f));
-    lut.to_srgb_low[i] = static_cast<uint8_t>(std::clamp(val_low, 0, 255));
-  }
-  lut.to_linear[0] = 0;
-  lut.to_linear[255] = 65535;
-  lut.to_srgb_low[0] = 0;
-
-  for (int i = 0; i < 1024; ++i) {
-    const float lin = static_cast<float>(i * 64 + 32) / 65535.0f;
-    const int val =
-        static_cast<int>(std::lround(std::pow(lin, inv_g) * 255.0f));
-    lut.to_srgb_high[i] = static_cast<uint8_t>(std::clamp(val, 0, 255));
-  }
-  lut.to_srgb_high[1023] = 255;
-  return lut;
-}
-
-Color Paint::sample(float x, float y) const {
-  return PreparedPaint::prepare(*this).sample_surface(x, y);
-}
-
 PreparedPaint PreparedPaint::prepare(const Paint& paint, float origin_x,
                                      float origin_y) {
   PreparedPaint pp{};

@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <thread>
 
@@ -17,6 +19,35 @@
 #include "web_server.h"
 
 namespace esphome::elements::test {
+
+namespace {
+
+LinearLut make_test_linear_lut(float gamma) {
+  LinearLut lut{};
+  const float inv_g = 1.0f / gamma;
+  for (int i = 0; i < 256; ++i) {
+    const float x = static_cast<float>(i) / 255.0f;
+    lut.to_linear[i] =
+        static_cast<uint16_t>(std::lround(std::pow(x, gamma) * 65535.0f));
+    const float lin_low = static_cast<float>(i) / 65535.0f;
+    const int val_low =
+        static_cast<int>(std::lround(std::pow(lin_low, inv_g) * 255.0f));
+    lut.to_srgb_low[i] = static_cast<uint8_t>(std::clamp(val_low, 0, 255));
+  }
+  lut.to_linear[0] = 0;
+  lut.to_linear[255] = 65535;
+  lut.to_srgb_low[0] = 0;
+  for (int i = 0; i < 1024; ++i) {
+    const float lin = static_cast<float>(i * 64 + 32) / 65535.0f;
+    const int val =
+        static_cast<int>(std::lround(std::pow(lin, inv_g) * 255.0f));
+    lut.to_srgb_high[i] = static_cast<uint8_t>(std::clamp(val, 0, 255));
+  }
+  lut.to_srgb_high[1023] = 255;
+  return lut;
+}
+
+}  // namespace
 
 TEST(ElementComponent, SetupLoopDrawWithoutWebServer) {
   ElementComponent comp;
@@ -458,8 +489,7 @@ TEST(ComponentTests, EnableDisableTransitionsAndLifecycle) {
 
   // read_only snapshot mid-transition must not complete or mutate PowerState.
   esphome::test::g_mock_millis = 5400;
-  comp.draw(disp,
-            FrameContext{.frame_time = 5400, .dt = 0.0f, .read_only = true});
+  comp.draw(disp, true);
   EXPECT_EQ(comp.power_state(), PowerState::ENABLING);
 
   // Live draw/loop at >= duration finishes ENABLING -> ENABLED cleanly.
@@ -629,7 +659,7 @@ TEST(ComponentTests, DitherModesSpatialAndTemporalAntiFlicker) {
   comp.setup();
 
   // 1. Perceptual gamma-2.8 brightness matches ESPHome's (0.5)^2.8 (~37/255).
-  const LinearLut lut28 = LinearLut::build(2.8f);
+  const LinearLut lut28 = make_test_linear_lut(2.8f);
   fill.set_fill_color(Color::WHITE);
   comp.set_linear_lut(&lut28);
   comp.set_dither_mode(DitherMode::NONE);
@@ -790,7 +820,7 @@ TEST(ComponentTests, ReentrantDisableDuringDrawAndTransitionSafe) {
 
   comp.set_root(&root1);
   comp.setup();
-  comp.draw(disp, make_ctx(100, 0.0f));
+  comp.draw(disp, false);
   EXPECT_FALSE(comp.is_enabled());
   EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
 
@@ -812,7 +842,8 @@ TEST(ComponentTests, ReentrantDisableDuringDrawAndTransitionSafe) {
   comp2.set_enabled(false, TransitionType::NONE);
   comp2.setup();
   comp2.set_enabled(true, TransitionType::FADE);
-  comp2.draw(disp2, make_ctx(150, 0.05f));
+  esphome::test::g_mock_millis = 150;
+  comp2.draw(disp2, false);
   EXPECT_EQ(draw_calls, 1);
   EXPECT_FALSE(comp2.is_enabled());
   EXPECT_EQ(disp2.get_pixel(0, 0), Color::BLACK);

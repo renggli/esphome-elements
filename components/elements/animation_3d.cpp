@@ -188,31 +188,18 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     }
 
     // Mark edges belonging to this front-facing face
-    if (edges_ != nullptr && num_edges_ > 0) {
+    if (edges_ != nullptr && num_edges_ > 0 && face_edges_ != nullptr &&
+        num_face_edges_ == num_faces_) {
       auto mark_edge = [&](size_t e) {
         edge_front[e] = 1;
         if (mode_ == SolidMode::SOLID) {
           edge_intensity[e] = std::max(edge_intensity[e], face_intensity);
         }
       };
-      if (face_edges_ != nullptr && num_face_edges_ == num_faces_) {
-        const FaceEdges& fe = face_edges_[i];
-        if (fe.a < num_edges_) mark_edge(fe.a);
-        if (fe.b < num_edges_) mark_edge(fe.b);
-        if (fe.c < num_edges_) mark_edge(fe.c);
-      } else {
-        for (size_t e = 0; e < num_edges_; ++e) {
-          const Edge& edge = edges_[e];
-          if ((face.a == edge.a && face.b == edge.b) ||
-              (face.a == edge.b && face.b == edge.a) ||
-              (face.b == edge.a && face.c == edge.b) ||
-              (face.b == edge.b && face.c == edge.a) ||
-              (face.c == edge.a && face.a == edge.b) ||
-              (face.c == edge.b && face.a == edge.a)) {
-            mark_edge(e);
-          }
-        }
-      }
+      const FaceEdges& fe = face_edges_[i];
+      if (fe.a < num_edges_) mark_edge(fe.a);
+      if (fe.b < num_edges_) mark_edge(fe.b);
+      if (fe.c < num_edges_) mark_edge(fe.c);
     }
   }
 

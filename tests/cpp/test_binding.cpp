@@ -25,7 +25,7 @@ TEST(Binding, CurveAndFloatBinding) {
   fb.set_curve(kCurve, 3);
   EXPECT_NEAR(fb.eval_raw(), 0.1f, 1e-4f);
   sensor_val = 50.0f;
-  EXPECT_NEAR(fb.eval(0.05f, false), 0.3f, 1e-4f);
+  EXPECT_NEAR(fb.eval(0.05f, 50u, false), 0.3f, 1e-4f);
 
   EXPECT_EQ(format_sensor_value("%.1f°", 21.36f), "21.4°");
   EXPECT_EQ(format_sensor_value("%.1f°", NAN), "");

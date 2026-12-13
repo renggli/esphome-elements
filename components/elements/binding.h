@@ -200,10 +200,6 @@ class FloatBinding {
     return smoother_.update(eval_raw_at(now_ms), dt, read_only);
   }
 
-  float eval(float dt, bool read_only) {
-    return eval(dt, has_wave_ ? millis() : 0u, read_only);
-  }
-
   float current_smoothed_at(uint32_t now_ms) const {
     return smoother_.is_initialized() ? smoother_.current()
                                       : eval_raw_at(now_ms);

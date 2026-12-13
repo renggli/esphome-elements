@@ -71,7 +71,7 @@ TEST(TransitionTests, EnableAndDisableEndpointsZeroBufferModes) {
        {TransitionType::SLIDE_LEFT, TransitionType::WIPE_RIGHT,
         TransitionType::SPLIT_HORIZONTAL_OUT}) {
     TransitionRunner runner(mode, 200, TransitionEasing::LINEAR, true);
-    runner.start(mode);
+    runner.start(-1, false, mode);
     ASSERT_TRUE(runner.is_active());
 
     // Enable: nullptr -> panel (midpoint shows both incoming panel and black).
@@ -122,7 +122,7 @@ TEST(TransitionTests, EnableAndDisableEndpointsSingleAndDualBufferModes) {
   {
     TransitionRunner runner(TransitionType::FADE_BLACK, 400,
                             TransitionEasing::LINEAR, true);
-    runner.start(TransitionType::FADE_BLACK);
+    runner.start(-1, false, TransitionType::FADE_BLACK);
     TestCanvas tc_out(16, 16);
     runner.draw(
         &panel, nullptr, tc_out.canvas, bounds,
@@ -139,7 +139,7 @@ TEST(TransitionTests, EnableAndDisableEndpointsSingleAndDualBufferModes) {
 
     // PIXELATE & FLIP_HORIZONTAL safely draw black half without dereferencing
     // nullptr.
-    runner.start(TransitionType::PIXELATE);
+    runner.start(-1, false, TransitionType::PIXELATE);
     TestCanvas tc_pix(16, 16);
     runner.draw(
         &panel, nullptr, tc_pix.canvas, bounds,
@@ -151,7 +151,7 @@ TEST(TransitionTests, EnableAndDisableEndpointsSingleAndDualBufferModes) {
   {
     TransitionRunner runner(TransitionType::FADE, 200, TransitionEasing::LINEAR,
                             true);
-    runner.start(TransitionType::FADE);
+    runner.start(-1, false, TransitionType::FADE);
     TestCanvas tc_fade(16, 16);
     runner.draw(
         nullptr, &panel, tc_fade.canvas, bounds,
@@ -160,7 +160,7 @@ TEST(TransitionTests, EnableAndDisableEndpointsSingleAndDualBufferModes) {
     EXPECT_LT(tc_fade.get_pixel(8, 8).r, 200);
 
     // IRIS_OUT enabling: center is lit while corners remain dark at midpoint.
-    runner.start(TransitionType::IRIS_OUT);
+    runner.start(-1, false, TransitionType::IRIS_OUT);
     TestCanvas tc_iris_out(16, 16);
     runner.draw(
         nullptr, &panel, tc_iris_out.canvas, bounds,
@@ -169,7 +169,7 @@ TEST(TransitionTests, EnableAndDisableEndpointsSingleAndDualBufferModes) {
     EXPECT_EQ(tc_iris_out.get_pixel(0, 0).r, 0);
 
     // IRIS_IN disabling: center remains lit while corners have gone dark.
-    runner.start(TransitionType::IRIS_IN);
+    runner.start(-1, false, TransitionType::IRIS_IN);
     TestCanvas tc_iris_in(16, 16);
     runner.draw(
         &panel, nullptr, tc_iris_in.canvas, bounds,
@@ -178,7 +178,7 @@ TEST(TransitionTests, EnableAndDisableEndpointsSingleAndDualBufferModes) {
     EXPECT_EQ(tc_iris_in.get_pixel(0, 0).r, 0);
 
     // DISSOLVE enabling mixes lit and black pixels across Bayer cells.
-    runner.start(TransitionType::DISSOLVE);
+    runner.start(-1, false, TransitionType::DISSOLVE);
     TestCanvas tc_dis(16, 16);
     runner.draw(
         nullptr, &panel, tc_dis.canvas, bounds,
@@ -203,7 +203,7 @@ TEST(TransitionTests, EnableAndDisableEndpointsSingleAndDualBufferModes) {
   {
     TransitionRunner runner(TransitionType::IRIS_OUT, 200,
                             TransitionEasing::LINEAR, false);
-    runner.start(TransitionType::IRIS_OUT);
+    runner.start(-1, false, TransitionType::IRIS_OUT);
     Surface rgb565_surface;
     ASSERT_TRUE(rgb565_surface.resize(16, 16, Surface::Format::RGB565));
     rgb565_surface.clear({0, 0, 0, 255});

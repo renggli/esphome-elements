@@ -39,6 +39,11 @@ const Vec3 kCubeNormals[12] = {
     {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f},
     {0.0f, 1.0f, 0.0f},  {0.0f, 0.0f, 1.0f},  {0.0f, 0.0f, 1.0f},
 };
+const FaceEdges kCubeFaceEdges[12] = {
+    {0, 9, NO_EDGE},  {NO_EDGE, 4, 8},  {1, 10, NO_EDGE}, {NO_EDGE, 5, 9},
+    {8, 7, NO_EDGE},  {NO_EDGE, 11, 3}, {1, 0, NO_EDGE},  {NO_EDGE, 3, 2},
+    {11, 6, NO_EDGE}, {NO_EDGE, 10, 2}, {6, 7, NO_EDGE},  {NO_EDGE, 4, 5},
+};
 
 const Vec3 kOctVerts[6] = {
     {1.0f, 0.0f, 0.0f},  {-1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
@@ -228,6 +233,7 @@ TEST(SolidAnimationElement, WireHiddenSolidAndDegenerateBounds) {
     solid.set_points(kCubeVerts, 8);
     solid.set_edges(kCubeEdges, 12);
     solid.set_faces(kCubeFaces, kCubeNormals, 12);
+    solid.set_face_edges(kCubeFaceEdges, 12);
     solid.set_mode(mode);
 
     TestCanvas canvas(32, 32);
@@ -420,21 +426,8 @@ TEST(AnimationElement, HoistedAnimationsLargeCountsAndWideBounds) {
 }
 
 TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
-  static const FaceEdges kCubeFaceEdges[12] = {
-      {0, 9, NO_EDGE},  {NO_EDGE, 4, 8},  {1, 10, NO_EDGE}, {NO_EDGE, 5, 9},
-      {8, 7, NO_EDGE},  {NO_EDGE, 11, 3}, {1, 0, NO_EDGE},  {NO_EDGE, 3, 2},
-      {11, 6, NO_EDGE}, {NO_EDGE, 10, 2}, {6, 7, NO_EDGE},  {NO_EDGE, 4, 5},
-  };
-
   const Rect<float> bounds{0, 0, 24, 24};
   for (SolidMode mode : {SolidMode::SOLID, SolidMode::HIDDEN}) {
-    SolidAnimationElement fallback_solid(nullptr, nullptr);
-    fallback_solid.set_color_scheme(&kScheme);
-    fallback_solid.set_points(kCubeVerts, 8);
-    fallback_solid.set_edges(kCubeEdges, 12);
-    fallback_solid.set_faces(kCubeFaces, kCubeNormals, 12);
-    fallback_solid.set_mode(mode);
-
     SolidAnimationElement indexed_solid(nullptr, nullptr);
     indexed_solid.set_color_scheme(&kScheme);
     indexed_solid.set_points(kCubeVerts, 8);
@@ -443,19 +436,9 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
     indexed_solid.set_face_edges(kCubeFaceEdges, 12);
     indexed_solid.set_mode(mode);
 
-    TestCanvas d_fallback(24, 24);
     TestCanvas d_indexed(24, 24);
-    fallback_solid.draw(d_fallback, bounds, 0.35f, make_ctx());
     indexed_solid.draw(d_indexed, bounds, 0.35f, make_ctx());
     EXPECT_GT(d_indexed.pixel_count_in(bounds), 0);
-
-    int mismatch = 0;
-    for (int y = 0; y < 24; y++) {
-      for (int x = 0; x < 24; x++) {
-        if (d_fallback.get_pixel(x, y) != d_indexed.get_pixel(x, y)) mismatch++;
-      }
-    }
-    EXPECT_EQ(mismatch, 0);
 
     // Releasing scratch buffers on hide still renders identically after
     // re-show.
@@ -473,6 +456,17 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
     }
     EXPECT_EQ(reshow_diff, 0);
   }
+
+  // Missing face_edges_ draws faces cleanly without crashing.
+  SolidAnimationElement no_face_edges(nullptr, nullptr);
+  no_face_edges.set_color_scheme(&kScheme);
+  no_face_edges.set_points(kCubeVerts, 8);
+  no_face_edges.set_edges(kCubeEdges, 12);
+  no_face_edges.set_faces(kCubeFaces, kCubeNormals, 12);
+  no_face_edges.set_mode(SolidMode::SOLID);
+  TestCanvas d_no_fe(24, 24);
+  no_face_edges.draw(d_no_fe, bounds, 0.35f, make_ctx());
+  EXPECT_GT(d_no_fe.pixel_count_in(bounds), 0);
 
   // Stateful animations release buffers on hide and reinitialize cleanly on
   // show.
@@ -639,11 +633,16 @@ TEST(SolidAnimationElement, HiddenEdgeSortingSolidSilhouetteAndBackHemisphere) {
       {0.0f, 0.0f, 1.0f},
       {0.0f, 0.0f, 1.0f},
   };
+  static constexpr FaceEdges kCrossFaceEdges[2] = {
+      {0, NO_EDGE, NO_EDGE},
+      {1, NO_EDGE, NO_EDGE},
+  };
   SolidAnimationElement hidden_cross(nullptr, nullptr);
   hidden_cross.set_color_scheme(&red_ramp);
   hidden_cross.set_points(kCrossVerts, 6);
   hidden_cross.set_edges(kCrossEdges, 2);
   hidden_cross.set_faces(kCrossFaces, kCrossNormals, 2);
+  hidden_cross.set_face_edges(kCrossFaceEdges, 2);
   hidden_cross.set_mode(SolidMode::HIDDEN);
 
   TestCanvas cross_canvas(31, 31);
@@ -662,12 +661,14 @@ TEST(SolidAnimationElement, HiddenEdgeSortingSolidSilhouetteAndBackHemisphere) {
   static constexpr Edge kGrazingEdges[3] = {{0, 1}, {1, 2}, {2, 0}};
   static constexpr Face kGrazingFaces[1] = {{0, 1, 2}};
   static constexpr Vec3 kGrazingNormals[1] = {{0.707f, 0.707f, 0.01f}};
+  static constexpr FaceEdges kGrazingFaceEdges[1] = {{0, 1, 2}};
 
   SolidAnimationElement grazing_solid(nullptr, nullptr);
   grazing_solid.set_color_scheme(&red_ramp);
   grazing_solid.set_points(kGrazingVerts, 3);
   grazing_solid.set_edges(kGrazingEdges, 3);
   grazing_solid.set_faces(kGrazingFaces, kGrazingNormals, 1);
+  grazing_solid.set_face_edges(kGrazingFaceEdges, 1);
   grazing_solid.set_mode(SolidMode::SOLID);
 
   canvas.clear();
@@ -999,12 +1000,17 @@ TEST(SolidAnimationElement, HiddenSdfEdgeOccludedByNearerTriangle) {
       {0.0f, 0.0f, 1.0f},
       {0.0f, 0.0f, 1.0f},
   };
+  static constexpr FaceEdges kFaceEdges[2] = {
+      {NO_EDGE, NO_EDGE, NO_EDGE},
+      {0, NO_EDGE, NO_EDGE},
+  };
 
   SolidAnimationElement solid(nullptr, nullptr);
   solid.set_color_scheme(&scheme);
   solid.set_points(kVerts, 6);
   solid.set_edges(kEdges, 1);
   solid.set_faces(kFaces, kNormals, 2);
+  solid.set_face_edges(kFaceEdges, 2);
   solid.set_mode(SolidMode::HIDDEN);
 
   TestCanvas c(31, 31);

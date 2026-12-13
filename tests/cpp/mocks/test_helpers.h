@@ -99,7 +99,7 @@ class TestCanvas {
   }
 
   int pixel_count_in(const Rect<float>& rect) const {
-    return pixel_count_in(rect.round_out());
+    return pixel_count_in(round_out_rect_(rect));
   }
 
   bool has_pixels_outside(const Rect<int>& rect) const {
@@ -114,7 +114,7 @@ class TestCanvas {
   }
 
   bool has_pixels_outside(const Rect<float>& rect) const {
-    return has_pixels_outside(rect.round_out());
+    return has_pixels_outside(round_out_rect_(rect));
   }
 
   Surface surface;
@@ -122,6 +122,15 @@ class TestCanvas {
   Canvas canvas;
 
  private:
+  static Rect<int> round_out_rect_(const Rect<float>& rect) {
+    if (rect.empty()) return {};
+    const int ix0 = static_cast<int>(std::floor(rect.x));
+    const int iy0 = static_cast<int>(std::floor(rect.y));
+    const int ix1 = static_cast<int>(std::ceil(rect.x2()));
+    const int iy1 = static_cast<int>(std::ceil(rect.y2()));
+    if (ix1 <= ix0 || iy1 <= iy0) return {};
+    return {.x = ix0, .y = iy0, .w = ix1 - ix0, .h = iy1 - iy0};
+  }
   static Surface& init_surface_(Surface& s, int w, int h, Surface::Format f) {
     s.resize(w, h, f);
     s.clear();

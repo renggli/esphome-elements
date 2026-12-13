@@ -174,14 +174,9 @@ class ElementComponent : public Component,
 
   /// Draws the element onto the provided display.
   void draw(display::Display& display, bool read_only = false);
-  /// Draws the element onto the provided display using an explicit frame
-  /// context.
-  void draw(display::Display& display, const FrameContext& ctx);
 
   /// Draws the element directly into an offscreen Surface.
   void draw(Surface& target, bool read_only = false);
-  /// Draws the element into an offscreen Surface using an explicit context.
-  void draw(Surface& target, const FrameContext& ctx);
 
  protected:
   ElementLockGuard lock_guard_() const { return lock(); }

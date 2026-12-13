@@ -80,6 +80,13 @@ void EffectElement::update_state(const FrameContext& ctx) {
     start_time_ = ctx.frame_time;
     has_start_time_ = true;
   }
+  if (effect_ == EffectType::PULSE || effect_ == EffectType::BLINK) {
+    const uint32_t p = period_ms_ > 0 ? period_ms_ : 1u;
+    const uint32_t dt = elapsed_ms(ctx.frame_time, start_time_);
+    if (dt >= p) {
+      start_time_ += (dt / p) * p;
+    }
+  }
   if ((effect_ == EffectType::FADE_IN || effect_ == EffectType::FADE_OUT) &&
       !completed_) {
     if (duration_ms_ == 0 ||
@@ -108,6 +115,11 @@ float EffectElement::compute_alpha_(uint32_t now) const {
     }
     case EffectType::FADE_IN:
     case EffectType::FADE_OUT: {
+      if (completed_) {
+        return std::clamp(
+            effect_ == EffectType::FADE_IN ? max_alpha_ : min_alpha_, 0.0f,
+            1.0f);
+      }
       const float raw_t = duration_ms_ > 0
                               ? std::clamp(static_cast<float>(dt) /
                                                static_cast<float>(duration_ms_),

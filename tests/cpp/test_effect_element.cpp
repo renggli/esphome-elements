@@ -151,4 +151,46 @@ TEST(TransformElement, TranslationFastPathScaleRotationAndNaNSafety) {
   EXPECT_EQ(r_nan.get_pixel(7, 4), Color(0, 255, 0));
 }
 
+TEST(EffectElement, BlinkAndFadeSurviveHalfRangeRollover) {
+  RectangleElement rect(nullptr, nullptr);
+  rect.set_fill_color(Color::WHITE);
+  rect.set_border_width(0.0f);
+
+  // 1. BLINK keeps alternating past 2^31 ms.
+  EffectElement blink(nullptr, nullptr);
+  blink.set_element(&rect);
+  blink.set_effect(EffectType::BLINK);
+  blink.set_period(1000);
+  blink.set_duty_cycle(0.5f);
+  esphome::test::g_mock_millis = 0;
+  blink.update_visibility(true);
+  blink.update_state(make_ctx(0));
+  blink.update_state(make_ctx(0x40000000u));
+  blink.update_state(
+      make_ctx(0x80000100u));  // 2147483904 ms -> %1000 = 904ms (off)
+
+  TestCanvas c_off(8, 8);
+  blink.draw(c_off, Rect<float>{0, 0, 8, 8}, make_ctx(0x80000100u));
+  EXPECT_EQ(c_off.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
+
+  blink.update_state(make_ctx(0x80000100u + 200u));  // -> %1000 = 104ms (on)
+  TestCanvas c_on(8, 8);
+  blink.draw(c_on, Rect<float>{0, 0, 8, 8}, make_ctx(0x80000100u + 200u));
+  EXPECT_EQ(c_on.pixel_count_in(Rect<int>{0, 0, 8, 8}), 64);
+
+  // 2. Completed FADE_IN stays at max_alpha past 2^31 ms.
+  EffectElement fade(nullptr, nullptr);
+  fade.set_element(&rect);
+  fade.set_effect(EffectType::FADE_IN);
+  fade.set_duration(100);
+  esphome::test::g_mock_millis = 0;
+  fade.update_visibility(true);
+  fade.update_state(make_ctx(0));
+  fade.update_state(make_ctx(150));
+
+  TestCanvas c_fade(8, 8);
+  fade.draw(c_fade, Rect<float>{0, 0, 8, 8}, make_ctx(0x80000100u));
+  EXPECT_EQ(c_fade.get_pixel(4, 4), Color::WHITE);
+}
+
 }  // namespace esphome::elements::test

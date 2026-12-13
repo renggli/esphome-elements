@@ -107,6 +107,8 @@ class AnimationElement : public Element {
  protected:
   const ColorScheme* color_scheme_{nullptr};
   uint32_t start_time_{0};
+  uint32_t last_frame_time_{0};
+  uint64_t elapsed_ms_accum_{0};
   float speed_{1.0f};
 
   Color get_color_(float p) const {

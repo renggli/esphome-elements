@@ -506,6 +506,8 @@ bool WeatherElement::is_active_self() {
 
 void WeatherElement::on_show() {
   start_time_ = millis();
+  last_frame_time_ = start_time_;
+  elapsed_ms_accum_ = 0;
   Element::on_show();
 }
 
@@ -566,8 +568,13 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
           : active_cond;
   const Palette pal = resolve_palette(night);
 
-  const float elapsed_s =
-      static_cast<float>(elapsed_ms(ctx.frame_time, start_time_)) / 1000.0f;
+  const uint32_t step = elapsed_ms(ctx.frame_time, last_frame_time_);
+  const uint64_t total_ms = elapsed_ms_accum_ + step;
+  if (!ctx.read_only && step > 0) {
+    elapsed_ms_accum_ = total_ms;
+    last_frame_time_ = ctx.frame_time;
+  }
+  const float elapsed_s = static_cast<float>(total_ms) / 1000.0f;
   const float t = elapsed_s * speed_;
 
   // Precompute frame-level animation parameters.

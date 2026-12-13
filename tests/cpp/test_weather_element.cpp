@@ -380,4 +380,25 @@ TEST(WeatherElement, WhenConditionOverloadNotHidden) {
   EXPECT_TRUE(weather.is_active());
 }
 
+TEST(WeatherElement, AnimationAdvancesPastHalfRangeRollover) {
+  esphome::test::g_mock_millis = 0;
+  WeatherElement weather(nullptr, nullptr);
+  weather.set_condition(WeatherCondition::RAINY);
+  weather.update_visibility(true);
+
+  const Rect<float> bounds{0.0f, 0.0f, 32.0f, 32.0f};
+  TestCanvas c0(32, 32), c1(32, 32), c2(32, 32);
+  weather.draw(c0, bounds, make_ctx(0x40000000u));
+  weather.draw(c1, bounds, make_ctx(0x80000100u));
+  weather.draw(c2, bounds, make_ctx(0x80000100u + 450u));
+
+  int diffs = 0;
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      if (c1.get_pixel(x, y) != c2.get_pixel(x, y)) ++diffs;
+    }
+  }
+  EXPECT_GT(diffs, 0);
+}
+
 }  // namespace esphome::elements::test

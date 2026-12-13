@@ -1064,4 +1064,39 @@ TEST(SolidAnimationElement, PartialOomDoesNotCrashOnNextFrame) {
   EXPECT_GT(c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 }
 
+TEST(AnimationElement, ElapsedTimeSurvivesHalfRangeAndWrapRollover) {
+  esphome::test::g_mock_millis = 0;
+  CustomAnimationElement anim(nullptr, nullptr);
+  float recorded_time = -1.0f;
+  anim.set_draw([&](CustomAnimationElement&, Canvas&, const Rect<float>&,
+                    float t) { recorded_time = t; });
+  anim.update_visibility(true);
+
+  TestCanvas c(8, 8);
+  const Rect<float> bounds{0.0f, 0.0f, 8.0f, 8.0f};
+  Element& base = anim;
+  base.draw(c, bounds, make_ctx(0x40000000u));
+  const float t1 = recorded_time;
+  base.draw(c, bounds, make_ctx(0x80000000u));
+  const float t2 = recorded_time;
+  base.draw(c, bounds, make_ctx(0xC0000000u));
+  const float t3 = recorded_time;
+  base.draw(c, bounds, make_ctx(0x00000100u));
+  const float t4 = recorded_time;
+
+  EXPECT_GT(t2, t1);
+  EXPECT_GT(t3, t2);
+  EXPECT_GT(t4, t3);
+
+  // read_only must not corrupt accumulator state.
+  FrameContext ro = make_ctx(0x10000100u);
+  ro.read_only = true;
+  base.draw(c, bounds, ro);
+  EXPECT_GT(recorded_time, t4);
+
+  base.draw(c, bounds, make_ctx(0x00000500u));
+  EXPECT_LT(recorded_time, t4 + 2.0f);
+  EXPECT_GT(recorded_time, t4);
+}
+
 }  // namespace esphome::elements::test

@@ -182,4 +182,23 @@ TEST(TimeoutElement, MillisRollover) {
   EXPECT_EQ(min_done, 1);
 }
 
+TEST(TimeoutElement, MinDurationSurvivesHalfRangeRollover) {
+  MockElement completable(nullptr, nullptr, true, true);
+  TimeoutElement timeout(nullptr, nullptr);
+  timeout.set_element(&completable);
+  timeout.set_min_duration(100);
+  timeout.set_max_duration(0);
+  int done = 0;
+  timeout.add_on_complete_callback([&](Element*) { ++done; });
+
+  esphome::test::g_mock_millis = 0;
+  timeout.update_visibility(true);
+  timeout.update_state(make_ctx(0x40000000u));
+  timeout.update_state(make_ctx(0x80000100u));
+
+  esphome::test::g_mock_millis = 0x80000100u;
+  timeout.on_child_complete(&completable);
+  EXPECT_EQ(done, 1);
+}
+
 }  // namespace esphome::elements::test

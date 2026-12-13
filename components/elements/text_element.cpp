@@ -221,6 +221,7 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
 
   Vec2 draw_point = point;
   bool has_second_copy = false;
+  bool scroll_completed = false;
   Vec2 copy2_point{};
   float fade_l = 0.0f;
   float fade_r = 0.0f;
@@ -298,7 +299,7 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
         scroll_offset_ += dt_s * scroll_speed_;
         if (scroll_offset_ >= period) {
           scroll_offset_ = std::fmod(scroll_offset_, period);
-          on_complete();
+          scroll_completed = true;
         }
         dist = scroll_offset_;
       } else if (dist >= period) {
@@ -333,7 +334,7 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
         bounce_time_s_ += dt_s;
         if (cycle_s > 0.0f && bounce_time_s_ >= cycle_s) {
           bounce_time_s_ = std::fmod(bounce_time_s_, cycle_s);
-          on_complete();
+          scroll_completed = true;
         }
         t_s = bounce_time_s_;
       } else if (cycle_s > 0.0f && t_s >= cycle_s) {
@@ -401,6 +402,10 @@ void TextElement::draw(Canvas& canvas, const Rect<float>& bounds,
         render_copy(copy2_point);
       }
     }
+  }
+
+  if (scroll_completed) {
+    on_complete();
   }
 
   if (!ctx.read_only && !should_scroll && scroll_mode_ != ScrollMode::NONE &&

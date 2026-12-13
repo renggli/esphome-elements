@@ -772,4 +772,61 @@ TEST(TextElement, MultilineRendersAfterHideAndReshowWithUnchangedText) {
   EXPECT_GT(c2.pixel_count_in(Rect<int>{0, 10, 16, 10}), 0);
 }
 
+TEST(TextElement, MarqueeAndBounceFireOnCompleteAfterDrawing) {
+  MockFont font(5, 8);
+  const Rect<float> bounds{0.0f, 0.0f, 16.0f, 20.0f};
+
+  // 1. MARQUEE: on_complete calling update_visibility(false) +
+  // set_font(nullptr) must not null-dereference *font_ or suppress that
+  // frame's draw.
+  {
+    TextElement marq(nullptr, nullptr);
+    marq.set_font(&font);
+    marq.set_text("ABCDE\nFGHIJ");  // 25px wide
+    marq.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    marq.set_scroll_style(ScrollStyle::MARQUEE);
+    marq.set_scroll_speed(10.0f);
+    marq.set_scroll_gap(5.0f);  // period = 30px -> 3.0s
+    int completed = 0;
+    marq.add_on_complete_callback([&](Element*) {
+      ++completed;
+      marq.update_visibility(false);
+      marq.set_font(static_cast<const TextFont*>(nullptr));
+    });
+    marq.update_visibility(true);
+
+    TestCanvas c0(16, 20);
+    marq.draw(c0, bounds, make_ctx(0));
+    TestCanvas c_done(16, 20);
+    marq.draw(c_done, bounds, make_ctx(3100));
+    EXPECT_EQ(completed, 1);
+    EXPECT_GT(c_done.pixel_count_in(Rect<int>{0, 0, 16, 20}), 0);
+  }
+
+  // 2. BOUNCE: same re-entrant hide + clear font on completion.
+  {
+    TextElement bnc(nullptr, nullptr);
+    bnc.set_font(&font);
+    bnc.set_text("ABCDE\nFGHIJ");  // 25px wide, travel = 9px
+    bnc.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    bnc.set_scroll_style(ScrollStyle::BOUNCE);
+    bnc.set_scroll_speed(10.0f);  // 0.9s each way
+    bnc.set_scroll_pause(0);      // cycle = 1.8s
+    int completed = 0;
+    bnc.add_on_complete_callback([&](Element*) {
+      ++completed;
+      bnc.update_visibility(false);
+      bnc.set_font(static_cast<const TextFont*>(nullptr));
+    });
+    bnc.update_visibility(true);
+
+    TestCanvas c0(16, 20);
+    bnc.draw(c0, bounds, make_ctx(0));
+    TestCanvas c_done(16, 20);
+    bnc.draw(c_done, bounds, make_ctx(1900));
+    EXPECT_EQ(completed, 1);
+    EXPECT_GT(c_done.pixel_count_in(Rect<int>{0, 0, 16, 20}), 0);
+  }
+}
+
 }  // namespace esphome::elements::test

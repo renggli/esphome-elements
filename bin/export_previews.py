@@ -1247,7 +1247,7 @@ void render_solid(const char* out_path, const char* key, const ColorScheme& sche
   anim.set_points(verts, num_verts);
   anim.set_edges(edges, num_edges);
   anim.set_faces(faces, norms, num_faces);
-  anim.set_face_edges(fedges);
+  anim.set_face_edges(fedges, num_faces);
   anim.update_visibility(true);
 
   constexpr int kSize = {tile_px};

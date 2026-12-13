@@ -440,7 +440,7 @@ TEST(AnimationElement, FaceEdgesAdjacencyAndHideBufferRelease) {
     indexed_solid.set_points(kCubeVerts, 8);
     indexed_solid.set_edges(kCubeEdges, 12);
     indexed_solid.set_faces(kCubeFaces, kCubeNormals, 12);
-    indexed_solid.set_face_edges(kCubeFaceEdges);
+    indexed_solid.set_face_edges(kCubeFaceEdges, 12);
     indexed_solid.set_mode(mode);
 
     TestCanvas d_fallback(24, 24);
@@ -1262,7 +1262,7 @@ TEST(SolidAnimationElement, SwappingFacesClearsStaleFaceEdgesSafely) {
   solid.set_points(kCubeVerts, 8);
   solid.set_edges(kCubeEdges, 12);
   solid.set_faces(kCubeFaces, kCubeNormals, 1);
-  solid.set_face_edges(small_face_edges.data());
+  solid.set_face_edges(small_face_edges.data(), small_face_edges.size());
   solid.set_mode(SolidMode::SOLID);
 
   // Swap to a 12-face mesh without re-calling set_face_edges: must clear

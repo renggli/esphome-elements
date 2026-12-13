@@ -67,12 +67,6 @@ class SolidAnimationElement : public AnimationElement {
       num_face_edges_ = face_edges != nullptr ? num_face_edges : 0;
     });
   }
-  void set_face_edges(const FaceEdges* face_edges) {
-    with_lock_([&] {
-      face_edges_ = face_edges;
-      num_face_edges_ = face_edges != nullptr ? num_faces_ : 0;
-    });
-  }
   void set_mode(SolidMode mode) { set_locked_(mode_, mode); }
 
   void on_hide() override;

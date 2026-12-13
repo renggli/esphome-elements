@@ -228,6 +228,9 @@ class TextElementTests(unittest.TestCase):
             {"glow_radius": -1.0},
             {"glow_alpha": 1.5},
             {"color_scheme": {"type": "rainbow"}},
+            {"sensor": "temp_s", "format": "%d"},
+            {"sensor": "temp_s", "format": "%s"},
+            {"sensor": "temp_s", "format": "%.1f %.2f"},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(

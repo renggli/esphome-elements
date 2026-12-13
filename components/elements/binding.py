@@ -1,3 +1,5 @@
+import re
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import binary_sensor, sensor, text_sensor
@@ -258,6 +260,34 @@ def sensor_text_lambda(sens_var, fmt="%.1f", fallback=""):
     )
 
 
+_FLOAT_FMT_TOKEN_RE = re.compile(
+    r"%(?:%|[-+ #0]*(?:\d+)?(?:\.\d*)?[fFeEgGaA])"
+)
+
+
+def validate_float_format(value):
+    value = cv.string(value)
+    specs = 0
+    idx = 0
+    while idx < len(value):
+        pos = value.find("%", idx)
+        if pos == -1:
+            break
+        m = _FLOAT_FMT_TOKEN_RE.match(value, pos)
+        if m is None:
+            raise cv.Invalid(
+                f"Invalid float format specifier at index {pos} in '{value}'"
+            )
+        if m.group(0) != "%%":
+            specs += 1
+        idx = m.end()
+    if specs > 1:
+        raise cv.Invalid(
+            f"Format string may contain at most one float specifier: '{value}'"
+        )
+    return value
+
+
 def _validate_text_binding(value):
     if isinstance(value, cv.Lambda):
         return {CONF_LAMBDA: value}
@@ -269,7 +299,7 @@ def _validate_text_binding(value):
             cv.Optional(CONF_VALUE): cv.string,
             cv.Optional(CONF_TEXT_SENSOR): cv.use_id(text_sensor.TextSensor),
             cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
-            cv.Optional(CONF_FORMAT): cv.string,
+            cv.Optional(CONF_FORMAT): validate_float_format,
             cv.Optional(CONF_LAMBDA): cv.returning_lambda,
             cv.Optional(CONF_FALLBACK): cv.string,
         }

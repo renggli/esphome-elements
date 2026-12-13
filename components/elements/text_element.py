@@ -105,7 +105,7 @@ TEXT_ELEMENT_SCHEMA = cv.All(
             cv.Optional(CONF_TEXT): binding.TEXT_BINDING_SCHEMA,
             cv.Optional(CONF_LAMBDA): cv.returning_lambda,
             cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
-            cv.Optional(CONF_FORMAT): cv.string,
+            cv.Optional(CONF_FORMAT): binding.validate_float_format,
             cv.Optional(CONF_TEXT_SENSOR): cv.use_id(text_sensor.TextSensor),
             cv.Optional(CONF_FALLBACK): cv.string,
             cv.Optional(CONF_COLOR, default="#ffffff"): binding.color_binding_schema(

@@ -180,6 +180,19 @@ class BindingTests(unittest.TestCase):
             {"value": "A", "text_sensor": str(ts_id)},
             {"value": "A", "format": "%.1f"},
             {"value": "A", "fallback": "--"},
+            {"sensor": str(s_id), "format": "%d°C"},
+            {"sensor": str(s_id), "format": "%s"},
+            {"sensor": str(s_id), "format": "%n"},
+            {"sensor": str(s_id), "format": "%.1f %.1f"},
+            {"sensor": str(s_id), "format": "%*f"},
+            {"sensor": str(s_id), "format": "%"},
+            {"sensor": str(s_id), "format": "%1$f"},
         ):
             with self.assertRaises(cv.Invalid):
                 binding.TEXT_BINDING_SCHEMA(bad)
+
+        for good_fmt in ("%.1f°C", "%+06.2f", "100%%", "static"):
+            cfg_good = binding.TEXT_BINDING_SCHEMA(
+                {"sensor": str(s_id), "format": good_fmt}
+            )
+            self.assertEqual(cfg_good["format"], good_fmt)

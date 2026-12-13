@@ -751,4 +751,25 @@ TEST(TextElement, MultilineMarqueeBounceEdgeFadeAndReadOnlySafety) {
   EXPECT_EQ(bnc_done, 1);
 }
 
+TEST(TextElement, MultilineRendersAfterHideAndReshowWithUnchangedText) {
+  MockFont font(5, 8);
+  const Rect<float> bounds{0.0f, 0.0f, 16.0f, 20.0f};
+  TextElement ml(nullptr, nullptr);
+  ml.set_font(&font);
+  ml.set_text("HI\nLO");
+  ml.update_visibility(true);
+
+  TestCanvas c1(16, 20);
+  ml.draw(c1, bounds, make_ctx(0));
+  EXPECT_GT(c1.pixel_count_in(Rect<int>{0, 0, 16, 20}), 0);
+
+  ml.update_visibility(false);
+  ml.update_visibility(true);
+
+  TestCanvas c2(16, 20);
+  ml.draw(c2, bounds, make_ctx(100));
+  EXPECT_GT(c2.pixel_count_in(Rect<int>{0, 0, 16, 10}), 0);
+  EXPECT_GT(c2.pixel_count_in(Rect<int>{0, 10, 16, 10}), 0);
+}
+
 }  // namespace esphome::elements::test

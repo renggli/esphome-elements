@@ -431,6 +431,7 @@ void TextElement::on_hide() {
   bounce_time_s_ = 0.0f;
   measured_lines_.clear();
   measured_lines_.shrink_to_fit();
+  invalidate_measurement_();
   invalidate_text_cache_();
   Element::on_hide();
 }

@@ -172,6 +172,7 @@ class ElementComponent : public Component,
  protected:
   ElementLockGuard lock_guard_() const { return lock(); }
   FrameContext make_frame_context_(bool read_only);
+  bool keep_loop_enabled_locked_() const;
   void finish_disable_locked_(uint32_t now);
   void clear_light_locked_();
   void flush_to_light_locked_(const Surface& src, float brightness);

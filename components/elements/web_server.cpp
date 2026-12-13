@@ -906,9 +906,15 @@ void ElementComponentHandler::handle_stream_request_(
   httpd_sess_set_send_override(session->hd, fd,
                                &ElementComponentHandler::nonblocking_send_);
 
-  std::lock_guard<std::mutex> lock(pending_mutex_);
-  pending_sessions_.push_back(session);
-  has_pending_sessions_.store(true, std::memory_order_release);
+  {
+    std::lock_guard<std::mutex> lock(pending_mutex_);
+    pending_sessions_.push_back(session);
+    has_pending_sessions_.store(true, std::memory_order_release);
+  }
+  if (component_ != nullptr) {
+    auto guard = component_->lock();
+    component_->enable_loop();
+  }
 }
 #else
 void ElementComponentHandler::handle_stream_request_(

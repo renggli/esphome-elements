@@ -141,5 +141,54 @@ TEST(WebServerEsp32, StallTimeoutWorksWhenStallStartsAtZeroMillis) {
   EXPECT_EQ(env.sockets[fd].shutdown_calls, 1);
 }
 
+TEST(WebServerEsp32, LoopStaysEnabledWhileStreamClientsExistWhenDisabled) {
+  auto& env = esp32_mock::mock_env();
+  env.reset();
+  ::esphome::test::g_mock_millis = 100;
+
+  web_server_base::WebServerBase ws;
+  web_server_base::global_web_server_base = &ws;
+
+  MockDisplay disp(8, 8);
+  MockElement root;
+  ElementComponent comp;
+  comp.set_display(&disp);
+  comp.set_root(&root);
+  comp.set_enabled(false, TransitionType::NONE);
+  comp.setup();
+
+  ASSERT_TRUE(ws.handlers().size() == 1);
+  auto* handler = static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
+
+  // Initially disabled with no clients: loop can remain disabled.
+  EXPECT_FALSE(comp.is_loop_enabled());
+
+  // Connecting a stream client while disabled must enable component loop.
+  httpd_req_t req{};
+  const int fd = open_stream_client(handler, req);
+  EXPECT_TRUE(comp.is_loop_enabled());
+
+  // Loop stays enabled while stream client remains connected (disabled state).
+  ::esphome::test::g_mock_millis = 200;
+  comp.loop();
+  EXPECT_TRUE(comp.is_loop_enabled());
+
+  // Disabling after enabling with an active client must keep loop enabled.
+  comp.set_enabled(true, TransitionType::NONE);
+  ::esphome::test::g_mock_millis = 300;
+  comp.loop();
+  comp.set_enabled(false, TransitionType::NONE);
+  EXPECT_TRUE(comp.is_loop_enabled());
+
+  // Once queued send work finishes and poll reaps closed clients, loop disables
+  // again.
+  env.close_and_destroy_on_httpd(fd);
+  env.run_all_queued_work();
+  ::esphome::test::g_mock_millis = 400;
+  comp.loop();
+  EXPECT_FALSE(handler->has_clients());
+  EXPECT_FALSE(comp.is_loop_enabled());
+}
+
 }  // namespace esphome::elements::test
 #endif

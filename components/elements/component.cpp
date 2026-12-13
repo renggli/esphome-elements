@@ -84,10 +84,18 @@ void ElementComponent::setup() {
   setup_done_ = true;
   if (power_state_ == PowerState::DISABLED) {
     clear_light_locked_();
-    if (background_updaters_.empty()) {
+    if (!keep_loop_enabled_locked_()) {
       this->disable_loop();
     }
   }
+}
+
+bool ElementComponent::keep_loop_enabled_locked_() const {
+  if (!background_updaters_.empty()) return true;
+#ifdef USE_WEBSERVER
+  if (web_handler_ != nullptr && web_handler_->has_clients()) return true;
+#endif
+  return false;
 }
 
 void ElementComponent::add_background_updater(
@@ -266,7 +274,7 @@ void ElementComponent::finish_disable_locked_(uint32_t now) {
   has_loop_time_ = false;
   has_draw_time_ = false;
   has_light_draw_time_ = false;
-  if (setup_done_ && background_updaters_.empty()) {
+  if (setup_done_ && !keep_loop_enabled_locked_()) {
     this->disable_loop();
   }
 }
@@ -364,8 +372,14 @@ void ElementComponent::loop() {
 #ifdef USE_WEBSERVER
   if (web_handler_ != nullptr) {
     web_handler_->poll(now);
-    if (!web_handler_->has_clients() && !capture_buf_.empty()) {
-      capture_buf_.reset();
+    if (!web_handler_->has_clients()) {
+      if (!capture_buf_.empty()) {
+        capture_buf_.reset();
+      }
+      if (setup_done_ && power_state_ == PowerState::DISABLED &&
+          !keep_loop_enabled_locked_()) {
+        this->disable_loop();
+      }
     }
   }
 #endif

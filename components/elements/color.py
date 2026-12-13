@@ -1,5 +1,6 @@
 import colorsys
 import logging
+import re
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -27,10 +28,19 @@ CONF_CS_FRACTION = "fraction"
 # ---------------------------------------------------------------------------
 
 
+_HEX_COLOR_RE = re.compile(
+    r"[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}"
+)
+
+
 def _color_validation(value):
     if not isinstance(value, str) or not value.startswith("#"):
         raise cv.Invalid("Invalid value for hex color")
     value = value[1:]
+    if not _HEX_COLOR_RE.fullmatch(value):
+        if len(value) not in (3, 4, 6, 8):
+            raise cv.Invalid("Hex color must have 3, 4, 6, or 8 hex digits")
+        raise cv.Invalid("Color must be hexadecimal")
     try:
         if len(value) == 8:
             return (

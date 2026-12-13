@@ -363,6 +363,7 @@ void MorphAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
                                  float time, const FrameContext& /*ctx*/) {
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty()) return;
+  if (!std::isfinite(time)) time = 0.0f;
   const int width = vp.width, height = vp.height;
 
   constexpr int kShapeCount = 5;
@@ -424,6 +425,7 @@ void TruchetAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
                                    float time, const FrameContext& /*ctx*/) {
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty() || count_ <= 0) return;
+  if (!std::isfinite(time)) time = 0.0f;
   const int width = vp.width, height = vp.height;
 
   const NormGrid grid = NormGrid::from_bounds(width, height);

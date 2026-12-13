@@ -1099,4 +1099,67 @@ TEST(AnimationElement, ElapsedTimeSurvivesHalfRangeAndWrapRollover) {
   EXPECT_GT(recorded_time, t4);
 }
 
+TEST(AnimationElement, NegativeHugeSpeedNonFiniteTimeAndBadDtAreSafe) {
+  // 1. Negative speed clamps to 0.
+  esphome::test::g_mock_millis = 0;
+  CustomAnimationElement custom(nullptr, nullptr);
+  custom.set_speed(-2.0f);
+  float seen_time = -1.0f;
+  custom.set_draw([&](CustomAnimationElement&, Canvas&, const Rect<float>&,
+                      float t) { seen_time = t; });
+  custom.update_visibility(true);
+  TestCanvas c(16, 16);
+  const Rect<float> bounds{0.0f, 0.0f, 16.0f, 16.0f};
+  Element& custom_base = custom;
+  custom_base.draw(c, bounds, make_ctx(2000));
+  EXPECT_NEAR(seen_time, 0.0f, 1e-5f);
+
+  // 2. Huge speed overflows elapsed*speed -> must sanitize before subclass draw
+  // and direct NaN/Inf time calls must not trigger UBSan.
+  TruchetAnimationElement truchet(nullptr, nullptr);
+  truchet.set_speed(1e38f);
+  truchet.update_visibility(true);
+  Element& truchet_base = truchet;
+  truchet_base.draw(c, bounds, make_ctx(10000));
+  truchet.draw(c, bounds, NAN, make_ctx());
+  truchet.draw(c, bounds, INFINITY, make_ctx());
+
+  SpectralAnimationElement spectral(nullptr, nullptr);
+  spectral.draw(c, bounds, INFINITY, make_ctx());
+
+  MorphAnimationElement morph(nullptr, nullptr);
+  morph.draw(c, bounds, NAN, make_ctx());
+
+  static constexpr Color kRamp[] = {{0, 0, 0}, {255, 255, 255}};
+  const ColorScheme scheme(kRamp, 2);
+  static constexpr Vec3 kVerts[4] = {
+      {0.0f, 0.5f, 0.0f},
+      {-0.5f, -0.5f, 0.0f},
+      {0.5f, -0.5f, 0.0f},
+      {0.0f, 0.0f, 0.5f},
+  };
+  static constexpr Edge kEdges[3] = {{0, 1}, {1, 2}, {2, 0}};
+  static constexpr Face kFaces[1] = {{0, 1, 2}};
+  static constexpr Vec3 kNormals[1] = {{0.0f, 0.0f, 1.0f}};
+  SolidAnimationElement solid(nullptr, nullptr);
+  solid.set_color_scheme(&scheme);
+  solid.set_points(kVerts, 4);
+  solid.set_edges(kEdges, 3);
+  solid.set_faces(kFaces, kNormals, 1);
+  solid.set_mode(SolidMode::HIDDEN);
+  solid.draw(c, bounds, INFINITY, make_ctx());
+
+  // 3. FireAnimationElement ignores NaN/negative dt instead of stalling.
+  for (float bad_dt : {-1.0f, NAN}) {
+    FireAnimationElement fire(nullptr, nullptr);
+    fire.update_visibility(true);
+    TestCanvas fc(8, 8);
+    const Rect<float> fbounds{0.0f, 0.0f, 8.0f, 8.0f};
+    fire.draw(fc, fbounds, 0.0f, make_ctx(100, bad_dt, false));
+    fire.draw(fc, fbounds, 0.1f, make_ctx(150, 0.05f, false));
+    fire.draw(fc, fbounds, 0.15f, make_ctx(200, 0.05f, false));
+    EXPECT_GT(fc.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
+  }
+}
+
 }  // namespace esphome::elements::test

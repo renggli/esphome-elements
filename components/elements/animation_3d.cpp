@@ -31,6 +31,7 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (vp.empty() || points_ == nullptr || num_points_ == 0) {
     return;
   }
+  if (!std::isfinite(time)) time = 0.0f;
   const int width = vp.width, height = vp.height;
 
   const float ax = std::fmod(time * TWO_PI_F * 0.397f, TWO_PI_F);
@@ -74,11 +75,14 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
 
   // Transform and project points.
   for (size_t i = 0; i < num_points_; i++) {
-    const Vec3& vert = points_[i];
-    const float y1 = vert.y * cx_r - vert.z * sx_r;
-    const float z1 = vert.y * sx_r + vert.z * cx_r;
-    const float x2 = vert.x * cy_r + z1 * sy_r;
-    rz[i] = -vert.x * sy_r + z1 * cy_r;
+    const Vec3& raw_vert = points_[i];
+    const float vx = finite_or(raw_vert.x, 0.0f);
+    const float vy = finite_or(raw_vert.y, 0.0f);
+    const float vz = finite_or(raw_vert.z, 0.0f);
+    const float y1 = vy * cx_r - vz * sx_r;
+    const float z1 = vy * sx_r + vz * cx_r;
+    const float x2 = vx * cy_r + z1 * sy_r;
+    rz[i] = -vx * sy_r + z1 * cy_r;
     fx[i] = std::clamp(fcx + x2 * scale, min_fx, max_fx);
     fy[i] = std::clamp(fcy - y1 * scale, min_fy, max_fy);
     px[i] =
@@ -482,6 +486,7 @@ void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
                                      float time, const FrameContext& /*ctx*/) {
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty()) return;
+  if (!std::isfinite(time)) time = 0.0f;
   const int width = vp.width, height = vp.height;
   const int min_dim = std::min(width, height);
   const int step = std::max(1, min_dim / 32);

@@ -95,7 +95,9 @@ class AnimationElement : public Element {
   void set_color_scheme(const ColorScheme* color_scheme) {
     set_locked_(color_scheme_, color_scheme);
   }
-  void set_speed(float speed) { set_locked_(speed_, finite_or(speed, 1.0f)); }
+  void set_speed(float speed) {
+    set_locked_(speed_, min_finite(speed, 0.0f, 1.0f));
+  }
 
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;

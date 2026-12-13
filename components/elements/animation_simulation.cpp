@@ -31,6 +31,7 @@ void MatrixAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
                                   float time, const FrameContext& /*ctx*/) {
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty()) return;
+  if (!std::isfinite(time)) time = 0.0f;
   const int height = vp.height;
   for (int x = vp.x0(); x < vp.x1(); ++x) {
     if (animation_noise(x, 0, 123) > (1.0f - density_)) {
@@ -101,7 +102,10 @@ void FireAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   constexpr float kFireStep = 0.05f;
   constexpr int kMaxFireSteps = 4;
   const float cool_round_bias = cooling_ > 0.0f ? 0.0f : 0.5f;
-  sim_accum_ += ctx.dt * speed_;
+  if (!std::isfinite(sim_accum_) || sim_accum_ < 0.0f) sim_accum_ = 0.0f;
+  if (std::isfinite(ctx.dt) && ctx.dt > 0.0f) {
+    sim_accum_ += ctx.dt * speed_;
+  }
   int steps = 0;
   while (sim_accum_ >= kFireStep && steps < kMaxFireSteps) {
     sim_accum_ -= kFireStep;
@@ -138,7 +142,7 @@ void FireAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
     }
     heat_buffer_.swap(next_heat_);
   }
-  sim_accum_ = std::min(sim_accum_, kFireStep);
+  sim_accum_ = std::clamp(sim_accum_, 0.0f, kFireStep);
   for (int y = vp.y0(); y < vp.y1(); y++) {
     const size_t row = static_cast<size_t>(y) * width;
     RowView row_view = canvas.row_unchecked(vp.oy + y);
@@ -222,10 +226,14 @@ void LorenzAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (bounds.empty() || !canvas.is_visible(bounds)) return;
   auto clip = canvas.push_clip(bounds);
   if (clip.is_empty()) return;
+  if (!std::isfinite(time)) time = 0.0f;
   if (!ctx.read_only) {
     constexpr float kLorenzStep = 0.025f;
     constexpr int kMaxLorenzSteps = 8;
-    sim_accum_ += ctx.dt * speed_;
+    if (!std::isfinite(sim_accum_) || sim_accum_ < 0.0f) sim_accum_ = 0.0f;
+    if (std::isfinite(ctx.dt) && ctx.dt > 0.0f) {
+      sim_accum_ += ctx.dt * speed_;
+    }
     int steps = 0;
     while (sim_accum_ >= kLorenzStep && steps < kMaxLorenzSteps) {
       sim_accum_ -= kLorenzStep;
@@ -233,7 +241,7 @@ void LorenzAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
       points_.push_back({x_, y_, z_});
       ++steps;
     }
-    sim_accum_ = std::min(sim_accum_, kLorenzStep);
+    sim_accum_ = std::clamp(sim_accum_, 0.0f, kLorenzStep);
     while (points_.size() > (size_t)length_) {
       points_.pop_front();
     }
@@ -277,6 +285,7 @@ void FrizzleAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (bounds.empty() || !canvas.is_visible(bounds)) return;
   auto clip = canvas.push_clip(bounds);
   if (clip.is_empty()) return;
+  if (!std::isfinite(time)) time = 0.0f;
   const int count = std::clamp(count_, 1, 12);
   const uint32_t step =
       static_cast<uint32_t>(std::fmod(std::max(0.0f, time), 100000.0f) * 18.0f);
@@ -432,6 +441,7 @@ void SplatterAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
                                     float time, const FrameContext& ctx) {
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty()) return;
+  if (!std::isfinite(time)) time = 0.0f;
   const int width = vp.width, height = vp.height;
   size_t size = 0;
   if (!checked_buffer_count<Color>(width, height, size)) return;

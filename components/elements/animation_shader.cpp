@@ -506,6 +506,7 @@ void ClockworkAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
                                      float time, const FrameContext& /*ctx*/) {
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty()) return;
+  if (!std::isfinite(time)) time = 0.0f;
   const int width = vp.width, height = vp.height;
   const int gear_count = std::clamp(count_, 1, 3);
   const float cx0 =
@@ -617,6 +618,7 @@ void SpectralAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
                                     float time, const FrameContext& /*ctx*/) {
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty()) return;
+  if (!std::isfinite(time)) time = 0.0f;
   const int width = vp.width, height = vp.height;
 
   constexpr int kWisps = 3;

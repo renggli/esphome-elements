@@ -26,6 +26,7 @@ void AnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
   const float elapsed_s = static_cast<float>(total_ms) / 1000.0f;
   float time = elapsed_s * speed_ * get_time_scale_();
+  if (!std::isfinite(time)) time = 0.0f;
   draw(canvas, bounds, time, ctx);
 }
 

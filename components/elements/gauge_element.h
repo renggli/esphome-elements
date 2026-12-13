@@ -23,11 +23,15 @@ class GaugeElement : public Element {
   void dump_config(int level) override;
   void on_show() override;
   void on_hide() override;
+  void update_state(const FrameContext& ctx) override;
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
   void set_value(float value) {
-    with_lock_([&] { value_binding_.set_static(value); });
+    with_lock_([&] {
+      value_binding_.set_static(value);
+      has_cached_frame_ = false;
+    });
   }
   void set_lambda(std::function<float(GaugeElement&)> fn) {
     with_lock_([&] {
@@ -37,6 +41,7 @@ class GaugeElement : public Element {
       } else {
         value_binding_.set_static(0.0f);
       }
+      has_cached_frame_ = false;
     });
   }
   LockedRef<FloatBinding> value_binding() { return lock_ref_(value_binding_); }
@@ -81,6 +86,7 @@ class GaugeElement : public Element {
   void set_tick_color(Color color) { set_locked_(tick_color_, color); }
 
  protected:
+  float eval_value_(const FrameContext& ctx);
   void update_smoother_span_() {
     if (std::isfinite(min_) && std::isfinite(max_) && max_ > min_) {
       value_binding_.set_range_span(max_ - min_);
@@ -88,6 +94,9 @@ class GaugeElement : public Element {
   }
 
   FloatBinding value_binding_;
+  float cached_value_ = 0.0f;
+  uint32_t cached_frame_time_ = 0;
+  bool has_cached_frame_ = false;
   float min_ = 0.0f;
   float max_ = 100.0f;
   float start_angle_deg_ = 135.0f;

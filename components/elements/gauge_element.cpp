@@ -18,13 +18,42 @@ void GaugeElement::dump_config(int level) {
 }
 
 void GaugeElement::on_show() {
+  has_cached_frame_ = false;
+  value_binding_.on_show(min_);
   Element::on_show();
-  value_binding_.on_show();
 }
 
 void GaugeElement::on_hide() {
+  has_cached_frame_ = false;
   value_binding_.reset_smoothing();
   Element::on_hide();
+}
+
+void GaugeElement::update_state(const FrameContext& ctx) {
+  Element::update_state(ctx);
+  if (ctx.read_only) return;
+  if (value_binding_.has_smoothing()) {
+    cached_value_ = value_binding_.eval(ctx.dt, false);
+    cached_frame_time_ = ctx.frame_time;
+    has_cached_frame_ = true;
+  }
+}
+
+float GaugeElement::eval_value_(const FrameContext& ctx) {
+  if (!value_binding_.has_smoothing()) {
+    return value_binding_.eval_raw();
+  }
+  if (ctx.read_only) {
+    return has_cached_frame_ ? cached_value_
+                             : value_binding_.current_smoothed();
+  }
+  if (has_cached_frame_ && cached_frame_time_ == ctx.frame_time) {
+    return cached_value_;
+  }
+  cached_value_ = value_binding_.eval(ctx.dt, false);
+  cached_frame_time_ = ctx.frame_time;
+  has_cached_frame_ = true;
+  return cached_value_;
 }
 
 void GaugeElement::draw(Canvas& canvas, const Rect<float>& bounds,
@@ -33,7 +62,8 @@ void GaugeElement::draw(Canvas& canvas, const Rect<float>& bounds,
 
   const float min_side = std::min(bounds.w, bounds.h);
   const float half_min = 0.5f * min_side;
-  const float thick = std::clamp(thickness_, 0.5f, half_min);
+  if (!(half_min > 0.0f)) return;
+  const float thick = std::min(std::max(thickness_, 0.5f), half_min);
   const float radius = half_min - 0.5f * thick;
   if (!(radius > 0.0f) || !std::isfinite(radius)) return;
 
@@ -71,8 +101,7 @@ void GaugeElement::draw(Canvas& canvas, const Rect<float>& bounds,
     }
   }
 
-  const float dt = ctx.read_only ? 0.0f : ctx.dt;
-  const float raw_v = value_binding_.eval(dt, ctx.read_only);
+  const float raw_v = eval_value_(ctx);
   const float span = (std::isfinite(min_) && std::isfinite(max_) && max_ > min_)
                          ? (max_ - min_)
                          : 0.0f;

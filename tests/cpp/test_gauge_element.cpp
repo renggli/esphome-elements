@@ -85,4 +85,73 @@ TEST(GaugeElementTests, SmoothingReadOnlyAndNaNSafety) {
   EXPECT_GT(tc_nan.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 }
 
+TEST(GaugeElementTests, SubPixelBoundsSnapOnShowFalseAndFrameTimeDedup) {
+  // 1. Sub-1px bounds must not violate std::clamp preconditions or overflow.
+  GaugeElement tiny(nullptr, nullptr);
+  tiny.set_value(50.0f);
+  TestCanvas tiny_c(8, 8);
+  tiny.draw(tiny_c.canvas, Rect<float>{0.0f, 0.0f, 0.5f, 0.5f},
+            {.frame_time = 0, .dt = 0.016f, .read_only = false});
+
+  // 2. snap_on_show = false must sweep from min_ (0) rather than snapping to
+  // 100.
+  GaugeElement sweep(nullptr, nullptr);
+  sweep.set_min(0.0f);
+  sweep.set_max(100.0f);
+  sweep.set_value(100.0f);
+  sweep.set_track_color(std::nullopt);
+  sweep.set_color(Color::WHITE);
+  sweep.value_binding()->set_smoothing({.mode = SmoothingMode::LINEAR,
+                                        .duration_s = 1.0f,
+                                        .snap_on_show = false});
+  sweep.update_visibility(true);
+  TestCanvas tc_sweep(32, 32);
+  sweep.draw(tc_sweep.canvas, Rect<float>{0.0f, 0.0f, 32.0f, 32.0f},
+             {.frame_time = 100, .dt = 0.016f, .read_only = false});
+  // At 1.6% of arc (start=135 deg), top center (16, 1) must still be dark.
+  EXPECT_EQ(tc_sweep.get_pixel(16, 1), Color::BLACK);
+
+  // 3. Multiple draw passes with identical ctx.frame_time must only step once.
+  auto init_gauge = [](GaugeElement& g) {
+    g.set_min(0.0f);
+    g.set_max(100.0f);
+    g.set_value(0.0f);
+    g.set_track_color(std::nullopt);
+    g.set_color(Color::WHITE);
+    g.value_binding()->set_smoothing({.mode = SmoothingMode::LINEAR,
+                                      .duration_s = 1.0f,
+                                      .snap_on_show = false});
+    g.update_visibility(true);
+  };
+  GaugeElement g_single(nullptr, nullptr);
+  GaugeElement g_multi(nullptr, nullptr);
+  init_gauge(g_single);
+  init_gauge(g_multi);
+  const Rect<float> bounds{0.0f, 0.0f, 32.0f, 32.0f};
+  TestCanvas cs(32, 32), cm(32, 32);
+
+  const FrameContext f0{.frame_time = 50, .dt = 0.0f, .read_only = false};
+  g_single.draw(cs.canvas, bounds, f0);
+  g_multi.draw(cm.canvas, bounds, f0);
+  cs.fill(Color::BLACK);
+  cm.fill(Color::BLACK);
+  g_single.set_value(100.0f);
+  g_multi.set_value(100.0f);
+
+  const FrameContext f1{.frame_time = 100, .dt = 0.4f, .read_only = false};
+  g_single.draw(cs.canvas, bounds, f1);
+
+  g_multi.draw(cm.canvas, bounds, f1);
+  cm.fill(Color::BLACK);
+  g_multi.draw(cm.canvas, bounds, f1);
+  cm.fill(Color::BLACK);
+  g_multi.draw(cm.canvas, bounds, f1);
+
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      EXPECT_EQ(cm.get_pixel(x, y), cs.get_pixel(x, y));
+    }
+  }
+}
+
 }  // namespace esphome::elements::test

@@ -127,7 +127,7 @@ async def color_map_to_code(config):
             cg.StructInitializer(
                 ColorMapStop,
                 ("value", float(s[CONF_VALUE])),
-                ("color", await color.color_to_code(s[CONF_COLOR])),
+                ("color", cg.ArrayInitializer(*color.resolve_color_tuple(s[CONF_COLOR]))),
             )
             for s in stops
         ]
@@ -158,7 +158,7 @@ async def color_map_to_code(config):
         cg.StructInitializer(
             ColorMapCase,
             ("key", k),
-            ("color", await color.color_to_code(c)),
+            ("color", cg.ArrayInitializer(*color.resolve_color_tuple(c))),
         )
         for k, c in cases
     ]

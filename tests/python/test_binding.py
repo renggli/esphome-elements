@@ -2,7 +2,7 @@ import unittest
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import binary_sensor, sensor, text_sensor
+from esphome.components import binary_sensor, color as esphome_color, sensor, text_sensor
 from esphome.core import CORE, Lambda
 
 import test_helpers
@@ -77,6 +77,47 @@ class BindingTests(unittest.TestCase):
                     "color_scheme": "#ffffff",
                 }
             )
+
+        test_helpers.reset_core()
+        red_id = test_helpers.register_var("theme_red", esphome_color.ColorStruct)
+        blue_id = test_helpers.register_var("theme_blue", esphome_color.ColorStruct)
+        missing_id = test_helpers.register_var("theme_missing", esphome_color.ColorStruct)
+        red_cfg = esphome_color.CONFIG_SCHEMA({"id": "theme_red", "hex": "ff0000"})
+        blue_cfg = esphome_color.CONFIG_SCHEMA({"id": "theme_blue", "hex": "0000ff"})
+        CORE.config = {"color": [red_cfg, blue_cfg]}
+
+        stops_cfg = binding.COLOR_MAP_SCHEMA(
+            {
+                "id": "id_stops",
+                "stops": [{"value": 10, "color": str(red_id)}],
+            }
+        )
+        _, _, stops_global = test_helpers.run_to_code(
+            binding.color_map_to_code(stops_cfg)
+        )
+        self.assertIn("{255, 0, 0, 0}", stops_global)
+        self.assertNotIn("theme_red", stops_global)
+
+        cases_cfg = binding.COLOR_MAP_SCHEMA(
+            {
+                "id": "id_cases",
+                "cases": {"OK": str(blue_id)},
+            }
+        )
+        _, _, cases_global = test_helpers.run_to_code(
+            binding.color_map_to_code(cases_cfg)
+        )
+        self.assertIn("{0, 0, 255, 0}", cases_global)
+        self.assertNotIn("theme_blue", cases_global)
+
+        bad_id_cfg = binding.COLOR_MAP_SCHEMA(
+            {
+                "id": "bad_id_stops",
+                "stops": [{"value": 0, "color": str(missing_id)}],
+            }
+        )
+        with self.assertRaises(cv.Invalid):
+            test_helpers.run_to_code(binding.color_map_to_code(bad_id_cfg))
 
     def test_when_condition_variants(self):
         bs_id = test_helpers.register_var("door_bs", binary_sensor.BinarySensor)

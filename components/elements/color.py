@@ -141,6 +141,20 @@ def _resolve_color_id(color_id: core.ID) -> tuple[int, int, int, int] | None:
     return None
 
 
+def resolve_color_tuple(config) -> tuple[int, int, int, int]:
+    """Resolve COLOR_SCHEMA output (tuple or color ID) to compile-time (r, g, b, w)."""
+    if isinstance(config, tuple):
+        return config
+    if isinstance(config, core.ID):
+        resolved = _resolve_color_id(config)
+        if resolved is not None:
+            return resolved
+        raise cv.Invalid(
+            f"Could not resolve color ID '{config}' at compile time for PROGMEM color map"
+        )
+    raise cv.Invalid(f"Invalid color configuration: {config}")
+
+
 def _parse_color_to_rgb(config) -> tuple[float, float, float]:
     """Return (r, g, b) ∈ [0, 1] from a COLOR_SCHEMA config value."""
     if isinstance(config, tuple):

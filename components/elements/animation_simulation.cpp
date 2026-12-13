@@ -73,14 +73,16 @@ void FireAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty()) return;
   const int width = vp.width, height = vp.height;
-  const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height);
+  size_t size = 0;
+  if (!checked_buffer_count<uint8_t>(width, height, size)) return;
   if (ctx.read_only) {
     if (heat_buffer_.size() != size) return;
     for (int y = vp.y0(); y < vp.y1(); y++) {
       RowView row_view = canvas.row_unchecked(vp.oy + y);
       for (int x = vp.x0(); x < vp.x1(); x++) {
-        float heat =
-            fire_gamma_byte(heat_buffer_[static_cast<size_t>(y) * width + x]);
+        float heat = fire_gamma_byte(
+            heat_buffer_[static_cast<size_t>(y) * static_cast<size_t>(width) +
+                         static_cast<size_t>(x)]);
         row_view.set(vp.ox + x, get_color_(heat));
       }
     }
@@ -396,7 +398,8 @@ void SplatterAnimationElement::render_splat_(Canvas* canvas,
                    0.20f * std::sin(7.0f * angle + p3);
       if (dist <= cur_r * star) {
         if (to_canvas) {
-          canvas_[y * width + x] = color;
+          canvas_[static_cast<size_t>(y) * static_cast<size_t>(width) +
+                  static_cast<size_t>(x)] = color;
         } else if (canvas != nullptr) {
           canvas->row_unchecked(vp.oy + y).set(vp.ox + x, color);
         }
@@ -415,7 +418,8 @@ void SplatterAnimationElement::render_splat_(Canvas* canvas,
     int dy_p = (int)(cy + std::sin(d_angle) * d_dist);
     if (to_canvas) {
       if (dx_p >= 0 && dx_p < width && dy_p >= 0 && dy_p < height) {
-        canvas_[dy_p * width + dx_p] = color;
+        canvas_[static_cast<size_t>(dy_p) * static_cast<size_t>(width) +
+                static_cast<size_t>(dx_p)] = color;
       }
     } else if (canvas != nullptr && dx_p >= vp.x0() && dx_p < vp.x1() &&
                dy_p >= vp.y0() && dy_p < vp.y1()) {
@@ -429,7 +433,8 @@ void SplatterAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const AnimationViewport vp = animation_viewport(canvas, bounds);
   if (vp.empty()) return;
   const int width = vp.width, height = vp.height;
-  const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height);
+  size_t size = 0;
+  if (!checked_buffer_count<Color>(width, height, size)) return;
   const float splat_interval = 2.5f / (float)std::clamp(count_, 1, 8);
   const float safe_time = std::max(0.0f, time);
   const float splats_f = safe_time / splat_interval;

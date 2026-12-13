@@ -297,7 +297,10 @@ void ClockElement::on_hide() {
 
 void ClockElement::draw(Canvas& canvas, const Rect<float>& bounds,
                         const FrameContext& ctx) {
-  if (time_ == nullptr || bounds.empty() || !canvas.is_visible(bounds)) return;
+  if (time_ == nullptr || bounds.empty() || bounds.w > 16384.0f ||
+      bounds.h > 16384.0f || !canvas.is_visible(bounds)) {
+    return;
+  }
   const auto time = time_->now();
   if (!time.is_valid()) return;
 
@@ -373,9 +376,10 @@ void ClockElement::draw(Canvas& canvas, const Rect<float>& bounds,
                        minute_hand_.visible || second_hand_.visible);
 
   constexpr size_t kMaxDialCachePixels = 4096;
-  const size_t box_pixels =
-      static_cast<size_t>(box_w) * static_cast<size_t>(box_h);
-  const bool cache_eligible = box_pixels <= kMaxDialCachePixels;
+  const bool cache_eligible =
+      box_w > 0 && box_h > 0 && box_w <= 4096 && box_h <= 4096 &&
+      (static_cast<size_t>(box_w) * static_cast<size_t>(box_h)) <=
+          kMaxDialCachePixels;
   bool use_dial_cache =
       cache_eligible && dial_cache_bounds_w_ == bw_i &&
       dial_cache_bounds_h_ == bh_i && dial_cache_box_w_ == box_w &&

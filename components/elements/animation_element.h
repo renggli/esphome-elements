@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <numbers>
 
 #include "element.h"
@@ -49,14 +50,39 @@ struct AnimationViewport {
   int y1() const { return vis.y2() - oy; }
 };
 
+template <typename T>
+inline bool checked_buffer_count(int width, int height, size_t& out_count) {
+  if (width <= 0 || height <= 0 || width > 32768 || height > 32768) {
+    return false;
+  }
+  const size_t sw = static_cast<size_t>(width);
+  const size_t sh = static_cast<size_t>(height);
+  if (sw > std::numeric_limits<size_t>::max() / sh) return false;
+  const size_t count = sw * sh;
+  if (count > std::numeric_limits<size_t>::max() / sizeof(T)) return false;
+  out_count = count;
+  return true;
+}
+
 inline AnimationViewport animation_viewport(const Canvas& canvas,
                                             const Rect<float>& bounds) {
   AnimationViewport vp{};
+  if (bounds.empty() || canvas.is_empty()) return vp;
+  if (bounds.w > 16384.0f || bounds.h > 16384.0f ||
+      !std::isfinite(canvas.origin().x) || !std::isfinite(canvas.origin().y)) {
+    return vp;
+  }
+  const float fx = bounds.x + canvas.origin().x;
+  const float fy = bounds.y + canvas.origin().y;
+  if (!std::isfinite(fx) || !std::isfinite(fy) || std::fabs(fx) > 8388608.0f ||
+      std::fabs(fy) > 8388608.0f) {
+    return vp;
+  }
   vp.width = static_cast<int>(std::lround(bounds.w));
   vp.height = static_cast<int>(std::lround(bounds.h));
   if (vp.width <= 0 || vp.height <= 0) return vp;
-  vp.ox = static_cast<int>(std::lround(bounds.x + canvas.origin().x));
-  vp.oy = static_cast<int>(std::lround(bounds.y + canvas.origin().y));
+  vp.ox = static_cast<int>(std::lround(fx));
+  vp.oy = static_cast<int>(std::lround(fy));
   vp.vis = canvas.visible_rect(bounds).intersect(
       Rect<int>{vp.ox, vp.oy, vp.width, vp.height});
   return vp;

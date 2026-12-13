@@ -52,7 +52,7 @@ struct Rect {
   bool empty() const {
     if constexpr (std::is_floating_point_v<T>) {
       return !std::isfinite(x) || !std::isfinite(y) || !(w > T(0)) ||
-             !(h > T(0)) || !std::isfinite(w) || !std::isfinite(h);
+             !(h > T(0)) || !std::isfinite(x + w) || !std::isfinite(y + h);
     } else {
       return w <= T(0) || h <= T(0);
     }
@@ -83,12 +83,27 @@ struct Rect {
   /// Returns the smallest integer pixel rectangle covering this rectangle.
   Rect<int> round_out() const {
     if (empty()) return {};
-    const int ix0 = static_cast<int>(std::floor(static_cast<float>(x)));
-    const int iy0 = static_cast<int>(std::floor(static_cast<float>(y)));
-    const int ix1 = static_cast<int>(std::ceil(static_cast<float>(x2())));
-    const int iy1 = static_cast<int>(std::ceil(static_cast<float>(y2())));
-    if (ix1 <= ix0 || iy1 <= iy0) return {};
-    return {.x = ix0, .y = iy0, .w = ix1 - ix0, .h = iy1 - iy0};
+    if constexpr (std::is_floating_point_v<T>) {
+      constexpr float kMinCoord = -8388608.0f;
+      constexpr float kMaxCoord = 8388608.0f;
+      const int ix0 = static_cast<int>(
+          std::clamp(std::floor(static_cast<float>(x)), kMinCoord, kMaxCoord));
+      const int iy0 = static_cast<int>(
+          std::clamp(std::floor(static_cast<float>(y)), kMinCoord, kMaxCoord));
+      const int ix1 = static_cast<int>(std::clamp(
+          std::ceil(static_cast<float>(x2())), kMinCoord, kMaxCoord));
+      const int iy1 = static_cast<int>(std::clamp(
+          std::ceil(static_cast<float>(y2())), kMinCoord, kMaxCoord));
+      if (ix1 <= ix0 || iy1 <= iy0) return {};
+      return {.x = ix0, .y = iy0, .w = ix1 - ix0, .h = iy1 - iy0};
+    } else {
+      const int ix0 = static_cast<int>(x);
+      const int iy0 = static_cast<int>(y);
+      const int ix1 = static_cast<int>(x2());
+      const int iy1 = static_cast<int>(y2());
+      if (ix1 <= ix0 || iy1 <= iy0) return {};
+      return {.x = ix0, .y = iy0, .w = ix1 - ix0, .h = iy1 - iy0};
+    }
   }
 
   bool operator==(const Rect& other) const = default;

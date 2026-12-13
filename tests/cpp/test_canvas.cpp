@@ -852,4 +852,16 @@ TEST(Canvas, DrawSurfaceTransformedSupportsPivotScaleRotationAndSafety) {
                               INFINITY);
 }
 
+TEST(Canvas, RamBufferAndSurfaceRejectSizeOverflow) {
+  RAMBuffer<uint32_t> buf;
+  const size_t overflow_count =
+      (std::numeric_limits<size_t>::max() / sizeof(uint32_t)) + 1u;
+  EXPECT_FALSE(buf.resize(overflow_count));
+  EXPECT_FALSE(buf.assign(overflow_count, 1u));
+
+  Surface s;
+  EXPECT_FALSE(s.resize(0x40000001, 4, Surface::Format::RGBA8888_PREMUL));
+  EXPECT_FALSE(s.valid());
+}
+
 }  // namespace esphome::elements::test

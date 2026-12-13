@@ -5,6 +5,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 
 #include "esphome/components/display/display.h"
@@ -443,12 +444,19 @@ void format_text(const char* fmt, va_list args, DrawFn&& fn) {
 // ---------------------------------------------------------------------------
 
 bool Surface::resize(int width, int height, Format format) {
-  if (width <= 0 || height <= 0) {
+  if (width <= 0 || height <= 0 || width > 32768 || height > 32768) {
     reset();
     return false;
   }
-  const size_t bytes = static_cast<size_t>(width) *
-                       static_cast<size_t>(height) * bytes_per_pixel(format);
+  const size_t sw = static_cast<size_t>(width);
+  const size_t sh = static_cast<size_t>(height);
+  const size_t bpp = bytes_per_pixel(format);
+  if (sw > std::numeric_limits<size_t>::max() / bpp ||
+      sh > std::numeric_limits<size_t>::max() / (sw * bpp)) {
+    reset();
+    return false;
+  }
+  const size_t bytes = sw * sh * bpp;
   if (!buffer_.resize(bytes)) {
     ESP_LOGE(CANVAS_TAG, "Failed to allocate %zu-byte Surface (%dx%d)", bytes,
              width, height);
@@ -695,7 +703,13 @@ Rect<int> Canvas::visible_rect(const Rect<float>& local_bounds) const {
       local_bounds.w,
       local_bounds.h,
   };
-  return world.round_out().intersect(clip_);
+  const Rect<float> clip_f{
+      static_cast<float>(clip_.x),
+      static_cast<float>(clip_.y),
+      static_cast<float>(clip_.w),
+      static_cast<float>(clip_.h),
+  };
+  return world.intersect(clip_f).round_out().intersect(clip_);
 }
 
 Canvas::ScopedClip Canvas::push_clip(const Rect<int>& local_rect) {

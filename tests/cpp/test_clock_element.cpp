@@ -415,4 +415,23 @@ TEST(ClockElement, ThinHandsAndMarkersNotOverClampedOn32x32) {
   EXPECT_LT(thin_sum, thick_sum);
 }
 
+TEST(ClockElement, HugeAndNonFiniteBoundsDoNotOverflow) {
+  time::RealTimeClock rtc;
+  ESPTime now;
+  now.valid = true;
+  now.hour = 3;
+  now.minute = 15;
+  now.second = 0;
+  rtc.set_time(now);
+
+  ClockElement clock(nullptr, nullptr);
+  clock.set_time(&rtc);
+
+  TestCanvas c(32, 32);
+  clock.draw(c, Rect<float>{0, 0, 1e12f, 1e12f}, make_ctx());
+  clock.draw(c, Rect<float>{0, 0, NAN, 32.0f}, make_ctx());
+  clock.draw(c, Rect<float>{0, 0, 32.0f, INFINITY}, make_ctx());
+  EXPECT_EQ(c.pixel_count_in(Rect<int>{0, 0, 32, 32}), 0);
+}
+
 }  // namespace esphome::elements::test

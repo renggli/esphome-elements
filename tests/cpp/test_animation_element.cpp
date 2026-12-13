@@ -1020,4 +1020,21 @@ TEST(SolidAnimationElement, HiddenSdfEdgeOccludedByNearerTriangle) {
   EXPECT_EQ(c.get_pixel(15, 16), Color::BLACK);
 }
 
+TEST(AnimationElement, ViewportRejectsNonFiniteAndHugeBounds) {
+  TestCanvas c(16, 16);
+  EXPECT_TRUE(animation_viewport(c, Rect<float>{0, 0, 0, 16}).empty());
+  EXPECT_TRUE(animation_viewport(c, Rect<float>{0, 0, NAN, 16}).empty());
+  EXPECT_TRUE(animation_viewport(c, Rect<float>{NAN, 0, 16, 16}).empty());
+  EXPECT_TRUE(animation_viewport(c, Rect<float>{0, 0, INFINITY, 16}).empty());
+  EXPECT_TRUE(animation_viewport(c, Rect<float>{0, 0, 1e20f, 16}).empty());
+  EXPECT_TRUE(animation_viewport(c, Rect<float>{1e20f, 0, 16, 16}).empty());
+
+  size_t count = 0;
+  EXPECT_FALSE(checked_buffer_count<uint32_t>(-1, 4, count));
+  EXPECT_FALSE(checked_buffer_count<uint32_t>(
+      std::numeric_limits<int>::max(), std::numeric_limits<int>::max(), count));
+  EXPECT_TRUE(checked_buffer_count<uint32_t>(32, 32, count));
+  EXPECT_EQ(count, size_t(1024));
+}
+
 }  // namespace esphome::elements::test

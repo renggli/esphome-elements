@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -49,6 +50,9 @@ class RAMBuffer {
     if (count == 0) {
       size_ = 0;
       return true;
+    }
+    if (count > std::numeric_limits<size_t>::max() / sizeof(T)) {
+      return false;
     }
     if (count <= capacity_ && data_ != nullptr) {
       size_ = count;

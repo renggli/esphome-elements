@@ -119,8 +119,8 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   }
 
   auto& depth_buffer = scratch.depth_buffer;
-  const size_t buffer_size =
-      static_cast<size_t>(width) * static_cast<size_t>(height);
+  size_t buffer_size = 0;
+  if (!checked_buffer_count<uint16_t>(width, height, buffer_size)) return;
   if (depth_buffer.size() != buffer_size) {
     if (!depth_buffer.resize(buffer_size)) {
       return;
@@ -280,8 +280,8 @@ void SolidAnimationElement::rasterize_triangle_(
     int y0, uint16_t z0, int x1, int y1, uint16_t z1, int x2, int y2,
     uint16_t z2, bool write_color, Color color) {
   const int width = vp.width, height = vp.height;
-  const float det =
-      static_cast<float>((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0));
+  const float det = static_cast<float>(x1 - x0) * static_cast<float>(y2 - y0) -
+                    static_cast<float>(x2 - x0) * static_cast<float>(y1 - y0);
   if (std::abs(det) < 0.001f) {
     return;
   }

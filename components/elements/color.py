@@ -316,7 +316,7 @@ def _scheme_config_to_sampler(config):
         ]
         return _sampler_sequence(items)
 
-    if scheme_type in ("rainbow", "hue_gradient"):
+    if scheme_type == "rainbow":
         start_h = config.get(CONF_CS_HUE_OFFSET, 0.0)
         s = config.get(CONF_CS_SATURATION_SCALE, 1.0)
         v = config.get(CONF_CS_VALUE_SCALE, 1.0)
@@ -459,7 +459,6 @@ _TYPED_COLOR_SCHEME_SCHEMA = cv.typed_schema(
         "triadic": TRIADIC_CS_SCHEMA,
         "square": SQUARE_CS_SCHEMA,
         "rainbow": RAINBOW_CS_SCHEMA,
-        "hue_gradient": RAINBOW_CS_SCHEMA,
     },
     lower=True,
 )

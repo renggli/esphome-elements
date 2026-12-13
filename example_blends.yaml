@@ -18,7 +18,6 @@ elements:
     element:
       # Full-screen 2x2 blend showcase over continuous animated wave background
       type: overlay
-      id: blend_stage
       elements:
         # Layer 0: warm animated wave background
         - type: wave_animation

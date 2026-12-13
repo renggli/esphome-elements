@@ -97,7 +97,6 @@ class ColorTests(unittest.TestCase):
             {"type": "triadic", "color": "#00ff00"},
             {"type": "square", "color": "#00ff00"},
             {"type": "rainbow", "hue_offset": 30.0},
-            {"type": "hue_gradient"},
         ]
         for raw in configs:
             cfg = color.COLOR_SCHEME_SCHEMA(raw)

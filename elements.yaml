@@ -386,7 +386,6 @@ elements:
                       - type: rectangle
                         fill: "#051633"
                       - type: sequence
-                        id: time_header_sequence
                         transition: slide_up
                         transition_duration: 350ms
                         transition_easing: ease_in_out

@@ -207,9 +207,10 @@ CustomAnimationElement = shared.elements_ns.class_(
 )
 CustomAnimationElementRef = CustomAnimationElement.operator("ref")
 
-CUSTOM_ANIMATION_ELEMENT_SCHEMA = ANIMATION_ELEMENT_SCHEMA.extend(
+CUSTOM_ANIMATION_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(CustomAnimationElement),
+        cv.Optional(CONF_SPEED, default=1.0): shared.finite_float_range(min=0.0),
         cv.Optional(CONF_DRAW): cv.lambda_,
     }
 )
@@ -231,7 +232,9 @@ async def _build_custom_animation_draw(conf, var):
 
 
 async def custom_animation_to_code(config, component, parent):
-    var = await animation_element_to_code(config, component, parent)
+    var = await element.element_to_code(config, component, parent)
+    if (conf := config.get(CONF_SPEED)) is not None:
+        cg.add(var.set_speed(conf))
     if conf := config.get(CONF_DRAW):
         CORE.add_job(_build_custom_animation_draw, conf, var)
     return var

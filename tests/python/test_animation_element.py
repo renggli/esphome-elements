@@ -122,6 +122,10 @@ class AnimationElementTests(unittest.TestCase):
         test_helpers.reset_core()
         with self.assertRaises(cv.Invalid):
             element_registry.TYPED_ELEMENT_SCHEMA({"type": "custom_animation", "id": "cust_old"})
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {"type": "custom", "id": "cust_cs", "color_scheme": "#ffffff"}
+            )
         custom_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
             {
                 "type": "custom",

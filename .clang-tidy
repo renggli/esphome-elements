@@ -91,8 +91,6 @@ Checks: >-
   -modernize-use-equals-default,
   -modernize-use-nodiscard,
   -modernize-use-nullptr,
-  -modernize-use-nodiscard,
-  -modernize-use-nullptr,
   -modernize-use-trailing-return-type,
   -mpi-*,
   -objc-*,
@@ -120,10 +118,6 @@ CheckOptions:
     value:           '800'
   - key:             google-runtime-int.TypeSuffix
     value:           '_t'
-  - key:             llvm-namespace-comment.ShortNamespaceLines
-    value:           '10'
-  - key:             llvm-namespace-comment.SpacesBeforeComments
-    value:           '2'
   - key:             modernize-loop-convert.MaxCopySize
     value:           '16'
   - key:             modernize-loop-convert.MinConfidence
@@ -134,14 +128,6 @@ CheckOptions:
     value:           llvm
   - key:             modernize-replace-auto-ptr.IncludeStyle
     value:           llvm
-  - key:             modernize-use-nullptr.NullMacros
-    value:           'NULL'
-  - key:             modernize-make-unique.MakeSmartPtrFunction
-    value:           'make_unique'
-  - key:             modernize-make-unique.MakeSmartPtrFunctionHeader
-    value:           'esphome/core/helpers.h'
-  - key:             readability-braces-around-statements.ShortStatementLines
-    value:           2
   - key:             readability-identifier-naming.LocalVariableCase
     value:           'lower_case'
   - key:             readability-identifier-naming.ClassCase
@@ -168,8 +154,6 @@ CheckOptions:
     value:           'lower_case'
   - key:             readability-identifier-naming.PrivateMethodSuffix
     value:           '_'
-  - key:             readability-identifier-naming.ClassMemberCase
-    value:           'lower_case'
   - key:             readability-identifier-naming.ClassMemberCase
     value:           'lower_case'
   - key:             readability-identifier-naming.ProtectedMemberCase

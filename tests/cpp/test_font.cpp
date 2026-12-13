@@ -568,4 +568,32 @@ TEST(Font, ExtremeAndNanCoordinatesDoNotOverflowFloatToIntCasts) {
   EXPECT_EQ(tc.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
 }
 
+TEST(Font, SdfGlyphGlowAndOutlineDoNotPaintRectangularBox) {
+  constexpr int kBmpSize = 8;
+  constexpr float kSpread = 2.0f;
+  const std::vector<uint8_t> disk =
+      make_disk_sdf_bitmap(kBmpSize, 2.0f, kSpread);
+
+  // 1. Scale = 1.0 (single-sample) with glow_radius = 12.0 > spread (2.0).
+  TestCanvas glow_tc(32, 32);
+  draw_sdf_bitmap(glow_tc.canvas, disk.data(), kBmpSize, kBmpSize,
+                  Rect<float>{12.0f, 12.0f, 8.0f, 8.0f}, kSpread,
+                  {.fill = Paint::solid(Color::WHITE),
+                   .glow_color = Color(255, 0, 0),
+                   .glow_radius = 12.0f,
+                   .glow_alpha = 1.0f});
+  EXPECT_EQ(glow_tc.get_pixel(0, 0), Color::BLACK);
+  EXPECT_GT(glow_tc.get_pixel(10, 16).r, 10);
+
+  // 2. Scale = 0.5 (RGSS) with outline_width = 8.0 > spread * scale (1.0).
+  TestCanvas outline_tc(32, 32);
+  draw_sdf_bitmap(outline_tc.canvas, disk.data(), kBmpSize, kBmpSize,
+                  Rect<float>{14.0f, 14.0f, 4.0f, 4.0f}, kSpread,
+                  {.fill = Paint::solid(Color::WHITE),
+                   .outline_paint = Paint::solid(Color(0, 0, 255)),
+                   .outline_width = 8.0f});
+  EXPECT_EQ(outline_tc.get_pixel(6, 6), Color::BLACK);
+  EXPECT_GT(outline_tc.get_pixel(13, 16).b, 100);
+}
+
 }  // namespace esphome::elements::test

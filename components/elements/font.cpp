@@ -180,6 +180,20 @@ inline float sample_sdf_bilinear(const uint8_t* bmp, int w, int h, float u,
   return top + (bot - top) * ty;
 }
 
+inline float sample_sdf_distance_px(const uint8_t* bmp, int w, int h, float u,
+                                    float v, float scale, float dist_scale) {
+  const float max_u = static_cast<float>(w - 1);
+  const float max_v = static_cast<float>(h - 1);
+  const float cu = std::clamp(u, 0.0f, max_u);
+  const float cv = std::clamp(v, 0.0f, max_v);
+  const float raw = sample_sdf_bilinear(bmp, w, h, cu, cv);
+  const float du = u - cu;
+  const float dv = v - cv;
+  const float ext_px =
+      (du != 0.0f || dv != 0.0f) ? std::hypot(du, dv) * scale : 0.0f;
+  return (128.0f - raw) * dist_scale + ext_px;
+}
+
 void draw_sdf_bitmap_prepared(Canvas& canvas, const uint8_t* bmp, int bw,
                               int bh, float gx0, float gy0, float scale,
                               float spread, float weight_px, float aa_px,
@@ -233,17 +247,19 @@ void draw_sdf_bitmap_prepared(Canvas& canvas, const uint8_t* bmp, int bw,
       CoverageTriple cov{};
       if (use_rgss) {
         for (int tap = 0; tap < 4; ++tap) {
-          const float raw = sample_sdf_bilinear(
-              bmp, bw, bh, u_base + rgss_du[tap], v_tap[tap]);
-          const float d_px = (128.0f - raw) * dist_scale - weight_px;
+          const float d_px =
+              sample_sdf_distance_px(bmp, bw, bh, u_base + rgss_du[tap],
+                                     v_tap[tap], scale, dist_scale) -
+              weight_px;
           accumulate_cov(cov, d_px, aa_px, fx);
         }
         cov.fill *= 0.25f;
         cov.outline *= 0.25f;
         cov.glow *= 0.25f;
       } else {
-        const float raw = sample_sdf_bilinear(bmp, bw, bh, u_base, v_row);
-        const float d_px = (128.0f - raw) * dist_scale - weight_px;
+        const float d_px = sample_sdf_distance_px(bmp, bw, bh, u_base, v_row,
+                                                  scale, dist_scale) -
+                           weight_px;
         accumulate_cov(cov, d_px, aa_px, fx);
       }
       composite_cov(canvas, sx, sy, cov, fx);

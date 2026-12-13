@@ -1255,4 +1255,29 @@ TEST(AnimationElement, LargeTimePreservesPrecisionAndTruchetStaysFinite) {
   }
 }
 
+TEST(SolidAnimationElement, SwappingFacesClearsStaleFaceEdgesSafely) {
+  std::vector<FaceEdges> small_face_edges = {{0, 1, 2}};
+  SolidAnimationElement solid(nullptr, nullptr);
+  solid.set_color_scheme(&kScheme);
+  solid.set_points(kCubeVerts, 8);
+  solid.set_edges(kCubeEdges, 12);
+  solid.set_faces(kCubeFaces, kCubeNormals, 1);
+  solid.set_face_edges(small_face_edges.data());
+  solid.set_mode(SolidMode::SOLID);
+
+  // Swap to a 12-face mesh without re-calling set_face_edges: must clear
+  // stale face_edges_ instead of reading OOB past small_face_edges[0].
+  solid.set_faces(kCubeFaces, kCubeNormals, 12);
+
+  TestCanvas c(16, 16);
+  solid.draw(c, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f}, 0.25f, make_ctx());
+  EXPECT_GT(c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+
+  // Explicit 2-arg call with mismatched table size must also fall back safely.
+  solid.set_face_edges(small_face_edges.data(), 1);
+  TestCanvas c2(16, 16);
+  solid.draw(c2, Rect<float>{0.0f, 0.0f, 16.0f, 16.0f}, 0.25f, make_ctx());
+  EXPECT_GT(c2.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+}
+
 }  // namespace esphome::elements::test

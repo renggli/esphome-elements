@@ -57,10 +57,21 @@ class SolidAnimationElement : public AnimationElement {
       faces_ = faces;
       normals_ = normals;
       num_faces_ = num_faces;
+      face_edges_ = nullptr;
+      num_face_edges_ = 0;
+    });
+  }
+  void set_face_edges(const FaceEdges* face_edges, size_t num_face_edges) {
+    with_lock_([&] {
+      face_edges_ = face_edges;
+      num_face_edges_ = face_edges != nullptr ? num_face_edges : 0;
     });
   }
   void set_face_edges(const FaceEdges* face_edges) {
-    set_locked_(face_edges_, face_edges);
+    with_lock_([&] {
+      face_edges_ = face_edges;
+      num_face_edges_ = face_edges != nullptr ? num_faces_ : 0;
+    });
   }
   void set_mode(SolidMode mode) { set_locked_(mode_, mode); }
 
@@ -102,6 +113,7 @@ class SolidAnimationElement : public AnimationElement {
   const Face* faces_{nullptr};
   const Vec3* normals_{nullptr};
   const FaceEdges* face_edges_{nullptr};
+  size_t num_face_edges_{0};
   size_t num_faces_{0};
   SolidMode mode_{SolidMode::WIRE};
   std::unique_ptr<SolidScratch> scratch_;

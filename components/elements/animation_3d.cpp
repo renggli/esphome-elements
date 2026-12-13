@@ -197,7 +197,7 @@ void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
           edge_intensity[e] = std::max(edge_intensity[e], face_intensity);
         }
       };
-      if (face_edges_ != nullptr) {
+      if (face_edges_ != nullptr && num_face_edges_ == num_faces_) {
         const FaceEdges& fe = face_edges_[i];
         if (fe.a < num_edges_) mark_edge(fe.a);
         if (fe.b < num_edges_) mark_edge(fe.b);

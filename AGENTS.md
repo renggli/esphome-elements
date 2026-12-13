@@ -10,7 +10,8 @@ Authoritative guide for coding agents working in this repository. Keep documenta
 - **Format C++ code**: `./bin/format.sh` (runs `clang-format -i` across `components/` and `tests/cpp/`).
 - **Verify zero `double` usage**: `rg -n '\bdouble\b' components/elements/*.h components/elements/*.cpp` (must return 0 matches).
 - **Check code duplication**: `npx --yes jscpd components/elements --ignore "**/animation_data.py" --min-lines 6 --min-tokens 40`.
-- **Regenerate element preview tiles**: `./bin/export_previews.py` (renders individual 96×96 rounded WebP tiles into `docs/images/` for embedded use in `docs/*.md` tables). Re-run after visual/rendering changes and verify whether `git diff docs/images/` matches intent.
+- **Regenerate element preview tiles**: `./bin/export_previews.py` (renders 96×96 WebP tiles into `docs/images/`, supporting `--list` and `--filter <glob>`). Re-run after visual/rendering changes and verify whether `git diff docs/images/` matches intent.
+- **Sync generated documentation blocks**: `./bin/generate_docs.py` (and `--check` to verify live Python schemas, property ownership, and indexes are in sync without edits).
 - **Compile firmware configs**: `esphome compile <config.yaml>` (`elements.yaml`, `example_text.yaml`, `example_composition.yaml`, `example_animations.yaml`, `example_transitions.yaml`, `example_blends.yaml`, `example_charts.yaml`, `example_weather.yaml`).
 - **Blender mesh inspection export**: `./bin/export_blender.py` (writes `build/shapes.blend`).
 - **CI**: `.github/workflows/ci.yml` runs `./bin/test.sh python`, `./bin/test.sh cpp`, and the firmware matrix build.
@@ -101,10 +102,10 @@ When implementing or modifying elements, animations, typography, or transitions,
   - Core infra: `mutex.h`, `geometry.h`, `ram_buffer.h`, `color.*`, `fast_math.h`, `smoothing.*`, `binding.*`, `sdf.h`, `font.*`, `canvas.*`, `transition.*`, `component.*`, `element.*`, `web_server.*`
   - Elements: `text_element.*`, `image_element.*`, `icon_element.*`, `rectangle_element.*`, `bar_element.*`, `gauge_element.*`, `graph_element.*`, `clock_element.*`, `weather_element.*`, `container_element.*`, `select_element.*`, `delegate_element.*`, `effect_element.*`
   - Animations: `animation_element.*`, `animation_shader.*`, `animation_simulation.*`, `animation_sdf.*`, `animation_3d.*`, `animation_data.py`
-- `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`
-- `tests/` — Parallel `tests/python/test_*.py`, `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`
+- `bin/` — `test.sh`, `format.sh`, `export_previews.py`, `export_blender.py`, `generate_docs.py`, `doc_metadata.py`
+- `tests/` — Parallel `tests/python/test_*.py` (including `test_docs.py`), `tests/cpp/test_*.cpp`, and `tests/cpp/mocks/`
 - `common/` — Shared YAML configs (`animations.yaml`, `display.yaml`, `fonts.yaml`, `hardware.yaml`)
-- `docs/` — Modular user guides (`setup.md`, `events_and_bindings.md`, `colors.md`, `positioning_and_transitions.md`, `text_and_icons.md`, `media_and_widgets.md`, `shapes_and_charts.md`, `animations.md`, `layout_and_selection.md`, `delegates.md`, `canvas.md`) and generated WebP preview tiles (`docs/images/*.webp`), paired with `ARCHITECTURE.md` (engine internals).
+- `docs/` — General user guides (`README.md`, `setup.md`, `layout.md`, `events.md`, `bindings.md`, `colors.md`, `transitions.md`, `typography_and_icons.md`, `canvas.md`, `architecture.md`), one reference page per abstract and concrete element under `docs/elements/*.md`, and generated WebP preview tiles (`docs/images/*.webp`).
 - `assets/` — Material color palette and hero animation.
 - `*.yaml` — `elements.yaml` (`32x32` primary) and `example_*.yaml` showcases
 

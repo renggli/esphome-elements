@@ -3,11 +3,15 @@
 implementations and export individual rounded WebP files into docs/images/.
 
 Usage:
-  ./bin/export_previews.py
+  ./bin/export_previews.py                 # Rebuild all docs/images/*.webp tiles
+  ./bin/export_previews.py --list          # List all registered preview tile keys
+  ./bin/export_previews.py --filter clock* # Re-render matching tiles only
 """
 
 from __future__ import annotations
 
+import argparse
+import fnmatch
 import math
 import os
 import shutil
@@ -99,216 +103,310 @@ WEATHER_CONDITIONS_NIGHT = (
 )
 
 # All 37 polyhedral shapes in solid_animation.
-EXPECTED_SHAPES = {
-    # Platonic Solids
-    "tetrahedron",
-    "cube",
-    "octahedron",
-    "icosahedron",
-    "dodecahedron",
-    # Star Polyhedra
-    "stella_octangula",
-    "star",
-    "triakis_tetrahedron",
-    "small_stellated_dodecahedron",
-    "great_stellated_dodecahedron",
-    # Archimedean Solids
-    "truncated_tetrahedron",
-    "cuboctahedron",
-    "truncated_cube",
-    "truncated_octahedron",
-    "rhombicuboctahedron",
-    "truncated_cuboctahedron",
-    "snub_cube",
-    "icosidodecahedron",
-    "truncated_dodecahedron",
-    "truncated_icosahedron",
-    "rhombicosidodecahedron",
-    "truncated_icosidodecahedron",
-    "snub_dodecahedron",
-    # Primitives & Others
-    "pyramid",
-    "cylinder",
-    "cone",
-    "torus",
-    "diamond",
-    "rhombic_dodecahedron",
-    "triangular_prism",
-    "pentagonal_prism",
-    "square_antiprism",
-    "pentagonal_antiprism",
-    "triangular_bipyramid",
-    "square_bipyramid",
-    "pentagonal_bipyramid",
-    "sphere",
-}
+EXPECTED_SHAPES = tuple(sorted(animation_data.SHAPE_DATA.keys()))
 
 PREVIEW_KEYS = (
-    # Text
-    "text_static",
-    "text_dynamic",
-    "text_bg",
-    "text_align",
-    "text_scroll",
-    "text_stroke",
-    "text_sdf",
-    "text_sdf_gradient",
-    "text_sdf_outline",
-    "text_sdf_glow",
-    "text_multiline",
-    "text_wrap_ellipsis",
-    "text_marquee",
-    "text_bounce",
-    "text_edge_fade",
-    # Image
-    "image_native",
-    "image_top_left",
-    "image_bottom_right",
-    "image_scale_up",
-    "image_scale_down",
-    # Clock
-    "clock_default",
-    "clock_dial_border",
-    "clock_minute_ticks",
-    "clock_light",
-    "clock_minimal",
-    # Rectangle
-    "rect_solid",
-    "rect_horiz",
-    "rect_vert",
-    "rect_diag",
-    "rect_radial",
-    "rect_conic",
-    "rect_border",
-    "rect_thick_border",
-    "rect_rounded",
-    "rect_fill_border",
-    "rect_conic_border",
-    "rect_circle",
-    # Bar
-    "bar_solid",
-    "bar_gradient",
-    "bar_tip",
-    "bar_vertical",
-    "bar_reversed",
-    "bar_rounded",
-    "bar_seg_danger",
-    "bar_seg_grad",
+    # Concept: Anchor & Align
+    "concept_anchor_align",
+    # Concept: ColorSchemes (12)
+    "concept_scheme_static",
+    "concept_scheme_gradient",
+    "concept_scheme_sequence",
+    "concept_scheme_mirror",
+    "concept_scheme_inverse",
+    "concept_scheme_rainbow",
+    "concept_scheme_monochromatic",
+    "concept_scheme_analogous",
+    "concept_scheme_complementary",
+    "concept_scheme_split_complementary",
+    "concept_scheme_triadic",
+    "concept_scheme_square",
+    # Concept: GradientDirections (5)
+    "concept_dir_horiz",
+    "concept_dir_vert",
+    "concept_dir_diag",
+    "concept_dir_radial",
+    "concept_dir_conic",
+    # Concept: ColorMaps (3)
+    "concept_cmap_stepped",
+    "concept_cmap_interpolate",
+    "concept_cmap_cases",
+    # Concept: BlendModes (8)
+    "concept_blend_target",
+    "concept_blend_source",
+    "concept_blend_normal",
+    "concept_blend_add",
+    "concept_blend_screen",
+    "concept_blend_multiply",
+    "concept_blend_lighten",
+    "concept_blend_darken",
+    # Concept: Transitions (44)
+    "concept_trans_none",
+    "concept_trans_fade",
+    "concept_trans_fade_black",
+    "concept_trans_dissolve",
+    "concept_trans_checkerboard",
+    "concept_trans_pixelate",
+    "concept_trans_slide_left",
+    "concept_trans_slide_right",
+    "concept_trans_slide_up",
+    "concept_trans_slide_down",
+    "concept_trans_cover_left",
+    "concept_trans_cover_right",
+    "concept_trans_cover_up",
+    "concept_trans_cover_down",
+    "concept_trans_reveal_left",
+    "concept_trans_reveal_right",
+    "concept_trans_reveal_up",
+    "concept_trans_reveal_down",
+    "concept_trans_wipe_left",
+    "concept_trans_wipe_right",
+    "concept_trans_wipe_up",
+    "concept_trans_wipe_down",
+    "concept_trans_wipe_up_left",
+    "concept_trans_wipe_up_right",
+    "concept_trans_wipe_down_left",
+    "concept_trans_wipe_down_right",
+    "concept_trans_split_horizontal_out",
+    "concept_trans_split_horizontal_in",
+    "concept_trans_split_vertical_out",
+    "concept_trans_split_vertical_in",
+    "concept_trans_blinds_horizontal",
+    "concept_trans_blinds_vertical",
+    "concept_trans_iris_out",
+    "concept_trans_iris_in",
+    "concept_trans_diamond_out",
+    "concept_trans_diamond_in",
+    "concept_trans_box_out",
+    "concept_trans_box_in",
+    "concept_trans_clock_cw",
+    "concept_trans_clock_ccw",
+    "concept_trans_zoom_in",
+    "concept_trans_zoom_out",
+    "concept_trans_flip_horizontal",
+    "concept_trans_flip_vertical",
+    # Concept: TransitionEasing (6)
+    "concept_easing_linear",
+    "concept_easing_ease_in",
+    "concept_easing_ease_out",
+    "concept_easing_ease_in_out",
+    "concept_easing_ease_in_out_cubic",
+    "concept_easing_ease_out_back",
+    # Concept: Smoothing (4)
+    "concept_smooth_none",
+    "concept_smooth_exponential",
+    "concept_smooth_linear",
+    "concept_smooth_spring",
+    # Concept: Waveforms (5)
+    "concept_wave_sine",
+    "concept_wave_cosine",
+    "concept_wave_triangle",
+    "concept_wave_ramp",
+    "concept_wave_square",
+    # Clock: Isolated Property Visuals + Recipes
+    "clock_prop_baseline",
+    "clock_prop_bg",
+    "clock_prop_border_thin",
+    "clock_prop_border_thick",
+    "clock_prop_center_small",
+    "clock_prop_center_large",
+    "clock_prop_minute_markers",
+    "clock_prop_quarter_markers",
+    "clock_prop_start_zero",
+    "clock_prop_start_tail",
+    "clock_prop_end_short",
+    "clock_prop_end_long",
+    "clock_prop_taper_flat",
+    "clock_prop_taper_pointed",
+    "clock_prop_tip_radius_off",
+    "clock_prop_tip_radius_on",
+    "clock_prop_smooth_off",
+    "clock_prop_smooth_on",
+    "clock_prop_pause_off",
+    "clock_prop_pause_on",
+    "clock_ex_swiss",
+    "clock_ex_neon",
+    "clock_ex_minimal",
+    # Flex: Pure Conceptual Property Visuals + Recipes
+    "flex_prop_dir_row",
+    "flex_prop_dir_col",
+    "flex_prop_gap_0",
+    "flex_prop_gap_2",
+    "flex_prop_gap_5",
+    "flex_prop_justify_start",
+    "flex_prop_justify_center",
+    "flex_prop_justify_end",
+    "flex_prop_justify_between",
+    "flex_prop_justify_around",
+    "flex_prop_justify_evenly",
+    "flex_prop_collapse_true",
+    "flex_prop_collapse_false",
+    "flex_prop_grow_equal",
+    "flex_prop_grow_weighted",
+    "flex_prop_basis_fixed",
+    "flex_prop_shrink_equal",
+    "flex_prop_shrink_zero",
+    "flex_ex_header_clock",
+    "flex_ex_sensor_row",
+    # Overlay: Isolated Property Visuals + Recipes
+    "overlay_prop_stack",
+    "overlay_prop_placement",
+    "overlay_prop_alpha_full",
+    "overlay_prop_alpha_half",
+    "overlay_prop_alpha_wave",
+    "overlay_ex_card",
+    "overlay_ex_badge",
+    # Select: Behavioral demos
+    "select_prop_sequence",
+    "select_prop_priority",
+    # Text: Isolated Property Visuals + Recipes
+    "text_prop_font_stroke",
+    "text_prop_font_sdf",
+    "text_prop_size_sm",
+    "text_prop_size_md",
+    "text_prop_size_lg",
+    "text_prop_weight_thin",
+    "text_prop_weight_normal",
+    "text_prop_weight_bold",
+    "text_prop_spacing_tight",
+    "text_prop_spacing_normal",
+    "text_prop_spacing_wide",
+    "text_prop_color_solid",
+    "text_prop_color_gradient",
+    "text_prop_bg",
+    "text_prop_outline",
+    "text_prop_glow",
+    "text_prop_align",
+    "text_prop_wrap_none",
+    "text_prop_wrap_word",
+    "text_prop_wrap_char",
+    "text_prop_line_spacing",
+    "text_prop_ellipsis",
+    "text_prop_scroll_ltr",
+    "text_prop_scroll_rtl",
+    "text_prop_scroll_btt",
+    "text_prop_scroll_ttb",
+    "text_prop_style_reset",
+    "text_prop_style_marquee",
+    "text_prop_style_bounce",
+    "text_prop_edge_fade",
+    "text_ex_temp",
+    "text_ex_ticker",
+    # Icon: Isolated Property Visuals + Recipe
+    "icon_prop_size_sm",
+    "icon_prop_size_md",
+    "icon_prop_size_lg",
+    "icon_prop_weight_thin",
+    "icon_prop_weight_bold",
+    "icon_prop_gradient",
+    "icon_prop_outline",
+    "icon_prop_glow",
+    "icon_prop_align",
+    "icon_ex_svg_star",
+    # Image: Isolated Property Visuals
+    "image_prop_scale_down",
+    "image_prop_scale_native",
+    "image_prop_scale_up",
+    "image_prop_align_tl",
+    "image_prop_align_br",
+    # Weather: Speed + Recipe (plus 28 day/night condition tiles)
+    "weather_prop_speed_slow",
+    "weather_prop_speed_fast",
+    "weather_ex_card",
+    # Rectangle: Isolated Property Visuals + Recipe
+    "rect_prop_fill_solid",
+    "rect_prop_fill_grad",
+    "rect_prop_border_thin",
+    "rect_prop_border_thick",
+    "rect_prop_border_conic",
+    "rect_prop_radius_0",
+    "rect_prop_radius_6",
+    "rect_prop_radius_16",
+    "rect_ex_neon_card",
+    # Bar: Isolated Property Visuals + Recipes
+    "bar_prop_dir_horiz",
+    "bar_prop_dir_vert",
+    "bar_prop_reverse",
+    "bar_prop_fill_grad",
+    "bar_prop_background",
+    "bar_prop_radius",
+    "bar_prop_tip",
+    "bar_prop_segments_5",
+    "bar_prop_gap_0",
+    "bar_prop_gap_3",
+    "bar_ex_battery",
+    "bar_ex_vu_vertical",
+    # Gauge: Isolated Property Visuals + Recipes
+    "gauge_prop_arc_270",
+    "gauge_prop_arc_180",
+    "gauge_prop_arc_360",
+    "gauge_prop_thick_thin",
+    "gauge_prop_thick_wide",
+    "gauge_prop_cap_round",
+    "gauge_prop_cap_butt",
+    "gauge_prop_track_on",
+    "gauge_prop_track_off",
+    "gauge_prop_color_conic",
+    "gauge_prop_needle",
+    "gauge_prop_ticks",
+    "gauge_ex_solar",
+    "gauge_ex_ring_value",
+    # Graph: Isolated Property Visuals + Recipe
+    "graph_prop_style_line",
+    "graph_prop_style_area",
+    "graph_prop_style_bars",
+    "graph_prop_line_width_thin",
+    "graph_prop_line_width_thick",
+    "graph_prop_fill_alpha_low",
+    "graph_prop_fill_alpha_high",
+    "graph_prop_dot_on",
+    "graph_prop_dot_off",
+    "graph_prop_bg_grid",
+    "graph_prop_range_fixed",
+    "graph_prop_range_auto",
+    "graph_ex_temp_area",
+    # Padding
+    "pad_prop_all",
+    "pad_prop_horiz",
+    "pad_prop_vert",
+    "pad_prop_asym",
+    # Effect
+    "effect_prop_pulse",
+    "effect_prop_blink",
+    "effect_prop_fade_in",
+    "effect_prop_fade_out",
+    "effect_prop_alpha_range",
+    "effect_prop_duty_low",
+    "effect_prop_duty_high",
+    "effect_ex_alert",
+    # Transform
+    "tx_prop_offset",
+    "tx_prop_scale_uniform",
+    "tx_prop_scale_nonuniform",
+    "tx_prop_angle",
+    "tx_prop_pivot_corner",
+    "tx_prop_filter_nearest",
+    "tx_prop_filter_bilinear",
+    "tx_ex_spin_icon",
     # Custom
-    "custom_default",
-    "custom_sunny",
-    "custom_cloudy",
-    # Composition & Blend Modes
-    "comp_horizontal",
-    "comp_vertical",
-    "comp_weights",
-    "comp_fixed_grow",
-    "comp_justify_center",
-    "comp_space_between",
-    "comp_overlay",
-    "comp_overlay_placement",
-    "anchor_align",
-    "blend_target",
-    "blend_source",
-    "blend_normal",
-    "blend_add",
-    "blend_screen",
-    "blend_multiply",
-    "blend_lighten",
-    "blend_darken",
-    # Transitions
-    "trans_none",
-    "trans_fade",
-    "trans_fade_black",
-    "trans_dissolve",
-    "trans_checkerboard",
-    "trans_pixelate",
-    "trans_slide_left",
-    "trans_slide_right",
-    "trans_slide_up",
-    "trans_slide_down",
-    "trans_cover_left",
-    "trans_cover_right",
-    "trans_cover_up",
-    "trans_cover_down",
-    "trans_reveal_left",
-    "trans_reveal_right",
-    "trans_reveal_up",
-    "trans_reveal_down",
-    "trans_wipe_left",
-    "trans_wipe_right",
-    "trans_wipe_up",
-    "trans_wipe_down",
-    "trans_wipe_up_left",
-    "trans_wipe_up_right",
-    "trans_wipe_down_left",
-    "trans_wipe_down_right",
-    "trans_split_horizontal_out",
-    "trans_split_horizontal_in",
-    "trans_split_vertical_out",
-    "trans_split_vertical_in",
-    "trans_blinds_horizontal",
-    "trans_blinds_vertical",
-    "trans_iris_out",
-    "trans_iris_in",
-    "trans_diamond_out",
-    "trans_diamond_in",
-    "trans_box_out",
-    "trans_box_in",
-    "trans_clock_cw",
-    "trans_clock_ccw",
-    "trans_zoom_in",
-    "trans_zoom_out",
-    "trans_flip_horizontal",
-    "trans_flip_vertical",
-    # Delegates, Effects & Transforms
-    "pad_all",
-    "pad_horiz",
-    "pad_vert",
-    "pad_asym",
-    "fx_pulse",
-    "fx_blink",
-    "fx_fade_in",
-    "tx_rotate",
-    "tx_scale",
-    "tx_pivot",
-    # SDF Icons
-    "icon_home",
-    "icon_gradient",
-    "icon_outline",
-    "icon_glow",
-    "icon_small",
-    "icon_star",
-    # Radial Gauges
-    "gauge_arc",
-    "gauge_semi",
-    "gauge_ring",
-    "gauge_gradient",
-    "gauge_needle",
-    "gauge_smooth",
-    # Sparkline Graphs
-    "graph_line",
-    "graph_area",
-    "graph_bars",
-    "graph_gradient",
-    "graph_autorange",
-    # Color Schemes
-    "scheme_static",
-    "scheme_gradient",
-    "scheme_sequence",
-    "scheme_mirror",
-    "scheme_inverse",
-    "scheme_rainbow",
-    "scheme_monochromatic",
-    "scheme_analogous",
-    "scheme_complementary",
-    "scheme_split_complementary",
-    "scheme_triadic",
-    "scheme_square",
-    # Color Maps
-    "cmap_stepped",
-    "cmap_interpolate",
-    "cmap_cases",
+    "custom_prop_default",
+    "custom_prop_speed_fast",
+    "custom_ex_sunny",
+    "custom_ex_cloudy",
+    # Animation base & parameter deltas & recipe
+    "anim_prop_scheme_default",
+    "anim_prop_scheme_custom",
+    "anim_prop_speed_slow",
+    "anim_prop_speed_fast",
+    "anim_meatballs_count_2",
+    "anim_meatballs_count_8",
+    "anim_fire_cool_low",
+    "anim_fire_cool_high",
+    "anim_matrix_density_low",
+    "anim_matrix_density_high",
+    "anim_kaleidoscope_count_4",
+    "anim_kaleidoscope_count_12",
+    "anim_ex_backdrop",
 )
 
 # Short name -> (C++ class, warmup_frames, rec_frames, dt_ms, speed)
@@ -340,12 +438,11 @@ ANIMATION_SPECS = {
     "stars": ("StarsAnimationElement", 90, 32, 65, 1.0),
 }
 
-SOLID_FRAMES = 40  # ~1.3s -> time = 0.165 (clean 3/4 view: ax~24 deg, ay~60 deg)
+SOLID_FRAMES = 40
 SOLID_ANIM_REC_FRAMES = 48
 SOLID_ANIM_DT_MS = 80
 SOLID_ANIM_SPEED = (2.5189 * 8.0) / (SOLID_ANIM_REC_FRAMES * SOLID_ANIM_DT_MS * 0.001)
 
-# (condition, night) -> (period_s, num_frames, dt_ms, t_start_s)
 WEATHER_LOOP_SPECS: dict[tuple[str, bool], tuple[float, int, int, float]] = {
     ("sunny", False): (2.0 * math.pi / 1.4, 44, 100, 1.0),
     ("clear-night", True): (2.0 * math.pi / 1.05, 48, 100, 1.0),
@@ -365,13 +462,28 @@ WEATHER_LOOP_SPECS: dict[tuple[str, bool], tuple[float, int, int, float]] = {
 }
 
 
+def all_preview_keys() -> list[str]:
+    """Return all registered preview tile keys (sorted)."""
+    keys = set(PREVIEW_KEYS)
+    for name in ANIMATION_SPECS:
+        keys.add(f"anim_{name}")
+    for mode in ("wire", "hidden", "solid"):
+        keys.add(f"solid_prop_{mode}")
+    for shape in EXPECTED_SHAPES:
+        keys.add(f"shape_{shape}")
+    for cond in WEATHER_CONDITIONS_DAY:
+        keys.add(f"weather_day_{cond}")
+    for cond in WEATHER_CONDITIONS_NIGHT:
+        keys.add(f"weather_night_{cond}")
+    return sorted(keys)
+
+
 def weather_loop_spec(cond: str, night: bool) -> tuple[float, int, int, float]:
     spec = WEATHER_LOOP_SPECS.get((cond, night))
     return spec if spec is not None else WEATHER_LOOP_SPECS[(cond, False)]
 
 
 def find_preview_ttf() -> Path | None:
-    """Locate cached Roboto Regular or a system sans TTF for SDF previews."""
     candidates = [
         PROJECT_ROOT / ".esphome" / "font" / "Roboto@400@False@v1.ttf",
         Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
@@ -384,7 +496,6 @@ def find_preview_ttf() -> Path | None:
 
 
 def emit_sdf_font_cpp() -> str:
-    """Render an SDF atlas via FreeType for the preview sheet."""
     import freetype
 
     ttf = find_preview_ttf()
@@ -410,7 +521,6 @@ def emit_sdf_font_cpp() -> str:
 
 
 def emit_sdf_icons_cpp() -> str:
-    """Render inline vector SVG icons to SDF bitmaps for preview sheets."""
     svgs = {
         "home": (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
@@ -440,11 +550,6 @@ def emit_sdf_icons_cpp() -> str:
     return "\n".join(blocks)
 
 
-# ---------------------------------------------------------------------------
-# Color LUTs & config loading
-# ---------------------------------------------------------------------------
-
-
 def _sample_lut(color_scheme_cfg: dict | str, steps: int = 256) -> list[tuple[int, int, int]]:
     scheme_cfg = color_mod.COLOR_SCHEME_SCHEMA(color_scheme_cfg)
     sampler = color_mod._scheme_config_to_sampler(scheme_cfg)
@@ -456,7 +561,6 @@ def _sample_lut(color_scheme_cfg: dict | str, steps: int = 256) -> list[tuple[in
 def load_configs() -> (
     tuple[dict[str, list[tuple[int, int, int]]], dict[str, tuple[str, list[tuple[int, int, int]]]]]
 ):
-    """Load animations and solid shapes with 256-entry RGB LUTs from animations.yaml."""
     CORE.config = {}
     animations_path = PROJECT_ROOT / "common" / "animations.yaml"
     with open(animations_path, encoding="utf-8") as f:
@@ -485,7 +589,7 @@ def load_configs() -> (
             f"Missing animations in common/animations.yaml: {sorted(missing_anims)}"
         )
 
-    missing_shapes = EXPECTED_SHAPES - set(shape_configs)
+    missing_shapes = set(EXPECTED_SHAPES) - set(shape_configs)
     if missing_shapes:
         raise RuntimeError(
             f"Missing solid_animation shapes in common/animations.yaml: {sorted(missing_shapes)}"
@@ -493,22 +597,26 @@ def load_configs() -> (
     return anim_palettes, shape_configs
 
 
-# ---------------------------------------------------------------------------
-# C++ renderer generation & compilation
-# ---------------------------------------------------------------------------
-
-
 def generate_cpp_renderer(
     anim_palettes: dict[str, list[tuple[int, int, int]]],
     shape_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
     out_dir: Path,
+    selected_keys: set[str] | None = None,
     tile_px: int = 32,
 ) -> tuple[str, list[str]]:
-    """Build C++ source that renders all element previews to raw RGB files."""
     palette_defs = []
     mesh_defs = []
     render_calls = []
     output_keys: list[str] = []
+
+    def is_selected(key: str) -> bool:
+        return selected_keys is None or key in selected_keys
+
+    def reg(key: str) -> str | None:
+        if not is_selected(key):
+            return None
+        output_keys.append(key)
+        return (out_dir / f"{key}.rgb").as_posix()
 
     def add_palette(name: str, cfg: dict | str, steps: int = 256) -> None:
         lut = _sample_lut(cfg, steps=steps)
@@ -518,23 +626,21 @@ def generate_cpp_renderer(
             f"const ColorScheme kScheme_{name}(kPal_{name}, {len(lut)});"
         )
 
-    def reg(key: str) -> str:
-        output_keys.append(key)
-        return (out_dir / f"{key}.rgb").as_posix()
-
-    # 1. Animations & 3D shapes
+    # Animations (25 non-solid)
     for name, (cpp_class, warmup, rec_frames, anim_dt_ms, anim_speed) in ANIMATION_SPECS.items():
         add_palette_raw = ", ".join(f"{{{r}, {g}, {b}}}" for r, g, b in anim_palettes[name])
         palette_defs.append(
             f"const Color kPal_{name}[256] = {{{add_palette_raw}}};\n"
             f"const ColorScheme kScheme_{name}(kPal_{name}, 256);"
         )
-        out_path = reg(name)
-        render_calls.append(
-            f'  render_animation<{cpp_class}>("{out_path}", "{name}", kScheme_{name}, '
-            f"{warmup}, {rec_frames}, {anim_dt_ms}u, {anim_speed:.6f}f);"
-        )
+        key = f"anim_{name}"
+        if out_path := reg(key):
+            render_calls.append(
+                f'  render_animation<{cpp_class}>("{out_path}", "{key}", kScheme_{name}, '
+                f"{warmup}, {rec_frames}, {anim_dt_ms}u, {anim_speed:.6f}f);"
+            )
 
+    # 37 solid shapes + 3 modes
     for shape_name, (mode, lut) in shape_configs.items():
         colors = ", ".join(f"{{{r}, {g}, {b}}}" for r, g, b in lut)
         palette_defs.append(
@@ -555,32 +661,35 @@ def generate_cpp_renderer(
             f"const Vec3 kNorms_{shape_name}[] = {{{norms_str}}};\n"
             f"const FaceEdges kFEdges_{shape_name}[] = {{{fedges_str}}};"
         )
-        out_path = reg(f"shape_{shape_name}")
-        render_calls.append(
-            f'  render_solid("{out_path}", "shape_{shape_name}", kShapeScheme_{shape_name}, SolidMode::{mode},\n'
-            f"               kVerts_{shape_name}, {len(mesh['verts'])},\n"
-            f"               kEdges_{shape_name}, {len(mesh['edges'])},\n"
-            f"               kFaces_{shape_name}, kNorms_{shape_name}, kFEdges_{shape_name},\n"
-            f"               {len(mesh['faces'])}, {SOLID_FRAMES}, 0, {ANIM_DT_MS}u, 1.0f);"
-        )
+        key = f"shape_{shape_name}"
+        if out_path := reg(key):
+            render_calls.append(
+                f'  render_solid("{out_path}", "{key}", kShapeScheme_{shape_name}, SolidMode::{mode},\n'
+                f"               kVerts_{shape_name}, {len(mesh['verts'])},\n"
+                f"               kEdges_{shape_name}, {len(mesh['edges'])},\n"
+                f"               kFaces_{shape_name}, kNorms_{shape_name}, kFEdges_{shape_name},\n"
+                f"               {len(mesh['faces'])}, {SOLID_FRAMES}, 0, {ANIM_DT_MS}u, 1.0f);"
+            )
 
     ico_mesh = animation_data.SHAPE_DATA["icosahedron"]
     for mode_key, cpp_mode in (("wire", "WIRE"), ("hidden", "HIDDEN"), ("solid", "SOLID")):
-        out_path = reg(f"solid_{mode_key}")
-        render_calls.append(
-            f'  render_solid("{out_path}", "solid_{mode_key}", kShapeScheme_icosahedron, SolidMode::{cpp_mode},\n'
-            f"               kVerts_icosahedron, {len(ico_mesh['verts'])},\n"
-            f"               kEdges_icosahedron, {len(ico_mesh['edges'])},\n"
-            f"               kFaces_icosahedron, kNorms_icosahedron, kFEdges_icosahedron,\n"
-            f"               {len(ico_mesh['faces'])}, {SOLID_FRAMES}, {SOLID_ANIM_REC_FRAMES}, "
-            f"{SOLID_ANIM_DT_MS}u, {SOLID_ANIM_SPEED:.6f}f);"
-        )
+        key = f"solid_prop_{mode_key}"
+        if out_path := reg(key):
+            render_calls.append(
+                f'  render_solid("{out_path}", "{key}", kShapeScheme_icosahedron, SolidMode::{cpp_mode},\n'
+                f"               kVerts_icosahedron, {len(ico_mesh['verts'])},\n"
+                f"               kEdges_icosahedron, {len(ico_mesh['edges'])},\n"
+                f"               kFaces_icosahedron, kNorms_icosahedron, kFEdges_icosahedron,\n"
+                f"               {len(ico_mesh['faces'])}, {SOLID_FRAMES}, {SOLID_ANIM_REC_FRAMES}, "
+                f"{SOLID_ANIM_DT_MS}u, {SOLID_ANIM_SPEED:.6f}f);"
+            )
 
-    # Extra palettes for Rectangle, Composition, Transitions, Delegates
+    # Palettes for elements and concept previews
     add_palette("cyan_solid", "#00a8e8", steps=1)
     add_palette("cyan_border", "#00e5ff", steps=1)
     add_palette("amber_border", "#ff8f00", steps=1)
     add_palette("navy_fill", "#0d1b2a", steps=1)
+    add_palette("dark_card", "#051633", steps=1)
     add_palette("bar_track", "#142638", steps=1)
     add_palette("bar_seg_bg", "#202026", steps=1)
     add_palette("bar_danger_orange", "#ff9800", steps=1)
@@ -635,7 +744,7 @@ def generate_cpp_renderer(
     )
     add_palette("rainbow_conic", {"type": "rainbow"})
 
-    # ColorScheme gallery swatches
+    # ColorScheme swatches
     add_palette("scheme_static", "#00c8ff")
     add_palette("scheme_gradient", {"type": "gradient", "from": "#001030", "to": "#00e5ff"})
     add_palette(
@@ -680,36 +789,37 @@ def generate_cpp_renderer(
     fonts_block = emit_sdf_font_cpp()
     icons_block = emit_sdf_icons_cpp()
 
-    # Register output keys for non-animation tiles
     for key in PREVIEW_KEYS:
         reg(key)
+
+    weather_day_calls = []
     for cond in WEATHER_CONDITIONS_DAY:
-        reg(f"weather_day_{cond}")
+        key = f"weather_day_{cond}"
+        if path := reg(key):
+            period_s, num_frames, w_dt_ms, t_start_s = weather_loop_spec(cond, False)
+            weather_day_calls.append(
+                f'  render_weather("{path}", "{key}", "{cond}", false, '
+                f"{period_s:.6f}f, {num_frames}, {w_dt_ms}u, {t_start_s:.3f}f);"
+            )
+
+    weather_night_calls = []
     for cond in WEATHER_CONDITIONS_NIGHT:
-        reg(f"weather_night_{cond}")
+        key = f"weather_night_{cond}"
+        if path := reg(key):
+            period_s, num_frames, w_dt_ms, t_start_s = weather_loop_spec(cond, True)
+            weather_night_calls.append(
+                f'  render_weather("{path}", "{key}", "{cond}", true, '
+                f"{period_s:.6f}f, {num_frames}, {w_dt_ms}u, {t_start_s:.3f}f);"
+            )
 
-    def _weather_call(cond: str, night: bool, prefix: str) -> str:
-        period_s, num_frames, w_dt_ms, t_start_s = weather_loop_spec(cond, night)
-        key = f"{prefix}_{cond}"
-        path = (out_dir / f"{key}.rgb").as_posix()
-        return (
-            f'  render_weather("{path}", "{key}", "{cond}", {"true" if night else "false"}, '
-            f"{period_s:.6f}f, {num_frames}, {w_dt_ms}u, {t_start_s:.3f}f);"
-        )
-
-    weather_day_calls = "\n".join(
-        _weather_call(cond, False, "weather_day")
-        for cond in WEATHER_CONDITIONS_DAY
-    )
-    weather_night_calls = "\n".join(
-        _weather_call(cond, True, "weather_night")
-        for cond in WEATHER_CONDITIONS_NIGHT
-    )
+    selected_cpp = ", ".join(f'"{k}"' for k in sorted(output_keys))
 
     out_dir_str = out_dir.as_posix()
     palettes_block = "\n".join(palette_defs)
     meshes_block = "\n".join(mesh_defs)
     calls_block = "\n".join(render_calls)
+    weather_day_str = "\n".join(weather_day_calls)
+    weather_night_str = "\n".join(weather_night_calls)
 
     cpp = f"""#include <algorithm>
 #include <cmath>
@@ -717,6 +827,7 @@ def generate_cpp_renderer(
 #include <cstdio>
 #include <deque>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "animation_3d.h"
@@ -773,7 +884,6 @@ using esphome::elements::ColorMapCase;
 using esphome::elements::ColorMapStop;
 using esphome::elements::ColorScheme;
 using esphome::elements::CustomAnimationElement;
-using esphome::elements::TextElement;
 using esphome::elements::Edge;
 using esphome::elements::EffectElement;
 using esphome::elements::EffectType;
@@ -808,6 +918,7 @@ using esphome::elements::OverlayElement;
 using esphome::elements::OverlayItem;
 using esphome::elements::PaddingElement;
 using esphome::elements::PlasmaAnimationElement;
+using esphome::elements::PriorityElement;
 using esphome::elements::Rect;
 using esphome::elements::RectangleElement;
 using esphome::elements::RipplesAnimationElement;
@@ -829,6 +940,7 @@ using esphome::elements::StarsAnimationElement;
 using esphome::elements::StrokeFont;
 using esphome::elements::Surface;
 using esphome::elements::SurfacePool;
+using esphome::elements::TextElement;
 using esphome::elements::TextMetrics;
 using esphome::elements::TextStyle;
 using esphome::elements::TopoAnimationElement;
@@ -840,6 +952,8 @@ using esphome::elements::TunnelAnimationElement;
 using esphome::elements::Vec3;
 using esphome::elements::VoronoiAnimationElement;
 using esphome::elements::WaveAnimationElement;
+using esphome::elements::WaveConfig;
+using esphome::elements::WaveType;
 using esphome::elements::WeatherElement;
 using esphome::elements::WrapMode;
 using esphome::image::Image;
@@ -852,6 +966,11 @@ using esphome::time::RealTimeClock;
 {palettes_block}
 
 {meshes_block}
+
+bool should_render(const char* key) {{
+  static const std::unordered_set<std::string> kSelected = {{{selected_cpp}}};
+  return kSelected.count(key) > 0;
+}}
 
 FILE* g_timings_file = nullptr;
 
@@ -887,9 +1006,11 @@ void write_surface_rgb(const char* out_path, const Surface& surf, int size) {{
   write_rgb_bytes(out_path, rgb);
 }}
 
-void render_element_frames(const char* out_path, const char* key, Element& elem,
-                           int num_frames = 1, uint32_t dt_ms = {ANIM_DT_MS},
-                           uint32_t start_ms = 1000, int warmup_frames = 0) {{
+void render_key_frames(const char* key, Element& elem,
+                       int num_frames = 1, uint32_t dt_ms = {ANIM_DT_MS},
+                       uint32_t start_ms = 1000, int warmup_frames = 0) {{
+  if (!should_render(key)) return;
+  std::string out_path = std::string("{out_dir_str}/") + key + ".rgb";
   constexpr int kSize = {tile_px};
   const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
   Surface surf;
@@ -924,14 +1045,14 @@ void render_element_frames(const char* out_path, const char* key, Element& elem,
     elem.draw(canvas, bounds, ctx);
     append_surface_rgb(rgb, surf, kSize);
   }}
-  write_rgb_bytes(out_path, rgb);
+  write_rgb_bytes(out_path.c_str(), rgb);
   if (num_frames > 1) {{
     record_timing(key, dt_ms);
   }}
 }}
 
-void render_element_once(const char* out_path, Element& elem, uint32_t ms = 1000) {{
-  render_element_frames(out_path, nullptr, elem, 1, {ANIM_DT_MS}, ms);
+void render_key_once(const char* key, Element& elem, uint32_t ms = 1000) {{
+  render_key_frames(key, elem, 1, {ANIM_DT_MS}, ms);
 }}
 
 template <typename T>
@@ -1076,19 +1197,15 @@ void render_weather(const char* out_path, const char* key, const char* condition
   record_timing(key, dt_ms);
 }}
 
-// ---------------------------------------------------------------------------
-// Pixel-art cat sprite for ImageElement previews
-// ---------------------------------------------------------------------------
-
 Color cat_palette(char c) {{
   switch (c) {{
-    case 'K': return Color(28, 22, 20, 255);     // dark outline
-    case 'O': return Color(245, 146, 48, 255);   // orange fur
-    case 'D': return Color(196, 98, 24, 255);    // tabby stripe
-    case 'P': return Color(255, 158, 176, 255);  // pink ear/nose
-    case 'W': return Color(252, 248, 240, 255);  // cream muzzle/chest
-    case 'G': return Color(102, 224, 96, 255);   // bright green eye
-    default:  return Color(0, 0, 0, 0);          // transparent
+    case 'K': return Color(28, 22, 20, 255);
+    case 'O': return Color(245, 146, 48, 255);
+    case 'D': return Color(196, 98, 24, 255);
+    case 'P': return Color(255, 158, 176, 255);
+    case 'W': return Color(252, 248, 240, 255);
+    case 'G': return Color(102, 224, 96, 255);
+    default:  return Color(0, 0, 0, 0);
   }}
 }}
 
@@ -1134,893 +1251,11 @@ Image make_cat_image_32() {{
 }}
 
 // ---------------------------------------------------------------------------
-// Text, Image, Clock, Rectangle, Custom, Composition, Transitions, Delegates
+// Concept Previews (Colors, Blend Modes, Bindings, Transitions, Layout)
 // ---------------------------------------------------------------------------
 
-void render_text_previews() {{
-  // 1. static
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(8.5f);
-    el.set_color(Color(0, 229, 255));
-    el.set_text("HELLO");
-    render_element_once("{out_dir_str}/text_static.rgb", el);
-  }}
-  // 2. lambda
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(8.5f);
-    el.set_color(Color(255, 152, 0));
-    el.set_lambda([](TextElement&) -> std::string {{ return "21.5°C"; }});
-    render_element_once("{out_dir_str}/text_dynamic.rgb", el);
-  }}
-  // 4. background_color
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(9.0f);
-    el.set_color(Color::WHITE);
-    el.set_background_color(Color(21, 101, 192));
-    el.set_text("LIVE");
-    render_element_once("{out_dir_str}/text_bg.rgb", el);
-  }}
-  // 5. anchor & align
-  {{
-    TextElement top(nullptr, nullptr);
-    top.set_font(&kFont_roboto_sdf);
-    top.set_font_size(8.5f);
-    top.set_color(Color(128, 203, 196));
-    top.set_anchor(Anchor{{.offset = {{2, 3}}, .fraction = {{0.0f, 0.0f}}}});
-    top.set_align(Align::TOP_LEFT);
-    top.set_text("TOP");
-
-    TextElement btm(nullptr, nullptr);
-    btm.set_font(&kFont_roboto_sdf);
-    btm.set_font_size(8.5f);
-    btm.set_color(Color(255, 204, 128));
-    btm.set_anchor(Anchor{{.offset = {{-2, -3}}, .fraction = {{1.0f, 1.0f}}}});
-    btm.set_align(Align::BOTTOM_RIGHT);
-    btm.set_text("BTM");
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&top);
-    ov.add_element(&btm);
-    render_element_once("{out_dir_str}/text_align.rgb", ov);
-  }}
-  // 6. scrolling (animated, exact RESET cycle)
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(9.0f);
-    el.set_color(Color(206, 147, 216));
-    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
-    TextStyle ts;
-    ts.size = 9.0f;
-    const TextMetrics m = kFont_roboto_sdf.measure("HELLO WORLD", ts);
-    const float k_reset = std::floor(32.0f + m.width) + 1.0f;
-    constexpr int kScrollFrames = 44;
-    el.set_scroll_speed((k_reset + 0.002f) /
-                        (static_cast<float>(kScrollFrames) * 0.065f));
-    el.set_text("HELLO WORLD");
-    render_element_frames("{out_dir_str}/text_scroll.rgb", "text_scroll", el,
-                          kScrollFrames, 65, 1000, 12);
-  }}
-  // 7. stroke font
-  {{
-    TextElement top(nullptr, nullptr);
-    top.set_font(&StrokeFont::instance());
-    top.set_font_size(11.0f);
-    top.set_color(Color(0, 229, 255));
-    top.set_anchor(Anchor{{.offset = {{0, 4}}, .fraction = {{0.5f, 0.0f}}}});
-    top.set_align(Align::TOP_CENTER);
-    top.set_text("ABC");
-
-    TextElement btm(nullptr, nullptr);
-    btm.set_font(&StrokeFont::instance());
-    btm.set_font_size(9.0f);
-    btm.set_color(Color(255, 213, 79));
-    btm.set_anchor(Anchor{{.offset = {{0, -4}}, .fraction = {{0.5f, 1.0f}}}});
-    btm.set_align(Align::BOTTOM_CENTER);
-    btm.set_text("21.4°");
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&top);
-    ov.add_element(&btm);
-    render_element_once("{out_dir_str}/text_stroke.rgb", ov);
-  }}
-  // 8. sdf roboto
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(10.0f);
-    el.set_color(Color(230, 244, 255));
-    el.set_text("21.4°");
-    render_element_once("{out_dir_str}/text_sdf.rgb", el);
-  }}
-  // 9. sdf gradient
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(10.5f);
-    el.color_binding()->set_scheme(&kScheme_grad_sun);
-    el.set_color_direction(GradientDirection::HORIZONTAL);
-    el.set_text("21.4°");
-    render_element_once("{out_dir_str}/text_sdf_gradient.rgb", el);
-  }}
-  // 10. sdf outline over card
-  {{
-    RectangleElement card(nullptr, nullptr);
-    card.fill_binding()->set_scheme(&kScheme_grad_sky);
-    card.set_fill_direction(GradientDirection::VERTICAL);
-
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(10.0f);
-    el.set_color(Color(255, 255, 255));
-    el.set_outline_color(Color(5, 10, 25));
-    el.set_outline_width(0.6f);
-    el.set_text("21.4°");
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&card);
-    ov.add_element(&el);
-    render_element_once("{out_dir_str}/text_sdf_outline.rgb", ov);
-  }}
-  // 11. sdf glow
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&StrokeFont::instance());
-    el.set_font_size(13.0f);
-    el.set_color(Color(180, 245, 255));
-    el.set_glow_color(Color(0, 140, 255));
-    el.set_glow_radius(3.0f);
-    el.set_glow_alpha(0.85f);
-    el.set_text("HI!");
-    render_element_once("{out_dir_str}/text_sdf_glow.rgb", el);
-  }}
-  // 12. multiline
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(8.0f);
-    el.set_line_spacing(1.5f);
-    el.set_color(Color(128, 216, 255));
-    el.set_text("MAX\\n21.4°");
-    render_element_once("{out_dir_str}/text_multiline.rgb", el);
-  }}
-  // 13. word wrap + ellipsis
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(7.5f);
-    el.set_wrap(WrapMode::WORD);
-    el.set_max_lines(2);
-    el.set_ellipsis(true);
-    el.set_color(Color(255, 213, 79));
-    el.set_text("ZURICH MAIN STATION");
-    render_element_once("{out_dir_str}/text_wrap_ellipsis.rgb", el);
-  }}
-  // 14. marquee (animated, exact period)
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(9.0f);
-    el.set_color(Color(105, 240, 174));
-    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
-    el.set_scroll_style(ScrollStyle::MARQUEE);
-    el.set_scroll_gap(8.0f);
-    TextStyle ts;
-    ts.size = 9.0f;
-    const TextMetrics m = kFont_roboto_sdf.measure("MARQUEE", ts);
-    const float period = std::max(1.0f, m.width + 8.0f);
-    el.set_scroll_speed(period / (static_cast<float>({TEXT_FRAMES}) * ({TEXT_DT_MS} * 0.001f)));
-    el.set_text("MARQUEE");
-    render_element_frames("{out_dir_str}/text_marquee.rgb", "text_marquee", el,
-                          {TEXT_FRAMES}, {TEXT_DT_MS});
-  }}
-  // 15. bounce (animated, exact symmetric cycle)
-  {{
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(9.0f);
-    el.set_color(Color(255, 138, 101));
-    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
-    el.set_scroll_style(ScrollStyle::BOUNCE);
-    TextStyle ts;
-    ts.size = 9.0f;
-    const TextMetrics m = kFont_roboto_sdf.measure("BOUNCE TEXT", ts);
-    const float travel = std::max(1.0f, m.width - 32.0f);
-    constexpr int kBounceFrames = 40;
-    constexpr uint32_t kBounceDt = 65;
-    // 5 frames pause at each end (325ms), 15 frames moving each way (975ms).
-    el.set_scroll_pause(325);
-    el.set_scroll_speed(travel / (15.0f * (kBounceDt * 0.001f)));
-    el.set_text("BOUNCE TEXT");
-    render_element_frames("{out_dir_str}/text_bounce.rgb", "text_bounce", el,
-                          kBounceFrames, kBounceDt);
-  }}
-  // 16. edge fade over card (animated, exact period)
-  {{
-    RectangleElement card(nullptr, nullptr);
-    card.set_fill_color(Color(5, 22, 51));
-    card.set_border_width(0);
-
-    TextElement el(nullptr, nullptr);
-    el.set_font(&kFont_roboto_sdf);
-    el.set_font_size(9.0f);
-    el.set_color(Color::WHITE);
-    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
-    el.set_scroll_style(ScrollStyle::MARQUEE);
-    el.set_scroll_gap(8.0f);
-    el.set_scroll_edge_fade(4.0f);
-    TextStyle ts;
-    ts.size = 9.0f;
-    const TextMetrics m = kFont_roboto_sdf.measure("EDGE FADE", ts);
-    const float period = std::max(1.0f, m.width + 8.0f);
-    el.set_scroll_speed(period / (static_cast<float>({TEXT_FRAMES}) * ({TEXT_DT_MS} * 0.001f)));
-    el.set_text("EDGE FADE");
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&card);
-    ov.add_element(&el);
-    render_element_frames("{out_dir_str}/text_edge_fade.rgb", "text_edge_fade", ov,
-                          {TEXT_FRAMES}, {TEXT_DT_MS});
-  }}
-}}
-
-void render_image_previews() {{
-  Image cat16 = make_cat_image_16();
-  Image cat32 = make_cat_image_32();
-
-  // 1. native 16x16 centered
-  {{
-    ImageElement el(nullptr, nullptr);
-    el.set_image(&cat16);
-    render_element_once("{out_dir_str}/image_native.rgb", el);
-  }}
-  // 2. top left
-  {{
-    ImageElement el(nullptr, nullptr);
-    el.set_image(&cat16);
-    el.set_anchor(Anchor{{.offset = {{1, 1}}, .fraction = {{0.0f, 0.0f}}}});
-    el.set_align(Align::TOP_LEFT);
-    render_element_once("{out_dir_str}/image_top_left.rgb", el);
-  }}
-  // 3. bottom right
-  {{
-    ImageElement el(nullptr, nullptr);
-    el.set_image(&cat16);
-    el.set_anchor(Anchor{{.offset = {{-1, -1}}, .fraction = {{1.0f, 1.0f}}}});
-    el.set_align(Align::BOTTOM_RIGHT);
-    render_element_once("{out_dir_str}/image_bottom_right.rgb", el);
-  }}
-  // 4. scale 1.5x
-  {{
-    ImageElement el(nullptr, nullptr);
-    el.set_image(&cat16);
-    el.set_scale(1.5f);
-    render_element_once("{out_dir_str}/image_scale_up.rgb", el);
-  }}
-  // 5. scale 0.5x (32x32 downscaled to 16x16)
-  {{
-    ImageElement el(nullptr, nullptr);
-    el.set_image(&cat32);
-    el.set_scale(0.5f);
-    render_element_once("{out_dir_str}/image_scale_down.rgb", el);
-  }}
-}}
-
-ClockOptions make_clock_opt(float start, float end, float width, float tip_width,
-                            float tip_radius, Color col, bool visible) {{
-  ClockOptions opt;
-  opt.start = start;
-  opt.end = end;
-  opt.width = width;
-  opt.tip_width = tip_width;
-  opt.tip_radius = tip_radius;
-  opt.color = col;
-  opt.visible = visible;
-  opt.smooth = false;
-  opt.pause_ms = 0;
-  return opt;
-}}
-
-void apply_default_clock(ClockElement& c, RealTimeClock& rtc) {{
-  c.set_time(&rtc);
-  c.set_minute_markers(make_clock_opt(0.88f, 0.96f, 0.025f, 0.025f, 0.0f, Color(204, 204, 204), false));
-  c.set_hour_markers(make_clock_opt(0.72f, 0.96f, 0.070f, 0.070f, 0.0f, Color::WHITE, true));
-  c.set_quarter_markers(make_clock_opt(0.72f, 0.96f, 0.070f, 0.070f, 0.0f, Color::WHITE, true));
-  c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true));
-  c.set_minute_hand(make_clock_opt(-0.24f, 0.90f, 0.095f, 0.062f, 0.0f, Color::WHITE, true));
-  c.set_hour_hand(make_clock_opt(-0.22f, 0.62f, 0.115f, 0.085f, 0.0f, Color::WHITE, true));
-}}
-
-void render_clock_seconds(const char* out_path, const char* key,
-                          ClockElement& c, RealTimeClock& rtc,
-                          bool top_pause) {{
-  constexpr int kSize = {tile_px};
-  constexpr uint32_t kClockDt = 70;
-  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
-  Surface surf;
-  surf.resize(kSize, kSize, Surface::Format::RGB888);
-  SurfacePool pool;
-
-  std::vector<uint8_t> secs;
-  secs.reserve(64);
-  if (top_pause) {{
-    for (int s = 35; s <= 58; ++s) secs.push_back(static_cast<uint8_t>(s));
-    for (int p = 0; p < 5; ++p) secs.push_back(59);
-    for (int s = 0; s <= 34; ++s) secs.push_back(static_cast<uint8_t>(s));
-  }} else {{
-    for (int f = 0; f < 60; ++f) secs.push_back(static_cast<uint8_t>((35 + f) % 60));
-  }}
-
-  std::vector<uint8_t> rgb;
-  rgb.reserve(secs.size() * kSize * kSize * 3u);
-  esphome::test::g_mock_millis = 1000;
-  c.update_visibility(true);
-  for (size_t f = 0; f < secs.size(); ++f) {{
-    rtc.set_time(ESPTime{{.second = secs[f], .minute = 9, .hour = 10, .valid = true}});
-    const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kClockDt;
-    esphome::test::g_mock_millis = ms;
-    surf.clear({{0, 0, 0, 255}});
-    Canvas canvas(surf, &pool);
-    FrameContext ctx;
-    ctx.frame_time = ms;
-    ctx.dt = static_cast<float>(kClockDt) * 0.001f;
-    static_cast<Element&>(c).update_state(ctx);
-    static_cast<Element&>(c).draw(canvas, bounds, ctx);
-    append_surface_rgb(rgb, surf, kSize);
-  }}
-  write_rgb_bytes(out_path, rgb);
-  record_timing(key, kClockDt);
-}}
-
-void render_clock_minutes(const char* out_path, const char* key,
-                          ClockElement& c, RealTimeClock& rtc) {{
-  constexpr int kSize = {tile_px};
-  constexpr uint32_t kClockDt = 70;
-  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
-  Surface surf;
-  surf.resize(kSize, kSize, Surface::Format::RGB888);
-  SurfacePool pool;
-
-  std::vector<uint8_t> rgb;
-  rgb.reserve(60u * kSize * kSize * 3u);
-  esphome::test::g_mock_millis = 1000;
-  c.update_visibility(true);
-  for (int f = 0; f < 60; ++f) {{
-    const uint8_t m = static_cast<uint8_t>((9 + f) % 60);
-    rtc.set_time(ESPTime{{.second = 0, .minute = m, .hour = 10, .valid = true}});
-    const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kClockDt;
-    esphome::test::g_mock_millis = ms;
-    surf.clear({{0, 0, 0, 255}});
-    Canvas canvas(surf, &pool);
-    FrameContext ctx;
-    ctx.frame_time = ms;
-    ctx.dt = static_cast<float>(kClockDt) * 0.001f;
-    static_cast<Element&>(c).update_state(ctx);
-    static_cast<Element&>(c).draw(canvas, bounds, ctx);
-    append_surface_rgb(rgb, surf, kSize);
-  }}
-  write_rgb_bytes(out_path, rgb);
-  record_timing(key, kClockDt);
-}}
-
-void render_clock_previews() {{
-  RealTimeClock rtc;
-  rtc.set_time(ESPTime{{.second = 35, .minute = 9, .hour = 10, .valid = true}});
-
-  // 1. default
-  {{
-    ClockElement c(nullptr, nullptr);
-    apply_default_clock(c, rtc);
-    render_clock_seconds("{out_dir_str}/clock_default.rgb", "clock_default", c, rtc, false);
-  }}
-  // 2. dial & border
-  {{
-    ClockElement c(nullptr, nullptr);
-    apply_default_clock(c, rtc);
-    c.set_background_color(Color(13, 27, 42));
-    c.set_border_color(Color(79, 195, 247));
-    c.set_border_width(0.06f);
-    render_clock_seconds("{out_dir_str}/clock_dial_border.rgb", "clock_dial_border", c, rtc, false);
-  }}
-  // 3. minute ticks (elements.yaml theme)
-  {{
-    ClockElement c(nullptr, nullptr);
-    apply_default_clock(c, rtc);
-    Color blue800(21, 101, 192);
-    Color gray300(224, 224, 224);
-    c.set_minute_markers(make_clock_opt(0.88f, 0.96f, 0.025f, 0.025f, 0.0f, blue800, true));
-    c.set_hour_markers(make_clock_opt(0.72f, 0.96f, 0.070f, 0.070f, 0.0f, blue800, true));
-    c.set_quarter_markers(make_clock_opt(0.72f, 0.96f, 0.070f, 0.070f, 0.0f, blue800, true));
-    c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(198, 40, 40), true));
-    c.set_minute_hand(make_clock_opt(-0.24f, 0.90f, 0.095f, 0.062f, 0.0f, gray300, true));
-    c.set_hour_hand(make_clock_opt(-0.22f, 0.62f, 0.115f, 0.085f, 0.0f, gray300, true));
-    render_clock_seconds("{out_dir_str}/clock_minute_ticks.rgb", "clock_minute_ticks", c, rtc, false);
-  }}
-  // 4. light dial with top-of-minute pause
-  {{
-    ClockElement c(nullptr, nullptr);
-    apply_default_clock(c, rtc);
-    Color dark(20, 28, 38);
-    c.set_background_color(Color(236, 239, 241));
-    c.set_border_color(Color(55, 71, 79));
-    c.set_border_width(0.06f);
-    c.set_hour_markers(make_clock_opt(0.72f, 0.94f, 0.070f, 0.070f, 0.0f, dark, true));
-    c.set_quarter_markers(make_clock_opt(0.70f, 0.94f, 0.080f, 0.080f, 0.0f, dark, true));
-    auto pause_sec = make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true);
-    pause_sec.pause_ms = 1500;
-    c.set_second_hand(pause_sec);
-    c.set_minute_hand(make_clock_opt(-0.24f, 0.88f, 0.095f, 0.062f, 0.0f, dark, true));
-    c.set_hour_hand(make_clock_opt(-0.22f, 0.60f, 0.115f, 0.085f, 0.0f, dark, true));
-    render_clock_seconds("{out_dir_str}/clock_light.rgb", "clock_light", c, rtc, true);
-  }}
-  // 5. minimal amber/gold (smooth minute sweep)
-  {{
-    ClockElement c(nullptr, nullptr);
-    apply_default_clock(c, rtc);
-    Color gold(255, 179, 0);
-    Color warm(255, 243, 224);
-    c.set_background_color(Color(26, 20, 8));
-    c.set_border_color(gold);
-    c.set_border_width(0.05f);
-    c.set_hour_markers(make_clock_opt(0.80f, 0.94f, 0.045f, 0.045f, 0.0f, Color(140, 100, 20), true));
-    c.set_quarter_markers(make_clock_opt(0.72f, 0.94f, 0.075f, 0.075f, 0.0f, gold, true));
-    c.set_second_hand(make_clock_opt(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, gold, false));
-    c.set_minute_hand(make_clock_opt(-0.20f, 0.86f, 0.090f, 0.055f, 0.0f, warm, true));
-    c.set_hour_hand(make_clock_opt(-0.18f, 0.58f, 0.110f, 0.080f, 0.0f, warm, true));
-    c.set_center_color(gold);
-    render_clock_minutes("{out_dir_str}/clock_minimal.rgb", "clock_minimal", c, rtc);
-  }}
-}}
-
-void render_rectangle_previews() {{
-  // Fills & Gradients
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_cyan_solid);
-    render_element_once("{out_dir_str}/rect_solid.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_grad_cyan);
-    r.set_fill_direction(GradientDirection::HORIZONTAL);
-    render_element_once("{out_dir_str}/rect_horiz.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_grad_amber);
-    r.set_fill_direction(GradientDirection::VERTICAL);
-    render_element_once("{out_dir_str}/rect_vert.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_grad_magenta);
-    r.set_fill_direction(GradientDirection::DIAGONAL);
-    render_element_once("{out_dir_str}/rect_diag.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_grad_sun);
-    r.set_fill_direction(GradientDirection::RADIAL);
-    render_element_once("{out_dir_str}/rect_radial.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_rainbow_conic);
-    r.set_fill_direction(GradientDirection::CONIC);
-    render_element_once("{out_dir_str}/rect_conic.rgb", r);
-  }}
-
-  // Borders & Corners
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.border_binding()->set_scheme(&kScheme_cyan_border);
-    r.set_border_width(1);
-    render_element_once("{out_dir_str}/rect_border.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.border_binding()->set_scheme(&kScheme_amber_border);
-    r.set_border_width(3);
-    render_element_once("{out_dir_str}/rect_thick_border.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_grad_cyan);
-    r.set_fill_direction(GradientDirection::DIAGONAL);
-    r.set_border_radius(8);
-    render_element_once("{out_dir_str}/rect_rounded.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_navy_fill);
-    r.border_binding()->set_scheme(&kScheme_cyan_border);
-    r.set_border_width(2);
-    r.set_border_radius(6);
-    render_element_once("{out_dir_str}/rect_fill_border.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_grad_cyan);
-    r.set_fill_direction(GradientDirection::DIAGONAL);
-    r.border_binding()->set_scheme(&kScheme_rainbow_conic);
-    r.set_border_direction(GradientDirection::CONIC);
-    r.set_border_width(2);
-    r.set_border_radius(6);
-    render_element_once("{out_dir_str}/rect_conic_border.rgb", r);
-  }}
-  {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(&kScheme_grad_sky);
-    r.set_fill_direction(GradientDirection::RADIAL);
-    r.border_binding()->set_scheme(&kScheme_white_solid);
-    r.set_border_width(2);
-    r.set_border_radius(16);
-    render_element_once("{out_dir_str}/rect_circle.rgb", r);
-  }}
-}}
-
-void render_bar_previews() {{
-  auto sweep_unit = []() -> float {{
-    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
-                     (esphome::elements::TWO_PI_F / 1560.0f);
-    return 0.50f + 0.45f * std::sin(ph);
-  }};
-  auto sweep_seg5 = []() -> float {{
-    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
-                     (esphome::elements::TWO_PI_F / 1560.0f);
-    return 2.5f + 2.5f * std::sin(ph);
-  }};
-  auto sweep_seg8 = []() -> float {{
-    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
-                     (esphome::elements::TWO_PI_F / 1560.0f);
-    return 4.0f + 4.0f * std::sin(ph);
-  }};
-  auto render_h = [](const char* out_path, const char* key, BarElement& b) {{
-    PaddingElement pad(nullptr, nullptr);
-    pad.set_insets(Insets{{12, 2, 12, 2}});
-    pad.set_element(&b);
-    render_element_frames(out_path, key, pad, 24, 65);
-  }};
-  // 1. solid
-  {{
-    BarElement b(nullptr, nullptr);
-    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
-    b.background_binding()->set_scheme(&kScheme_bar_track);
-    b.value_binding()->set_fn(sweep_unit);
-    render_h("{out_dir_str}/bar_solid.rgb", "bar_solid", b);
-  }}
-  // 2. gradient
-  {{
-    BarElement b(nullptr, nullptr);
-    b.fill_binding()->set_scheme(&kScheme_grad_cyan_white);
-    b.background_binding()->set_scheme(&kScheme_bar_track);
-    b.value_binding()->set_fn(sweep_unit);
-    render_h("{out_dir_str}/bar_gradient.rgb", "bar_gradient", b);
-  }}
-  // 3. leading tip
-  {{
-    BarElement b(nullptr, nullptr);
-    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
-    b.background_binding()->set_scheme(&kScheme_bar_track);
-    b.set_tip_color(Color::WHITE);
-    b.set_tip_width(2.0f);
-    b.value_binding()->set_fn(sweep_unit);
-    render_h("{out_dir_str}/bar_tip.rgb", "bar_tip", b);
-  }}
-  // 4. vertical
-  {{
-    BarElement b(nullptr, nullptr);
-    b.set_direction(BarDirection::VERTICAL);
-    b.set_fill_direction(GradientDirection::VERTICAL);
-    b.fill_binding()->set_scheme(&kScheme_grad_amber);
-    b.background_binding()->set_scheme(&kScheme_bar_track);
-    b.set_tip_color(Color::WHITE);
-    b.set_tip_width(2.0f);
-    b.value_binding()->set_fn(sweep_unit);
-    PaddingElement pad(nullptr, nullptr);
-    pad.set_insets(Insets{{2, 12, 2, 12}});
-    pad.set_element(&b);
-    render_element_frames("{out_dir_str}/bar_vertical.rgb", "bar_vertical", pad, 24, 65);
-  }}
-  // 5. reversed
-  {{
-    BarElement b(nullptr, nullptr);
-    b.set_reverse(true);
-    b.fill_binding()->set_scheme(&kScheme_grad_magenta);
-    b.background_binding()->set_scheme(&kScheme_bar_track);
-    b.set_tip_color(Color::WHITE);
-    b.set_tip_width(2.0f);
-    b.value_binding()->set_fn(sweep_unit);
-    render_h("{out_dir_str}/bar_reversed.rgb", "bar_reversed", b);
-  }}
-  // 6. rounded pill
-  {{
-    BarElement b(nullptr, nullptr);
-    b.fill_binding()->set_scheme(&kScheme_grad_cyan);
-    b.background_binding()->set_scheme(&kScheme_bar_track);
-    b.set_border_radius(4);
-    b.value_binding()->set_fn(sweep_unit);
-    PaddingElement pad(nullptr, nullptr);
-    pad.set_insets(Insets{{11, 2, 11, 2}});
-    pad.set_element(&b);
-    render_element_frames("{out_dir_str}/bar_rounded.rgb", "bar_rounded", pad, 24, 65);
-  }}
-  // 7. 5-seg danger meter
-  {{
-    BarElement b(nullptr, nullptr);
-    b.set_min(0.0f);
-    b.set_max(5.0f);
-    b.set_segments(5);
-    b.set_gap(1);
-    b.fill_binding()->set_scheme(&kScheme_bar_danger_orange);
-    b.background_binding()->set_scheme(&kScheme_bar_seg_bg);
-    b.value_binding()->set_fn(sweep_seg5);
-    PaddingElement pad(nullptr, nullptr);
-    pad.set_insets(Insets{{11, 2, 11, 2}});
-    pad.set_element(&b);
-    render_element_frames("{out_dir_str}/bar_seg_danger.rgb", "bar_seg_danger", pad, 24, 65);
-  }}
-  // 8. 8-seg vertical gradient meter
-  {{
-    BarElement b(nullptr, nullptr);
-    b.set_direction(BarDirection::VERTICAL);
-    b.set_fill_direction(GradientDirection::VERTICAL);
-    b.set_min(0.0f);
-    b.set_max(8.0f);
-    b.set_segments(8);
-    b.set_gap(1);
-    b.fill_binding()->set_scheme(&kScheme_rainbow_conic);
-    b.background_binding()->set_scheme(&kScheme_bar_seg_bg);
-    b.value_binding()->set_fn(sweep_seg8);
-    PaddingElement pad(nullptr, nullptr);
-    pad.set_insets(Insets{{2, 10, 2, 10}});
-    pad.set_element(&b);
-    render_element_frames("{out_dir_str}/bar_seg_grad.rgb", "bar_seg_grad", pad, 24, 65);
-  }}
-}}
-
-void render_custom_previews() {{
-  // 1. Default Lissajous curve (warmed up over 1.2s)
-  {{
-    CustomAnimationElement el(nullptr, nullptr);
-    esphome::test::g_mock_millis = 1000;
-    el.update_visibility(true);
-    constexpr int kSize = {tile_px};
-    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
-    Surface surf;
-    surf.resize(kSize, kSize, Surface::Format::RGB888);
-    SurfacePool pool;
-    for (int i = 0; i <= 40; ++i) {{
-      esphome::test::g_mock_millis = 1000u + static_cast<uint32_t>(i) * 30u;
-      surf.clear({{0, 0, 0, 255}});
-      Canvas canvas(surf, &pool);
-      FrameContext ctx;
-      ctx.frame_time = esphome::test::g_mock_millis;
-      ctx.dt = 0.03f;
-      static_cast<Element&>(el).draw(canvas, bounds, ctx);
-    }}
-    write_surface_rgb("{out_dir_str}/custom_default.rgb", surf, kSize);
-  }}
-  // 2. Sunny branch from README example (yellow filled circle)
-  {{
-    CustomAnimationElement el(nullptr, nullptr);
-    el.set_draw([](CustomAnimationElement&, Canvas& canvas,
-                   const Rect<float>& bounds, float) {{
-      canvas.fill_circle(bounds.center(), 8.0f, Color(255, 255, 0));
-    }});
-    render_element_once("{out_dir_str}/custom_sunny.rgb", el);
-  }}
-  // 3. Cloudy/else branch from README example (blue filled rectangle)
-  {{
-    CustomAnimationElement el(nullptr, nullptr);
-    el.set_draw([](CustomAnimationElement&, Canvas& canvas,
-                   const Rect<float>& bounds, float) {{
-      const float cx = bounds.x + bounds.w * 0.5f;
-      const float cy = bounds.y + bounds.h * 0.5f;
-      canvas.fill_rect({{cx - 8.0f, cy - 8.0f, 16.0f, 16.0f}}, Color(0, 0, 255));
-    }});
-    render_element_once("{out_dir_str}/custom_cloudy.rgb", el);
-  }}
-}}
-
-void render_composition_previews() {{
-  // 1. horizontal
-  {{
-    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.fill_binding()->set_scheme(&kScheme_flex_red);
-    b.fill_binding()->set_scheme(&kScheme_flex_green);
-    c.fill_binding()->set_scheme(&kScheme_flex_blue);
-    FlexElement flex(nullptr, nullptr);
-    flex.set_direction(FlexDirection::ROW);
-    flex.set_gap(1);
-    flex.add_element(&a, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
-    flex.add_element(&b, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
-    flex.add_element(&c, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
-    render_element_once("{out_dir_str}/comp_horizontal.rgb", flex);
-  }}
-  // 2. vertical
-  {{
-    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.fill_binding()->set_scheme(&kScheme_flex_red);
-    b.fill_binding()->set_scheme(&kScheme_flex_green);
-    c.fill_binding()->set_scheme(&kScheme_flex_blue);
-    FlexElement flex(nullptr, nullptr);
-    flex.set_direction(FlexDirection::COLUMN);
-    flex.set_gap(1);
-    flex.add_element(&a, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
-    flex.add_element(&b, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
-    flex.add_element(&c, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
-    render_element_once("{out_dir_str}/comp_vertical.rgb", flex);
-  }}
-  // 3. flex weights (1 : 2 : 1)
-  {{
-    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.fill_binding()->set_scheme(&kScheme_flex_purple);
-    b.fill_binding()->set_scheme(&kScheme_flex_teal);
-    c.fill_binding()->set_scheme(&kScheme_flex_orange);
-    FlexElement flex(nullptr, nullptr);
-    flex.set_direction(FlexDirection::ROW);
-    flex.set_gap(1);
-    flex.add_element(&a, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
-    flex.add_element(&b, FlexItem{{.grow = 2.0f, .shrink = 1.0f, .basis = 0}});
-    flex.add_element(&c, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
-    render_element_once("{out_dir_str}/comp_weights.rgb", flex);
-  }}
-  // 4. fixed + grow (header + body matching README example)
-  {{
-    RealTimeClock rtc;
-    rtc.set_time(ESPTime{{.second = 35, .minute = 9, .hour = 10, .valid = true}});
-
-    RectangleElement hdr_bg(nullptr, nullptr);
-    hdr_bg.fill_binding()->set_scheme(&kScheme_header_blue);
-    TextElement hdr_txt(nullptr, nullptr);
-    hdr_txt.set_font(&kFont_roboto_sdf);
-    hdr_txt.set_font_size(9.0f);
-    hdr_txt.set_color(Color::WHITE);
-    hdr_txt.set_text("TIME");
-    OverlayElement hdr(nullptr, nullptr);
-    hdr.add_element(&hdr_bg);
-    hdr.add_element(&hdr_txt);
-
-    RectangleElement body_bg(nullptr, nullptr);
-    body_bg.fill_binding()->set_scheme(&kScheme_navy_fill);
-    TextElement body_txt(nullptr, nullptr);
-    body_txt.set_font(&kFont_roboto_sdf);
-    body_txt.set_font_size(12.0f);
-    body_txt.set_color(Color(0, 229, 255));
-    body_txt.set_lambda([&](TextElement&) -> std::string {{
-      auto t = rtc.now();
-      return t.is_valid() ? t.strftime("%H:%M") : "";
-    }});
-    OverlayElement body(nullptr, nullptr);
-    body.add_element(&body_bg);
-    body.add_element(&body_txt);
-
-    FlexElement flex(nullptr, nullptr);
-    flex.set_direction(FlexDirection::COLUMN);
-    flex.set_gap(1);
-    flex.add_element(&hdr, FlexItem{{.grow = 0.0f, .shrink = 1.0f, .basis = 10}});
-    flex.add_element(&body, FlexItem{{.grow = 1.0f, .shrink = 1.0f, .basis = 0}});
-    render_element_once("{out_dir_str}/comp_fixed_grow.rgb", flex);
-  }}
-  // 5. justify center
-  {{
-    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.fill_binding()->set_scheme(&kScheme_flex_coral);
-    b.fill_binding()->set_scheme(&kScheme_flex_yellow);
-    c.fill_binding()->set_scheme(&kScheme_flex_green);
-    FlexElement flex(nullptr, nullptr);
-    flex.set_direction(FlexDirection::ROW);
-    flex.set_gap(2);
-    flex.set_justify_content(JustifyContent::CENTER);
-    flex.add_element(&a, FlexItem{{.grow = 0.0f, .shrink = 1.0f, .basis = 6}});
-    flex.add_element(&b, FlexItem{{.grow = 0.0f, .shrink = 1.0f, .basis = 6}});
-    flex.add_element(&c, FlexItem{{.grow = 0.0f, .shrink = 1.0f, .basis = 6}});
-    render_element_once("{out_dir_str}/comp_justify_center.rgb", flex);
-  }}
-  // 6. space between
-  {{
-    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
-    a.fill_binding()->set_scheme(&kScheme_flex_coral);
-    b.fill_binding()->set_scheme(&kScheme_flex_yellow);
-    c.fill_binding()->set_scheme(&kScheme_flex_green);
-    FlexElement flex(nullptr, nullptr);
-    flex.set_direction(FlexDirection::ROW);
-    flex.set_justify_content(JustifyContent::SPACE_BETWEEN);
-    flex.add_element(&a, FlexItem{{.grow = 0.0f, .shrink = 1.0f, .basis = 6}});
-    flex.add_element(&b, FlexItem{{.grow = 0.0f, .shrink = 1.0f, .basis = 6}});
-    flex.add_element(&c, FlexItem{{.grow = 0.0f, .shrink = 1.0f, .basis = 6}});
-    render_element_once("{out_dir_str}/comp_space_between.rgb", flex);
-  }}
-  // 7. overlay stack (wave + padded bordered card + text)
-  {{
-    WaveAnimationElement wave(nullptr, nullptr);
-    wave.set_color_scheme(&kScheme_grad_amber);
-
-    RectangleElement card(nullptr, nullptr);
-    card.fill_binding()->set_scheme(&kScheme_navy_fill);
-    card.border_binding()->set_scheme(&kScheme_cyan_border);
-    card.set_border_width(1);
-    card.set_border_radius(5);
-    PaddingElement padded_card(nullptr, nullptr);
-    padded_card.set_insets(Insets{{6, 4, 6, 4}});
-    padded_card.set_element(&card);
-
-    TextElement label(nullptr, nullptr);
-    label.set_font(&kFont_roboto_sdf);
-    label.set_font_size(7.0f);
-    label.set_color(Color::WHITE);
-    label.set_text("OVRL");
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&wave);
-    ov.add_element(&padded_card);
-    ov.add_element(&label);
-
-    esphome::test::g_mock_millis = 1000;
-    ov.update_visibility(true);
-    esphome::test::g_mock_millis = 2500;
-    constexpr int kSize = {tile_px};
-    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
-    Surface surf;
-    surf.resize(kSize, kSize, Surface::Format::RGB888);
-    surf.clear({{0, 0, 0, 255}});
-    SurfacePool pool;
-    Canvas canvas(surf, &pool);
-    FrameContext ctx;
-    ctx.frame_time = 2500;
-    ctx.dt = 0.033f;
-    ov.draw(canvas, bounds, ctx);
-    write_surface_rgb("{out_dir_str}/comp_overlay.rgb", surf, kSize);
-  }}
-  // 8. overlay child placement (corner pip & bottom status strip)
-  {{
-    RectangleElement bg(nullptr, nullptr);
-    bg.set_fill_color(Color(5, 22, 51));
-    bg.set_border_width(0);
-
-    TextElement lbl(nullptr, nullptr);
-    lbl.set_font(&StrokeFont::instance());
-    lbl.set_font_size(9.0f);
-    lbl.set_color(Color::WHITE);
-    lbl.set_text("PIP");
-
-    RectangleElement pip(nullptr, nullptr);
-    pip.set_fill_color(Color(255, 82, 82));
-    pip.set_border_width(0);
-    pip.set_border_radius(1);
-
-    RectangleElement strip(nullptr, nullptr);
-    strip.set_fill_color(Color(0, 229, 255));
-    strip.set_border_width(0);
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&bg);
-    ov.add_element(&lbl);
-    OverlayItem pip_item;
-    pip_item.width = 4;
-    pip_item.height = 4;
-    pip_item.anchor = Anchor{{.offset = {{-2, 2}}, .fraction = {{1.0f, 0.0f}}}};
-    pip_item.align = Align::TOP_RIGHT;
-    pip_item.has_placement = true;
-    ov.add_element(&pip, pip_item);
-
-    OverlayItem strip_item;
-    strip_item.height = 2;
-    strip_item.anchor = Anchor{{.offset = {{0, 0}}, .fraction = {{0.5f, 1.0f}}}};
-    strip_item.align = Align::BOTTOM_CENTER;
-    strip_item.has_placement = true;
-    ov.add_element(&strip, strip_item);
-
-    render_element_once("{out_dir_str}/comp_overlay_placement.rgb", ov);
-  }}
-  // 9. anchor & align reference pips (corners + center)
+void render_concept_previews() {{
+  // Anchor & Align reference pips
   {{
     RectangleElement bg(nullptr, nullptr);
     bg.set_fill_color(Color(5, 22, 51));
@@ -2038,11 +1273,9 @@ void render_composition_previews() {{
       pip->set_border_width(0);
       pip->set_border_radius(1);
     }}
-
     OverlayElement ov(nullptr, nullptr);
     ov.add_element(&bg);
-    auto place_pip = [&](RectangleElement* pip, float fx, float fy, int ox, int oy,
-                         Align align) {{
+    auto place_pip = [&](RectangleElement* pip, float fx, float fy, int ox, int oy, Align align) {{
       OverlayItem item;
       item.width = 5;
       item.height = 5;
@@ -2056,140 +1289,347 @@ void render_composition_previews() {{
     place_pip(&c, 0.5f, 0.5f, 0, 0, Align::CENTER);
     place_pip(&bl, 0.0f, 1.0f, 2, -2, Align::BOTTOM_LEFT);
     place_pip(&br, 1.0f, 1.0f, -2, -2, Align::BOTTOM_RIGHT);
-    render_element_once("{out_dir_str}/anchor_align.rgb", ov);
+    render_key_once("concept_anchor_align", ov);
   }}
 
-  // Target & Source base tiles + Blend modes sweeping alpha 0 -> 1 in 2.0s then holding 1.0s.
-  RectangleElement dst(nullptr, nullptr);
-  dst.fill_binding()->set_scheme(&kScheme_blend_dst);
-  dst.set_fill_direction(GradientDirection::HORIZONTAL);
-  dst.set_border_width(0);
-  render_element_once("{out_dir_str}/blend_target.rgb", dst);
-
-  RectangleElement src_rect(nullptr, nullptr);
-  src_rect.fill_binding()->set_scheme(&kScheme_blend_src);
-  src_rect.set_fill_direction(GradientDirection::VERTICAL);
-  src_rect.set_border_radius(5);
-  src_rect.set_border_width(0);
-  PaddingElement src(nullptr, nullptr);
-  src.set_insets(Insets{{3, 3, 3, 3}});
-  src.set_element(&src_rect);
-  render_element_once("{out_dir_str}/blend_source.rgb", src);
-
-  struct BlendSpec {{
-    const char* name;
-    BlendMode mode;
+  // 12 ColorScheme swatches
+  struct SchemeSpec {{ const char* key; const ColorScheme* scheme; }};
+  const SchemeSpec kSchemes[] = {{
+      {{"concept_scheme_static", &kScheme_scheme_static}},
+      {{"concept_scheme_gradient", &kScheme_scheme_gradient}},
+      {{"concept_scheme_sequence", &kScheme_scheme_sequence}},
+      {{"concept_scheme_mirror", &kScheme_scheme_mirror}},
+      {{"concept_scheme_inverse", &kScheme_scheme_inverse}},
+      {{"concept_scheme_rainbow", &kScheme_scheme_rainbow}},
+      {{"concept_scheme_monochromatic", &kScheme_scheme_monochromatic}},
+      {{"concept_scheme_analogous", &kScheme_scheme_analogous}},
+      {{"concept_scheme_complementary", &kScheme_scheme_complementary}},
+      {{"concept_scheme_split_complementary", &kScheme_scheme_split_complementary}},
+      {{"concept_scheme_triadic", &kScheme_scheme_triadic}},
+      {{"concept_scheme_square", &kScheme_scheme_square}},
   }};
-  constexpr BlendSpec kBlends[] = {{
-      {{"normal", BlendMode::NORMAL}},
-      {{"add", BlendMode::ADD}},
-      {{"screen", BlendMode::SCREEN}},
-      {{"multiply", BlendMode::MULTIPLY}},
-      {{"lighten", BlendMode::LIGHTEN}},
-      {{"darken", BlendMode::DARKEN}},
+  for (const auto& s : kSchemes) {{
+    RectangleElement r(nullptr, nullptr);
+    r.fill_binding()->set_scheme(s.scheme);
+    r.set_fill_direction(GradientDirection::HORIZONTAL);
+    r.set_border_width(0);
+    render_key_once(s.key, r);
+  }}
+
+  // 5 GradientDirections (using same gradient scheme where possible)
+  struct DirSpec {{ const char* key; const ColorScheme* scheme; GradientDirection dir; }};
+  const DirSpec kDirs[] = {{
+      {{"concept_dir_horiz", &kScheme_grad_cyan, GradientDirection::HORIZONTAL}},
+      {{"concept_dir_vert", &kScheme_grad_cyan, GradientDirection::VERTICAL}},
+      {{"concept_dir_diag", &kScheme_grad_cyan, GradientDirection::DIAGONAL}},
+      {{"concept_dir_radial", &kScheme_grad_cyan, GradientDirection::RADIAL}},
+      {{"concept_dir_conic", &kScheme_rainbow_conic, GradientDirection::CONIC}},
   }};
-  constexpr uint32_t kBlendDt = 100;
-  constexpr int kFadeSteps = 20;
-  constexpr int kBlendFrames = 30;
-  for (const auto& spec : kBlends) {{
+  for (const auto& d : kDirs) {{
+    RectangleElement r(nullptr, nullptr);
+    r.fill_binding()->set_scheme(d.scheme);
+    r.set_fill_direction(d.dir);
+    r.set_border_width(0);
+    render_key_once(d.key, r);
+  }}
+
+  // 3 ColorMaps
+  auto sweep_100 = []() -> float {{
+    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                     (esphome::elements::TWO_PI_F / (32.0f * 80.0f));
+    return 50.0f + 48.0f * std::sin(ph);
+  }};
+  {{
+    static const ColorMapStop kStops[] = {{
+        {{25.0f, Color(0, 229, 255)}},
+        {{55.0f, Color(105, 240, 174)}},
+        {{80.0f, Color(255, 213, 79)}},
+        {{100.0f, Color(255, 82, 82)}},
+    }};
+    static const ColorMap kSteppedMap(kStops, 4);
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(100.0f);
+    b.value_binding()->set_fn(sweep_100);
+    b.fill_binding()->set_map(&kSteppedMap);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{10, 2, 10, 2}});
+    pad.set_element(&b);
+    render_key_frames("concept_cmap_stepped", pad, 32, 80);
+  }}
+  {{
+    static const ColorMap kInterpMap(&kScheme_cmap_interp_grad, 0.0f, 100.0f);
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(100.0f);
+    b.value_binding()->set_fn(sweep_100);
+    b.fill_binding()->set_map(&kInterpMap);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{10, 2, 10, 2}});
+    pad.set_element(&b);
+    render_key_frames("concept_cmap_interpolate", pad, 32, 80);
+  }}
+  {{
+    static const ColorMapCase kCases[] = {{
+        {{"GOOD", Color(105, 240, 174)}},
+        {{"MOD", Color(255, 213, 79)}},
+        {{"POOR", Color(255, 82, 82)}},
+    }};
+    static const ColorMap kCasesMap(kCases, 3, Color::WHITE);
+    RectangleElement bg(nullptr, nullptr);
+    bg.set_fill_color(Color(5, 22, 51));
+    bg.set_border_width(0);
+    TextElement txt(nullptr, nullptr);
+    txt.set_font(&kFont_roboto_sdf);
+    txt.set_font_size(8.5f);
+    txt.color_binding()->set_map(&kCasesMap);
+    txt.set_text_fn([]() -> std::string {{
+      const uint32_t step = ((esphome::test::g_mock_millis - 1000u) / 100u) % 36u;
+      if (step < 12u) return "GOOD";
+      if (step < 24u) return "MOD";
+      return "POOR";
+    }});
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    ov.add_element(&txt);
+    render_key_frames("concept_cmap_cases", ov, 36, 100);
+  }}
+
+  // BlendModes
+  {{
+    RectangleElement dst(nullptr, nullptr);
+    dst.fill_binding()->set_scheme(&kScheme_blend_dst);
+    dst.set_fill_direction(GradientDirection::HORIZONTAL);
+    dst.set_border_width(0);
+    render_key_once("concept_blend_target", dst);
+
+    RectangleElement src_rect(nullptr, nullptr);
+    src_rect.fill_binding()->set_scheme(&kScheme_blend_src);
+    src_rect.set_fill_direction(GradientDirection::VERTICAL);
+    src_rect.set_border_radius(5);
+    src_rect.set_border_width(0);
+    PaddingElement src(nullptr, nullptr);
+    src.set_insets(Insets{{3, 3, 3, 3}});
+    src.set_element(&src_rect);
+    render_key_once("concept_blend_source", src);
+
+    struct BlendSpec {{ const char* key; BlendMode mode; }};
+    constexpr BlendSpec kBlends[] = {{
+        {{"concept_blend_normal", BlendMode::NORMAL}},
+        {{"concept_blend_add", BlendMode::ADD}},
+        {{"concept_blend_screen", BlendMode::SCREEN}},
+        {{"concept_blend_multiply", BlendMode::MULTIPLY}},
+        {{"concept_blend_lighten", BlendMode::LIGHTEN}},
+        {{"concept_blend_darken", BlendMode::DARKEN}},
+    }};
+    constexpr uint32_t kBlendDt = 100;
+    constexpr int kFadeSteps = 20;
+    constexpr int kBlendFrames = 30;
+    for (const auto& spec : kBlends) {{
+      if (!should_render(spec.key)) continue;
+      constexpr int kSize = {tile_px};
+      const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+      Surface surf;
+      surf.resize(kSize, kSize, Surface::Format::RGB888);
+      SurfacePool pool;
+      std::vector<uint8_t> rgb;
+      rgb.reserve(static_cast<size_t>(kBlendFrames) * kSize * kSize * 3u);
+      for (int f = 0; f < kBlendFrames; ++f) {{
+        const float alpha = f < kFadeSteps
+                                ? static_cast<float>(f) / static_cast<float>(kFadeSteps)
+                                : 1.0f;
+        OverlayElement ov(nullptr, nullptr);
+        ov.add_element(&dst, OverlayItem{{BlendMode::NORMAL, 1.0f}});
+        ov.add_element(&src, OverlayItem{{spec.mode, alpha}});
+        const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kBlendDt;
+        esphome::test::g_mock_millis = ms;
+        ov.update_visibility(true);
+        surf.clear({{0, 0, 0, 255}});
+        Canvas canvas(surf, &pool);
+        FrameContext ctx{{ms, static_cast<float>(kBlendDt) * 0.001f, false}};
+        ov.update_state(ctx);
+        ov.draw(canvas, bounds, ctx);
+        append_surface_rgb(rgb, surf, kSize);
+      }}
+      std::string out = std::string("{out_dir_str}/") + spec.key + ".rgb";
+      write_rgb_bytes(out.c_str(), rgb);
+      record_timing(spec.key, kBlendDt);
+    }}
+  }}
+
+  // Smoothing modes (step jump 15% -> 90% -> 15%)
+  struct SmoothSpec {{ const char* key; SmoothingMode mode; Color color; }};
+  const SmoothSpec kSmooths[] = {{
+      {{"concept_smooth_none", SmoothingMode::NONE, Color(144, 164, 174)}},
+      {{"concept_smooth_exponential", SmoothingMode::EXPONENTIAL, Color(0, 229, 255)}},
+      {{"concept_smooth_linear", SmoothingMode::LINEAR, Color(255, 213, 79)}},
+      {{"concept_smooth_spring", SmoothingMode::SPRING, Color(105, 240, 174)}},
+  }};
+  for (const auto& sp : kSmooths) {{
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(100.0f);
+    b.set_border_radius(3);
+    b.fill_binding()->set_color(sp.color);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.value_binding()->set_fn([]() -> float {{
+      return ((esphome::test::g_mock_millis - 1000u) % 2400u) < 1200u ? 15.0f : 90.0f;
+    }});
+    b.value_binding()->set_smoothing(SmoothingConfig{{.mode = sp.mode, .duration_s = 0.45f}});
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{11, 2, 11, 2}});
+    pad.set_element(&b);
+    render_key_frames(sp.key, pad, 40, 60, 1000, 40);
+  }}
+
+  // Waveforms (animated bar driven by WaveConfig)
+  struct WaveSpec {{ const char* key; WaveType type; Color color; }};
+  const WaveSpec kWaves[] = {{
+      {{"concept_wave_sine", WaveType::SINE, Color(0, 229, 255)}},
+      {{"concept_wave_cosine", WaveType::COSINE, Color(79, 195, 247)}},
+      {{"concept_wave_triangle", WaveType::TRIANGLE, Color(105, 240, 174)}},
+      {{"concept_wave_ramp", WaveType::RAMP, Color(255, 213, 79)}},
+      {{"concept_wave_square", WaveType::SQUARE, Color(255, 112, 67)}},
+  }};
+  for (const auto& ws : kWaves) {{
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(1.0f);
+    b.set_border_radius(3);
+    b.fill_binding()->set_color(ws.color);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    WaveConfig wc;
+    wc.type = ws.type;
+    wc.min = 0.1f;
+    wc.max = 0.95f;
+    wc.period_ms = 1920;
+    b.value_binding()->set_wave(wc);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{11, 2, 11, 2}});
+    pad.set_element(&b);
+    render_key_frames(ws.key, pad, 32, 60);
+  }}
+
+  // Easing curves (animated FADE_IN / slide motion dot across bar)
+  struct EaseSpec {{ const char* key; TransitionEasing easing; Color color; }};
+  const EaseSpec kEasings[] = {{
+      {{"concept_easing_linear", TransitionEasing::LINEAR, Color(144, 164, 174)}},
+      {{"concept_easing_ease_in", TransitionEasing::EASE_IN, Color(79, 195, 247)}},
+      {{"concept_easing_ease_out", TransitionEasing::EASE_OUT, Color(105, 240, 174)}},
+      {{"concept_easing_ease_in_out", TransitionEasing::EASE_IN_OUT, Color(0, 229, 255)}},
+      {{"concept_easing_ease_in_out_cubic", TransitionEasing::EASE_IN_OUT_CUBIC, Color(206, 147, 216)}},
+      {{"concept_easing_ease_out_back", TransitionEasing::EASE_OUT_BACK, Color(255, 213, 79)}},
+  }};
+  for (const auto& es : kEasings) {{
+    if (!should_render(es.key)) continue;
+    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr);
+    a.set_fill_color(Color(5, 22, 51));
+    b.set_fill_color(es.color);
+    PaddingElement pb(nullptr, nullptr);
+    pb.set_insets(Insets{{4, 4, 4, 4}});
+    pb.set_element(&b);
+
+    SequenceElement seq(nullptr, nullptr);
+    seq.set_auto_advance(false);
+    seq.set_transition(TransitionType::SLIDE_LEFT, 1400, es.easing, true);
+    seq.add_element(&a);
+    seq.add_element(&pb);
+
     constexpr int kSize = {tile_px};
+    constexpr uint32_t kDt = 70;
+    constexpr int kFrames = 52;
     const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
     Surface surf;
     surf.resize(kSize, kSize, Surface::Format::RGB888);
     SurfacePool pool;
     std::vector<uint8_t> rgb;
-    rgb.reserve(static_cast<size_t>(kBlendFrames) * kSize * kSize * 3u);
-
-    for (int f = 0; f < kBlendFrames; ++f) {{
-      const float alpha = f < kFadeSteps
-                              ? static_cast<float>(f) / static_cast<float>(kFadeSteps)
-                              : 1.0f;
-      OverlayElement ov(nullptr, nullptr);
-      ov.add_element(&dst, OverlayItem{{BlendMode::NORMAL, 1.0f}});
-      ov.add_element(&src, OverlayItem{{spec.mode, alpha}});
-
-      const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kBlendDt;
+    rgb.reserve(static_cast<size_t>(kFrames) * kSize * kSize * 3u);
+    esphome::test::g_mock_millis = 1000;
+    seq.update_visibility(true);
+    seq.update_state(FrameContext{{1000, 0.0f, false}});
+    const uint32_t t0 = 1000u + 4u * kDt;
+    for (int f = 0; f < kFrames; ++f) {{
+      const uint32_t ms = t0 + static_cast<uint32_t>(f) * kDt;
+      if (f == 4 || f == 30) {{
+        esphome::test::g_mock_millis = ms;
+        seq.next();
+      }}
       esphome::test::g_mock_millis = ms;
-      ov.update_visibility(true);
       surf.clear({{0, 0, 0, 255}});
       Canvas canvas(surf, &pool);
-      FrameContext ctx;
-      ctx.frame_time = ms;
-      ctx.dt = static_cast<float>(kBlendDt) * 0.001f;
-      ov.update_state(ctx);
-      ov.draw(canvas, bounds, ctx);
+      FrameContext ctx{{ms, static_cast<float>(kDt) * 0.001f, false}};
+      seq.update_state(ctx);
+      seq.draw(canvas, bounds, ctx);
       append_surface_rgb(rgb, surf, kSize);
     }}
-
-    std::string blend_key = std::string("blend_") + spec.name;
-    std::string out = std::string("{out_dir_str}/") + blend_key + ".rgb";
+    std::string out = std::string("{out_dir_str}/") + es.key + ".rgb";
     write_rgb_bytes(out.c_str(), rgb);
-    record_timing(blend_key.c_str(), kBlendDt);
+    record_timing(es.key, kDt);
   }}
 }}
 
 void render_transition_previews() {{
-  struct TransSpec {{
-    const char* name;
-    TransitionType type;
-    float progress;
-  }};
+  struct TransSpec {{ const char* name; TransitionType type; }};
   constexpr TransSpec kTransitions[] = {{
-      {{"none", TransitionType::NONE, 0.5f}},
-      {{"fade", TransitionType::FADE, 0.5f}},
-      {{"fade_black", TransitionType::FADE_BLACK, 0.72f}},
-      {{"dissolve", TransitionType::DISSOLVE, 0.5f}},
-      {{"checkerboard", TransitionType::CHECKERBOARD, 0.5f}},
-      {{"pixelate", TransitionType::PIXELATE, 0.5f}},
-      {{"slide_left", TransitionType::SLIDE_LEFT, 0.5f}},
-      {{"slide_right", TransitionType::SLIDE_RIGHT, 0.5f}},
-      {{"slide_up", TransitionType::SLIDE_UP, 0.5f}},
-      {{"slide_down", TransitionType::SLIDE_DOWN, 0.5f}},
-      {{"cover_left", TransitionType::COVER_LEFT, 0.5f}},
-      {{"cover_right", TransitionType::COVER_RIGHT, 0.5f}},
-      {{"cover_up", TransitionType::COVER_UP, 0.5f}},
-      {{"cover_down", TransitionType::COVER_DOWN, 0.5f}},
-      {{"reveal_left", TransitionType::REVEAL_LEFT, 0.5f}},
-      {{"reveal_right", TransitionType::REVEAL_RIGHT, 0.5f}},
-      {{"reveal_up", TransitionType::REVEAL_UP, 0.5f}},
-      {{"reveal_down", TransitionType::REVEAL_DOWN, 0.5f}},
-      {{"wipe_left", TransitionType::WIPE_LEFT, 0.5f}},
-      {{"wipe_right", TransitionType::WIPE_RIGHT, 0.5f}},
-      {{"wipe_up", TransitionType::WIPE_UP, 0.5f}},
-      {{"wipe_down", TransitionType::WIPE_DOWN, 0.5f}},
-      {{"wipe_up_left", TransitionType::WIPE_UP_LEFT, 0.5f}},
-      {{"wipe_up_right", TransitionType::WIPE_UP_RIGHT, 0.5f}},
-      {{"wipe_down_left", TransitionType::WIPE_DOWN_LEFT, 0.5f}},
-      {{"wipe_down_right", TransitionType::WIPE_DOWN_RIGHT, 0.5f}},
-      {{"split_horizontal_out", TransitionType::SPLIT_HORIZONTAL_OUT, 0.5f}},
-      {{"split_horizontal_in", TransitionType::SPLIT_HORIZONTAL_IN, 0.5f}},
-      {{"split_vertical_out", TransitionType::SPLIT_VERTICAL_OUT, 0.5f}},
-      {{"split_vertical_in", TransitionType::SPLIT_VERTICAL_IN, 0.5f}},
-      {{"blinds_horizontal", TransitionType::BLINDS_HORIZONTAL, 0.5f}},
-      {{"blinds_vertical", TransitionType::BLINDS_VERTICAL, 0.5f}},
-      {{"iris_out", TransitionType::IRIS_OUT, 0.5f}},
-      {{"iris_in", TransitionType::IRIS_IN, 0.5f}},
-      {{"diamond_out", TransitionType::DIAMOND_OUT, 0.5f}},
-      {{"diamond_in", TransitionType::DIAMOND_IN, 0.5f}},
-      {{"box_out", TransitionType::BOX_OUT, 0.5f}},
-      {{"box_in", TransitionType::BOX_IN, 0.5f}},
-      {{"clock_cw", TransitionType::CLOCK_CW, 0.5f}},
-      {{"clock_ccw", TransitionType::CLOCK_CCW, 0.5f}},
-      {{"zoom_in", TransitionType::ZOOM_IN, 0.5f}},
-      {{"zoom_out", TransitionType::ZOOM_OUT, 0.5f}},
-      {{"flip_horizontal", TransitionType::FLIP_HORIZONTAL, 0.68f}},
-      {{"flip_vertical", TransitionType::FLIP_VERTICAL, 0.68f}},
+      {{"none", TransitionType::NONE}},
+      {{"fade", TransitionType::FADE}},
+      {{"fade_black", TransitionType::FADE_BLACK}},
+      {{"dissolve", TransitionType::DISSOLVE}},
+      {{"checkerboard", TransitionType::CHECKERBOARD}},
+      {{"pixelate", TransitionType::PIXELATE}},
+      {{"slide_left", TransitionType::SLIDE_LEFT}},
+      {{"slide_right", TransitionType::SLIDE_RIGHT}},
+      {{"slide_up", TransitionType::SLIDE_UP}},
+      {{"slide_down", TransitionType::SLIDE_DOWN}},
+      {{"cover_left", TransitionType::COVER_LEFT}},
+      {{"cover_right", TransitionType::COVER_RIGHT}},
+      {{"cover_up", TransitionType::COVER_UP}},
+      {{"cover_down", TransitionType::COVER_DOWN}},
+      {{"reveal_left", TransitionType::REVEAL_LEFT}},
+      {{"reveal_right", TransitionType::REVEAL_RIGHT}},
+      {{"reveal_up", TransitionType::REVEAL_UP}},
+      {{"reveal_down", TransitionType::REVEAL_DOWN}},
+      {{"wipe_left", TransitionType::WIPE_LEFT}},
+      {{"wipe_right", TransitionType::WIPE_RIGHT}},
+      {{"wipe_up", TransitionType::WIPE_UP}},
+      {{"wipe_down", TransitionType::WIPE_DOWN}},
+      {{"wipe_up_left", TransitionType::WIPE_UP_LEFT}},
+      {{"wipe_up_right", TransitionType::WIPE_UP_RIGHT}},
+      {{"wipe_down_left", TransitionType::WIPE_DOWN_LEFT}},
+      {{"wipe_down_right", TransitionType::WIPE_DOWN_RIGHT}},
+      {{"split_horizontal_out", TransitionType::SPLIT_HORIZONTAL_OUT}},
+      {{"split_horizontal_in", TransitionType::SPLIT_HORIZONTAL_IN}},
+      {{"split_vertical_out", TransitionType::SPLIT_VERTICAL_OUT}},
+      {{"split_vertical_in", TransitionType::SPLIT_VERTICAL_IN}},
+      {{"blinds_horizontal", TransitionType::BLINDS_HORIZONTAL}},
+      {{"blinds_vertical", TransitionType::BLINDS_VERTICAL}},
+      {{"iris_out", TransitionType::IRIS_OUT}},
+      {{"iris_in", TransitionType::IRIS_IN}},
+      {{"diamond_out", TransitionType::DIAMOND_OUT}},
+      {{"diamond_in", TransitionType::DIAMOND_IN}},
+      {{"box_out", TransitionType::BOX_OUT}},
+      {{"box_in", TransitionType::BOX_IN}},
+      {{"clock_cw", TransitionType::CLOCK_CW}},
+      {{"clock_ccw", TransitionType::CLOCK_CCW}},
+      {{"zoom_in", TransitionType::ZOOM_IN}},
+      {{"zoom_out", TransitionType::ZOOM_OUT}},
+      {{"flip_horizontal", TransitionType::FLIP_HORIZONTAL}},
+      {{"flip_vertical", TransitionType::FLIP_VERTICAL}},
   }};
 
   for (const auto& spec : kTransitions) {{
+    std::string trans_key = std::string("concept_trans_") + spec.name;
+    if (!should_render(trans_key.c_str())) continue;
+
     constexpr uint32_t kTransDt = 100;
     constexpr uint32_t kTransDur = 20u * kTransDt;
     constexpr int kTransFrames = 60;
 
     MetaballsAnimationElement from_bg(nullptr, nullptr);
     from_bg.set_color_scheme(&kScheme_grad_plasma);
-    from_bg.set_speed(5.0f / (static_cast<float>(kTransFrames) *
-                              (static_cast<float>(kTransDt) * 0.001f)));
+    from_bg.set_speed(5.0f / (static_cast<float>(kTransFrames) * (static_cast<float>(kTransDt) * 0.001f)));
     TextElement from_lbl(nullptr, nullptr);
     from_lbl.set_font(&kFont_roboto_sdf);
     from_lbl.set_font_size(22.0f);
@@ -2227,17 +1667,10 @@ void render_transition_previews() {{
     Surface surf;
     surf.resize(kSize, kSize, Surface::Format::RGB888);
     SurfacePool pool;
-
     esphome::test::g_mock_millis = 1000;
     seq.update_visibility(true);
-    {{
-      FrameContext init_ctx;
-      init_ctx.frame_time = 1000;
-      init_ctx.dt = 0.0f;
-      seq.update_state(init_ctx);
-    }}
+    seq.update_state(FrameContext{{1000, 0.0f, false}});
 
-    // Seamless 6.0s loop: 1.0s hold A -> 2.0s A->B -> 1.0s hold B -> 2.0s B->A.
     std::vector<uint8_t> rgb;
     rgb.reserve(static_cast<size_t>(kTransFrames) * kSize * kSize * 3u);
     const uint32_t t0 = 1000u + 10u * kTransDt;
@@ -2250,231 +1683,1125 @@ void render_transition_previews() {{
       esphome::test::g_mock_millis = ms;
       surf.clear({{0, 0, 0, 255}});
       Canvas canvas(surf, &pool);
-      FrameContext ctx;
-      ctx.frame_time = ms;
-      ctx.dt = static_cast<float>(kTransDt) * 0.001f;
+      FrameContext ctx{{ms, static_cast<float>(kTransDt) * 0.001f, false}};
       seq.update_state(ctx);
       seq.draw(canvas, bounds, ctx);
       append_surface_rgb(rgb, surf, kSize);
     }}
-
-    std::string trans_key = std::string("trans_") + spec.name;
     std::string out = std::string("{out_dir_str}/") + trans_key + ".rgb";
     write_rgb_bytes(out.c_str(), rgb);
     record_timing(trans_key.c_str(), kTransDt);
   }}
 }}
 
-void render_delegate_previews() {{
-  struct PadSpec {{
-    const char* name;
-    Insets insets;
-  }};
-  constexpr PadSpec kPads[] = {{
-      {{"pad_all", Insets{{4, 4, 4, 4}}}},
-      {{"pad_horiz", Insets{{0, 6, 0, 6}}}},
-      {{"pad_vert", Insets{{6, 0, 6, 0}}}},
-      {{"pad_asym", Insets{{2, 6, 8, 4}}}},
-  }};
+// ---------------------------------------------------------------------------
+// Clock: Isolated Property Visuals + End-of-Page Recipes
+// ---------------------------------------------------------------------------
 
-  for (const auto& spec : kPads) {{
-    RectangleElement frame(nullptr, nullptr);
-    frame.border_binding()->set_scheme(&kScheme_slate_border);
-    frame.set_border_width(1);
+ClockOptions make_clock_opt(float start, float end, float width, float tip_width,
+                            float tip_radius, Color col, bool visible,
+                            bool smooth = false, uint32_t pause_ms = 0) {{
+  ClockOptions opt;
+  opt.start = start;
+  opt.end = end;
+  opt.width = width;
+  opt.tip_width = tip_width;
+  opt.tip_radius = tip_radius;
+  opt.color = col;
+  opt.visible = visible;
+  opt.smooth = smooth;
+  opt.pause_ms = pause_ms;
+  return opt;
+}}
 
-    RectangleElement inner(nullptr, nullptr);
-    inner.fill_binding()->set_scheme(&kScheme_grad_cyan);
-    inner.set_fill_direction(GradientDirection::DIAGONAL);
-    inner.set_border_radius(3);
+void apply_baseline_clock(ClockElement& c, RealTimeClock& rtc) {{
+  c.set_time(&rtc);
+  c.set_center_radius(0.055f);
+  c.set_minute_markers(make_clock_opt(0.88f, 0.96f, 0.025f, 0.025f, 0.0f, Color(204, 204, 204), false));
+  c.set_hour_markers(make_clock_opt(0.72f, 0.96f, 0.070f, 0.070f, 0.0f, Color::WHITE, true));
+  c.set_quarter_markers(make_clock_opt(0.72f, 0.96f, 0.070f, 0.070f, 0.0f, Color::WHITE, true));
+  c.set_second_hand(make_clock_opt(-0.24f, 0.80f, 0.032f, 0.032f, 0.0f, Color(229, 25, 25), true));
+  c.set_minute_hand(make_clock_opt(-0.24f, 0.90f, 0.095f, 0.062f, 0.0f, Color::WHITE, true));
+  c.set_hour_hand(make_clock_opt(-0.22f, 0.62f, 0.115f, 0.085f, 0.0f, Color::WHITE, true));
+}}
 
-    PaddingElement padded(nullptr, nullptr);
-    padded.set_insets(spec.insets);
-    padded.set_element(&inner);
+void render_clock_seconds_anim(const char* key, ClockElement& c, RealTimeClock& rtc,
+                               bool smooth_substeps, bool top_window,
+                               int top_dwell_frames = 0) {{
+  if (!should_render(key)) return;
+  constexpr int kSize = {tile_px};
+  constexpr uint32_t kClockDt = 70;
+  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+  Surface surf;
+  surf.resize(kSize, kSize, Surface::Format::RGB888);
+  SurfacePool pool;
 
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&padded);
-    ov.add_element(&frame);
+  std::vector<uint8_t> rgb;
+  esphome::test::g_mock_millis = 1000;
+  c.update_visibility(true);
 
-    std::string out = std::string("{out_dir_str}/") + spec.name + ".rgb";
-    render_element_once(out.c_str(), ov);
+  if (top_window) {{
+    // Sweep across 48s..12s, optionally dwelling at 12 o'clock when top_dwell_frames > 0
+    std::vector<uint8_t> secs;
+    for (int s = 48; s <= 58; ++s) secs.push_back(static_cast<uint8_t>(s));
+    if (top_dwell_frames > 0) {{
+      for (int p = 0; p < top_dwell_frames; ++p) secs.push_back(59);
+    }} else {{
+      secs.push_back(59);
+    }}
+    for (int s = 0; s <= 12; ++s) secs.push_back(static_cast<uint8_t>(s));
+    rgb.reserve(secs.size() * kSize * kSize * 3u);
+    for (size_t f = 0; f < secs.size(); ++f) {{
+      rtc.set_time(ESPTime{{.second = secs[f], .minute = 9, .hour = 10, .valid = true}});
+      const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kClockDt;
+      esphome::test::g_mock_millis = ms;
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
+      FrameContext ctx{{ms, static_cast<float>(kClockDt) * 0.001f, false}};
+      static_cast<Element&>(c).update_state(ctx);
+      static_cast<Element&>(c).draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
+  }} else if (!smooth_substeps) {{
+    // Discrete 1-second jumps held for 4 frames each (70ms * 4 = 280ms per step across 10s)
+    rgb.reserve(40u * kSize * kSize * 3u);
+    for (int f = 0; f < 40; ++f) {{
+      const uint8_t s = static_cast<uint8_t>(50 + (f / 4)) % 60;
+      rtc.set_time(ESPTime{{.second = s, .minute = 9, .hour = 10, .valid = true}});
+      const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kClockDt;
+      esphome::test::g_mock_millis = ms;
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
+      FrameContext ctx{{ms, static_cast<float>(kClockDt) * 0.001f, false}};
+      static_cast<Element&>(c).update_state(ctx);
+      static_cast<Element&>(c).draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
+  }} else {{
+    rgb.reserve(60u * kSize * kSize * 3u);
+    for (int f = 0; f < 60; ++f) {{
+      const uint8_t s = static_cast<uint8_t>((35 + f) % 60);
+      rtc.set_time(ESPTime{{.second = s, .minute = 9, .hour = 10, .valid = true}});
+      const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kClockDt;
+      esphome::test::g_mock_millis = ms;
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
+      FrameContext ctx{{ms, static_cast<float>(kClockDt) * 0.001f, false}};
+      static_cast<Element&>(c).update_state(ctx);
+      static_cast<Element&>(c).draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
+  }}
+  std::string out_path = std::string("{out_dir_str}/") + key + ".rgb";
+  write_rgb_bytes(out_path.c_str(), rgb);
+  record_timing(key, kClockDt);
+}}
+
+void render_clock_minutes_anim(const char* key, ClockElement& c, RealTimeClock& rtc) {{
+  if (!should_render(key)) return;
+  constexpr int kSize = {tile_px};
+  constexpr uint32_t kClockDt = 70;
+  const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+  Surface surf;
+  surf.resize(kSize, kSize, Surface::Format::RGB888);
+  SurfacePool pool;
+  std::vector<uint8_t> rgb;
+  rgb.reserve(60u * kSize * kSize * 3u);
+  esphome::test::g_mock_millis = 1000;
+  c.update_visibility(true);
+  for (int f = 0; f < 60; ++f) {{
+    const uint8_t m = static_cast<uint8_t>((9 + f) % 60);
+    rtc.set_time(ESPTime{{.second = 0, .minute = m, .hour = 10, .valid = true}});
+    const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kClockDt;
+    esphome::test::g_mock_millis = ms;
+    surf.clear({{0, 0, 0, 255}});
+    Canvas canvas(surf, &pool);
+    FrameContext ctx{{ms, static_cast<float>(kClockDt) * 0.001f, false}};
+    static_cast<Element&>(c).update_state(ctx);
+    static_cast<Element&>(c).draw(canvas, bounds, ctx);
+    append_surface_rgb(rgb, surf, kSize);
+  }}
+  std::string out_path = std::string("{out_dir_str}/") + key + ".rgb";
+  write_rgb_bytes(out_path.c_str(), rgb);
+  record_timing(key, kClockDt);
+}}
+
+void render_clock_previews() {{
+  RealTimeClock rtc;
+  rtc.set_time(ESPTime{{.second = 35, .minute = 9, .hour = 10, .valid = true}});
+
+  // Baseline
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); render_key_once("clock_prop_baseline", c); }}
+  // background_color
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); c.set_background_color(Color(13, 27, 42)); render_key_once("clock_prop_bg", c); }}
+  // border_color + border_width
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); c.set_border_color(Color(79, 195, 247)); c.set_border_width(0.04f); render_key_once("clock_prop_border_thin", c); }}
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); c.set_border_color(Color(79, 195, 247)); c.set_border_width(0.12f); render_key_once("clock_prop_border_thick", c); }}
+  // center_color + center_radius
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); c.set_center_color(Color(255, 179, 0)); c.set_center_radius(0.055f); render_key_once("clock_prop_center_small", c); }}
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); c.set_center_color(Color(255, 179, 0)); c.set_center_radius(0.16f); render_key_once("clock_prop_center_large", c); }}
+  // minute_markers
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); c.set_minute_markers(make_clock_opt(0.88f, 0.96f, 0.025f, 0.025f, 0.0f, Color(79, 195, 247), true)); render_key_once("clock_prop_minute_markers", c); }}
+  // quarter_markers
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); c.set_quarter_markers(make_clock_opt(0.62f, 0.96f, 0.100f, 0.100f, 0.0f, Color(255, 179, 0), true)); render_key_once("clock_prop_quarter_markers", c); }}
+  // ClockOptions.start (0.0 vs counterweight tail)
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_second_hand(make_clock_opt(0.0f, 0.80f, 0.032f, 0.032f, 0.0f, Color(229, 25, 25), true));
+    c.set_minute_hand(make_clock_opt(0.0f, 0.90f, 0.095f, 0.062f, 0.0f, Color::WHITE, true));
+    c.set_hour_hand(make_clock_opt(0.0f, 0.62f, 0.115f, 0.085f, 0.0f, Color::WHITE, true));
+    render_key_once("clock_prop_start_zero", c);
+  }}
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_second_hand(make_clock_opt(-0.35f, 0.80f, 0.032f, 0.032f, 0.0f, Color(229, 25, 25), true));
+    c.set_minute_hand(make_clock_opt(-0.35f, 0.90f, 0.095f, 0.062f, 0.0f, Color::WHITE, true));
+    c.set_hour_hand(make_clock_opt(-0.35f, 0.62f, 0.115f, 0.085f, 0.0f, Color::WHITE, true));
+    render_key_once("clock_prop_start_tail", c);
+  }}
+  // ClockOptions.end (short vs long)
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_minute_hand(make_clock_opt(-0.20f, 0.55f, 0.095f, 0.062f, 0.0f, Color::WHITE, true));
+    c.set_hour_hand(make_clock_opt(-0.18f, 0.42f, 0.115f, 0.085f, 0.0f, Color::WHITE, true));
+    render_key_once("clock_prop_end_short", c);
+  }}
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_minute_hand(make_clock_opt(-0.24f, 0.94f, 0.095f, 0.062f, 0.0f, Color::WHITE, true));
+    c.set_hour_hand(make_clock_opt(-0.22f, 0.72f, 0.115f, 0.085f, 0.0f, Color::WHITE, true));
+    render_key_once("clock_prop_end_long", c);
+  }}
+  // width vs tip_width (flat vs pointed)
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_minute_hand(make_clock_opt(-0.24f, 0.90f, 0.110f, 0.110f, 0.0f, Color::WHITE, true));
+    c.set_hour_hand(make_clock_opt(-0.22f, 0.62f, 0.130f, 0.130f, 0.0f, Color::WHITE, true));
+    render_key_once("clock_prop_taper_flat", c);
+  }}
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_minute_hand(make_clock_opt(-0.24f, 0.90f, 0.130f, 0.025f, 0.0f, Color::WHITE, true));
+    c.set_hour_hand(make_clock_opt(-0.22f, 0.62f, 0.150f, 0.030f, 0.0f, Color::WHITE, true));
+    render_key_once("clock_prop_taper_pointed", c);
+  }}
+  // tip_radius (0 vs 0.13)
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); render_key_once("clock_prop_tip_radius_off", c); }}
+  {{ ClockElement c(nullptr, nullptr); apply_baseline_clock(c, rtc); c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.13f, Color(229, 25, 25), true)); render_key_once("clock_prop_tip_radius_on", c); }}
+
+  // Animated smooth: false vs true (on second_hand)
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_second_hand(make_clock_opt(-0.30f, 0.68f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, false, 0));
+    render_clock_seconds_anim("clock_prop_smooth_off", c, rtc, false, false);
+  }}
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_second_hand(make_clock_opt(-0.30f, 0.68f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 0));
+    render_clock_seconds_anim("clock_prop_smooth_on", c, rtc, true, false);
+  }}
+  // Animated pause: 0ms vs 1500ms
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 0));
+    render_clock_seconds_anim("clock_prop_pause_off", c, rtc, true, true, 0);
+  }}
+  {{
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 1500));
+    render_clock_seconds_anim("clock_prop_pause_on", c, rtc, true, true, 10);
   }}
 
-  // Effect: pulse
+  // Recipes
   {{
-    RectangleElement bg(nullptr, nullptr);
-    bg.set_fill_color(Color(5, 22, 51));
-    bg.set_border_width(0);
-
-    IconElement ic(nullptr, nullptr);
-    ic.set_icon(&kIcon_home);
-    ic.set_size(20.0f);
-    ic.set_color(Color(0, 229, 255));
-
-    EffectElement fx(nullptr, nullptr);
-    fx.set_effect(EffectType::PULSE);
-    fx.set_period(1560);
-    fx.set_min_alpha(0.15f);
-    fx.set_max_alpha(1.0f);
-    fx.set_element(&ic);
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&bg);
-    ov.add_element(&fx);
-    render_element_frames("{out_dir_str}/fx_pulse.rgb", "fx_pulse", ov, 24, 65);
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    Color dark(20, 28, 38);
+    c.set_background_color(Color(236, 239, 241));
+    c.set_border_color(Color(55, 71, 79));
+    c.set_border_width(0.06f);
+    c.set_hour_markers(make_clock_opt(0.72f, 0.94f, 0.070f, 0.070f, 0.0f, dark, true));
+    c.set_quarter_markers(make_clock_opt(0.70f, 0.94f, 0.080f, 0.080f, 0.0f, dark, true));
+    c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 1500));
+    c.set_minute_hand(make_clock_opt(-0.24f, 0.88f, 0.095f, 0.062f, 0.0f, dark, true));
+    c.set_hour_hand(make_clock_opt(-0.22f, 0.60f, 0.115f, 0.085f, 0.0f, dark, true));
+    render_clock_seconds_anim("clock_ex_swiss", c, rtc, true, true, 10);
   }}
-  // Effect: blink
   {{
-    RectangleElement bg(nullptr, nullptr);
-    bg.set_fill_color(Color(48, 10, 15));
-    bg.set_border_width(0);
-
-    IconElement ic(nullptr, nullptr);
-    ic.set_icon(&kIcon_bolt);
-    ic.set_size(20.0f);
-    ic.set_color(Color(255, 213, 79));
-
-    EffectElement fx(nullptr, nullptr);
-    fx.set_effect(EffectType::BLINK);
-    fx.set_period(780);
-    fx.set_duty_cycle(0.5f);
-    fx.set_min_alpha(0.1f);
-    fx.set_max_alpha(1.0f);
-    fx.set_element(&ic);
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&bg);
-    ov.add_element(&fx);
-    render_element_frames("{out_dir_str}/fx_blink.rgb", "fx_blink", ov, 24, 65);
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    c.set_background_color(Color(13, 27, 42));
+    c.set_border_color(Color(79, 195, 247));
+    c.set_border_width(0.06f);
+    c.set_minute_markers(make_clock_opt(0.88f, 0.96f, 0.025f, 0.025f, 0.0f, Color(30, 58, 95), true));
+    c.set_second_hand(make_clock_opt(-0.30f, 0.65f, 0.032f, 0.028f, 0.105f, Color(229, 25, 25), true, true, 1500));
+    render_clock_seconds_anim("clock_ex_neon", c, rtc, true, false);
   }}
-  // Effect: fade_in
   {{
-    RectangleElement card(nullptr, nullptr);
-    card.fill_binding()->set_scheme(&kScheme_grad_cyan);
-    card.set_fill_direction(GradientDirection::DIAGONAL);
-    card.set_border_radius(5);
-    card.set_border_width(0);
-
-    PaddingElement pad(nullptr, nullptr);
-    pad.set_insets(Insets{{4, 4, 4, 4}});
-    pad.set_element(&card);
-
-    EffectElement fx(nullptr, nullptr);
-    fx.set_effect(EffectType::FADE_IN);
-    fx.set_duration(975);
-    fx.set_easing(TransitionEasing::EASE_IN_OUT);
-    fx.set_element(&pad);
-    render_element_frames("{out_dir_str}/fx_fade_in.rgb", "fx_fade_in", fx, 28, 65);
-  }}
-  // Transform: rotate
-  {{
-    IconElement ic(nullptr, nullptr);
-    ic.set_icon(&kIcon_star);
-    ic.set_size(20.0f);
-    ic.color_binding()->set_scheme(&kScheme_grad_sun);
-    ic.set_gradient_direction(GradientDirection::VERTICAL);
-
-    TransformElement tx(nullptr, nullptr);
-    tx.angle()->set_fn([]() -> float {{
-      return static_cast<float>(esphome::test::g_mock_millis - 1000u) * (360.0f / 1560.0f);
-    }});
-    tx.set_element(&ic);
-    render_element_frames("{out_dir_str}/tx_rotate.rgb", "tx_rotate", tx, 24, 65);
-  }}
-  // Transform: scale
-  {{
-    IconElement ic(nullptr, nullptr);
-    ic.set_icon(&kIcon_bolt);
-    ic.set_size(22.0f);
-    ic.set_color(Color(105, 240, 174));
-
-    TransformElement tx(nullptr, nullptr);
-    auto scale_fn = []() -> float {{
-      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
-                       (esphome::elements::TWO_PI_F / 1560.0f);
-      return 0.55f + 0.40f * std::sin(ph);
-    }};
-    tx.scale_x()->set_fn(scale_fn);
-    tx.scale_y()->set_fn(scale_fn);
-    tx.set_element(&ic);
-    render_element_frames("{out_dir_str}/tx_scale.rgb", "tx_scale", tx, 24, 65);
-  }}
-  // Transform: pivot swing
-  {{
-    RectangleElement pendulum(nullptr, nullptr);
-    pendulum.fill_binding()->set_scheme(&kScheme_grad_sky);
-    pendulum.set_fill_direction(GradientDirection::VERTICAL);
-    pendulum.set_border_radius(2);
-    pendulum.set_border_width(0);
-
-    PaddingElement bar(nullptr, nullptr);
-    bar.set_insets(Insets{{4, 14, 6, 14}});
-    bar.set_element(&pendulum);
-
-    TransformElement tx(nullptr, nullptr);
-    tx.set_pivot(Anchor{{.offset = {{0, 6}}, .fraction = {{0.5f, 0.0f}}}});
-    tx.angle()->set_fn([]() -> float {{
-      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
-                       (esphome::elements::TWO_PI_F / 1560.0f);
-      return 42.0f * std::sin(ph);
-    }});
-    tx.set_element(&bar);
-
-    RectangleElement pin(nullptr, nullptr);
-    pin.set_fill_color(Color::WHITE);
-    pin.set_border_width(0);
-    pin.set_border_radius(1);
-
-    OverlayElement ov(nullptr, nullptr);
-    ov.add_element(&tx);
-    OverlayItem pin_item;
-    pin_item.width = 2;
-    pin_item.height = 2;
-    pin_item.anchor = Anchor{{.offset = {{0, 6}}, .fraction = {{0.5f, 0.0f}}}};
-    pin_item.align = Align::CENTER;
-    pin_item.has_placement = true;
-    ov.add_element(&pin, pin_item);
-
-    render_element_frames("{out_dir_str}/tx_pivot.rgb", "tx_pivot", ov, 24, 65);
+    ClockElement c(nullptr, nullptr);
+    apply_baseline_clock(c, rtc);
+    Color gold(255, 179, 0);
+    Color warm(255, 243, 224);
+    c.set_background_color(Color(26, 20, 8));
+    c.set_border_color(gold);
+    c.set_border_width(0.05f);
+    c.set_hour_markers(make_clock_opt(0.80f, 0.94f, 0.045f, 0.045f, 0.0f, Color(140, 100, 20), true));
+    c.set_quarter_markers(make_clock_opt(0.72f, 0.94f, 0.075f, 0.075f, 0.0f, gold, true));
+    c.set_second_hand(make_clock_opt(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, gold, false));
+    c.set_minute_hand(make_clock_opt(-0.20f, 0.86f, 0.090f, 0.055f, 0.0f, warm, true));
+    c.set_hour_hand(make_clock_opt(-0.18f, 0.58f, 0.110f, 0.080f, 0.0f, warm, true));
+    c.set_center_color(gold);
+    render_clock_minutes_anim("clock_ex_minimal", c, rtc);
   }}
 }}
 
-void render_icon_previews() {{
-  // 1. solid
+// ---------------------------------------------------------------------------
+// Flex, Overlay & Select Previews
+// ---------------------------------------------------------------------------
+
+void render_flex_and_overlay_previews() {{
+  auto init_box = [](RectangleElement& r, const ColorScheme& scheme) {{
+    r.fill_binding()->set_scheme(&scheme);
+    r.set_border_width(0);
+  }};
+
+  // Direction: ROW vs COLUMN
+  for (auto [key, dir] : std::vector<std::pair<const char*, FlexDirection>>{{
+           {{"flex_prop_dir_row", FlexDirection::ROW}},
+           {{"flex_prop_dir_col", FlexDirection::COLUMN}},
+       }}) {{
+    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
+    init_box(a, kScheme_flex_red); init_box(b, kScheme_flex_green); init_box(c, kScheme_flex_blue);
+    FlexElement f(nullptr, nullptr);
+    f.set_direction(dir);
+    f.set_gap(1);
+    f.add_element(&a, FlexItem{{1.0f, 1.0f, 0}});
+    f.add_element(&b, FlexItem{{1.0f, 1.0f, 0}});
+    f.add_element(&c, FlexItem{{1.0f, 1.0f, 0}});
+    render_key_once(key, f);
+  }}
+
+  // Gap: 0, 2, 5
+  for (auto [key, gap] : std::vector<std::pair<const char*, int>>{{
+           {{"flex_prop_gap_0", 0}},
+           {{"flex_prop_gap_2", 2}},
+           {{"flex_prop_gap_5", 5}},
+       }}) {{
+    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
+    init_box(a, kScheme_flex_red); init_box(b, kScheme_flex_green); init_box(c, kScheme_flex_blue);
+    FlexElement f(nullptr, nullptr);
+    f.set_direction(FlexDirection::ROW);
+    f.set_gap(gap);
+    f.add_element(&a, FlexItem{{1.0f, 1.0f, 0}});
+    f.add_element(&b, FlexItem{{1.0f, 1.0f, 0}});
+    f.add_element(&c, FlexItem{{1.0f, 1.0f, 0}});
+    render_key_once(key, f);
+  }}
+
+  // JustifyContent: all 6 modes (3 boxes of flex_basis: 6 inside 32px)
+  for (auto [key, jc] : std::vector<std::pair<const char*, JustifyContent>>{{
+           {{"flex_prop_justify_start", JustifyContent::START}},
+           {{"flex_prop_justify_center", JustifyContent::CENTER}},
+           {{"flex_prop_justify_end", JustifyContent::END}},
+           {{"flex_prop_justify_between", JustifyContent::SPACE_BETWEEN}},
+           {{"flex_prop_justify_around", JustifyContent::SPACE_AROUND}},
+           {{"flex_prop_justify_evenly", JustifyContent::SPACE_EVENLY}},
+       }}) {{
+    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
+    init_box(a, kScheme_flex_coral); init_box(b, kScheme_flex_yellow); init_box(c, kScheme_flex_green);
+    FlexElement f(nullptr, nullptr);
+    f.set_direction(FlexDirection::ROW);
+    f.set_justify_content(jc);
+    f.add_element(&a, FlexItem{{0.0f, 1.0f, 6}});
+    f.add_element(&b, FlexItem{{0.0f, 1.0f, 6}});
+    f.add_element(&c, FlexItem{{0.0f, 1.0f, 6}});
+    render_key_once(key, f);
+  }}
+
+  // collapse_inactive: true vs false
+  for (auto [key, collapse] : std::vector<std::pair<const char*, bool>>{{
+           {{"flex_prop_collapse_true", true}},
+           {{"flex_prop_collapse_false", false}},
+       }}) {{
+    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
+    init_box(a, kScheme_flex_red); init_box(b, kScheme_flex_green); init_box(c, kScheme_flex_blue);
+    b.set_condition([](Element&) {{ return false; }});
+    FlexElement f(nullptr, nullptr);
+    f.set_direction(FlexDirection::ROW);
+    f.set_gap(1);
+    f.set_collapse_inactive(collapse);
+    f.add_element(&a, FlexItem{{1.0f, 1.0f, 0}});
+    f.add_element(&b, FlexItem{{1.0f, 1.0f, 0}});
+    f.add_element(&c, FlexItem{{1.0f, 1.0f, 0}});
+    render_key_once(key, f);
+  }}
+
+  // flex / flex_grow: equal (1:1:1) vs weighted (1:2:1)
   {{
+    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
+    init_box(a, kScheme_flex_purple); init_box(b, kScheme_flex_teal); init_box(c, kScheme_flex_orange);
+    FlexElement f(nullptr, nullptr);
+    f.set_direction(FlexDirection::ROW);
+    f.set_gap(1);
+    f.add_element(&a, FlexItem{{1.0f, 1.0f, 0}});
+    f.add_element(&b, FlexItem{{1.0f, 1.0f, 0}});
+    f.add_element(&c, FlexItem{{1.0f, 1.0f, 0}});
+    render_key_once("flex_prop_grow_equal", f);
+  }}
+  {{
+    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
+    init_box(a, kScheme_flex_purple); init_box(b, kScheme_flex_teal); init_box(c, kScheme_flex_orange);
+    FlexElement f(nullptr, nullptr);
+    f.set_direction(FlexDirection::ROW);
+    f.set_gap(1);
+    f.add_element(&a, FlexItem{{1.0f, 1.0f, 0}});
+    f.add_element(&b, FlexItem{{2.0f, 1.0f, 0}});
+    f.add_element(&c, FlexItem{{1.0f, 1.0f, 0}});
+    render_key_once("flex_prop_grow_weighted", f);
+  }}
+
+  // flex_basis: fixed 8px header + growing body
+  {{
+    RectangleElement hdr(nullptr, nullptr), body(nullptr, nullptr);
+    init_box(hdr, kScheme_header_blue); init_box(body, kScheme_flex_teal);
+    FlexElement f(nullptr, nullptr);
+    f.set_direction(FlexDirection::COLUMN);
+    f.set_gap(1);
+    f.add_element(&hdr, FlexItem{{0.0f, 1.0f, 8}});
+    f.add_element(&body, FlexItem{{1.0f, 1.0f, 0}});
+    render_key_once("flex_prop_basis_fixed", f);
+  }}
+
+  // flex_shrink: equal vs zero on first item (3 items of basis 16 inside 32px)
+  {{
+    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
+    init_box(a, kScheme_flex_red); init_box(b, kScheme_flex_green); init_box(c, kScheme_flex_blue);
+    FlexElement f(nullptr, nullptr);
+    f.set_direction(FlexDirection::ROW);
+    f.add_element(&a, FlexItem{{0.0f, 1.0f, 16}});
+    f.add_element(&b, FlexItem{{0.0f, 1.0f, 16}});
+    f.add_element(&c, FlexItem{{0.0f, 1.0f, 16}});
+    render_key_once("flex_prop_shrink_equal", f);
+  }}
+  {{
+    RectangleElement a(nullptr, nullptr), b(nullptr, nullptr), c(nullptr, nullptr);
+    init_box(a, kScheme_flex_red); init_box(b, kScheme_flex_green); init_box(c, kScheme_flex_blue);
+    FlexElement f(nullptr, nullptr);
+    f.set_direction(FlexDirection::ROW);
+    f.add_element(&a, FlexItem{{0.0f, 0.0f, 16}});
+    f.add_element(&b, FlexItem{{0.0f, 1.0f, 16}});
+    f.add_element(&c, FlexItem{{0.0f, 1.0f, 16}});
+    render_key_once("flex_prop_shrink_zero", f);
+  }}
+
+  // Flex recipes
+  {{
+    RealTimeClock rtc;
+    rtc.set_time(ESPTime{{.second = 35, .minute = 9, .hour = 10, .valid = true}});
+    RectangleElement hdr_bg(nullptr, nullptr);
+    init_box(hdr_bg, kScheme_header_blue);
+    TextElement hdr_txt(nullptr, nullptr);
+    hdr_txt.set_font(&kFont_roboto_sdf);
+    hdr_txt.set_font_size(9.0f);
+    hdr_txt.set_color(Color::WHITE);
+    hdr_txt.set_text("TIME");
+    OverlayElement hdr(nullptr, nullptr);
+    hdr.add_element(&hdr_bg);
+    hdr.add_element(&hdr_txt);
+
+    RectangleElement body_bg(nullptr, nullptr);
+    init_box(body_bg, kScheme_navy_fill);
+    TextElement body_txt(nullptr, nullptr);
+    body_txt.set_font(&kFont_roboto_sdf);
+    body_txt.set_font_size(12.0f);
+    body_txt.set_color(Color(0, 229, 255));
+    body_txt.set_lambda([&](TextElement&) -> std::string {{
+      auto t = rtc.now();
+      return t.is_valid() ? t.strftime("%H:%M") : "";
+    }});
+    OverlayElement body(nullptr, nullptr);
+    body.add_element(&body_bg);
+    body.add_element(&body_txt);
+
+    FlexElement flex(nullptr, nullptr);
+    flex.set_direction(FlexDirection::COLUMN);
+    flex.set_gap(1);
+    flex.add_element(&hdr, FlexItem{{0.0f, 1.0f, 10}});
+    flex.add_element(&body, FlexItem{{1.0f, 1.0f, 0}});
+    render_key_once("flex_ex_header_clock", flex);
+  }}
+  {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_bolt);
+    ic.set_size(10.0f);
+    ic.set_color(Color(255, 213, 79));
+
+    TextElement txt(nullptr, nullptr);
+    txt.set_font(&kFont_roboto_sdf);
+    txt.set_font_size(8.5f);
+    txt.set_color(Color::WHITE);
+    txt.set_text("4.2k");
+
+    FlexElement row(nullptr, nullptr);
+    row.set_direction(FlexDirection::ROW);
+    row.set_gap(1);
+    row.add_element(&ic, FlexItem{{0.0f, 1.0f, 11}});
+    row.add_element(&txt, FlexItem{{1.0f, 1.0f, 0}});
+
+    BarElement bar(nullptr, nullptr);
+    bar.set_min(0.0f);
+    bar.set_max(10.0f);
+    bar.set_value(4.2f);
+    bar.fill_binding()->set_scheme(&kScheme_grad_amber);
+    bar.background_binding()->set_scheme(&kScheme_bar_track);
+    bar.set_border_radius(2);
+
+    FlexElement col(nullptr, nullptr);
+    col.set_direction(FlexDirection::COLUMN);
+    col.set_gap(2);
+    col.add_element(&row, FlexItem{{1.0f, 1.0f, 0}});
+    col.add_element(&bar, FlexItem{{0.0f, 1.0f, 6}});
+
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{4, 2, 4, 2}});
+    pad.set_element(&col);
+    render_key_once("flex_ex_sensor_row", pad);
+  }}
+
+  // Overlay: stacking order (back-to-front)
+  {{
+    RectangleElement base(nullptr, nullptr);
+    init_box(base, kScheme_navy_fill);
+    RectangleElement mid(nullptr, nullptr);
+    mid.set_fill_color(Color(21, 101, 192));
+    mid.set_border_radius(4);
+    mid.set_border_width(0);
+    PaddingElement mid_pad(nullptr, nullptr);
+    mid_pad.set_insets(Insets{{4, 4, 4, 4}});
+    mid_pad.set_element(&mid);
+    RectangleElement top(nullptr, nullptr);
+    top.set_fill_color(Color(0, 229, 255));
+    top.set_border_radius(3);
+    top.set_border_width(0);
+    PaddingElement top_pad(nullptr, nullptr);
+    top_pad.set_insets(Insets{{9, 9, 9, 9}});
+    top_pad.set_element(&top);
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&base);
+    ov.add_element(&mid_pad);
+    ov.add_element(&top_pad);
+    render_key_once("overlay_prop_stack", ov);
+  }}
+  // Overlay: sub-box placement
+  {{
+    RectangleElement bg(nullptr, nullptr);
+    init_box(bg, kScheme_dark_card);
+    RectangleElement pip(nullptr, nullptr);
+    pip.set_fill_color(Color(255, 82, 82));
+    pip.set_border_width(0);
+    pip.set_border_radius(1);
+    RectangleElement strip(nullptr, nullptr);
+    strip.set_fill_color(Color(0, 229, 255));
+    strip.set_border_width(0);
+
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    OverlayItem pip_item;
+    pip_item.width = 5;
+    pip_item.height = 5;
+    pip_item.anchor = Anchor{{.offset = {{-2, 2}}, .fraction = {{1.0f, 0.0f}}}};
+    pip_item.align = Align::TOP_RIGHT;
+    pip_item.has_placement = true;
+    ov.add_element(&pip, pip_item);
+
+    OverlayItem strip_item;
+    strip_item.height = 3;
+    strip_item.anchor = Anchor{{.offset = {{0, 0}}, .fraction = {{0.5f, 1.0f}}}};
+    strip_item.align = Align::BOTTOM_CENTER;
+    strip_item.has_placement = true;
+    ov.add_element(&strip, strip_item);
+    render_key_once("overlay_prop_placement", ov);
+  }}
+  // Overlay: alpha (1.0, 0.45, wave)
+  for (auto [key, alpha_val] : std::vector<std::pair<const char*, float>>{{
+           {{"overlay_prop_alpha_full", 1.0f}},
+           {{"overlay_prop_alpha_half", 0.45f}},
+       }}) {{
+    RectangleElement bg(nullptr, nullptr);
+    init_box(bg, kScheme_grad_amber);
+    RectangleElement card(nullptr, nullptr);
+    card.set_fill_color(Color(0, 229, 255));
+    card.set_border_radius(5);
+    card.set_border_width(0);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{5, 5, 5, 5}});
+    pad.set_element(&card);
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    ov.add_element(&pad, OverlayItem{{BlendMode::NORMAL, alpha_val}});
+    render_key_once(key, ov);
+  }}
+  {{
+    RectangleElement bg(nullptr, nullptr);
+    init_box(bg, kScheme_grad_amber);
+    RectangleElement card(nullptr, nullptr);
+    card.set_fill_color(Color(0, 229, 255));
+    card.set_border_radius(5);
+    card.set_border_width(0);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{5, 5, 5, 5}});
+    pad.set_element(&card);
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    ov.add_element(&pad, OverlayItem{{BlendMode::NORMAL, 1.0f}});
+    WaveConfig wc;
+    wc.type = WaveType::SINE;
+    wc.min = 0.05f;
+    wc.max = 1.0f;
+    wc.period_ms = 1920;
+    ov.alpha_binding(1)->set_wave(wc);
+    render_key_frames("overlay_prop_alpha_wave", ov, 32, 60);
+  }}
+  // Overlay recipes
+  {{
+    WaveAnimationElement wave(nullptr, nullptr);
+    wave.set_color_scheme(&kScheme_grad_amber);
+    RectangleElement card(nullptr, nullptr);
+    card.fill_binding()->set_scheme(&kScheme_navy_fill);
+    card.border_binding()->set_scheme(&kScheme_cyan_border);
+    card.set_border_width(1);
+    card.set_border_radius(5);
+    PaddingElement padded_card(nullptr, nullptr);
+    padded_card.set_insets(Insets{{6, 3, 6, 3}});
+    padded_card.set_element(&card);
+    TextElement label(nullptr, nullptr);
+    label.set_font(&kFont_roboto_sdf);
+    label.set_font_size(7.0f);
+    label.set_color(Color::WHITE);
+    label.set_text("OVRL");
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&wave);
+    ov.add_element(&padded_card);
+    ov.add_element(&label);
+    render_key_once("overlay_ex_card", ov, 2500);
+  }}
+  {{
+    RectangleElement bg(nullptr, nullptr);
+    init_box(bg, kScheme_dark_card);
+    TextElement lbl(nullptr, nullptr);
+    lbl.set_font(&StrokeFont::instance());
+    lbl.set_font_size(9.0f);
+    lbl.set_color(Color::WHITE);
+    lbl.set_text("PIP");
+    RectangleElement pip(nullptr, nullptr);
+    pip.set_fill_color(Color(255, 82, 82));
+    pip.set_border_width(0);
+    pip.set_border_radius(1);
+    RectangleElement strip(nullptr, nullptr);
+    strip.set_fill_color(Color(0, 229, 255));
+    strip.set_border_width(0);
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&bg);
+    ov.add_element(&lbl);
+    OverlayItem pip_item;
+    pip_item.blend_mode = BlendMode::SCREEN;
+    pip_item.alpha = 0.9f;
+    pip_item.width = 4;
+    pip_item.height = 4;
+    pip_item.anchor = Anchor{{.offset = {{-2, 2}}, .fraction = {{1.0f, 0.0f}}}};
+    pip_item.align = Align::TOP_RIGHT;
+    pip_item.has_placement = true;
+    ov.add_element(&pip, pip_item);
+    OverlayItem strip_item;
+    strip_item.height = 2;
+    strip_item.anchor = Anchor{{.offset = {{0, 0}}, .fraction = {{0.5f, 1.0f}}}};
+    strip_item.align = Align::BOTTOM_CENTER;
+    strip_item.has_placement = true;
+    ov.add_element(&strip, strip_item);
+    render_key_once("overlay_ex_badge", ov);
+  }}
+
+  // Select behavioral demos: Sequence A->B->C and Priority preemption
+  if (should_render("select_prop_sequence")) {{
+    auto mk_page = [&](const char* txt, Color bgc, Color fgc) -> std::pair<RectangleElement*, TextElement*> {{
+      auto* r = new RectangleElement(nullptr, nullptr);
+      r->set_fill_color(bgc);
+      r->set_border_width(0);
+      auto* t = new TextElement(nullptr, nullptr);
+      t->set_font(&kFont_roboto_sdf);
+      t->set_font_size(14.0f);
+      t->set_color(fgc);
+      t->set_text(txt);
+      return {{r, t}};
+    }};
+    auto [r1, t1] = mk_page("1", Color(5, 22, 51), Color(0, 229, 255));
+    auto [r2, t2] = mk_page("2", Color(4, 36, 43), Color(105, 240, 174));
+    auto [r3, t3] = mk_page("3", Color(36, 24, 0), Color(255, 213, 79));
+    OverlayElement p1(nullptr, nullptr), p2(nullptr, nullptr), p3(nullptr, nullptr);
+    p1.add_element(r1); p1.add_element(t1);
+    p2.add_element(r2); p2.add_element(t2);
+    p3.add_element(r3); p3.add_element(t3);
+    SequenceElement seq(nullptr, nullptr);
+    seq.set_auto_advance(false);
+    seq.set_transition(TransitionType::SLIDE_LEFT, 600, TransitionEasing::EASE_IN_OUT, true);
+    seq.add_element(&p1);
+    seq.add_element(&p2);
+    seq.add_element(&p3);
+
+    constexpr int kSize = {tile_px};
+    constexpr uint32_t kDt = 75;
+    constexpr int kFrames = 48;
+    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+    Surface surf;
+    surf.resize(kSize, kSize, Surface::Format::RGB888);
+    SurfacePool pool;
+    std::vector<uint8_t> rgb;
+    rgb.reserve(static_cast<size_t>(kFrames) * kSize * kSize * 3u);
+    esphome::test::g_mock_millis = 1000;
+    seq.update_visibility(true);
+    seq.update_state(FrameContext{{1000, 0.0f, false}});
+    for (int f = 0; f < kFrames; ++f) {{
+      const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kDt;
+      if (f == 8 || f == 24 || f == 40) {{
+        esphome::test::g_mock_millis = ms;
+        seq.next();
+      }}
+      esphome::test::g_mock_millis = ms;
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
+      FrameContext ctx{{ms, static_cast<float>(kDt) * 0.001f, false}};
+      seq.update_state(ctx);
+      seq.draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
+    write_rgb_bytes("{out_dir_str}/select_prop_sequence.rgb", rgb);
+    record_timing("select_prop_sequence", kDt);
+    delete r1; delete t1; delete r2; delete t2; delete r3; delete t3;
+  }}
+
+  if (should_render("select_prop_priority")) {{
+    bool alert_active = false;
+    RectangleElement alert_bg(nullptr, nullptr);
+    alert_bg.set_fill_color(Color(54, 10, 15));
+    TextElement alert_txt(nullptr, nullptr);
+    alert_txt.set_font(&StrokeFont::instance());
+    alert_txt.set_font_size(9.0f);
+    alert_txt.set_color(Color(255, 82, 82));
+    alert_txt.set_text("ALERT");
+    OverlayElement alert(nullptr, nullptr);
+    alert.set_condition([&](Element&) {{ return alert_active; }});
+    alert.add_element(&alert_bg);
+    alert.add_element(&alert_txt);
+
+    RectangleElement norm_bg(nullptr, nullptr);
+    norm_bg.set_fill_color(Color(5, 22, 51));
+    TextElement norm_txt(nullptr, nullptr);
+    norm_txt.set_font(&kFont_roboto_sdf);
+    norm_txt.set_font_size(10.0f);
+    norm_txt.set_color(Color(0, 229, 255));
+    norm_txt.set_text("OK");
+    OverlayElement norm(nullptr, nullptr);
+    norm.add_element(&norm_bg);
+    norm.add_element(&norm_txt);
+
+    PriorityElement prio(nullptr, nullptr);
+    prio.set_transition(TransitionType::FADE, 450, TransitionEasing::EASE_IN_OUT, false);
+    prio.add_element(&alert);
+    prio.add_element(&norm);
+
+    constexpr int kSize = {tile_px};
+    constexpr uint32_t kDt = 75;
+    constexpr int kFrames = 48;
+    const Rect<float> bounds{{0.0f, 0.0f, static_cast<float>(kSize), static_cast<float>(kSize)}};
+    Surface surf;
+    surf.resize(kSize, kSize, Surface::Format::RGB888);
+    SurfacePool pool;
+    std::vector<uint8_t> rgb;
+    rgb.reserve(static_cast<size_t>(kFrames) * kSize * kSize * 3u);
+    esphome::test::g_mock_millis = 1000;
+    prio.update_visibility(true);
+    for (int f = 0; f < kFrames; ++f) {{
+      alert_active = (f >= 12 && f < 34);
+      const uint32_t ms = 1000u + static_cast<uint32_t>(f) * kDt;
+      esphome::test::g_mock_millis = ms;
+      surf.clear({{0, 0, 0, 255}});
+      Canvas canvas(surf, &pool);
+      FrameContext ctx{{ms, static_cast<float>(kDt) * 0.001f, false}};
+      prio.update_state(ctx);
+      prio.update_visibility(true);
+      prio.draw(canvas, bounds, ctx);
+      append_surface_rgb(rgb, surf, kSize);
+    }}
+    write_rgb_bytes("{out_dir_str}/select_prop_priority.rgb", rgb);
+    record_timing("select_prop_priority", kDt);
+  }}
+}}
+
+// ---------------------------------------------------------------------------
+// Text Previews (Isolated Properties + Recipes)
+// ---------------------------------------------------------------------------
+
+void render_text_previews() {{
+  auto init_text = [](TextElement& el, const char* txt = "Hi!") {{
+    el.set_font(&kFont_roboto_sdf);
+    el.set_font_size(10.0f);
+    el.set_color(Color::WHITE);
+    el.set_text(txt);
+  }};
+
+  // font: stroke vs sdf
+  {{
+    TextElement el(nullptr, nullptr);
+    el.set_font(&StrokeFont::instance());
+    el.set_font_size(11.0f);
+    el.set_color(Color::WHITE);
+    el.set_text("ABC");
+    render_key_once("text_prop_font_stroke", el);
+  }}
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "ABC");
+    el.set_font_size(11.0f);
+    render_key_once("text_prop_font_sdf", el);
+  }}
+
+  // font_size: 7, 11, 16
+  for (auto [key, sz] : std::vector<std::pair<const char*, float>>{{
+           {{"text_prop_size_sm", 7.0f}},
+           {{"text_prop_size_md", 11.0f}},
+           {{"text_prop_size_lg", 16.0f}},
+       }}) {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "21°");
+    el.set_font_size(sz);
+    render_key_once(key, el);
+  }}
+
+  // weight: -0.8, 0.0, 1.2
+  for (auto [key, wt] : std::vector<std::pair<const char*, float>>{{
+           {{"text_prop_weight_thin", -0.8f}},
+           {{"text_prop_weight_normal", 0.0f}},
+           {{"text_prop_weight_bold", 1.2f}},
+       }}) {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "HI");
+    el.set_font_size(14.0f);
+    el.set_weight(wt);
+    render_key_once(key, el);
+  }}
+
+  // letter_spacing: -1, 0, 2
+  for (auto [key, ls] : std::vector<std::pair<const char*, float>>{{
+           {{"text_prop_spacing_tight", -1.0f}},
+           {{"text_prop_spacing_normal", 0.0f}},
+           {{"text_prop_spacing_wide", 2.0f}},
+       }}) {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "ABCD");
+    el.set_font_size(8.5f);
+    el.set_letter_spacing(ls);
+    render_key_once(key, el);
+  }}
+
+  // color + color_direction
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "21.4°");
+    el.set_font_size(10.5f);
+    el.set_color(Color(0, 229, 255));
+    render_key_once("text_prop_color_solid", el);
+  }}
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "21.4°");
+    el.set_font_size(10.5f);
+    el.color_binding()->set_scheme(&kScheme_grad_sun);
+    el.set_color_direction(GradientDirection::HORIZONTAL);
+    render_key_once("text_prop_color_gradient", el);
+  }}
+
+  // background_color
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "LIVE");
+    el.set_font_size(9.0f);
+    el.set_background_color(Color(21, 101, 192));
+    render_key_once("text_prop_bg", el);
+  }}
+  // outline
+  {{
+    RectangleElement card(nullptr, nullptr);
+    card.fill_binding()->set_scheme(&kScheme_grad_sky);
+    card.set_fill_direction(GradientDirection::VERTICAL);
+    TextElement el(nullptr, nullptr);
+    init_text(el, "21.4°");
+    el.set_outline_color(Color(5, 10, 25));
+    el.set_outline_width(0.8f);
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&card);
+    ov.add_element(&el);
+    render_key_once("text_prop_outline", ov);
+  }}
+  // glow
+  {{
+    TextElement el(nullptr, nullptr);
+    el.set_font(&StrokeFont::instance());
+    el.set_font_size(13.0f);
+    el.set_color(Color(200, 248, 255));
+    el.set_glow_color(Color(0, 140, 255));
+    el.set_glow_radius(3.0f);
+    el.set_glow_alpha(0.85f);
+    el.set_text("HI!");
+    render_key_once("text_prop_glow", el);
+  }}
+  // anchor & align
+  {{
+    TextElement top(nullptr, nullptr);
+    top.set_font(&kFont_roboto_sdf);
+    top.set_font_size(8.5f);
+    top.set_color(Color(128, 203, 196));
+    top.set_anchor(Anchor{{.offset = {{2, 3}}, .fraction = {{0.0f, 0.0f}}}});
+    top.set_align(Align::TOP_LEFT);
+    top.set_text("TOP");
+    TextElement btm(nullptr, nullptr);
+    btm.set_font(&kFont_roboto_sdf);
+    btm.set_font_size(8.5f);
+    btm.set_color(Color(255, 204, 128));
+    btm.set_anchor(Anchor{{.offset = {{-2, -3}}, .fraction = {{1.0f, 1.0f}}}});
+    btm.set_align(Align::BOTTOM_RIGHT);
+    btm.set_text("BTM");
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&top);
+    ov.add_element(&btm);
+    render_key_once("text_prop_align", ov);
+  }}
+
+  // wrap: NONE vs WORD vs CHAR
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "MAX\\n21.4°");
+    el.set_font_size(8.0f);
+    render_key_once("text_prop_wrap_none", el);
+  }}
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "HELLO WORLD");
+    el.set_font_size(7.5f);
+    el.set_wrap(WrapMode::WORD);
+    render_key_once("text_prop_wrap_word", el);
+  }}
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "ABCDEFGH");
+    el.set_font_size(8.0f);
+    el.set_wrap(WrapMode::CHAR);
+    render_key_once("text_prop_wrap_char", el);
+  }}
+  // line_spacing
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "TOP\\nBTM");
+    el.set_font_size(8.0f);
+    el.set_line_spacing(4.0f);
+    render_key_once("text_prop_line_spacing", el);
+  }}
+  // max_lines + ellipsis
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "ZURICH MAIN STATION");
+    el.set_font_size(7.5f);
+    el.set_wrap(WrapMode::WORD);
+    el.set_max_lines(2);
+    el.set_ellipsis(true);
+    el.set_color(Color(255, 213, 79));
+    render_key_once("text_prop_ellipsis", el);
+  }}
+
+  // scroll_mode directions (LTR, RTL, BTT, TTB)
+  auto mk_scroll_dir = [&](const char* key, ScrollMode mode, const char* txt) {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, txt);
+    el.set_font_size(8.5f);
+    el.set_color(Color(0, 229, 255));
+    el.set_scroll_mode(mode);
+    TextStyle ts;
+    ts.size = 8.5f;
+    const bool horiz = (mode == ScrollMode::LEFT_TO_RIGHT || mode == ScrollMode::RIGHT_TO_LEFT);
+    if (horiz) {{
+      const TextMetrics m = kFont_roboto_sdf.measure(txt, ts);
+      const float k_reset = std::floor(32.0f + m.width) + 1.0f;
+      el.set_scroll_speed((k_reset + 0.002f) / (36.0f * 0.065f));
+      render_key_frames(key, el, 36, 65, 1000, 10);
+    }} else {{
+      el.set_wrap(WrapMode::WORD);
+      el.set_scroll_speed(24.0f);
+      render_key_frames(key, el, 40, 65, 1000, 8);
+    }}
+  }};
+  mk_scroll_dir("text_prop_scroll_ltr", ScrollMode::LEFT_TO_RIGHT, "HELLO WORLD");
+  mk_scroll_dir("text_prop_scroll_rtl", ScrollMode::RIGHT_TO_LEFT, "HELLO WORLD");
+  mk_scroll_dir("text_prop_scroll_btt", ScrollMode::BOTTOM_TO_TOP, "ONE TWO THREE FOUR");
+  mk_scroll_dir("text_prop_scroll_ttb", ScrollMode::TOP_TO_BOTTOM, "ONE TWO THREE FOUR");
+
+  // scroll_style: RESET, MARQUEE, BOUNCE
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "HELLO WORLD");
+    el.set_font_size(9.0f);
+    el.set_color(Color(206, 147, 216));
+    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    el.set_scroll_style(ScrollStyle::RESET);
+    TextStyle ts; ts.size = 9.0f;
+    const TextMetrics m = kFont_roboto_sdf.measure("HELLO WORLD", ts);
+    const float k_reset = std::floor(32.0f + m.width) + 1.0f;
+    el.set_scroll_speed((k_reset + 0.002f) / (44.0f * 0.065f));
+    render_key_frames("text_prop_style_reset", el, 44, 65, 1000, 12);
+  }}
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "MARQUEE");
+    el.set_font_size(9.0f);
+    el.set_color(Color(105, 240, 174));
+    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    el.set_scroll_style(ScrollStyle::MARQUEE);
+    el.set_scroll_gap(8.0f);
+    TextStyle ts; ts.size = 9.0f;
+    const TextMetrics m = kFont_roboto_sdf.measure("MARQUEE", ts);
+    const float period = std::max(1.0f, m.width + 8.0f);
+    el.set_scroll_speed(period / (static_cast<float>({TEXT_FRAMES}) * ({TEXT_DT_MS} * 0.001f)));
+    render_key_frames("text_prop_style_marquee", el, {TEXT_FRAMES}, {TEXT_DT_MS});
+  }}
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "BOUNCE TEXT");
+    el.set_font_size(9.0f);
+    el.set_color(Color(255, 138, 101));
+    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    el.set_scroll_style(ScrollStyle::BOUNCE);
+    TextStyle ts; ts.size = 9.0f;
+    const TextMetrics m = kFont_roboto_sdf.measure("BOUNCE TEXT", ts);
+    const float travel = std::max(1.0f, m.width - 32.0f);
+    el.set_scroll_pause(325);
+    el.set_scroll_speed(travel / (15.0f * 0.065f));
+    render_key_frames("text_prop_style_bounce", el, 40, 65);
+  }}
+  // scroll_edge_fade
+  {{
+    RectangleElement card(nullptr, nullptr);
+    card.set_fill_color(Color(5, 22, 51));
+    card.set_border_width(0);
+    TextElement el(nullptr, nullptr);
+    init_text(el, "EDGE FADE");
+    el.set_font_size(9.0f);
+    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    el.set_scroll_style(ScrollStyle::MARQUEE);
+    el.set_scroll_gap(8.0f);
+    el.set_scroll_edge_fade(5.0f);
+    TextStyle ts; ts.size = 9.0f;
+    const TextMetrics m = kFont_roboto_sdf.measure("EDGE FADE", ts);
+    const float period = std::max(1.0f, m.width + 8.0f);
+    el.set_scroll_speed(period / (static_cast<float>({TEXT_FRAMES}) * ({TEXT_DT_MS} * 0.001f)));
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&card);
+    ov.add_element(&el);
+    render_key_frames("text_prop_edge_fade", ov, {TEXT_FRAMES}, {TEXT_DT_MS});
+  }}
+
+  // Text recipes
+  {{
+    TextElement el(nullptr, nullptr);
+    init_text(el, "21.4°");
+    el.set_font_size(10.5f);
+    el.set_color(Color(255, 152, 0));
+    render_key_once("text_ex_temp", el);
+  }}
+  {{
+    RectangleElement card(nullptr, nullptr);
+    card.set_fill_color(Color(5, 22, 51));
+    TextElement el(nullptr, nullptr);
+    init_text(el, "ZURICH HB");
+    el.set_font_size(9.0f);
+    el.set_color(Color(105, 240, 174));
+    el.set_scroll_mode(ScrollMode::LEFT_TO_RIGHT);
+    el.set_scroll_style(ScrollStyle::MARQUEE);
+    el.set_scroll_gap(8.0f);
+    el.set_scroll_edge_fade(3.0f);
+    TextStyle ts; ts.size = 9.0f;
+    const TextMetrics m = kFont_roboto_sdf.measure("ZURICH HB", ts);
+    const float period = std::max(1.0f, m.width + 8.0f);
+    el.set_scroll_speed(period / (static_cast<float>({TEXT_FRAMES}) * ({TEXT_DT_MS} * 0.001f)));
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&card);
+    ov.add_element(&el);
+    render_key_frames("text_ex_ticker", ov, {TEXT_FRAMES}, {TEXT_DT_MS});
+  }}
+}}
+
+// ---------------------------------------------------------------------------
+// Icon & Image Previews
+// ---------------------------------------------------------------------------
+
+void render_icon_and_image_previews() {{
+  // Icon size
+  for (auto [key, sz] : std::vector<std::pair<const char*, float>>{{
+           {{"icon_prop_size_sm", 14.0f}},
+           {{"icon_prop_size_md", 22.0f}},
+           {{"icon_prop_size_lg", 30.0f}},
+       }}) {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_home);
+    ic.set_color(Color(79, 195, 247));
+    ic.set_size(sz);
+    render_key_once(key, ic);
+  }}
+  // Icon weight
+  for (auto [key, wt] : std::vector<std::pair<const char*, float>>{{
+           {{"icon_prop_weight_thin", -0.8f}},
+           {{"icon_prop_weight_bold", 1.2f}},
+       }}) {{
     IconElement ic(nullptr, nullptr);
     ic.set_icon(&kIcon_home);
     ic.set_color(Color(79, 195, 247));
     ic.set_size(22.0f);
-    render_element_once("{out_dir_str}/icon_home.rgb", ic);
+    ic.set_weight(wt);
+    render_key_once(key, ic);
   }}
-  // 2. gradient
+  // Icon gradient
   {{
     IconElement ic(nullptr, nullptr);
     ic.set_icon(&kIcon_bolt);
     ic.color_binding()->set_scheme(&kScheme_grad_sun);
     ic.set_gradient_direction(GradientDirection::VERTICAL);
     ic.set_size(24.0f);
-    render_element_once("{out_dir_str}/icon_gradient.rgb", ic);
+    render_key_once("icon_prop_gradient", ic);
   }}
-  // 3. outline
+  // Icon outline
   {{
     RectangleElement card(nullptr, nullptr);
     card.set_fill_color(Color(5, 22, 51));
-    card.set_border_width(0);
-
     IconElement ic(nullptr, nullptr);
     ic.set_icon(&kIcon_star);
     ic.set_color(Color::WHITE);
     ic.set_outline_color(Color(255, 111, 0));
     ic.set_outline_width(1.25f);
     ic.set_size(22.0f);
-
     OverlayElement ov(nullptr, nullptr);
     ov.add_element(&card);
     ov.add_element(&ic);
-    render_element_once("{out_dir_str}/icon_outline.rgb", ov);
+    render_key_once("icon_prop_outline", ov);
   }}
-  // 4. glow
+  // Icon glow
   {{
     IconElement ic(nullptr, nullptr);
     ic.set_icon(&kIcon_bolt);
@@ -2483,110 +2810,334 @@ void render_icon_previews() {{
     ic.set_glow_radius(3.5f);
     ic.set_glow_alpha(0.85f);
     ic.set_size(20.0f);
-    render_element_once("{out_dir_str}/icon_glow.rgb", ic);
+    render_key_once("icon_prop_glow", ic);
   }}
-  // 5. size 14 corner aligned
+  // Icon anchor/align
   {{
-    IconElement ic(nullptr, nullptr);
-    ic.set_icon(&kIcon_home);
-    ic.set_color(Color(105, 240, 174));
-    ic.set_size(14.0f);
-    render_element_once("{out_dir_str}/icon_small.rgb", ic);
+    IconElement tl(nullptr, nullptr), br(nullptr, nullptr);
+    tl.set_icon(&kIcon_home);
+    tl.set_size(12.0f);
+    tl.set_color(Color(0, 229, 255));
+    tl.set_anchor(Anchor{{.offset = {{2, 2}}, .fraction = {{0.0f, 0.0f}}}});
+    tl.set_align(Align::TOP_LEFT);
+    br.set_icon(&kIcon_bolt);
+    br.set_size(12.0f);
+    br.set_color(Color(255, 213, 79));
+    br.set_anchor(Anchor{{.offset = {{-2, -2}}, .fraction = {{1.0f, 1.0f}}}});
+    br.set_align(Align::BOTTOM_RIGHT);
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&tl);
+    ov.add_element(&br);
+    render_key_once("icon_prop_align", ov);
   }}
-  // 6. star vector
+  // Icon recipe
   {{
     IconElement ic(nullptr, nullptr);
     ic.set_icon(&kIcon_star);
     ic.set_color(Color(255, 213, 79));
+    ic.set_glow_color(Color(255, 143, 0));
+    ic.set_glow_radius(2.5f);
+    ic.set_glow_alpha(0.55f);
     ic.set_size(24.0f);
-    render_element_once("{out_dir_str}/icon_star.rgb", ic);
+    render_key_once("icon_ex_svg_star", ic);
+  }}
+
+  // Image previews
+  Image cat16 = make_cat_image_16();
+  Image cat32 = make_cat_image_32();
+  {{ ImageElement el(nullptr, nullptr); el.set_image(&cat32); el.set_scale(0.5f); render_key_once("image_prop_scale_down", el); }}
+  {{ ImageElement el(nullptr, nullptr); el.set_image(&cat16); el.set_scale(1.0f); render_key_once("image_prop_scale_native", el); }}
+  {{ ImageElement el(nullptr, nullptr); el.set_image(&cat16); el.set_scale(1.5f); render_key_once("image_prop_scale_up", el); }}
+  {{
+    ImageElement el(nullptr, nullptr);
+    el.set_image(&cat16);
+    el.set_anchor(Anchor{{.offset = {{1, 1}}, .fraction = {{0.0f, 0.0f}}}});
+    el.set_align(Align::TOP_LEFT);
+    render_key_once("image_prop_align_tl", el);
+  }}
+  {{
+    ImageElement el(nullptr, nullptr);
+    el.set_image(&cat16);
+    el.set_anchor(Anchor{{.offset = {{-1, -1}}, .fraction = {{1.0f, 1.0f}}}});
+    el.set_align(Align::BOTTOM_RIGHT);
+    render_key_once("image_prop_align_br", el);
   }}
 }}
 
-void render_gauge_previews() {{
-  auto sweep_fn = []() -> float {{
+// ---------------------------------------------------------------------------
+// Weather extra property & recipe previews
+// ---------------------------------------------------------------------------
+
+void render_weather_extra_previews() {{
+  for (auto [key, spd] : std::vector<std::pair<const char*, float>>{{
+           {{"weather_prop_speed_slow", 0.4f}},
+           {{"weather_prop_speed_fast", 2.2f}},
+       }}) {{
+    WeatherElement w(nullptr, nullptr);
+    w.set_condition("rainy");
+    w.set_speed(spd);
+    render_key_frames(key, w, 32, 65);
+  }}
+  // Weather + temp split card recipe
+  {{
+    WeatherElement w(nullptr, nullptr);
+    w.set_condition("partlycloudy");
+    TextElement t(nullptr, nullptr);
+    t.set_font(&kFont_roboto_sdf);
+    t.set_font_size(8.5f);
+    t.set_color(Color(255, 213, 79));
+    t.set_text("18.2°");
+    FlexElement col(nullptr, nullptr);
+    col.set_direction(FlexDirection::COLUMN);
+    col.set_gap(1);
+    col.add_element(&w, FlexItem{{1.0f, 1.0f, 0}});
+    col.add_element(&t, FlexItem{{0.0f, 1.0f, 10}});
+    render_key_frames("weather_ex_card", col, 36, 90);
+  }}
+}}
+
+// ---------------------------------------------------------------------------
+// Rectangle, Bar, Gauge, Graph Previews
+// ---------------------------------------------------------------------------
+
+void render_shape_and_chart_previews() {{
+  // Rectangle
+  {{ RectangleElement r(nullptr, nullptr); r.fill_binding()->set_scheme(&kScheme_cyan_solid); render_key_once("rect_prop_fill_solid", r); }}
+  {{ RectangleElement r(nullptr, nullptr); r.fill_binding()->set_scheme(&kScheme_grad_cyan); r.set_fill_direction(GradientDirection::DIAGONAL); render_key_once("rect_prop_fill_grad", r); }}
+  {{ RectangleElement r(nullptr, nullptr); r.border_binding()->set_scheme(&kScheme_cyan_border); r.set_border_width(1); render_key_once("rect_prop_border_thin", r); }}
+  {{ RectangleElement r(nullptr, nullptr); r.border_binding()->set_scheme(&kScheme_amber_border); r.set_border_width(3); render_key_once("rect_prop_border_thick", r); }}
+  {{ RectangleElement r(nullptr, nullptr); r.border_binding()->set_scheme(&kScheme_rainbow_conic); r.set_border_direction(GradientDirection::CONIC); r.set_border_width(2); r.set_border_radius(6); render_key_once("rect_prop_border_conic", r); }}
+  {{ RectangleElement r(nullptr, nullptr); r.fill_binding()->set_scheme(&kScheme_grad_cyan); r.set_border_radius(0); render_key_once("rect_prop_radius_0", r); }}
+  {{ RectangleElement r(nullptr, nullptr); r.fill_binding()->set_scheme(&kScheme_grad_cyan); r.set_border_radius(6); render_key_once("rect_prop_radius_6", r); }}
+  {{ RectangleElement r(nullptr, nullptr); r.fill_binding()->set_scheme(&kScheme_grad_cyan); r.set_border_radius(16); render_key_once("rect_prop_radius_16", r); }}
+  {{
+    RectangleElement r(nullptr, nullptr);
+    r.fill_binding()->set_scheme(&kScheme_navy_fill);
+    r.border_binding()->set_scheme(&kScheme_rainbow_conic);
+    r.set_border_direction(GradientDirection::CONIC);
+    r.set_border_width(2);
+    r.set_border_radius(6);
+    render_key_once("rect_ex_neon_card", r);
+  }}
+
+  // Bar
+  auto sweep_unit = []() -> float {{
+    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                     (esphome::elements::TWO_PI_F / 1560.0f);
+    return 0.50f + 0.45f * std::sin(ph);
+  }};
+  auto sweep_seg5 = []() -> float {{
+    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                     (esphome::elements::TWO_PI_F / 1560.0f);
+    return 2.5f + 2.5f * std::sin(ph);
+  }};
+  auto render_bar_h = [](const char* key, BarElement& b) {{
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{12, 2, 12, 2}});
+    pad.set_element(&b);
+    render_key_frames(key, pad, 24, 65);
+  }};
+  {{
+    BarElement b(nullptr, nullptr);
+    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.value_binding()->set_fn(sweep_unit);
+    render_bar_h("bar_prop_dir_horiz", b);
+  }}
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_direction(BarDirection::VERTICAL);
+    b.set_fill_direction(GradientDirection::VERTICAL);
+    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.value_binding()->set_fn(sweep_unit);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{2, 12, 2, 12}});
+    pad.set_element(&b);
+    render_key_frames("bar_prop_dir_vert", pad, 24, 65);
+  }}
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_reverse(true);
+    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.value_binding()->set_fn(sweep_unit);
+    render_bar_h("bar_prop_reverse", b);
+  }}
+  {{
+    BarElement b(nullptr, nullptr);
+    b.fill_binding()->set_scheme(&kScheme_grad_cyan_white);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.value_binding()->set_fn(sweep_unit);
+    render_bar_h("bar_prop_fill_grad", b);
+  }}
+  {{
+    BarElement b(nullptr, nullptr);
+    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
+    b.background_binding()->set_scheme(&kScheme_navy_fill);
+    b.set_value(0.55f);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{12, 2, 12, 2}});
+    pad.set_element(&b);
+    render_key_once("bar_prop_background", pad);
+  }}
+  {{
+    BarElement b(nullptr, nullptr);
+    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.set_border_radius(4);
+    b.set_value(0.7f);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{11, 2, 11, 2}});
+    pad.set_element(&b);
+    render_key_once("bar_prop_radius", pad);
+  }}
+  {{
+    BarElement b(nullptr, nullptr);
+    b.fill_binding()->set_scheme(&kScheme_cyan_solid);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.set_tip_color(Color::WHITE);
+    b.set_tip_width(2.0f);
+    b.value_binding()->set_fn(sweep_unit);
+    render_bar_h("bar_prop_tip", b);
+  }}
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(5.0f);
+    b.set_segments(5);
+    b.set_gap(1);
+    b.fill_binding()->set_scheme(&kScheme_bar_danger_orange);
+    b.background_binding()->set_scheme(&kScheme_bar_seg_bg);
+    b.value_binding()->set_fn(sweep_seg5);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{11, 2, 11, 2}});
+    pad.set_element(&b);
+    render_key_frames("bar_prop_segments_5", pad, 24, 65);
+  }}
+  for (auto [key, gap] : std::vector<std::pair<const char*, int>>{{
+           {{"bar_prop_gap_0", 0}},
+           {{"bar_prop_gap_3", 3}},
+       }}) {{
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(5.0f);
+    b.set_segments(5);
+    b.set_gap(gap);
+    b.fill_binding()->set_scheme(&kScheme_bar_danger_orange);
+    b.background_binding()->set_scheme(&kScheme_bar_seg_bg);
+    b.set_value(3.0f);
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{11, 2, 11, 2}});
+    pad.set_element(&b);
+    render_key_once(key, pad);
+  }}
+  // Bar recipes
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_min(0.0f);
+    b.set_max(100.0f);
+    b.set_border_radius(4);
+    b.fill_binding()->set_scheme(&kScheme_grad_cyan_white);
+    b.background_binding()->set_scheme(&kScheme_bar_track);
+    b.set_tip_color(Color::WHITE);
+    b.set_tip_width(1.5f);
+    b.value_binding()->set_fn([]() -> float {{
+      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                       (esphome::elements::TWO_PI_F / 1560.0f);
+      return 55.0f + 40.0f * std::sin(ph);
+    }});
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{11, 2, 11, 2}});
+    pad.set_element(&b);
+    render_key_frames("bar_ex_battery", pad, 24, 65);
+  }}
+  {{
+    BarElement b(nullptr, nullptr);
+    b.set_direction(BarDirection::VERTICAL);
+    b.set_fill_direction(GradientDirection::VERTICAL);
+    b.set_min(0.0f);
+    b.set_max(8.0f);
+    b.set_segments(8);
+    b.set_gap(1);
+    b.fill_binding()->set_scheme(&kScheme_rainbow_conic);
+    b.background_binding()->set_scheme(&kScheme_bar_seg_bg);
+    b.value_binding()->set_fn([]() -> float {{
+      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
+                       (esphome::elements::TWO_PI_F / 1560.0f);
+      return 4.0f + 4.0f * std::sin(ph);
+    }});
+    PaddingElement pad(nullptr, nullptr);
+    pad.set_insets(Insets{{2, 10, 2, 10}});
+    pad.set_element(&b);
+    render_key_frames("bar_ex_vu_vertical", pad, 24, 65);
+  }}
+
+  // Gauge
+  auto gauge_sweep = []() -> float {{
     const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
                      (esphome::elements::TWO_PI_F / 1560.0f);
     return 50.0f + 45.0f * std::sin(ph);
   }};
-
-  // 1. arc 270
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(70.0f); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_arc_270", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(70.0f); g.set_start_angle(180.0f); g.set_sweep_angle(180.0f); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_arc_180", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(70.0f); g.set_start_angle(-90.0f); g.set_sweep_angle(360.0f); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_arc_360", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(70.0f); g.set_thickness(2.0f); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_thick_thin", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(70.0f); g.set_thickness(5.0f); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_thick_wide", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(65.0f); g.set_thickness(4.5f); g.set_cap(LineCap::ROUND); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_cap_round", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(65.0f); g.set_thickness(4.5f); g.set_cap(LineCap::BUTT); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_cap_butt", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(65.0f); g.set_track_color(Color(26, 29, 36)); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_track_on", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(65.0f); g.set_track_color(std::nullopt); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_track_off", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(85.0f); g.set_thickness(4.0f); g.color_binding()->set_scheme(&kScheme_rainbow_conic); g.set_color_direction(GradientDirection::CONIC); render_key_once("gauge_prop_color_conic", g); }}
+  {{ GaugeElement g(nullptr, nullptr); g.value_binding()->set_fn(gauge_sweep); g.set_needle(true); g.set_needle_color(Color::WHITE); g.set_color(Color(0, 229, 255)); render_key_frames("gauge_prop_needle", g, 24, 65); }}
+  {{ GaugeElement g(nullptr, nullptr); g.set_value(70.0f); g.set_ticks(9); g.set_tick_color(Color(255, 213, 79)); g.set_color(Color(0, 229, 255)); render_key_once("gauge_prop_ticks", g); }}
+  // Gauge recipes
   {{
     GaugeElement g(nullptr, nullptr);
-    g.value_binding()->set_fn(sweep_fn);
-    g.set_color(Color(0, 229, 255));
-    render_element_frames("{out_dir_str}/gauge_arc.rgb", "gauge_arc", g, 24, 65);
-  }}
-  // 2. semi-circle
-  {{
-    GaugeElement g(nullptr, nullptr);
-    g.value_binding()->set_fn(sweep_fn);
-    g.set_start_angle(180.0f);
-    g.set_sweep_angle(180.0f);
-    g.set_color(Color(105, 240, 174));
-    render_element_frames("{out_dir_str}/gauge_semi.rgb", "gauge_semi", g, 24, 65);
-  }}
-  // 3. 360 ring
-  {{
-    GaugeElement g(nullptr, nullptr);
-    g.value_binding()->set_fn(sweep_fn);
-    g.set_start_angle(-90.0f);
-    g.set_sweep_angle(360.0f);
-    g.set_thickness(4.0f);
-    g.set_color(Color(255, 167, 38));
-    render_element_frames("{out_dir_str}/gauge_ring.rgb", "gauge_ring", g, 24, 65);
-  }}
-  // 4. gradient
-  {{
-    GaugeElement g(nullptr, nullptr);
-    g.value_binding()->set_fn(sweep_fn);
-    g.color_binding()->set_scheme(&kScheme_rainbow_conic);
-    g.set_color_direction(GradientDirection::CONIC);
-    g.set_thickness(4.0f);
-    render_element_frames("{out_dir_str}/gauge_gradient.rgb", "gauge_gradient", g, 24, 65);
-  }}
-  // 5. needle + ticks
-  {{
-    GaugeElement g(nullptr, nullptr);
-    g.value_binding()->set_fn(sweep_fn);
+    g.value_binding()->set_fn(gauge_sweep);
     g.color_binding()->set_scheme(&kScheme_grad_sun);
+    g.set_color_direction(GradientDirection::CONIC);
     g.set_ticks(7);
     g.set_needle(true);
     g.set_needle_color(Color::WHITE);
-    g.set_thickness(3.0f);
-    render_element_frames("{out_dir_str}/gauge_needle.rgb", "gauge_needle", g, 24, 65);
+    g.set_thickness(3.5f);
+    render_key_frames("gauge_ex_solar", g, 24, 65);
   }}
-  // 6. smoothed step jump (32-frame warmup so SPRING state wraps seamlessly)
   {{
     GaugeElement g(nullptr, nullptr);
-    g.value_binding()->set_fn([]() -> float {{
-      return ((esphome::test::g_mock_millis - 1000u) % 2080u) < 1040u ? 15.0f : 92.0f;
-    }});
-    g.value_binding()->set_smoothing(SmoothingConfig{{.mode = SmoothingMode::SPRING, .duration_s = 0.45f}});
-    g.set_color(Color(206, 147, 216));
+    g.set_value(78.0f);
+    g.set_start_angle(-90.0f);
+    g.set_sweep_angle(360.0f);
     g.set_thickness(3.5f);
-    render_element_frames("{out_dir_str}/gauge_smooth.rgb", "gauge_smooth", g, 32, 65, 1000, 32);
+    g.set_color(Color(105, 240, 174));
+    TextElement t(nullptr, nullptr);
+    t.set_font(&kFont_roboto_sdf);
+    t.set_font_size(9.0f);
+    t.set_color(Color::WHITE);
+    t.set_text("78%");
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&g);
+    ov.add_element(&t);
+    render_key_once("gauge_ex_ring_value", ov);
   }}
-}}
 
-void render_graph_previews() {{
+  // Graph
   auto sample_wave = [](uint32_t step) -> float {{
     const float t = esphome::elements::TWO_PI_F * static_cast<float>(step % 24u) / 24.0f;
     return 18.0f + 5.0f * std::sin(t) + 2.0f * std::cos(t * 2.0f);
   }};
-
-  auto seed_and_capture = [&](const char* path, const char* key, GraphElement& g,
-                              float base_min, bool fixed_range) {{
+  auto render_graph_cfg = [&](const char* key, GraphElement& g, bool fixed_range, bool animated) {{
+    if (!should_render(key)) return;
     g.set_sample_interval(65);
     g.set_max_samples(24);
     if (fixed_range) {{
-      g.set_min(base_min);
-      g.set_max(base_min + 16.0f);
+      g.set_min(10.0f);
+      g.set_max(26.0f);
     }}
-    g.set_background_color(Color(6, 14, 24));
-    g.set_grid_color(Color(30, 44, 64));
-    for (uint32_t i = 0; i < 24; ++i) {{
-      g.push_sample(sample_wave(i));
+    for (uint32_t i = 0; i < 24; ++i) g.push_sample(sample_wave(i));
+    if (!animated) {{
+      render_key_once(key, g);
+      return;
     }}
     constexpr int kSize = {tile_px};
     constexpr int kGraphFrames = 24;
@@ -2597,7 +3148,6 @@ void render_graph_previews() {{
     SurfacePool pool;
     std::vector<uint8_t> rgb;
     rgb.reserve(static_cast<size_t>(kGraphFrames) * kSize * kSize * 3u);
-
     esphome::test::g_mock_millis = 1000;
     g.update_visibility(true);
     for (int f = 0; f < kGraphFrames; ++f) {{
@@ -2606,158 +3156,320 @@ void render_graph_previews() {{
       esphome::test::g_mock_millis = ms;
       surf.clear({{0, 0, 0, 255}});
       Canvas canvas(surf, &pool);
-      FrameContext ctx;
-      ctx.frame_time = ms;
-      ctx.dt = static_cast<float>(kGraphDt) * 0.001f;
+      FrameContext ctx{{ms, static_cast<float>(kGraphDt) * 0.001f, false}};
       static_cast<Element&>(g).update_state(ctx);
       static_cast<Element&>(g).draw(canvas, bounds, ctx);
       append_surface_rgb(rgb, surf, kSize);
     }}
-    write_rgb_bytes(path, rgb);
+    std::string out_path = std::string("{out_dir_str}/") + key + ".rgb";
+    write_rgb_bytes(out_path.c_str(), rgb);
     record_timing(key, kGraphDt);
   }};
 
-  // 1. line
-  {{
-    GraphElement g(nullptr, nullptr);
-    g.set_style(GraphStyle::LINE);
-    g.set_line_width(1.5f);
-    g.set_color(Color(0, 229, 255));
-    seed_and_capture("{out_dir_str}/graph_line.rgb", "graph_line", g, 10.0f, true);
-  }}
-  // 2. area
-  {{
-    GraphElement g(nullptr, nullptr);
-    g.set_style(GraphStyle::AREA);
-    g.set_line_width(1.25f);
-    g.set_fill_alpha(0.40f);
-    g.set_color(Color(105, 240, 174));
-    seed_and_capture("{out_dir_str}/graph_area.rgb", "graph_area", g, 10.0f, true);
-  }}
-  // 3. bars
-  {{
-    GraphElement g(nullptr, nullptr);
-    g.set_style(GraphStyle::BARS);
-    g.set_color(Color(255, 167, 38));
-    seed_and_capture("{out_dir_str}/graph_bars.rgb", "graph_bars", g, 10.0f, true);
-  }}
-  // 4. gradient area
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::LINE); g.set_color(Color(0, 229, 255)); render_graph_cfg("graph_prop_style_line", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::AREA); g.set_color(Color(0, 229, 255)); render_graph_cfg("graph_prop_style_area", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::BARS); g.set_color(Color(0, 229, 255)); render_graph_cfg("graph_prop_style_bars", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::LINE); g.set_line_width(0.8f); g.set_color(Color(0, 229, 255)); render_graph_cfg("graph_prop_line_width_thin", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::LINE); g.set_line_width(2.5f); g.set_color(Color(0, 229, 255)); render_graph_cfg("graph_prop_line_width_thick", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::AREA); g.set_fill_alpha(0.15f); g.set_color(Color(105, 240, 174)); render_graph_cfg("graph_prop_fill_alpha_low", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::AREA); g.set_fill_alpha(0.65f); g.set_color(Color(105, 240, 174)); render_graph_cfg("graph_prop_fill_alpha_high", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::LINE); g.set_show_current_dot(true); g.set_color(Color(0, 229, 255)); render_graph_cfg("graph_prop_dot_on", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::LINE); g.set_show_current_dot(false); g.set_color(Color(0, 229, 255)); render_graph_cfg("graph_prop_dot_off", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::LINE); g.set_background_color(Color(6, 14, 24)); g.set_grid_color(Color(38, 60, 88)); g.set_color(Color(0, 229, 255)); render_graph_cfg("graph_prop_bg_grid", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::LINE); g.set_color(Color(206, 147, 216)); render_graph_cfg("graph_prop_range_fixed", g, true, false); }}
+  {{ GraphElement g(nullptr, nullptr); g.set_style(GraphStyle::LINE); g.set_color(Color(206, 147, 216)); render_graph_cfg("graph_prop_range_auto", g, false, false); }}
   {{
     GraphElement g(nullptr, nullptr);
     g.set_style(GraphStyle::AREA);
     g.set_fill_alpha(0.45f);
+    g.set_background_color(Color(6, 14, 24));
+    g.set_grid_color(Color(30, 44, 64));
     g.color_binding()->set_scheme(&kScheme_grad_sun);
     g.set_color_direction(GradientDirection::VERTICAL);
-    seed_and_capture("{out_dir_str}/graph_gradient.rgb", "graph_gradient", g, 10.0f, true);
-  }}
-  // 5. auto range (tight spread)
-  {{
-    GraphElement g(nullptr, nullptr);
-    g.set_style(GraphStyle::LINE);
-    g.set_line_width(1.5f);
-    g.set_color(Color(206, 147, 216));
-    seed_and_capture("{out_dir_str}/graph_autorange.rgb", "graph_autorange", g, 0.0f, false);
+    render_graph_cfg("graph_ex_temp_area", g, true, true);
   }}
 }}
 
-void render_color_previews() {{
-  struct SchemeSpec {{
-    const char* key;
-    const ColorScheme* scheme;
+// ---------------------------------------------------------------------------
+// Delegates: Padding, Effect, Transform
+// ---------------------------------------------------------------------------
+
+void render_delegate_previews() {{
+  // Padding
+  struct PadSpec {{ const char* key; Insets insets; }};
+  constexpr PadSpec kPads[] = {{
+      {{"pad_prop_all", Insets{{4, 4, 4, 4}}}},
+      {{"pad_prop_horiz", Insets{{0, 6, 0, 6}}}},
+      {{"pad_prop_vert", Insets{{6, 0, 6, 0}}}},
+      {{"pad_prop_asym", Insets{{2, 6, 8, 4}}}},
   }};
-  const SchemeSpec kSchemes[] = {{
-      {{"scheme_static", &kScheme_scheme_static}},
-      {{"scheme_gradient", &kScheme_scheme_gradient}},
-      {{"scheme_sequence", &kScheme_scheme_sequence}},
-      {{"scheme_mirror", &kScheme_scheme_mirror}},
-      {{"scheme_inverse", &kScheme_scheme_inverse}},
-      {{"scheme_rainbow", &kScheme_scheme_rainbow}},
-      {{"scheme_monochromatic", &kScheme_scheme_monochromatic}},
-      {{"scheme_analogous", &kScheme_scheme_analogous}},
-      {{"scheme_complementary", &kScheme_scheme_complementary}},
-      {{"scheme_split_complementary", &kScheme_scheme_split_complementary}},
-      {{"scheme_triadic", &kScheme_scheme_triadic}},
-      {{"scheme_square", &kScheme_scheme_square}},
-  }};
-  for (const auto& s : kSchemes) {{
-    RectangleElement r(nullptr, nullptr);
-    r.fill_binding()->set_scheme(s.scheme);
-    r.set_fill_direction(GradientDirection::HORIZONTAL);
-    r.set_border_width(0);
-    std::string out = std::string("{out_dir_str}/") + s.key + ".rgb";
-    render_element_once(out.c_str(), r);
+  for (const auto& spec : kPads) {{
+    RectangleElement frame(nullptr, nullptr);
+    frame.border_binding()->set_scheme(&kScheme_slate_border);
+    frame.set_border_width(1);
+    RectangleElement inner(nullptr, nullptr);
+    inner.fill_binding()->set_scheme(&kScheme_grad_cyan);
+    inner.set_fill_direction(GradientDirection::DIAGONAL);
+    inner.set_border_radius(3);
+    PaddingElement padded(nullptr, nullptr);
+    padded.set_insets(spec.insets);
+    padded.set_element(&inner);
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&padded);
+    ov.add_element(&frame);
+    render_key_once(spec.key, ov);
   }}
 
-  auto sweep_100 = []() -> float {{
-    const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) *
-                     (esphome::elements::TWO_PI_F / (32.0f * 80.0f));
-    return 50.0f + 48.0f * std::sin(ph);
-  }};
-
-  // ColorMap: stepped thresholds
+  // Effect
   {{
-    static const ColorMapStop kStops[] = {{
-        {{25.0f, Color(0, 229, 255)}},
-        {{55.0f, Color(105, 240, 174)}},
-        {{80.0f, Color(255, 213, 79)}},
-        {{100.0f, Color(255, 82, 82)}},
-    }};
-    static const ColorMap kSteppedMap(kStops, 4);
-    BarElement b(nullptr, nullptr);
-    b.set_min(0.0f);
-    b.set_max(100.0f);
-    b.value_binding()->set_fn(sweep_100);
-    b.fill_binding()->set_map(&kSteppedMap);
-    b.background_binding()->set_scheme(&kScheme_bar_track);
-    PaddingElement pad(nullptr, nullptr);
-    pad.set_insets(Insets{{10, 2, 10, 2}});
-    pad.set_element(&b);
-    render_element_frames("{out_dir_str}/cmap_stepped.rgb", "cmap_stepped", pad, 32, 80);
+    RectangleElement bg(nullptr, nullptr); bg.set_fill_color(Color(5, 22, 51));
+    IconElement ic(nullptr, nullptr); ic.set_icon(&kIcon_home); ic.set_size(20.0f); ic.set_color(Color(0, 229, 255));
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::PULSE); fx.set_period(1560); fx.set_min_alpha(0.05f); fx.set_max_alpha(1.0f); fx.set_element(&ic);
+    OverlayElement ov(nullptr, nullptr); ov.add_element(&bg); ov.add_element(&fx);
+    render_key_frames("effect_prop_pulse", ov, 24, 65);
+  }}
+  {{
+    RectangleElement bg(nullptr, nullptr); bg.set_fill_color(Color(5, 22, 51));
+    IconElement ic(nullptr, nullptr); ic.set_icon(&kIcon_home); ic.set_size(20.0f); ic.set_color(Color(0, 229, 255));
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::BLINK); fx.set_period(780); fx.set_duty_cycle(0.5f); fx.set_min_alpha(0.05f); fx.set_max_alpha(1.0f); fx.set_element(&ic);
+    OverlayElement ov(nullptr, nullptr); ov.add_element(&bg); ov.add_element(&fx);
+    render_key_frames("effect_prop_blink", ov, 24, 65);
+  }}
+  {{
+    RectangleElement card(nullptr, nullptr); card.fill_binding()->set_scheme(&kScheme_grad_cyan); card.set_border_radius(5);
+    PaddingElement pad(nullptr, nullptr); pad.set_insets(Insets{{4, 4, 4, 4}}); pad.set_element(&card);
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::FADE_IN); fx.set_duration(975); fx.set_easing(TransitionEasing::EASE_IN_OUT); fx.set_element(&pad);
+    render_key_frames("effect_prop_fade_in", fx, 28, 65);
+  }}
+  {{
+    RectangleElement card(nullptr, nullptr); card.fill_binding()->set_scheme(&kScheme_grad_cyan); card.set_border_radius(5);
+    PaddingElement pad(nullptr, nullptr); pad.set_insets(Insets{{4, 4, 4, 4}}); pad.set_element(&card);
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::FADE_OUT); fx.set_duration(975); fx.set_easing(TransitionEasing::EASE_IN_OUT); fx.set_element(&pad);
+    render_key_frames("effect_prop_fade_out", fx, 28, 65);
+  }}
+  {{
+    RectangleElement bg(nullptr, nullptr); bg.set_fill_color(Color(5, 22, 51));
+    IconElement ic(nullptr, nullptr); ic.set_icon(&kIcon_home); ic.set_size(20.0f); ic.set_color(Color(105, 240, 174));
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::PULSE); fx.set_period(1560); fx.set_min_alpha(0.40f); fx.set_max_alpha(1.0f); fx.set_element(&ic);
+    OverlayElement ov(nullptr, nullptr); ov.add_element(&bg); ov.add_element(&fx);
+    render_key_frames("effect_prop_alpha_range", ov, 24, 65);
+  }}
+  for (auto [key, dc] : std::vector<std::pair<const char*, float>>{{
+           {{"effect_prop_duty_low", 0.2f}},
+           {{"effect_prop_duty_high", 0.8f}},
+       }}) {{
+    RectangleElement bg(nullptr, nullptr); bg.set_fill_color(Color(5, 22, 51));
+    IconElement ic(nullptr, nullptr); ic.set_icon(&kIcon_bolt); ic.set_size(20.0f); ic.set_color(Color(255, 213, 79));
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::BLINK); fx.set_period(1040); fx.set_duty_cycle(dc); fx.set_min_alpha(0.05f); fx.set_max_alpha(1.0f); fx.set_element(&ic);
+    OverlayElement ov(nullptr, nullptr); ov.add_element(&bg); ov.add_element(&fx);
+    render_key_frames(key, ov, 24, 65);
+  }}
+  // Effect recipe: blinking red alert badge
+  {{
+    RectangleElement bg(nullptr, nullptr); bg.set_fill_color(Color(54, 10, 15));
+    TextElement txt(nullptr, nullptr); txt.set_font(&StrokeFont::instance()); txt.set_font_size(8.5f); txt.set_color(Color(255, 82, 82)); txt.set_text("ALERT");
+    OverlayElement badge(nullptr, nullptr); badge.add_element(&bg); badge.add_element(&txt);
+    EffectElement fx(nullptr, nullptr);
+    fx.set_effect(EffectType::BLINK); fx.set_period(780); fx.set_duty_cycle(0.6f); fx.set_min_alpha(0.15f); fx.set_element(&badge);
+    render_key_frames("effect_ex_alert", fx, 24, 65);
   }}
 
-  // ColorMap: continuous gradient interpolation
+  // Transform
   {{
-    static const ColorMap kInterpMap(&kScheme_cmap_interp_grad, 0.0f, 100.0f);
-    BarElement b(nullptr, nullptr);
-    b.set_min(0.0f);
-    b.set_max(100.0f);
-    b.value_binding()->set_fn(sweep_100);
-    b.fill_binding()->set_map(&kInterpMap);
-    b.background_binding()->set_scheme(&kScheme_bar_track);
-    PaddingElement pad(nullptr, nullptr);
-    pad.set_insets(Insets{{10, 2, 10, 2}});
-    pad.set_element(&b);
-    render_element_frames("{out_dir_str}/cmap_interpolate.rgb", "cmap_interpolate", pad, 32, 80);
+    IconElement ic(nullptr, nullptr); ic.set_icon(&kIcon_home); ic.set_size(14.0f); ic.set_color(Color(0, 229, 255));
+    TransformElement tx(nullptr, nullptr);
+    tx.offset_x()->set_static(6.0f);
+    tx.offset_y()->set_static(-5.0f);
+    tx.set_element(&ic);
+    render_key_once("tx_prop_offset", tx);
   }}
-
-  // ColorMap: exact string cases
   {{
-    static const ColorMapCase kCases[] = {{
-        {{"GOOD", Color(105, 240, 174)}},
-        {{"MOD", Color(255, 213, 79)}},
-        {{"POOR", Color(255, 82, 82)}},
-    }};
-    static const ColorMap kCasesMap(kCases, 3, Color::WHITE);
-
-    RectangleElement bg(nullptr, nullptr);
-    bg.set_fill_color(Color(5, 22, 51));
-    bg.set_border_width(0);
-
-    TextElement txt(nullptr, nullptr);
-    txt.set_font(&kFont_roboto_sdf);
-    txt.set_font_size(8.5f);
-    txt.color_binding()->set_map(&kCasesMap);
-    txt.set_text_fn([]() -> std::string {{
-      const uint32_t step = ((esphome::test::g_mock_millis - 1000u) / 100u) % 36u;
-      if (step < 12u) return "GOOD";
-      if (step < 24u) return "MOD";
-      return "POOR";
+    IconElement ic(nullptr, nullptr); ic.set_icon(&kIcon_home); ic.set_size(16.0f); ic.set_color(Color(105, 240, 174));
+    TransformElement tx(nullptr, nullptr);
+    tx.set_scale(1.5f);
+    tx.set_element(&ic);
+    render_key_once("tx_prop_scale_uniform", tx);
+  }}
+  {{
+    IconElement ic(nullptr, nullptr); ic.set_icon(&kIcon_home); ic.set_size(18.0f); ic.set_color(Color(255, 213, 79));
+    TransformElement tx(nullptr, nullptr);
+    tx.scale_x()->set_static(1.4f);
+    tx.scale_y()->set_static(0.6f);
+    tx.set_element(&ic);
+    render_key_once("tx_prop_scale_nonuniform", tx);
+  }}
+  {{
+    IconElement ic(nullptr, nullptr); ic.set_icon(&kIcon_home); ic.set_size(20.0f); ic.set_color(Color(79, 195, 247));
+    TransformElement tx(nullptr, nullptr);
+    tx.angle()->set_static(35.0f);
+    tx.set_element(&ic);
+    render_key_once("tx_prop_angle", tx);
+  }}
+  {{
+    RectangleElement pendulum(nullptr, nullptr);
+    pendulum.fill_binding()->set_scheme(&kScheme_grad_sky);
+    pendulum.set_fill_direction(GradientDirection::VERTICAL);
+    pendulum.set_border_radius(2);
+    PaddingElement bar(nullptr, nullptr); bar.set_insets(Insets{{4, 14, 6, 14}}); bar.set_element(&pendulum);
+    TransformElement tx(nullptr, nullptr);
+    tx.set_pivot(Anchor{{.offset = {{0, 6}}, .fraction = {{0.5f, 0.0f}}}});
+    tx.angle()->set_fn([]() -> float {{
+      const float ph = static_cast<float>(esphome::test::g_mock_millis - 1000u) * (esphome::elements::TWO_PI_F / 1560.0f);
+      return 42.0f * std::sin(ph);
     }});
+    tx.set_element(&bar);
+    RectangleElement pin(nullptr, nullptr); pin.set_fill_color(Color::WHITE); pin.set_border_radius(1);
+    OverlayElement ov(nullptr, nullptr);
+    ov.add_element(&tx);
+    OverlayItem pin_item; pin_item.width = 2; pin_item.height = 2;
+    pin_item.anchor = Anchor{{.offset = {{0, 6}}, .fraction = {{0.5f, 0.0f}}}};
+    pin_item.align = Align::CENTER; pin_item.has_placement = true;
+    ov.add_element(&pin, pin_item);
+    render_key_frames("tx_prop_pivot_corner", ov, 24, 65);
+  }}
+  for (auto [key, fmode] : std::vector<std::pair<const char*, FilterMode>>{{
+           {{"tx_prop_filter_nearest", FilterMode::NEAREST}},
+           {{"tx_prop_filter_bilinear", FilterMode::BILINEAR}},
+       }}) {{
+    Image cat16 = make_cat_image_16();
+    ImageElement im(nullptr, nullptr); im.set_image(&cat16);
+    TransformElement tx(nullptr, nullptr);
+    tx.set_filter(fmode);
+    tx.set_scale(1.5f);
+    tx.angle()->set_static(22.0f);
+    tx.set_element(&im);
+    render_key_once(key, tx);
+  }}
+  {{
+    IconElement ic(nullptr, nullptr);
+    ic.set_icon(&kIcon_star);
+    ic.set_size(20.0f);
+    ic.color_binding()->set_scheme(&kScheme_grad_sun);
+    ic.set_gradient_direction(GradientDirection::VERTICAL);
+    TransformElement tx(nullptr, nullptr);
+    tx.angle()->set_fn([]() -> float {{
+      return static_cast<float>(esphome::test::g_mock_millis - 1000u) * (360.0f / 1560.0f);
+    }});
+    tx.set_element(&ic);
+    render_key_frames("tx_ex_spin_icon", tx, 24, 65);
+  }}
+}}
 
+// ---------------------------------------------------------------------------
+// Custom & Animation Parameter Delta Previews
+// ---------------------------------------------------------------------------
+
+void render_custom_and_anim_extra_previews() {{
+  // Custom default + fast
+  {{
+    CustomAnimationElement el(nullptr, nullptr);
+    render_key_frames("custom_prop_default", el, 1, 65, 1000, 40);
+  }}
+  {{
+    CustomAnimationElement el(nullptr, nullptr);
+    el.set_speed(2.5f);
+    render_key_frames("custom_prop_speed_fast", el, 24, 65, 1000, 10);
+  }}
+  {{
+    CustomAnimationElement el(nullptr, nullptr);
+    el.set_draw([](CustomAnimationElement&, Canvas& canvas, const Rect<float>& bounds, float) {{
+      canvas.fill_circle(bounds.center(), 8.0f, Color(255, 255, 0));
+    }});
+    render_key_once("custom_ex_sunny", el);
+  }}
+  {{
+    CustomAnimationElement el(nullptr, nullptr);
+    el.set_draw([](CustomAnimationElement&, Canvas& canvas, const Rect<float>& bounds, float) {{
+      const float cx = bounds.x + bounds.w * 0.5f;
+      const float cy = bounds.y + bounds.h * 0.5f;
+      canvas.fill_rect({{cx - 8.0f, cy - 8.0f, 16.0f, 16.0f}}, Color(0, 0, 255));
+    }});
+    render_key_once("custom_ex_cloudy", el);
+  }}
+
+  // AnimationElement base properties: color_scheme & speed
+  {{
+    WaveAnimationElement el(nullptr, nullptr);
+    render_key_frames("anim_prop_scheme_default", el, 32, 80, 1000, 40);
+  }}
+  {{
+    WaveAnimationElement el(nullptr, nullptr);
+    el.set_color_scheme(&kScheme_grad_cyan);
+    render_key_frames("anim_prop_scheme_custom", el, 32, 80, 1000, 40);
+  }}
+  {{
+    WaveAnimationElement el(nullptr, nullptr);
+    el.set_color_scheme(&kScheme_grad_cyan);
+    el.set_speed(0.35f);
+    render_key_frames("anim_prop_speed_slow", el, 32, 80, 1000, 40);
+  }}
+  {{
+    WaveAnimationElement el(nullptr, nullptr);
+    el.set_color_scheme(&kScheme_grad_cyan);
+    el.set_speed(2.2f);
+    render_key_frames("anim_prop_speed_fast", el, 32, 80, 1000, 40);
+  }}
+
+  // Parameter comparison deltas
+  for (auto [key, cnt] : std::vector<std::pair<const char*, int>>{{
+           {{"anim_meatballs_count_2", 2}},
+           {{"anim_meatballs_count_8", 8}},
+       }}) {{
+    MetaballsAnimationElement el(nullptr, nullptr);
+    el.set_color_scheme(&kScheme_meatballs);
+    el.set_count(cnt);
+    render_key_frames(key, el, 32, 80, 1000, 60);
+  }}
+  for (auto [key, cool] : std::vector<std::pair<const char*, float>>{{
+           {{"anim_fire_cool_low", 0.01f}},
+           {{"anim_fire_cool_high", 0.08f}},
+       }}) {{
+    FireAnimationElement el(nullptr, nullptr);
+    el.set_color_scheme(&kScheme_fire);
+    el.set_cooling(cool);
+    render_key_frames(key, el, 32, 65, 1000, 100);
+  }}
+  for (auto [key, dens] : std::vector<std::pair<const char*, float>>{{
+           {{"anim_matrix_density_low", 0.15f}},
+           {{"anim_matrix_density_high", 0.90f}},
+       }}) {{
+    MatrixAnimationElement el(nullptr, nullptr);
+    el.set_color_scheme(&kScheme_matrix);
+    el.set_density(dens);
+    render_key_frames(key, el, 32, 65, 1000, 90);
+  }}
+  for (auto [key, cnt] : std::vector<std::pair<const char*, int>>{{
+           {{"anim_kaleidoscope_count_4", 4}},
+           {{"anim_kaleidoscope_count_12", 12}},
+       }}) {{
+    KaleidoscopeAnimationElement el(nullptr, nullptr);
+    el.set_color_scheme(&kScheme_kaleidoscope);
+    el.set_count(cnt);
+    render_key_frames(key, el, 32, 65, 1000, 60);
+  }}
+
+  // Animation recipe: subtle dark wave backdrop behind crisp white text
+  {{
+    WaveAnimationElement bg(nullptr, nullptr);
+    bg.set_color_scheme(&kScheme_grad_cyan);
+    bg.set_speed(0.6f);
+    TextElement txt(nullptr, nullptr);
+    txt.set_font(&StrokeFont::instance());
+    txt.set_font_size(9.0f);
+    txt.set_color(Color::WHITE);
+    txt.set_outline_color(Color(0, 8, 24));
+    txt.set_outline_width(1.0f);
+    txt.set_text("HELLO");
     OverlayElement ov(nullptr, nullptr);
     ov.add_element(&bg);
     ov.add_element(&txt);
-    render_element_frames("{out_dir_str}/cmap_cases.rgb", "cmap_cases", ov, 36, 100);
+    render_key_frames("anim_ex_backdrop", ov, 32, 80, 1000, 40);
   }}
 }}
 
@@ -2766,21 +3478,18 @@ void render_color_previews() {{
 int main() {{
   g_timings_file = std::fopen("{out_dir_str}/timings.txt", "w");
 {calls_block}
-{weather_day_calls}
-{weather_night_calls}
-  render_text_previews();
-  render_image_previews();
-  render_clock_previews();
-  render_rectangle_previews();
-  render_bar_previews();
-  render_custom_previews();
-  render_composition_previews();
+{weather_day_str}
+{weather_night_str}
+  render_concept_previews();
   render_transition_previews();
+  render_clock_previews();
+  render_flex_and_overlay_previews();
+  render_text_previews();
+  render_icon_and_image_previews();
+  render_weather_extra_previews();
+  render_shape_and_chart_previews();
   render_delegate_previews();
-  render_icon_previews();
-  render_gauge_previews();
-  render_graph_previews();
-  render_color_previews();
+  render_custom_and_anim_extra_previews();
   if (g_timings_file != nullptr) {{
     std::fclose(g_timings_file);
     g_timings_file = nullptr;
@@ -2795,13 +3504,13 @@ def render_all_via_cpp(
     anim_palettes: dict[str, list[tuple[int, int, int]]],
     shape_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
     out_dir: Path,
+    selected_keys: set[str] | None = None,
     tile_px: int = 32,
 ) -> tuple[dict[str, list[Image.Image]], dict[str, int]]:
-    """Compile and execute the C++ renderer, returning frames and per-tile dt_ms."""
     cpp_path = out_dir / "render_previews.cpp"
     bin_path = out_dir / "render_previews"
     cpp_src, output_keys = generate_cpp_renderer(
-        anim_palettes, shape_configs, out_dir, tile_px
+        anim_palettes, shape_configs, out_dir, selected_keys=selected_keys, tile_px=tile_px
     )
     cpp_path.write_text(cpp_src, encoding="utf-8")
 
@@ -2869,11 +3578,6 @@ def render_all_via_cpp(
     return result, timings
 
 
-# ---------------------------------------------------------------------------
-# Tile rendering & export
-# ---------------------------------------------------------------------------
-
-
 def build_tile_chrome(
     display_size: int, corner_radius: int
 ) -> tuple[Image.Image, Image.Image]:
@@ -2896,7 +3600,6 @@ def build_tile_chrome(
 def make_rounded_tile(
     frame: Image.Image, display_size: int, mask: Image.Image, border: Image.Image
 ) -> Image.Image:
-    """Upscale a 32x32 frame nearest-neighbor and apply rounded mask + border."""
     upscaled = frame.resize((display_size, display_size), Image.Resampling.NEAREST).convert(
         "RGBA"
     )
@@ -2914,7 +3617,6 @@ def export_tile(
     tile_border: Image.Image,
     dt_ms: int = ANIM_DT_MS,
 ) -> Path:
-    """Export one individual static or animated lossless WebP tile."""
     out_path = out_dir / f"{key}.webp"
     if len(seq) > 1:
         rendered = [
@@ -2951,18 +3653,36 @@ def export_tile(
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Export ESPHome Elements preview WebP tiles.")
+    parser.add_argument("--list", action="store_true", help="List all preview keys and exit.")
+    parser.add_argument("--filter", default=None, help="Glob pattern to render only matching keys.")
+    args = parser.parse_args()
+
+    keys = all_preview_keys()
+    if args.list:
+        for k in keys:
+            print(k)
+        return
+
+    selected: set[str] | None = None
+    if args.filter:
+        selected = {k for k in keys if fnmatch.fnmatch(k, args.filter)}
+        if not selected:
+            print(f"No preview keys match '{args.filter}'", file=sys.stderr)
+            sys.exit(1)
+
     anim_palettes, shape_configs = load_configs()
     with tempfile.TemporaryDirectory() as tmp_dir:
         frames, timings = render_all_via_cpp(
-            anim_palettes, shape_configs, Path(tmp_dir), tile_px=32
+            anim_palettes, shape_configs, Path(tmp_dir), selected_keys=selected, tile_px=32
         )
 
     out_dir = PROJECT_ROOT / "docs" / "images"
-    if out_dir.exists():
+    if selected is None and out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    tile_size = 96  # Crisp 3x pixel-art scale of 32x32
+    tile_size = 96
     tile_mask, tile_border = build_tile_chrome(tile_size, corner_radius=8)
 
     total_bytes = 0

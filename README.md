@@ -21,14 +21,14 @@ Build expressive LED matrix displays in [ESPHome](https://esphome.io) by composi
 
 1. Add the external component to your ESPHome configuration:
 
-```yaml
+```yaml no-validate
 external_components:
   - source: github://renggli/esphome-elements
 ```
 
 2. Configure your LED matrix:
 
-```yaml
+```yaml no-validate
 light:
   - platform: esp32_rmt_led_strip # or your LED platform
     id: led_light
@@ -102,55 +102,50 @@ flowchart TD
 
 ## Documentation
 
-### Concepts & Configuration
+See the **[Complete Documentation Index](docs/README.md)** for navigation across setup, core concepts, and per-element references, or read **[Engine Architecture](docs/architecture.md)** for contributor internals.
+
+<!-- BEGIN:GENERATED_README_INDEX -->
+### Concepts & Architecture
 
 | Guide | Topics Covered |
 | :--- | :--- |
-| [Setup, Output & Web Preview](docs/setup.md) | Configuring `elements:`, LED matrix `light:` setup, LCD `display:` mode, power on/off transitions, and live web / Home Assistant preview |
-| [Events, Bindings & Conditions](docs/events_and_bindings.md) | Showing screens conditionally with `when:`, sensor value curves & smoothing, dynamic text, and lifecycle triggers |
-| [Colors, Gradients & Color Maps](docs/colors.md) | Color formats, palettes & gradients (`color_scheme`), gradient directions, and dynamic value-based colors (`color_maps:`) |
-| [Positioning & Screen Transitions](docs/positioning_and_transitions.md) | [`anchor` & `align`](docs/positioning_and_transitions.md#positioning-anchor--align), all 43 animated screen transitions (plus `none`), and easing curves |
+| [Setup, Output & Web Preview](docs/setup.md) | Top-level `elements:`, direct `light:` output (`pixel_map:`, dithering, gamma), `display:` mode, power actions, and `/preview` + Home Assistant card |
+| [Layout & Positioning](docs/layout.md) | Bounds flow, `anchor` & `align` geometry, flex sizing (`flex`, `flex_basis`, `justify_content`), overlay placement, and `padding` |
+| [Lifecycle & Events](docs/events.md) | `is_active()`, `when:`, `on_show`, `on_hide`, `on_complete`, `on_change`, `ActiveMode`, `CompleteMode`, and completion bubbling |
+| [Bindings, Conditions & Smoothing](docs/bindings.md) | `FloatBinding` (`sensor`, `number`, `time`, `wave`, `lambda`, `curve`), `Smoothing`, `TextBinding`, and `Condition` predicates |
+| [Colors, Gradients & Blend Modes](docs/colors.md) | Linear-light rendering, `Color` formats, 12 `ColorScheme` generators, `GradientDirection`, `color_maps:`, `ColorBinding`, and 6 `BlendMode`s |
+| [Transitions & Easing](docs/transitions.md) | All 43 animated `TransitionType` effects (plus `none`), `reverse_on_prev`, and 6 `TransitionEasing` curves |
+| [Fonts & Vector Icons](docs/typography_and_icons.md) | `sdf_fonts:`, built-in zero-atlas `font: stroke`, ESPHome bitmap `font:`, and `sdf_icons:` (`mdi:*` and `.svg`) |
+| [Custom Drawing & Canvas API](docs/canvas.md) | C++ `Canvas` coordinate model, RAII guards (`push_clip`, `push_translate`, `push_layer`), vector shapes, and `sdf.h` primitives |
+| [Engine Architecture](docs/architecture.md) | Header layering, adaptive `RGB888`/`RGB565` `Surface`, `SurfacePool`, Flash tables, concurrency, and binary HTTP streaming |
 
-### Elements Reference
+### Elements Reference (Abstract & Concrete)
 
-| Guide | Elements Covered |
-| :--- | :--- |
-| [Text & Vector Icons](docs/text_and_icons.md) | `text`, fonts (`sdf_fonts:`, built-in `font: stroke`), `icon`, `sdf_icons:` |
-| [Images, Weather & Clocks](docs/media_and_widgets.md) | `image`, animated day/night `weather`, analog `clock` |
-| [Shapes, Bars, Gauges & Graphs](docs/shapes_and_charts.md) | `rectangle`, continuous/segmented `bar`, radial `gauge`, sparkline `graph` |
-| [Procedural Animations](docs/animations.md) | All 26 live `*_animation` backgrounds/effects and 37 spinning `solid_animation` 3D shapes |
-| [Layouts & Screen Selection](docs/layout_and_selection.md) | `flex`, `horizontal`, `vertical`, `overlay`, `priority`, `sequence`, `random`, and next/prev actions |
-| [Delegates](docs/delegates.md) | `timeout`, `repeat`, `padding`, `effect`, `transform` |
-| [Custom Elements & Canvas Drawing](docs/canvas.md) | `custom` element and writing custom C++ drawing lambdas |
-
-### Element Index (A–Z)
-
-| YAML `type:` | Category | Summary |
+| Guide | YAML `type:` / Role | Summary |
 | :--- | :--- | :--- |
-| [`bar`](docs/shapes_and_charts.md#bar-element-type-bar) | Shape / Chart | Continuous progress bar or segmented level meter |
-| [`blackhole_animation`](docs/animations.md#3d-raymarching--polyhedra-blackhole_animation-solid_animation) | Animation (3D) | Swirling glowing accretion disc |
-| [`clock`](docs/media_and_widgets.md#clock-element-type-clock) | Widget | Configurable analog clock with sweeping second hand and top-of-minute pause |
-| [`custom`](docs/canvas.md#custom-element-type-custom) | Custom | Custom C++ drawing lambda |
-| [`effect`](docs/delegates.md#effect-delegate-type-effect) | Delegate | Smooth pulsing, blinking, fade-in, or fade-out effects |
-| [`flex`](docs/layout_and_selection.md#flex-containers-type-flex-horizontal-vertical) / [`horizontal`](docs/layout_and_selection.md#flex-containers-type-flex-horizontal-vertical) / [`vertical`](docs/layout_and_selection.md#flex-containers-type-flex-horizontal-vertical) | Layout | Flexible rows and columns with gaps and proportional sizing |
-| [`gauge`](docs/shapes_and_charts.md#gauge-element-type-gauge) | Shape / Chart | Circular arc dial with optional needle, ticks, and smoothing |
-| [`graph`](docs/shapes_and_charts.md#graph-element-type-graph) | Shape / Chart | Line, shaded area, or bar history sparkline chart |
-| [`icon`](docs/text_and_icons.md#icon-element-type-icon) | Vector Icon | Crisp scalable `mdi:*` or `.svg` icon (`sdf_icons:`) |
-| [`image`](docs/media_and_widgets.md#image-element-type-image) | Media | Static or animated `image:` graphic with clean scaling |
-| [`overlay`](docs/layout_and_selection.md#overlay-container-type-overlay) | Layout | Layered stack with corner/badge placement, opacity, and blend modes |
-| [`padding`](docs/delegates.md#padding-delegate-type-padding) | Delegate | Pixel margins around any element |
-| [`priority`](docs/layout_and_selection.md#selection-containers-type-priority-sequence-random) | Selection | Shows the highest-priority active screen (alerts override carousels) |
-| [`random`](docs/layout_and_selection.md#selection-containers-type-priority-sequence-random) | Selection | Rotates through active screens in shuffled non-repeating order |
-| [`rectangle`](docs/shapes_and_charts.md#rectangle-element-type-rectangle) | Shape / Chart | Filled or bordered rectangle with rounded corners and gradients |
-| [`repeat`](docs/delegates.md#repeat-delegate-type-repeat) | Delegate | Plays a completing element N times before advancing |
-| [`sequence`](docs/layout_and_selection.md#selection-containers-type-priority-sequence-random) | Selection | Cycles through active screens in order |
-| [`solid_animation`](docs/animations.md#3d-raymarching--polyhedra-blackhole_animation-solid_animation) | Animation (3D) | Spinning 3D shapes across 37 polyhedra (`wire`, `hidden`, `solid`) |
-| [`text`](docs/text_and_icons.md#text-element-type-text) | Typography | Multi-line, wrapped, or smoothly scrolling text |
-| [`timeout`](docs/delegates.md#timeout-delegate-type-timeout) | Delegate | Caps or guarantees how long a screen stays visible |
-| [`transform`](docs/delegates.md#transform-delegate-type-transform) | Delegate | Static or live movement, scaling, and rotation around a pivot |
-| [`weather`](docs/media_and_widgets.md#weather-element-type-weather) | Widget | Animated day and night scenes for all 15 weather states |
-| [**2D Shaders (12)**](docs/animations.md#2d-shader-animations) | Animation (2D) | `caustics`, `clockwork`, `interference`, `julia`, `meatballs`, `plasma`, `ripples`, `spectral`, `spiral`, `tunnel`, `voronoi`, `wave` (`*_animation`) |
-| [**2D SDF (6)**](docs/animations.md#2d-sdf-animations) | Animation (2D) | `kaleidoscope`, `lavalamp`, `morph`, `shadows`, `topo`, `truchet` (`*_animation`) |
-| [**Simulations (6)**](docs/animations.md#simulations) | Animation (Sim) | `fire`, `frizzle`, `lorenz`, `matrix`, `splatter`, `stars` (`*_animation`) |
-
-> For contributors interested in the rendering engine internals, see [ARCHITECTURE.md](ARCHITECTURE.md).
+| [Element (Abstract)](docs/elements/element.md) | Abstract base | Universal base class of every element in the display tree; owns identifiers, `when:` activeness gating, and lifecycle hooks. |
+| [ContainerElement (Abstract)](docs/elements/container.md) | Abstract base | Base class for multi-child layout and stacking containers that roll up child activeness (`active_mode`) and completions (`complete_mode`). |
+| [SelectElement (Abstract)](docs/elements/select.md) | Abstract base | Base class for screen-switching containers that display one active child at a time, skip inactive children, and animate transitions. |
+| [DelegateElement (Abstract)](docs/elements/delegate.md) | Abstract base | Base class for single-child wrapper elements that modify timing, repeat counts, bounds, opacity, or transforms without altering the wrapped widget. |
+| [AnimationElement & Procedural Animations](docs/elements/animation.md) | Abstract base + 26 `*_animation` types | Base class for time-based procedural animations (`color_scheme`, `speed`) and reference for all 26 built-in shader, SDF, simulation, and 3D animations. |
+| [Text](docs/elements/text.md) | `text` | Renders single-line, wrapped multi-line, or scrolling text using `sdf_fonts:`, built-in `font: stroke`, or ESPHome bitmap fonts. |
+| [Icon](docs/elements/icon.md) | `icon` | Renders scalable anti-aliased vector glyphs from `sdf_icons:` (`mdi:<name>` or `.svg`) with gradients, `color_maps:`, outlines, and glow. |
+| [Image](docs/elements/image.md) | `image` | Draws static or animated ESPHome `image:` assets with exact 1:1 integer blits, linear-light bilinear upscaling, or cached box-filtered downscaling. |
+| [Weather](docs/elements/weather.md) | `weather` | Animated procedural day and night scenes covering all 15 official Home Assistant weather conditions. |
+| [Clock](docs/elements/clock.md) | `clock` | Anti-aliased analog clock with cached dial, configurable tick rings, tapered hands with counterweight tails, and smooth second-hand pause. |
+| [Rectangle](docs/elements/rectangle.md) | `rectangle` | Draws filled and/or inset-bordered rectangles with rounded corners and independent fill and border `ColorBinding` gradients. |
+| [Bar](docs/elements/bar.md) | `bar` | Continuous progress bar or segmented level meter driven by any flat `FloatBinding` with smoothing and leading-tip highlights. |
+| [Gauge](docs/elements/gauge.md) | `gauge` | Anti-aliased radial arc meter with configurable span, ticks, tapered needle, smoothing, and dynamic color gradients. |
+| [Graph](docs/elements/graph.md) | `graph` | Continuously samples a numeric source into a background ring buffer and plots `LINE`, `AREA`, or `BARS` sparkline charts. |
+| [Custom](docs/elements/custom.md) | `custom` | Executes a custom C++ `draw:` lambda directly against `Canvas` (defaults to a built-in multicolor Lissajous curve when `draw:` is omitted). |
+| [Flex, Horizontal & Vertical](docs/elements/flex.md) | `flex`, `horizontal`, `vertical` | Distributes bounds along a row or column axis across active children (`horizontal` fixes `direction: ROW`; `vertical` fixes `direction: COLUMN`). |
+| [Overlay](docs/elements/overlay.md) | `overlay` | Stacks children back-to-front with optional sub-box placement, opacity `alpha`, and linear-light `blend_mode` compositing. |
+| [Priority](docs/elements/priority.md) | `priority` | Always displays the first active child in declaration order so alerts and high-priority screens immediately preempt background carousels. |
+| [Sequence](docs/elements/sequence.md) | `sequence` | Cycles deterministically forward and backward through active children, advancing automatically on `on_complete` or navigation actions. |
+| [Random](docs/elements/random.md) | `random` | Selects uniformly among active children using a non-repeating shuffle bag with history navigation and priority override queuing (`elements.push`). |
+| [Timeout](docs/elements/timeout.md) | `timeout` | Enforces exact (`duration`) or bounded (`min_duration` / `max_duration`) display times before emitting `on_complete`. |
+| [Repeat](docs/elements/repeat.md) | `repeat` | Counts child `on_complete` emissions (such as scrolling text or timeouts) and emits its own `on_complete` after `count` cycles. |
+| [Padding](docs/elements/padding.md) | `padding` | Insets the drawing bounds passed to its wrapped child by pixel margins on each edge. |
+| [Effect](docs/elements/effect.md) | `effect` | Animates child layer opacity with continuous `PULSE`/`BLINK` modulation or one-shot completing `FADE_IN`/`FADE_OUT` transitions. |
+| [Transform](docs/elements/transform.md) | `transform` | Applies static or live `FloatBinding` 2D translation, scaling, and clockwise rotation around a configurable `pivot`. |
+<!-- END:GENERATED_README_INDEX -->

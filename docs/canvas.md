@@ -1,49 +1,8 @@
-[← README](../README.md) · **Concepts:** [Setup](setup.md) · [Events & Bindings](events_and_bindings.md) · [Colors](colors.md) · [Positioning & Transitions](positioning_and_transitions.md)  
-**Elements:** [Text & Icons](text_and_icons.md) · [Images, Weather & Clocks](media_and_widgets.md) · [Shapes & Charts](shapes_and_charts.md) · [Animations](animations.md) · [Layouts & Selection](layout_and_selection.md) · [Delegates](delegates.md) · [Custom & Canvas](canvas.md)
+[← Docs](README.md) · **Concepts:** [Setup](setup.md) · [Layout](layout.md) · [Events](events.md) · [Bindings](bindings.md) · [Colors](colors.md) · [Transitions](transitions.md) · [Fonts & Icons](typography_and_icons.md) · **Canvas** · [Architecture](architecture.md)
 
-# Custom Elements & Canvas Drawing
+# Custom Drawing & Canvas API
 
-> **Element Reference** — `custom` accepts universal attributes (`id`, [`when`](events_and_bindings.md#conditions-when), `on_show`, `on_hide`, `on_complete`), remains active whenever `when:` holds, and never emits `on_complete` automatically.
-
-Write custom widgets, sensor graphics, or procedural overlays using `type: custom`, backed by the linear-light `Canvas` API and analytic SDF helpers (`sdf.h`).
-
----
-
-## Custom Element (`type: custom`)
-
-Executes a C++ `draw:` lambda inside element `bounds`; omitting `draw:` renders the built-in multicolor Lissajous curve.
-
-### Gallery
-
-| Preview | Variant | YAML Options |
-| :---: | :--- | :--- |
-| <img src="images/custom_default.webp" width="64" alt="custom default"> | **Default (no `draw:`)** | `type: custom` (omits `draw:`) |
-| <img src="images/custom_sunny.webp" width="64" alt="custom sunny"> | **`sunny` branch** | `draw:` calls `canvas.fill_circle(center, 8.0f, Color(0xffff00))` |
-| <img src="images/custom_cloudy.webp" width="64" alt="custom cloudy"> | **`else` / `cloudy` branch** | `draw:` calls `canvas.fill_rect({center.x - 8, center.y - 8, 16, 16}, Color(0x0000ff))` |
-
-### Example
-
-```yaml
-type: custom
-when:
-  text_sensor: outside_weather
-  has_state: true
-draw: |-
-  auto state = id(outside_weather).state;
-  elements::Vec2 center = bounds.center();
-  if (state == "sunny") {
-    canvas.fill_circle(center, 8.0f, Color(0xffff00));
-  } else {
-    canvas.fill_rect({center.x - 8.0f, center.y - 8.0f, 16.0f, 16.0f}, Color(0x0000ff));
-  }
-```
-
-### Attributes
-
-| Attribute | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `draw` | lambda | Lissajous curve | Receives `element` (`CustomAnimationElement&`), `canvas` (`Canvas&`), `bounds` (`const Rect<float>&`), and `time` (`float`, `speed`-scaled seconds since show) |
-| `speed` | float (`>= 0`) | `1.0` | Time multiplier passed to `time` |
+C++ `Canvas` API, coordinate model, RAII scope guards, vector shapes, and `sdf.h` primitives used by [`custom`](elements/custom.md) lambdas and built-in C++ elements.
 
 ---
 
@@ -57,7 +16,7 @@ draw: |-
 | :--- | :--- | :--- |
 | `canvas.push_clip(rect)` | `ScopedClip` | Intersects active clip rectangle with local `Rect<float>` or `Rect<int>` (`if (clip.is_empty()) return;`) |
 | `canvas.push_translate(delta)` | `ScopedTransform` | Pushes a zero-allocation 2D pixel translation offset |
-| `canvas.push_layer(bounds, alpha, mode)` | `ScopedLayer` | Isolates draws into a pooled `RGBA8888_PREMUL` layer and composites with `alpha` (`0..1`) and `BlendMode` |
+| `canvas.push_layer(bounds, alpha, mode)` | `ScopedLayer` | Isolates draws into a pooled `RGBA8888_PREMUL` layer and composites with `alpha` (`0..1`) and [`BlendMode`](colors.md#blend-modes-blendmode) |
 
 ---
 
@@ -95,8 +54,10 @@ All `Canvas` shape methods accept `Paint` (implicitly constructible from `Color`
 
 ## Analytic SDF Primitives (`sdf.h`)
 
-Combine pure `float` signed-distance helpers from `sdf.h` with `canvas.fill_sdf(...)` or `canvas.stroke_sdf(...)`:
+Combine pure `float` signed-distance helpers from `components/elements/sdf.h` with `canvas.fill_sdf(...)` or `canvas.stroke_sdf(...)`:
 
 - **Shapes**: `sd_circle(px, py, cx, cy, r)`, `sd_box(px, py, cx, cy, hx, hy)`, `sd_rounded_box(px, py, cx, cy, hx, hy, r)`, `sd_segment(px, py, ax, ay, bx, by)`, `sd_polygon(px, py, verts, count)`, `sd_regular_polygon(px, py, r, sides)`, `sd_star_polygon(px, py, r, points, inner_ratio)`
 - **Prepared / Fast-loop**: `prepare_uneven_capsule(...)` + `sd_prepared_uneven_capsule(...)`, `prepare_triangle(...)` + `sd_prepared_triangle(...)`, `prepare_polygon(...)` + `sd_prepared_polygon(...)`, `prepare_arc(...)` + `sd_prepared_arc(...)`
 - **Operations & Falloff**: `sdf_smin(a, b, k)` (smooth organic union), `sdf_clamp01(v)`, `sdf_smoothstep(edge0, edge1, x)`, `sdf_aa_coverage(dist, aa)`
+
+See [`custom`](elements/custom.md) for runnable YAML `draw:` examples and [Engine Architecture](architecture.md) for how `Canvas` writes into `Surface` and `SurfacePool`.

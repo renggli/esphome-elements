@@ -1342,4 +1342,192 @@ TEST(SelectElementTests, SetTransitionHidesActiveOutgoingAndSelfReselectEpoch) {
   EXPECT_FALSE(r1.is_visible());
 }
 
+TEST(SelectElementTests, ResetOnHideResetsSequenceAndRerollsRandom) {
+  // 1. SequenceElement with reset_on_hide=true restarts at child 0 after hide.
+  SequenceElement seq(nullptr, nullptr);
+  MockElement s0(nullptr, &seq), s1(nullptr, &seq);
+  seq.add_element(&s0);
+  seq.add_element(&s1);
+  seq.set_reset_on_hide(true);
+  EXPECT_TRUE(seq.get_reset_on_hide());
+
+  seq.update_visibility(true);
+  seq.update_state(make_ctx(0));
+  seq.update_visibility(true);
+  EXPECT_TRUE(s0.is_visible());
+  EXPECT_FALSE(s1.is_visible());
+
+  seq.next();
+  EXPECT_FALSE(s0.is_visible());
+  EXPECT_TRUE(s1.is_visible());
+
+  // Hiding resets index to -1 and hides all children.
+  seq.update_visibility(false);
+  EXPECT_FALSE(s0.is_visible());
+  EXPECT_FALSE(s1.is_visible());
+
+  // Re-showing restarts cleanly at child 0.
+  seq.update_visibility(true);
+  seq.update_state(make_ctx(100));
+  seq.update_visibility(true);
+  EXPECT_TRUE(s0.is_visible());
+  EXPECT_FALSE(s1.is_visible());
+
+  // 2. SequenceElement with reset_on_hide=false (default) remembers child 1.
+  SequenceElement keep(nullptr, nullptr);
+  MockElement k0(nullptr, &keep), k1(nullptr, &keep);
+  keep.add_element(&k0);
+  keep.add_element(&k1);
+  keep.update_visibility(true);
+  keep.update_state(make_ctx(0));
+  keep.next();
+  keep.update_visibility(false);
+  keep.update_visibility(true);
+  keep.update_state(make_ctx(100));
+  EXPECT_FALSE(k0.is_visible());
+  EXPECT_TRUE(k1.is_visible());
+
+  // 3. RandomElement with reset_on_hide=true records history and picks a fresh
+  // child on re-show instead of staying pinned to the previous child.
+  RandomElement rnd(nullptr, nullptr);
+  MockElement r0(nullptr, &rnd), r1(nullptr, &rnd);
+  rnd.add_element(&r0);
+  rnd.add_element(&r1);
+  rnd.set_reset_on_hide(true);
+
+  rnd.update_visibility(true);
+  rnd.go_to(0);
+  EXPECT_TRUE(r0.is_visible());
+  rnd.update_visibility(false);
+  EXPECT_FALSE(r0.is_visible());
+
+  // Because r0 was recorded in history on hide, r1 has lower history count (0)
+  // and is guaranteed to be selected next.
+  rnd.update_visibility(true);
+  rnd.update_state(make_ctx(200));
+  rnd.update_visibility(true);
+  EXPECT_FALSE(r0.is_visible());
+  EXPECT_TRUE(r1.is_visible());
+
+  // 4. Re-entrant hide inside on_show with reset_on_hide=true increments
+  // selection_epoch_ so outer go_to() does not fire a stale on_change.
+  {
+    SequenceElement re_seq(nullptr, nullptr);
+    MockElement a(nullptr, &re_seq), b(nullptr, &re_seq);
+    re_seq.add_element(&a);
+    re_seq.add_element(&b);
+    re_seq.set_reset_on_hide(true);
+    std::vector<std::pair<int, int>> seq_changes;
+    re_seq.add_on_change_callback([&](SelectElement*, int from, int to) {
+      seq_changes.emplace_back(from, to);
+    });
+    b.add_on_show_callback([&](Element*) { re_seq.update_visibility(false); });
+
+    re_seq.update_visibility(true);
+    re_seq.go_to(0);
+    seq_changes.clear();
+    re_seq.go_to(1);
+    EXPECT_TRUE(seq_changes.empty());
+    EXPECT_FALSE(a.is_visible());
+    EXPECT_FALSE(b.is_visible());
+
+    re_seq.update_visibility(true);
+    re_seq.update_state(make_ctx(300));
+    EXPECT_TRUE(a.is_visible());
+    EXPECT_FALSE(b.is_visible());
+  }
+  {
+    RandomElement re_rnd(nullptr, nullptr);
+    MockElement a(nullptr, &re_rnd), b(nullptr, &re_rnd);
+    re_rnd.add_element(&a);
+    re_rnd.add_element(&b);
+    re_rnd.set_reset_on_hide(true);
+    std::vector<std::pair<int, int>> rnd_changes;
+    re_rnd.add_on_change_callback([&](SelectElement*, int from, int to) {
+      rnd_changes.emplace_back(from, to);
+    });
+    b.add_on_show_callback([&](Element*) { re_rnd.update_visibility(false); });
+
+    re_rnd.update_visibility(true);
+    re_rnd.go_to(0);
+    rnd_changes.clear();
+    re_rnd.go_to(1);
+    EXPECT_TRUE(rnd_changes.empty());
+    EXPECT_FALSE(a.is_visible());
+    EXPECT_FALSE(b.is_visible());
+
+    // b was active when re_rnd hid, so b was recorded in history and re-show
+    // picks a.
+    re_rnd.update_visibility(true);
+    re_rnd.update_state(make_ctx(400));
+    EXPECT_TRUE(a.is_visible());
+    EXPECT_FALSE(b.is_visible());
+  }
+
+  // 5. Self-reselection (go_to(current_index)) with reset_on_hide=true where
+  // child on_hide or on_show hides the SelectElement must not re-show or emit
+  // stale on_change(0, 0).
+  {
+    SequenceElement self_hide_seq(nullptr, nullptr);
+    MockElement a(nullptr, &self_hide_seq), b(nullptr, &self_hide_seq);
+    self_hide_seq.add_element(&a);
+    self_hide_seq.add_element(&b);
+    self_hide_seq.set_reset_on_hide(true);
+    std::vector<std::pair<int, int>> changes;
+    self_hide_seq.add_on_change_callback([&](SelectElement*, int from, int to) {
+      changes.emplace_back(from, to);
+    });
+    bool armed = false;
+    a.add_on_hide_callback([&](Element*) {
+      if (armed) {
+        armed = false;
+        self_hide_seq.update_visibility(false);
+      }
+    });
+
+    self_hide_seq.update_visibility(true);
+    self_hide_seq.go_to(0);
+    EXPECT_TRUE(a.is_visible());
+    changes.clear();
+    armed = true;
+    self_hide_seq.go_to(0);
+    EXPECT_FALSE(self_hide_seq.is_visible());
+    EXPECT_FALSE(a.is_visible());
+    EXPECT_TRUE(changes.empty());
+
+    // Re-show restarts cleanly at child 0.
+    self_hide_seq.update_visibility(true);
+    self_hide_seq.update_state(make_ctx(500));
+    EXPECT_TRUE(a.is_visible());
+  }
+  {
+    SequenceElement self_show_seq(nullptr, nullptr);
+    MockElement a(nullptr, &self_show_seq), b(nullptr, &self_show_seq);
+    self_show_seq.add_element(&a);
+    self_show_seq.add_element(&b);
+    self_show_seq.set_reset_on_hide(true);
+    std::vector<std::pair<int, int>> changes;
+    self_show_seq.add_on_change_callback([&](SelectElement*, int from, int to) {
+      changes.emplace_back(from, to);
+    });
+    bool armed = false;
+    a.add_on_show_callback([&](Element*) {
+      if (armed) {
+        armed = false;
+        self_show_seq.update_visibility(false);
+      }
+    });
+
+    self_show_seq.update_visibility(true);
+    self_show_seq.go_to(0);
+    EXPECT_TRUE(a.is_visible());
+    changes.clear();
+    armed = true;
+    self_show_seq.go_to(0);
+    EXPECT_FALSE(self_show_seq.is_visible());
+    EXPECT_FALSE(a.is_visible());
+    EXPECT_TRUE(changes.empty());
+  }
+}
+
 }  // namespace esphome::elements::test

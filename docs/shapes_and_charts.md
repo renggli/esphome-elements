@@ -104,7 +104,7 @@ element:
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `value` / `sensor` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Static value, bound `sensor`, or lambda (`BarElement& element`) |
+| `value` / `sensor` / `number` / `time` / `wave` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Static value, bound `sensor`/`number`, clock `time` part, procedural `wave`, or lambda (`BarElement& element`) |
 | `curve` | list of `[x, y]` | identity | Piecewise-linear value remapping |
 | `smoothing` | [`Smoothing`](events_and_bindings.md#smoothing-modes-smoothing) | `none` | Temporal smoothing filter (`exponential`, `linear`, `spring`) |
 | `min` / `max` | float | `0.0` / `1.0` | Scale endpoints (`max > min`) |
@@ -163,7 +163,7 @@ color:
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `value` / `sensor` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Static value, bound `sensor`, or lambda (`GaugeElement& element`) |
+| `value` / `sensor` / `number` / `time` / `wave` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Static value, bound `sensor`/`number`, clock `time` part, procedural `wave`, or lambda (`GaugeElement& element`) |
 | `curve` | list of `[x, y]` | identity | Piecewise-linear value remapping |
 | `smoothing` | [`Smoothing`](events_and_bindings.md#smoothing-modes-smoothing) | `none` | Temporal smoothing filter |
 | `min` / `max` | float | `0.0` / `100.0` | Scale endpoints (`max > min`) |
@@ -213,7 +213,7 @@ color: "#00e5ff"
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `value` / `sensor` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Sampled numeric source (`GraphElement& element`) with optional `curve` |
+| `value` / `sensor` / `number` / `time` / `wave` / `lambda` | Flat [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) fields | — | Sampled numeric source (`GraphElement& element`) with optional `curve` |
 | `sample_interval` | time (`>= 10ms`) | `60s` | Background sampling cadence (active even when screen is hidden or disabled) |
 | `max_samples` | int (`2..256`) | `32` | Ring buffer depth in samples (mutually exclusive with `duration`) |
 | `duration` | time | — | History window (`duration / sample_interval` clamped `2..256`) |

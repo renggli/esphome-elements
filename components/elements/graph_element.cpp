@@ -31,6 +31,11 @@ void GraphElement::dump_config(int level) {
                 static_cast<unsigned>(sample_interval_ms_));
 }
 
+void GraphElement::on_show() {
+  value_.on_show();
+  Element::on_show();
+}
+
 void GraphElement::on_hide() {
   Element::on_hide();
   pts_scratch_.reset();
@@ -88,7 +93,8 @@ void GraphElement::sample_if_due_(uint32_t now) {
   }
   last_sample_time_ = now;
   has_sampled_ = true;
-  const float raw = value_.eval_raw();
+  value_.advance_wave(now);
+  const float raw = value_.eval_raw_at(now);
   if (std::isfinite(raw)) {
     push_sample(raw);
   }

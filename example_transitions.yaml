@@ -30,8 +30,7 @@ elements:
                 type: sequence
                 transition: none
                 transition_duration: 3s
-                on_hide:
-                  - lambda: static_cast<elements::SelectElement&>(element).go_to(0);
+                reset_on_hide: true
                 elements:
                   - type: timeout
                     duration: 3s

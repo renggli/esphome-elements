@@ -19,7 +19,7 @@ struct ESPTime {
 
   bool is_valid() const { return valid; }
 
-  std::string strftime(const std::string& format) const {
+  std::string strftime(const std::string& format) {
     if (!valid) return {};
     std::tm tm_val{};
     tm_val.tm_sec = second;

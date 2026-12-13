@@ -23,6 +23,7 @@ class SelectElement : public Element {
   bool is_active_self() override;
   void update_state(const FrameContext& ctx) override;
   void update_visibility(bool now_visible) override;
+  void on_hide() override;
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
   void on_child_complete(Element* child) override;
@@ -30,6 +31,10 @@ class SelectElement : public Element {
   void set_auto_advance(bool auto_advance) {
     set_locked_(auto_advance_, auto_advance);
   }
+  void set_reset_on_hide(bool reset_on_hide) {
+    set_locked_(reset_on_hide_, reset_on_hide);
+  }
+  bool get_reset_on_hide() const { return get_locked_(reset_on_hide_); }
   void set_transition(TransitionType type, uint32_t duration_ms = 300,
                       TransitionEasing easing = TransitionEasing::EASE_IN_OUT,
                       bool reverse_on_prev = true);
@@ -74,6 +79,7 @@ class SelectElement : public Element {
   int index_ = -1;
   uint32_t selection_epoch_ = 0;
   bool auto_advance_ = true;
+  bool reset_on_hide_ = false;
   bool next_transition_reversed_ = false;
   bool in_transition_draw_ = false;
   bool pending_child_complete_ = false;
@@ -172,6 +178,7 @@ class RandomElement : public SelectElement {
 
   const char* get_type_name() const override { return "random"; }
 
+  void on_hide() override;
   void update_state(const FrameContext& ctx) override;
 
   void prev(std::optional<TransitionType> transition = std::nullopt) override;

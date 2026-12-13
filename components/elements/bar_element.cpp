@@ -60,24 +60,30 @@ void BarElement::update_state(const FrameContext& ctx) {
   if (ctx.read_only) return;
   Element::update_state(ctx);
   if (value_binding_.has_smoothing()) {
-    cached_value_ = value_binding_.eval(ctx.dt, ctx.read_only);
+    cached_value_ = value_binding_.eval(ctx.dt, ctx.frame_time, ctx.read_only);
     cached_frame_time_ = ctx.frame_time;
     has_cached_frame_ = true;
+  } else if (value_binding_.has_wave()) {
+    value_binding_.advance_wave(ctx.frame_time);
   }
 }
 
 float BarElement::eval_value_(const FrameContext& ctx) {
   if (!value_binding_.has_smoothing()) {
-    return value_binding_.eval_raw();
+    if (!ctx.read_only && value_binding_.has_wave()) {
+      value_binding_.advance_wave(ctx.frame_time);
+    }
+    return value_binding_.eval_raw_at(ctx.frame_time);
   }
   if (ctx.read_only) {
-    return has_cached_frame_ ? cached_value_
-                             : value_binding_.current_smoothed();
+    return has_cached_frame_
+               ? cached_value_
+               : value_binding_.current_smoothed_at(ctx.frame_time);
   }
   if (has_cached_frame_ && cached_frame_time_ == ctx.frame_time) {
     return cached_value_;
   }
-  cached_value_ = value_binding_.eval(ctx.dt, false);
+  cached_value_ = value_binding_.eval(ctx.dt, ctx.frame_time, false);
   cached_frame_time_ = ctx.frame_time;
   has_cached_frame_ = true;
   return cached_value_;

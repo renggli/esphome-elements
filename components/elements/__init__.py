@@ -1,5 +1,5 @@
 import esphome.config_validation as cv
-from esphome.components import font as esphome_font, sensor, text_sensor
+from esphome.components import font as esphome_font, number, sensor, text, text_sensor
 from esphome.const import (
     CONF_ADDRESSABLE_LIGHT_ID,
     CONF_COLOR_CORRECT,
@@ -154,14 +154,17 @@ def _validate_element_tree_ids(node, fconf, entries, path):
             if resolved is not None:
                 domain, decl_type = resolved
                 valid = (
-                    domain in ("sensor", "text_sensor")
+                    domain in ("sensor", "text_sensor", "number", "text")
                     or decl_type is sensor.Sensor
                     or decl_type is text_sensor.TextSensor
+                    or decl_type is number.Number
+                    or decl_type is text.Text
                 )
                 if not valid:
                     raise cv.FinalExternalInvalid(
                         f"Color map 'source' ID '{src_ref}' must reference a "
-                        f"sensor::Sensor or text_sensor::TextSensor "
+                        f"sensor::Sensor, text_sensor::TextSensor, "
+                        f"number::Number, or text::Text "
                         f"(found in '{domain}' / {decl_type}).",
                         path=[*path, binding.CONF_SOURCE],
                     )

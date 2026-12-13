@@ -46,20 +46,6 @@ inline float sd_tapered_bar(float along, float perp, float start, float end,
   return inside ? -d : d;
 }
 
-float resolve_smooth_seconds(const ESPTime& time, const timeval& tv) {
-  long usec = tv.tv_usec;
-  if (time.timestamp > 0) {
-    if (tv.tv_sec > time.timestamp) {
-      usec = 999999L;
-    } else if (tv.tv_sec < time.timestamp) {
-      usec = 0L;
-    }
-  }
-  usec = std::clamp(usec, 0L, 999999L);
-  return static_cast<float>(time.second) +
-         static_cast<float>(usec) / 1000000.0f;
-}
-
 float resolve_hand_seconds(float seconds, uint32_t pause_ms) {
   if (pause_ms == 0) return seconds;
   const float pause_s =

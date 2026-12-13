@@ -53,7 +53,7 @@ elements:
 
 ## Screen Transitions (`TransitionType`)
 
-Both outgoing (`A`) and incoming (`B`) elements stay live while transitioning across screens in [`priority` / `sequence` / `random`](layout_and_selection.md#selection-containers-type-priority-sequence-random) or on [`elements.enable` / `elements.disable`](setup.md#power-lifecycle-actions). Each preview cycles `1s` on `A` → `2s` transition to `B` → `1s` on `B` → `2s` reversed return to `A`.
+Both outgoing (`A`) and incoming (`B`) elements stay live while transitioning across screens in [`priority` / `sequence` / `random`](layout_and_selection.md#selection-containers-type-priority-sequence-random) or on [`elements.enable` / `elements.disable`](setup.md#power-lifecycle-actions). Each preview cycles `1s` on `A` → `2s` transition to `B` → `1s` on `B` → `2s` reversed return to `A` (`none` cuts immediately at the same switch points over the same `6s` loop).
 
 ```yaml
 type: sequence
@@ -68,11 +68,9 @@ elements:
 
 ### Fade, Dissolve & Retro Effects
 
-| <img src="images/trans_fade.webp" width="64" alt="fade"> | <img src="images/trans_fade_black.webp" width="64" alt="fade black"> | <img src="images/trans_dissolve.webp" width="64" alt="dissolve"> | <img src="images/trans_checkerboard.webp" width="64" alt="checkerboard"> | <img src="images/trans_pixelate.webp" width="64" alt="pixelate"> |
-| :---: | :---: | :---: | :---: | :---: |
-| `fade` | `fade_black` | `dissolve` | `checkerboard` | `pixelate` |
-
-> Also supported: `none` (instant cut, default).
+| <img src="images/trans_none.webp" width="64" alt="none"> | <img src="images/trans_fade.webp" width="64" alt="fade"> | <img src="images/trans_fade_black.webp" width="64" alt="fade black"> | <img src="images/trans_dissolve.webp" width="64" alt="dissolve"> | <img src="images/trans_checkerboard.webp" width="64" alt="checkerboard"> | <img src="images/trans_pixelate.webp" width="64" alt="pixelate"> |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| `none` (default) | `fade` | `fade_black` | `dissolve` | `checkerboard` | `pixelate` |
 
 ### Slide, Cover & Reveal
 

@@ -358,7 +358,11 @@ elements:
                         fill: "#1a0b24"
                       - type: transform
                         angle:
-                          lambda: "return fmodf(millis() * 0.09f, 360.0f);"
+                          wave:
+                            type: ramp
+                            min: 0
+                            max: 360
+                            period: 4s
                         element:
                           type: icon
                           icon: comp_rocket_icon

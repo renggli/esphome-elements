@@ -1,11 +1,14 @@
 #pragma once
 
+#include <sys/time.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <numbers>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -40,18 +43,96 @@ inline float eval_curve(const CurvePoint* pts, size_t count, float x) {
   return pts[count - 1].y;
 }
 
-/// Reusable numeric value source with optional piecewise-linear curve and
-/// temporal smoothing.
+/// Periodic waveform kind for `FloatBinding` wave sources.
+enum class WaveType : std::uint8_t {
+  SINE,
+  COSINE,
+  TRIANGLE,
+  RAMP,
+  SQUARE,
+};
+
+/// Configuration for a periodic `FloatBinding` wave generator.
+struct WaveConfig {
+  WaveType type = WaveType::SINE;
+  float min = 0.0f;
+  float max = 1.0f;
+  uint32_t period_ms = 1000;
+  float phase = 0.0f;
+  float duty_cycle = 0.5f;
+  bool reset_on_show = false;
+};
+
+/// Evaluates a periodic `WaveConfig` at timestamp `now_ms`.
+inline float eval_wave(const WaveConfig& cfg, uint32_t now_ms,
+                       uint32_t start_ms = 0, bool has_start = false) {
+  const uint32_t period = std::max<uint32_t>(1u, cfg.period_ms);
+  uint32_t dt = 0;
+  if (has_start) {
+    const int32_t delta = static_cast<int32_t>(now_ms - start_ms);
+    dt = delta > 0 ? static_cast<uint32_t>(delta) : 0u;
+  } else if (!cfg.reset_on_show) {
+    dt = now_ms;
+  }
+  const float base =
+      static_cast<float>(dt % period) / static_cast<float>(period);
+  const float phase_offset = std::isfinite(cfg.phase) ? cfg.phase : 0.0f;
+  float u = std::fmod(base + phase_offset, 1.0f);
+  if (u < 0.0f) u += 1.0f;
+  if (u >= 1.0f) u = 0.0f;
+
+  float w = 0.0f;
+  switch (cfg.type) {
+    case WaveType::SINE:
+      w = 0.5f + 0.5f * std::sin(u * (2.0f * std::numbers::pi_v<float>));
+      break;
+    case WaveType::COSINE:
+      w = 0.5f + 0.5f * std::cos(u * (2.0f * std::numbers::pi_v<float>));
+      break;
+    case WaveType::TRIANGLE:
+      w = u < 0.5f ? (2.0f * u) : (2.0f * (1.0f - u));
+      break;
+    case WaveType::RAMP:
+      w = u;
+      break;
+    case WaveType::SQUARE: {
+      const float duty = std::isfinite(cfg.duty_cycle)
+                             ? std::clamp(cfg.duty_cycle, 0.0f, 1.0f)
+                             : 0.5f;
+      w = u < duty ? 1.0f : 0.0f;
+      break;
+    }
+  }
+  const float lo = std::isfinite(cfg.min) ? cfg.min : 0.0f;
+  const float hi = std::isfinite(cfg.max) ? cfg.max : 1.0f;
+  return lo + (hi - lo) * w;
+}
+
+/// Reusable numeric value source with optional periodic wave, piecewise-linear
+/// curve, and temporal smoothing.
 class FloatBinding {
  public:
   void set_static(float value) {
     value_ = value;
     fn_ = nullptr;
+    has_wave_ = false;
+    has_wave_start_ = false;
     smoother_.reset();
   }
 
   void set_fn(std::function<float()> fn) {
     fn_ = std::move(fn);
+    has_wave_ = false;
+    has_wave_start_ = false;
+    smoother_.reset();
+  }
+
+  void set_wave(const WaveConfig& cfg) {
+    wave_ = cfg;
+    if (wave_.period_ms == 0) wave_.period_ms = 1;
+    fn_ = nullptr;
+    has_wave_ = true;
+    has_wave_start_ = false;
     smoother_.reset();
   }
 
@@ -64,32 +145,81 @@ class FloatBinding {
 
   void set_range_span(float span) { smoother_.set_range_span(span); }
 
-  void on_show(float seed = NAN) { smoother_.on_show(seed); }
+  void on_show(float seed = NAN) {
+    if (has_wave_ && wave_.reset_on_show) {
+      has_wave_start_ = false;
+    }
+    smoother_.on_show(seed);
+  }
+
+  /// Anchors and rolls forward wave timing so multi-week uptimes never wrap
+  /// or jump across 32-bit `millis()` rollover. Must not be called in
+  /// `read_only` draws.
+  void advance_wave(uint32_t now_ms) {
+    if (!has_wave_) return;
+    const uint32_t period = std::max<uint32_t>(1u, wave_.period_ms);
+    if (!has_wave_start_) {
+      wave_start_ms_ =
+          wave_.reset_on_show ? now_ms : (now_ms - (now_ms % period));
+      has_wave_start_ = true;
+      return;
+    }
+    const int32_t delta = static_cast<int32_t>(now_ms - wave_start_ms_);
+    if (delta > 0 && static_cast<uint32_t>(delta) >= period) {
+      wave_start_ms_ += (static_cast<uint32_t>(delta) / period) * period;
+    }
+  }
 
   void reset_smoothing() { smoother_.reset(); }
 
-  bool is_dynamic() const { return static_cast<bool>(fn_); }
+  bool is_dynamic() const { return static_cast<bool>(fn_) || has_wave_; }
+  bool has_wave() const { return has_wave_; }
   bool has_smoothing() const { return smoother_.enabled(); }
 
-  float eval_raw() const {
-    const float v = fn_ ? fn_() : value_;
+  float eval_raw_at(uint32_t now_ms) const {
+    float v;
+    if (has_wave_) {
+      v = eval_wave(wave_, now_ms, wave_start_ms_, has_wave_start_);
+    } else if (fn_) {
+      v = fn_();
+    } else {
+      v = value_;
+    }
     if (curve_ != nullptr && curve_count_ > 0) {
       return eval_curve(curve_, curve_count_, v);
     }
     return v;
   }
 
+  float eval_raw() const { return eval_raw_at(has_wave_ ? millis() : 0u); }
+
+  float eval(float dt, uint32_t now_ms, bool read_only) {
+    if (!read_only) {
+      advance_wave(now_ms);
+    }
+    return smoother_.update(eval_raw_at(now_ms), dt, read_only);
+  }
+
   float eval(float dt, bool read_only) {
-    return smoother_.update(eval_raw(), dt, read_only);
+    return eval(dt, has_wave_ ? millis() : 0u, read_only);
+  }
+
+  float current_smoothed_at(uint32_t now_ms) const {
+    return smoother_.is_initialized() ? smoother_.current()
+                                      : eval_raw_at(now_ms);
   }
 
   float current_smoothed() const {
-    return smoother_.is_initialized() ? smoother_.current() : eval_raw();
+    return current_smoothed_at(has_wave_ ? millis() : 0u);
   }
 
  private:
   float value_ = 0.0f;
   std::function<float()> fn_;
+  WaveConfig wave_{};
+  uint32_t wave_start_ms_ = 0;
+  bool has_wave_ = false;
+  bool has_wave_start_ = false;
   const CurvePoint* curve_ = nullptr;
   size_t curve_count_ = 0;
   ValueSmoother smoother_{};
@@ -318,8 +448,9 @@ class ColorBinding {
   std::function<std::string()> text_src_;
 };
 
-/// Binds any ESPHome `sensor::Sensor*` or `text_sensor::TextSensor*` as the
-/// source of a `ColorBinding` without pulling sensor headers into `binding.h`.
+/// Binds any ESPHome `sensor::Sensor*`, `number::Number*`,
+/// `text_sensor::TextSensor*`, or `text::Text*` as the source of a
+/// `ColorBinding` without pulling entity headers into `binding.h`.
 template <typename SourceT>
 inline void bind_color_source(ColorBinding& binding, SourceT* source) {
   if constexpr (std::is_convertible_v<decltype(source->state), float>) {
@@ -344,6 +475,27 @@ inline void bind_color_source(LockedRef<ColorBinding> binding,
   bind_color_source(*binding, source);
 }
 
+/// ASCII case transform for `TextBinding`.
+enum class TextCase : std::uint8_t {
+  NONE,
+  UPPER,
+  LOWER,
+};
+
+/// Applies ASCII case conversion without corrupting UTF-8 multi-byte sequences.
+inline std::string apply_text_case(std::string text, TextCase mode) {
+  if (mode == TextCase::UPPER) {
+    for (char& c : text) {
+      if (c >= 'a' && c <= 'z') c = static_cast<char>(c - ('a' - 'A'));
+    }
+  } else if (mode == TextCase::LOWER) {
+    for (char& c : text) {
+      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
+    }
+  }
+  return text;
+}
+
 /// Formats a finite `float` with `fmt` (returns empty string if non-finite).
 inline std::string format_sensor_value(const char* fmt, float value) {
   if (fmt == nullptr || !std::isfinite(value)) return {};
@@ -352,6 +504,154 @@ inline std::string format_sensor_value(const char* fmt, float value) {
   if (n <= 0) return {};
   const size_t len = std::min(static_cast<size_t>(n), sizeof(buf) - 1);
   return std::string(buf, len);
+}
+
+/// Formats an `ESPTime` using `strftime`, pre-expanding portable unpadded
+/// specifiers (`%-d`, `%-m`, `%-H`, `%-I`, `%-M`, `%-S`) for ESP-IDF newlib
+/// compatibility, with optional fallback when invalid and ASCII case transform.
+/// Templated on `ESPTimeT` to avoid pulling `real_time_clock.h` into
+/// `binding.h`.
+template <typename ESPTimeT>
+inline std::string format_time_value(ESPTimeT time, const char* fmt,
+                                     const char* fallback = "",
+                                     TextCase text_case = TextCase::NONE) {
+  if (!time.is_valid()) {
+    return fallback != nullptr ? std::string(fallback) : std::string();
+  }
+  if (fmt == nullptr || *fmt == '\0') return {};
+
+  std::string expanded;
+  bool has_remaining_spec = false;
+  for (size_t i = 0; fmt[i] != '\0';) {
+    if (fmt[i] == '%') {
+      if (fmt[i + 1] == '%') {
+        expanded += "%%";
+        has_remaining_spec = true;
+        i += 2;
+        continue;
+      }
+      if (fmt[i + 1] == '-' && fmt[i + 2] != '\0') {
+        switch (fmt[i + 2]) {
+          case 'd':
+            expanded += std::to_string(time.day_of_month);
+            i += 3;
+            continue;
+          case 'm':
+            expanded += std::to_string(time.month);
+            i += 3;
+            continue;
+          case 'H':
+            expanded += std::to_string(time.hour);
+            i += 3;
+            continue;
+          case 'I': {
+            const int h12 = (time.hour % 12 == 0) ? 12 : (time.hour % 12);
+            expanded += std::to_string(h12);
+            i += 3;
+            continue;
+          }
+          case 'M':
+            expanded += std::to_string(time.minute);
+            i += 3;
+            continue;
+          case 'S':
+            expanded += std::to_string(time.second);
+            i += 3;
+            continue;
+          default:
+            break;
+        }
+      }
+      has_remaining_spec = true;
+    }
+    expanded.push_back(fmt[i++]);
+  }
+
+  std::string out = has_remaining_spec ? time.strftime(expanded) : expanded;
+  return apply_text_case(std::move(out), text_case);
+}
+
+/// Resolves fractional seconds in `[0, 60)` from `ESPTime` + `gettimeofday()`.
+template <typename ESPTimeT>
+inline float resolve_smooth_seconds(const ESPTimeT& time, const timeval& tv) {
+  long usec = tv.tv_usec;
+  if (time.timestamp > 0) {
+    if (tv.tv_sec > time.timestamp) {
+      usec = 999999L;
+    } else if (tv.tv_sec < time.timestamp) {
+      usec = 0L;
+    }
+  }
+  usec = std::clamp(usec, 0L, 999999L);
+  const float base = static_cast<float>(time.second);
+  const float next_sec = static_cast<float>(time.second + 1);
+  const float result = base + static_cast<float>(usec) / 1000000.0f;
+  return result < next_sec ? result : std::nextafter(next_sec, base);
+}
+
+/// Numeric component extracted from a `time::RealTimeClock`.
+enum class TimePart : std::uint8_t {
+  SECOND,
+  MINUTE,
+  HOUR,
+  HOUR_12,
+  DAY_OF_MONTH,
+  DAY_OF_WEEK,
+  MONTH,
+  DAY_PROGRESS,
+};
+
+/// Extracts `part` from `time` (returning `NAN` when invalid).
+template <typename ESPTimeT>
+inline float resolve_time_part(const ESPTimeT& time, const timeval& tv,
+                               TimePart part, bool smooth = false) {
+  if (!time.is_valid()) return NAN;
+  const float sec = smooth ? resolve_smooth_seconds(time, tv)
+                           : static_cast<float>(time.second);
+  switch (part) {
+    case TimePart::SECOND:
+      return sec;
+    case TimePart::MINUTE:
+      return static_cast<float>(time.minute) + (smooth ? sec / 60.0f : 0.0f);
+    case TimePart::HOUR:
+      return static_cast<float>(time.hour) +
+             (smooth ? (static_cast<float>(time.minute) + sec / 60.0f) / 60.0f
+                     : 0.0f);
+    case TimePart::HOUR_12:
+      return static_cast<float>(time.hour % 12) +
+             (smooth ? (static_cast<float>(time.minute) + sec / 60.0f) / 60.0f
+                     : 0.0f);
+    case TimePart::DAY_OF_MONTH:
+      return static_cast<float>(time.day_of_month);
+    case TimePart::DAY_OF_WEEK:
+      return static_cast<float>(time.day_of_week);
+    case TimePart::MONTH:
+      return static_cast<float>(time.month);
+    case TimePart::DAY_PROGRESS: {
+      const float secs_in_day = static_cast<float>(time.hour) * 3600.0f +
+                                static_cast<float>(time.minute) * 60.0f + sec;
+      return std::clamp(secs_in_day / 86400.0f, 0.0f, 1.0f);
+    }
+  }
+  return NAN;
+}
+
+/// Reads `part` from an ESPHome `RealTimeClock*` (returning `NAN` if invalid).
+/// Templated on `ClockT` to avoid pulling `real_time_clock.h` into `binding.h`.
+template <typename ClockT>
+inline float read_time_part(ClockT* clock, TimePart part, bool smooth = false) {
+  if (clock == nullptr) return NAN;
+  const auto now = clock->now();
+  if (!now.is_valid()) return NAN;
+  timeval tv{};
+  if (smooth) {
+    gettimeofday(&tv, nullptr);
+  }
+  return resolve_time_part(now, tv, part, smooth);
+}
+
+inline float read_time_part(std::nullptr_t, TimePart, bool = false) {
+  return NAN;
 }
 
 }  // namespace esphome::elements

@@ -110,7 +110,7 @@ class TransformElement final : public DelegateElement {
             const FrameContext& ctx) override;
 
  protected:
-  void update_bindings_(float dt_s, bool read_only);
+  void update_bindings_(float dt_s, uint32_t frame_time, bool read_only);
 
   Anchor pivot_{};
   FloatBinding offset_x_{};

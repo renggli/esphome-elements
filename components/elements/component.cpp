@@ -24,6 +24,8 @@ static const char* const ELEMENT_COMPONENT_TAG = "elements.component";
 ElementComponent::ElementComponent() {
   brightness_.set_static(0.5f);
   brightness_.set_range_span(1.0f);
+  brightness_scale_.set_static(1.0f);
+  brightness_scale_.set_range_span(1.0f);
 }
 
 int ElementComponent::get_width() const {
@@ -133,10 +135,13 @@ void ElementComponent::clear_light_locked_() {
 #endif
 }
 
-float ElementComponent::effective_brightness_locked_(float dt) {
-  const float b = brightness_.eval(dt, false);
+float ElementComponent::effective_brightness_locked_(float dt,
+                                                     uint32_t now_ms) {
+  const float b = brightness_.eval(dt, now_ms, false);
   const float safe_b = std::isfinite(b) ? std::clamp(b, 0.0f, 1.0f) : 0.5f;
-  return std::clamp(safe_b * brightness_scale_, 0.0f, 1.0f);
+  const float s = brightness_scale_.eval(dt, now_ms, false);
+  const float safe_s = std::isfinite(s) ? std::clamp(s, 0.0f, 1.0f) : 1.0f;
+  return std::clamp(safe_b * safe_s, 0.0f, 1.0f);
 }
 
 void ElementComponent::flush_to_light_locked_(const Surface& src,
@@ -207,13 +212,26 @@ void ElementComponent::flush_to_light_locked_(const Surface& src,
         std::min<uint32_t>(255u, integer + (frac > thr ? 1u : 0u)));
   };
 
+  const uint16_t* lut_map = pixel_map_lut_;
+  const size_t lut_map_size = pixel_map_lut_size_;
   bool dirty = false;
   for (int y = 0; y < h; ++y) {
     const uint8_t* row = src.row_ptr(y);
     const uint8_t* bayer_row = kBayer4x4[y & 3];
     for (int x = 0; x < w; ++x) {
-      const int idx =
-          pixel_mapper_ ? pixel_mapper_(x, y) : (y * light_width_ + x);
+      int idx;
+      if (lut_map != nullptr) {
+        const size_t flat =
+            static_cast<size_t>(y) * static_cast<size_t>(light_width_) +
+            static_cast<size_t>(x);
+        const uint16_t mapped =
+            flat < lut_map_size ? lut_map[flat] : kUnmappedPixel;
+        idx = mapped == kUnmappedPixel ? -1 : static_cast<int>(mapped);
+      } else if (pixel_mapper_) {
+        idx = pixel_mapper_(x, y);
+      } else {
+        idx = y * light_width_ + x;
+      }
       if (idx < 0 || idx >= total) continue;
       const uint8_t spatial_thr =
           static_cast<uint8_t>(bayer_row[x & 3] * 16u + 8u);
@@ -300,6 +318,7 @@ void ElementComponent::set_enabled(bool enabled,
     if (power_state_ == PowerState::DISABLED) {
       has_light_draw_time_ = false;
       brightness_.on_show();
+      brightness_scale_.on_show();
     }
     const TransitionType mode = transition.value_or(enable_transition_);
     const bool suppress =
@@ -437,7 +456,8 @@ void ElementComponent::loop() {
     if (surface_.resize(light_width_, light_height_, Surface::Format::RGB888)) {
       draw_to_surface_locked_(surface_, pool_, draw_ctx);
       if (power_state_ == PowerState::DISABLED) return;
-      const float eff_bright = effective_brightness_locked_(draw_ctx.dt);
+      const float eff_bright =
+          effective_brightness_locked_(draw_ctx.dt, draw_ctx.frame_time);
       flush_to_light_locked_(surface_, eff_bright);
 #ifdef USE_WEBSERVER
       if (web_handler_ != nullptr && web_handler_->wants_frame(now)) {

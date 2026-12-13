@@ -369,18 +369,14 @@ elements:
               scroll_mode: LEFT_TO_RIGHT
               scroll_speed: 24 # pixel per second
               scroll_edge_fade: 2.0
-              text: !lambda 'return id(message).has_state() ? id(message).state : "";'
+              text:
+                text_entity: message
               color:
                 type: rainbow
             # Time and Date
             - type: timeout
               id: time_element
               duration: 10s
-              on_hide:
-                - elements.go_to:
-                    id: time_header_sequence
-                    index: 0
-                    transition: none
               element:
                 type: vertical
                 elements:
@@ -394,6 +390,7 @@ elements:
                         transition: slide_up
                         transition_duration: 350ms
                         transition_easing: ease_in_out
+                        reset_on_hide: true
                         elements:
                           - type: timeout
                             duration: 2500ms
@@ -404,14 +401,9 @@ elements:
                               weight: 0.08
                               color: white
                               text:
-                                lambda: |-
-                                  auto t = id(current_time).now();
-                                  if (!t.is_valid()) return "";
-                                  std::string day = t.strftime("%a");
-                                  for (char& c : day) {
-                                    if (c >= 'a' && c <= 'z') c -= 32;
-                                  }
-                                  return str_snprintf("%s %d", 16, day.c_str(), t.day_of_month);
+                                time: current_time
+                                format: "%a %-d"
+                                case: upper
                           - type: timeout
                             duration: 2500ms
                             element:
@@ -421,41 +413,27 @@ elements:
                               weight: 0.08
                               color: white
                               text:
-                                lambda: |-
-                                  auto t = id(current_time).now();
-                                  if (!t.is_valid()) return "";
-                                  std::string mon = t.strftime("%b");
-                                  for (char& c : mon) {
-                                    if (c >= 'a' && c <= 'z') c -= 32;
-                                  }
-                                  return str_snprintf("%s %02d", 16, mon.c_str(), t.year % 100);
+                                time: current_time
+                                format: "%b %y"
+                                case: upper
                   - type: text
                     flex: 1
                     font: font_roboto_condensed_sdf
                     font_size: 13
                     color: "#00e5ff"
                     text:
-                      lambda: |-
-                        auto t = id(current_time).now();
-                        return t.is_valid() ? t.strftime("%H:%M") : "";
+                      time: current_time
+                      format: "%H:%M"
                   - type: bar
                     flex_basis: 2
                     max: 60
                     fill: cyan_400
                     background: "#0a2233"
                     tip_color: "#80f7ff"
-                    lambda: |-
-                      const auto t = id(current_time).now();
-                      if (!t.is_valid()) return NAN;
-                      static int last_sec = -1;
-                      static uint32_t last_sec_ms = 0;
-                      const uint32_t now_ms = millis();
-                      if (t.second != last_sec || now_ms < last_sec_ms) {
-                        last_sec = t.second;
-                        last_sec_ms = now_ms;
-                      }
-                      const float frac = clamp(static_cast<float>(now_ms - last_sec_ms) / 1000.0f, 0.0f, 1.0f);
-                      return clamp(static_cast<float>(t.second) + frac, 0.0f, 60.0f);
+                    time:
+                      id: current_time
+                      part: second
+                      smooth: true
             # Weather
             - type: timeout
               id: weather_element
@@ -563,10 +541,9 @@ elements:
                         weight: 0.08
                         color: white
                         text:
-                          lambda: |-
-                            auto t = id(current_time).now();
-                            if (!t.is_valid()) return "CAL";
-                            return str_snprintf("CAL %d", 12, t.day_of_month);
+                          time: current_time
+                          format: "CAL %-d"
+                          fallback: "CAL"
                   - type: rectangle
                     flex_basis: 1
                     fill: red_400
@@ -938,19 +915,19 @@ elements:
                   any:
                     - all:
                         - sensor: sun_azimuth
-                          above: -360
+                          has_state: true
                         - sensor: sun_elevation
                           above: 0
                     - all:
                         - sensor: moon_azimuth
-                          above: -360
+                          has_state: true
                         - sensor: moon_elevation
                           above: 0
                     - all:
                         - sensor: wind_direction
-                          above: -360
+                          has_state: true
                         - sensor: wind_speed
-                          above: -1
+                          has_state: true
                 draw: |-
                   auto valid = [](sensor::Sensor* s) { return s->has_state() && std::isfinite(s->state); };
                   auto to_rad = [](float deg) { return deg * (elements::PI_F / 180.0f); };

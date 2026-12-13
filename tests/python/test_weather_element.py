@@ -2,7 +2,7 @@ import unittest
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import binary_sensor, sensor, text_sensor, time
+from esphome.components import binary_sensor, number, sensor, text, text_sensor, time
 from esphome.core import Lambda
 
 import test_helpers
@@ -92,10 +92,27 @@ class WeatherElementTests(unittest.TestCase):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)
 
         bad_sens = test_helpers.register_var("num_s", sensor.Sensor)
-        with self.assertRaises(cv.Invalid):
-            element_registry.TYPED_ELEMENT_SCHEMA(
-                {"type": "weather", "id": "w_bad7", "condition": {"sensor": str(bad_sens)}}
-            )
+        bad_num = test_helpers.register_var("num_n", number.Number)
+        bad_clk = test_helpers.register_var("clk_w", time.RealTimeClock)
+        for bad_cond in (
+            {"sensor": str(bad_sens)},
+            {"number": str(bad_num)},
+            {"time": str(bad_clk)},
+        ):
+            with self.assertRaises(cv.Invalid):
+                element_registry.TYPED_ELEMENT_SCHEMA(
+                    {"type": "weather", "id": "w_bad7", "condition": bad_cond}
+                )
+
+        te_id = test_helpers.register_var("wx_te", text.Text)
+        cfg_te = element_registry.TYPED_ELEMENT_SCHEMA(
+            {"type": "weather", "id": "w_te", "condition": {"text_entity": str(te_id)}}
+        )
+        _, cpp_te, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg_te, comp, parent)
+        )
+        self.assertIn("w_te->set_condition_fn(", cpp_te)
+        self.assertIn("(wx_te)->state", cpp_te)
 
     def test_dynamic_condition_and_night_bindings(self):
         ts_id = test_helpers.register_var("ha_weather", text_sensor.TextSensor)

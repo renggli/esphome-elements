@@ -26,6 +26,13 @@ class Action {
   virtual void play(const Ts&... args) = 0;
 };
 
+template <typename... Ts>
+class Condition {
+ public:
+  virtual ~Condition() = default;
+  virtual bool check(const Ts&... args) = 0;
+};
+
 template <typename T, typename... Ts>
 class TemplatableValue {
  public:

@@ -159,8 +159,8 @@ Applies static or sensor-driven 2D translation (`offset_x`, `offset_y`), anisotr
 
 | Preview | Style | YAML Options |
 | :---: | :--- | :--- |
-| <img src="images/tx_rotate.webp" width="64" alt="rotate transform"> | **Continuous rotation** | `angle:` lambda spinning `0..360` around centered `pivot` |
-| <img src="images/tx_scale.webp" width="64" alt="scale transform"> | **Pulsing scale** | `scale:` sine lambda (`0.15..0.95`) around centered `pivot` |
+| <img src="images/tx_rotate.webp" width="64" alt="rotate transform"> | **Continuous rotation** | `angle:` `ramp` wave spinning `0..360` around centered `pivot` |
+| <img src="images/tx_scale.webp" width="64" alt="scale transform"> | **Pulsing scale** | `scale:` `sine` wave (`0.15..0.95`) around centered `pivot` |
 | <img src="images/tx_pivot.webp" width="64" alt="pivot transform"> | **Off-center pendulum** | `pivot: { fraction: { x: 0.5, y: 0.0 }, offset: { x: 0, y: 6 } }`, sinusoidal `angle:` (`±42°`) |
 
 ### Example
@@ -168,7 +168,11 @@ Applies static or sensor-driven 2D translation (`offset_x`, `offset_y`), anisotr
 ```yaml
 type: transform
 angle:
-  lambda: "return fmodf(millis() * 0.09f, 360.0f);"
+  wave:
+    type: ramp
+    min: 0
+    max: 360
+    period: 4s
 element:
   type: icon
   icon: star_icon

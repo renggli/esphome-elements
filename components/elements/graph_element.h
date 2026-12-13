@@ -30,6 +30,7 @@ class GraphElement : public Element {
   void dump_config(int level) override;
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
+  void on_show() override;
   void on_hide() override;
 
   void set_value(float value) {

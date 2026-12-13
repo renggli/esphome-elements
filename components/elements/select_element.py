@@ -14,6 +14,7 @@ CONF_ELEMENTS = "elements"
 CONF_ELEMENT = "element"
 CONF_ADVANCE = "advance"
 CONF_AUTO_ADVANCE = "auto_advance"
+CONF_RESET_ON_HIDE = "reset_on_hide"
 CONF_TRANSITION = "transition"
 CONF_TRANSITION_DURATION = "transition_duration"
 CONF_TRANSITION_EASING = "transition_easing"
@@ -76,6 +77,8 @@ async def select_element_to_code(config, component, parent):
             cg.add(var.add_element(element_var))
     if not config.get(CONF_AUTO_ADVANCE, True):
         cg.add(var.set_auto_advance(False))
+    if config.get(CONF_RESET_ON_HIDE, False):
+        cg.add(var.set_reset_on_hide(True))
     if (
         config.get(CONF_TRANSITION, "NONE") != "NONE"
         or config[CONF_TRANSITION_DURATION].total_milliseconds != 300
@@ -186,6 +189,7 @@ RANDOM_ELEMENT_SCHEMA = SELECT_ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(RandomElement),
         cv.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
+        cv.Optional(CONF_RESET_ON_HIDE, default=False): cv.boolean,
     }
 )
 
@@ -256,6 +260,7 @@ SEQUENCE_ELEMENT_SCHEMA = SELECT_ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(SequenceElement),
         cv.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
+        cv.Optional(CONF_RESET_ON_HIDE, default=False): cv.boolean,
     }
 )
 

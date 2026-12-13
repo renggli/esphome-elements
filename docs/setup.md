@@ -11,7 +11,7 @@
 
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | ID | — | Optional ID required for actions (`elements.enable`, `elements.disable`) or C++ calls (`set_brightness_scale`) |
+| `id` | ID | — | Optional ID required for actions (`elements.enable`, `elements.disable`, `elements.set_brightness_scale`), conditions (`elements.is_enabled`, `elements.power_state`), or C++ calls |
 | `light` | LightOutput | — | Direct `AddressableLightState` output (mutually exclusive with `display`) |
 | `display` | ID | — | Target `display::Display` component for LCDs or buffered displays (mutually exclusive with `light`) |
 | `element` | Element | **Required** | Root element of the display tree |
@@ -39,11 +39,21 @@ Direct `light:` mode renders into an internal `Surface` and flushes once per fra
 | `width` | int (`>= 1`) | **Required** | Grid width in pixels |
 | `height` | int (`>= 1`) | **Required** | Grid height in pixels |
 | `update_interval` | time | `20ms` | Target refresh cadence |
-| `pixel_mapper` | lambda | `(x, y) -> y * width + x` | Maps `(int x, int y)` display coordinates to linear LED strip index (`return int`) |
+| `pixel_map` | PixelMap | row-progressive top-left | Declarative single-panel (`order`, `origin`) or multi-panel tiled (`panels: [...]`) layout compiled to a `PROGMEM` LUT at build time (mutually exclusive with `pixel_mapper`) |
+| `pixel_mapper` | lambda | `(x, y) -> y * width + x` | Custom C++ fallback mapping `(int x, int y)` display coordinates to linear LED strip index (`return int`; mutually exclusive with `pixel_map`) |
 | `dither` | enum | `NONE` | `NONE` (rounded integer output), `TEMPORAL` (4-frame spatiotemporal Bayer dithering with dark-pixel strobe suppression), or `SPATIAL` (fixed 4×4 ordered Bayer dithering, zero flicker) |
 | `color_balance` | list[3 floats/pct] | `[100%, 100%, 100%]` | Per-channel `[R, G, B]` linear gain applied in one pass alongside brightness |
-| `brightness` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) / pct | `0.5` | Perceptual `0.0..1.0` (`0%..100%`) brightness mapped via `gamma`, or dynamic `sensor`/`lambda` (`curve`, `smoothing`) |
+| `brightness` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) / pct | `0.5` | Perceptual `0.0..1.0` (`0%..100%`) brightness mapped via `gamma`, or dynamic `sensor`/`number`/`wave`/`lambda` (`curve`, `smoothing`) |
+| `brightness_scale` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) / pct | `1.0` | Dynamic multiplier (`0.0..1.0`) applied on top of `brightness` (e.g. `{ number: elements_brightness }`) |
 | `gamma` | float (`0.5..4.0`) | `2.8` | Shared Flash `LinearLut` gamma used for both anti-aliasing and LED output (matches ESPHome's addressable LED default) |
+
+#### Declarative Pixel Mapping (`pixel_map:`)
+
+| Field | Values / Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `order` | `row_progressive`, `row_serpentine`, `column_progressive`, `column_serpentine` | `row_progressive` | LED scan direction within a panel (inherited by `panels` entries when omitted) |
+| `origin` | `top_left`, `top_right`, `bottom_left`, `bottom_right` | `top_left` | Corner containing LED `0` of the panel (inherited by `panels` entries when omitted) |
+| `panels` | list of `{ x, y, width, height, order?, origin?, offset? }` | full grid | Tiled sub-panels in wiring order (`offset` defaults to the running sum of preceding panel pixel counts; unmapped coordinates are skipped) |
 
 Compile-time validation requires the referenced `light:` to use raw linear passthrough:
 - `gamma_correct: 1.0`
@@ -77,13 +87,27 @@ elements:
       smoothing:
         mode: exponential
         duration: 800ms
-    pixel_mapper: |-
-      if (y % 2 == 0) return (31 - y) * 32 + x;
-      return (31 - y) * 32 + (31 - x);
+    brightness_scale:
+      number: elements_brightness
+    pixel_map:
+      order: row_serpentine
+      origin: bottom_left
   element: ...
 ```
 
-At runtime scripts and Home Assistant sliders can multiply configured `brightness` using `id(elements_display).set_brightness_scale(scale)`.
+For multi-panel matrices (e.g. four tiled 16×16 panels forming a 32×32 display), list each panel under `pixel_map.panels:` in strip wiring order:
+
+```yaml
+pixel_map:
+  order: column_serpentine
+  panels:
+    - { x: 0, y: 16, width: 16, height: 16, origin: top_left }
+    - { x: 0, y: 0, width: 16, height: 16, origin: bottom_right }
+    - { x: 16, y: 16, width: 16, height: 16, origin: top_left }
+    - { x: 16, y: 0, width: 16, height: 16, origin: bottom_right }
+```
+
+Scripts and automations can also adjust `brightness_scale` imperatively with `elements.set_brightness_scale`.
 
 ### Using `display:` Mode (LCDs & Buffered Displays)
 
@@ -91,14 +115,20 @@ For SPI/I2C LCD panels or custom display components, omit `light:` and pass `dis
 
 ---
 
-## Power Lifecycle Actions
+## Power Lifecycle Actions & Conditions
 
-Control display power transitions cleanly without toggling power rails or triggering stale partial frames:
+Control and inspect display power state and brightness cleanly without toggling power rails or triggering stale partial frames:
 
 | Action | Fields | Behavior |
 | :--- | :--- | :--- |
 | `elements.enable` | `id` (Required), `transition` (Optional, templatable [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Marks component enabled and plays `enable_transition` from black to the active tree |
 | `elements.disable` | `id` (Required), `transition` (Optional, templatable [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype)) | Plays `disable_transition` to black, flushes an all-black frame, hides children (`on_hide`), and pauses frame ticks |
+| `elements.set_brightness_scale` | `id` (Required), `scale` (Required, templatable `0.0..1.0` or `0%..100%`) | Sets a static `brightness_scale` multiplier at runtime |
+
+| Condition | Fields | True When |
+| :--- | :--- | :--- |
+| `elements.is_enabled` | `id` (Required; supports simple ID shorthand) | Component is enabled (`is_enabled() == true`) |
+| `elements.power_state` | `id` (Required), `state` (`DISABLED`, `ENABLING`, `ENABLED`, or `DISABLING`) | Component's current `power_state()` equals `state` |
 
 ```yaml
 binary_sensor:
@@ -111,6 +141,17 @@ binary_sensor:
     on_release:
       - elements.disable:
           id: elements_display
+
+interval:
+  - interval: 60s
+    then:
+      - if:
+          condition:
+            elements.power_state:
+              id: elements_display
+              state: DISABLED
+          then:
+            - component.update: temperature
 ```
 
 ---

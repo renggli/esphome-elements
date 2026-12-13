@@ -25,7 +25,9 @@ Executes a C++ `draw:` lambda inside element `bounds`; omitting `draw:` renders 
 
 ```yaml
 type: custom
-when: !lambda 'return id(outside_weather).has_state();'
+when:
+  text_sensor: outside_weather
+  has_state: true
 draw: |-
   auto state = id(outside_weather).state;
   elements::Vec2 center = bounds.center();

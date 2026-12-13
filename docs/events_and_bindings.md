@@ -29,9 +29,9 @@ Use `when:` on any element (and `night:` on [`weather`](media_and_widgets.md#wea
 | :--- | :--- | :--- |
 | Shorthand ID | `when: smoke_alarm` | Referenced `binary_sensor` has state `true` |
 | Lambda | `when: !lambda 'return ...;'` | Lambda returns `true` (receives `Element& element`) |
-| `binary_sensor` | `{ binary_sensor: <id>, state: <bool=true> }` | `binary_sensor` state equals `state` |
-| `sensor` | `{ sensor: <id>, above?: <float>, below?: <float> }` | Finite sensor state satisfies `above` (`>`) and/or `below` (`<`, with `above < below` when both set) |
-| `text_sensor` | `{ text_sensor: <id>, state?: <str>, non_empty?: <bool> }` | Text sensor matches exact `state` and/or `non_empty` check |
+| `binary_sensor` | `{ binary_sensor: <id>, state?: <bool>, has_state?: <bool> }` | `binary_sensor` has state (or lacks state when `has_state: false`) and matches `state` (defaults to `state: true` when `has_state` is omitted) |
+| `sensor` / `number` | `{ sensor\|number: <id>, above?: <float>, below?: <float>, has_state?: <bool> }` | Finite state satisfies `above` (`>`) and/or `below` (`<`, with `above < below` when both set), or presence check via `has_state` |
+| `text_sensor` / `text_entity` | `{ text_sensor\|text_entity: <id>, state?: <str>, non_empty?: <bool>, has_state?: <bool> }` | Text entity matches exact `state`, `non_empty`, and/or `has_state` check |
 | Boolean logic | `{ all: [...] }`, `{ any: [...] }`, `{ not: <cond> }` | Recursive AND, OR, or NOT over nested conditions |
 
 ```yaml
@@ -47,15 +47,18 @@ when:
 
 ## Numeric Bindings (`FloatBinding`)
 
-Numeric sources on [`bar`](shapes_and_charts.md#bar-element-type-bar), [`gauge`](shapes_and_charts.md#gauge-element-type-gauge), [`graph`](shapes_and_charts.md#graph-element-type-graph) (flat attributes directly on the element), [`transform`](delegates.md#transform-delegate-type-transform), and [`light.brightness`](setup.md#direct-addressable-light-output-light) (nested under the attribute key) accept a bare `float` or binding fields:
+Numeric sources on [`bar`](shapes_and_charts.md#bar-element-type-bar), [`gauge`](shapes_and_charts.md#gauge-element-type-gauge), [`graph`](shapes_and_charts.md#graph-element-type-graph) (flat attributes directly on the element), [`transform`](delegates.md#transform-delegate-type-transform), [`overlay` `alpha`](layout_and_selection.md#overlay-container-type-overlay), and [`light.brightness` / `brightness_scale`](setup.md#direct-addressable-light-output-light) (nested under the attribute key) accept a bare `float` or binding fields:
 
 | Field | Accepted Value | Description |
 | :--- | :--- | :--- |
 | Static | Bare `float` or `value: <float>` | Constant finite number |
 | Sensor | `sensor: <sensor_id>` | Reads `sensor->state` (`NAN` when unavailable; `bar` marks itself inactive, while `gauge` draws track/ticks only and `graph` skips `NaN` samples) |
+| Number | `number: <number_id>` | Reads `number->state` (`esphome::number::Number`, `NAN` when unavailable) |
+| Time | `time: { id: <clock_id>, part: <enum>, smooth?: <bool=false> }` | Extracts a live clock component (`second` `0..60`, `minute` `0..60`, `hour` `0..24`, `hour_12` `0..12`, `day_of_month` `1..31`, `day_of_week` `1..7`, `month` `1..12`, `day_progress` `0..1`); `smooth: true` adds sub-second precision |
+| Wave | `wave: { type?: <enum=sine>, min?: <float=0>, max?: <float=1>, period?: <time=1s>, phase?: <float=0>, duty_cycle?: <float=0.5>, reset_on_show?: <bool=false> }` | Periodic procedural waveform (`sine`, `cosine`, `triangle`, `ramp`, `square`) with wrap-safe timing and optional `on_show` phase reset |
 | Lambda | `lambda: !lambda 'return ...;'` | C++ lambda returning `float` |
 | `curve` | List of `[in, out]` pairs | Piecewise-linear mapping (`>= 2` points with strictly increasing `in`), clamping outside the outer knots |
-| `smoothing` | [`Smoothing`](#smoothing-modes-smoothing) | Temporal filter (supported on `bar`, `gauge`, `transform`, and `light.brightness`) |
+| `smoothing` | [`Smoothing`](#smoothing-modes-smoothing) | Temporal filter (supported on `bar`, `gauge`, `transform`, `overlay.alpha`, and `light.brightness` / `brightness_scale`) |
 
 ```yaml
 # Smooth an external lux sensor onto display brightness or a gauge
@@ -67,6 +70,27 @@ curve:
 smoothing:
   mode: spring
   duration: 400ms
+
+# Smooth second progress bar driven directly by a RealTimeClock
+time:
+  id: current_time
+  part: second
+  smooth: true
+
+# Periodic ramp + curve trapezoid synced to element show
+wave:
+  type: ramp
+  min: 0.0
+  max: 1.0
+  period: 10s
+  reset_on_show: true
+curve:
+  - [0.0, 0.0]
+  - [0.1, 0.0]
+  - [0.4, 1.0]
+  - [0.6, 1.0]
+  - [0.9, 0.0]
+  - [1.0, 0.0]
 ```
 
 ### Smoothing Modes (`smoothing:`)
@@ -86,12 +110,23 @@ String inputs on [`text`](text_and_icons.md#text-element-type-text) (`text:`) an
 
 | Source | Fields & Defaults | Behavior |
 | :--- | :--- | :--- |
-| Static | `value` (or bare string) | Fixed string |
-| Text sensor | `text_sensor` (ID), `fallback` (`""`) | Reads `text_sensor->state` when valid (`fallback` when unavailable/empty) |
-| Numeric sensor | `sensor` (ID), `format` (`"%.1f"`), `fallback` (`""`) | Formats `sensor->state` with a single-float `printf` specifier (`%f`/`%e`/`%g`/`%a`, `fallback` when `NaN`); also drives `color_map:` on `text` |
-| Lambda | `lambda` (or bare `!lambda '...'`) | C++ lambda returning `std::string` (receives `TextElement& element` on `text`) |
+| Static | `value` (or bare string), `case` (`none`) | Fixed string with optional ASCII `case` (`none`, `upper`, `lower`) |
+| Text sensor | `text_sensor` (ID), `fallback` (`""`), `case` (`none`) | Reads `text_sensor->state` when valid (`fallback` when unavailable/empty) |
+| Text entity | `text_entity` (ID), `fallback` (`""`), `case` (`none`) | Reads `text::Text->state` when valid (`fallback` when unavailable/empty) |
+| Numeric sensor / number | `sensor` or `number` (ID), `format` (`"%.1f"`), `fallback` (`""`), `case` (`none`) | Formats numeric `state` with a single-float `printf` specifier (`%f`/`%e`/`%g`/`%a`, `fallback` when `NaN`); also drives `color_map:` on `text` |
+| Time | `time` (`RealTimeClock` ID), `format` (`"%H:%M"`), `fallback` (`""`), `case` (`none`) | Formats `clock->now()` with `strftime`, pre-expanding portable unpadded `%-d`/`%-m`/`%-H`/`%-I`/`%-M`/`%-S` specifiers (ESP-IDF newlib safe) |
+| Lambda | `lambda` (or bare `!lambda '...'`), `case` (`none`) | C++ lambda returning `std::string` (receives `TextElement& element` on `text`) |
 
 ```yaml
+- type: text
+  font: font_roboto_condensed_sdf
+  font_size: 10
+  text:
+    time: current_time
+    format: "%a %-d"
+    case: upper
+    fallback: "--"
+
 - type: text
   font: stroke
   font_size: 9

@@ -170,14 +170,15 @@ void TransformElement::on_hide() {
   DelegateElement::on_hide();
 }
 
-void TransformElement::update_bindings_(float dt_s, bool read_only) {
-  offset_x_.eval(dt_s, read_only);
-  offset_y_.eval(dt_s, read_only);
-  scale_x_.eval(dt_s, read_only);
+void TransformElement::update_bindings_(float dt_s, uint32_t frame_time,
+                                        bool read_only) {
+  offset_x_.eval(dt_s, frame_time, read_only);
+  offset_y_.eval(dt_s, frame_time, read_only);
+  scale_x_.eval(dt_s, frame_time, read_only);
   if (!uniform_scale_) {
-    scale_y_.eval(dt_s, read_only);
+    scale_y_.eval(dt_s, frame_time, read_only);
   }
-  angle_.eval(dt_s, read_only);
+  angle_.eval(dt_s, frame_time, read_only);
 }
 
 void TransformElement::update_state(const FrameContext& ctx) {
@@ -190,7 +191,7 @@ void TransformElement::update_state(const FrameContext& ctx) {
           : 0.0f;
   last_frame_time_ = ctx.frame_time;
   has_last_frame_time_ = true;
-  update_bindings_(dt_s, false);
+  update_bindings_(dt_s, ctx.frame_time, false);
 }
 
 void TransformElement::draw(Canvas& canvas, const Rect<float>& bounds,
@@ -209,14 +210,20 @@ void TransformElement::draw(Canvas& canvas, const Rect<float>& bounds,
             : 0.0f;
     last_frame_time_ = ctx.frame_time;
     has_last_frame_time_ = true;
-    update_bindings_(dt_s, false);
+    update_bindings_(dt_s, ctx.frame_time, false);
   }
-  const float ox = finite_or(offset_x_.current_smoothed(), 0.0f);
-  const float oy = finite_or(offset_y_.current_smoothed(), 0.0f);
-  const float sx = finite_or(scale_x_.current_smoothed(), 1.0f);
+  const float ox =
+      finite_or(offset_x_.current_smoothed_at(ctx.frame_time), 0.0f);
+  const float oy =
+      finite_or(offset_y_.current_smoothed_at(ctx.frame_time), 0.0f);
+  const float sx =
+      finite_or(scale_x_.current_smoothed_at(ctx.frame_time), 1.0f);
   const float sy =
-      uniform_scale_ ? sx : finite_or(scale_y_.current_smoothed(), 1.0f);
-  const float angle_deg = finite_or(angle_.current_smoothed(), 0.0f);
+      uniform_scale_
+          ? sx
+          : finite_or(scale_y_.current_smoothed_at(ctx.frame_time), 1.0f);
+  const float angle_deg =
+      finite_or(angle_.current_smoothed_at(ctx.frame_time), 0.0f);
 
   // Zero-allocation fast path when unscaled and unrotated.
   if (std::abs(sx - 1.0f) < 1e-4f && std::abs(sy - 1.0f) < 1e-4f &&

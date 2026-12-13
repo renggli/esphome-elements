@@ -3,7 +3,15 @@ import unittest
 import esphome.automation as automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import display, font as esphome_font, light, sensor, text_sensor
+from esphome.components import (
+    display,
+    font as esphome_font,
+    light,
+    number,
+    sensor,
+    text,
+    text_sensor,
+)
 from esphome.core import CORE, ID, Lambda
 import esphome.final_validate as fv
 
@@ -418,3 +426,170 @@ class ComponentTests(unittest.TestCase):
             self.assertEqual(ctx_err.exception.path[2], 1)
         finally:
             fv.full_config.reset(tok)
+
+        # number::Number and text::Text are accepted for color_map.source.
+        num_id = test_helpers.register_var("n_src", number.Number)
+        txt_id = test_helpers.register_var("t_src", text.Text)
+        fconf_nt = {
+            **base_fconf,
+            "number": [{"id": num_id}],
+            "text": [{"id": txt_id}],
+        }
+        for valid_src in (str(num_id), str(txt_id)):
+            cfg_nt = _make_cfg(font_ref=str(font_id), source_ref=valid_src)
+            tok = fv.full_config.set(fconf_nt)
+            try:
+                elements.FINAL_VALIDATE_SCHEMA([cfg_nt])
+            finally:
+                fv.full_config.reset(tok)
+
+    def test_brightness_scale_pixel_map_and_conditions(self):
+        light_id = test_helpers.register_var("led_grid", light.AddressableLightState)
+        num_id = test_helpers.register_var("bright_num", number.Number)
+
+        # Multi-panel tiled 32x32 pixel_map + brightness_scale bound to number
+        cfg = component.ELEMENT_COMPONENT_SCHEMA(
+            {
+                "id": "pm_comp",
+                "light": {
+                    "id": str(light_id),
+                    "width": 32,
+                    "height": 32,
+                    "brightness": 1.0,
+                    "brightness_scale": {"number": str(num_id)},
+                    "pixel_map": {
+                        "order": "column_serpentine",
+                        "panels": [
+                            {"x": 0, "y": 16, "width": 16, "height": 16, "origin": "top_left"},
+                            {"x": 0, "y": 0, "width": 16, "height": 16, "origin": "bottom_right"},
+                            {"x": 16, "y": 16, "width": 16, "height": 16, "origin": "top_left"},
+                            {"x": 16, "y": 0, "width": 16, "height": 16, "origin": "bottom_right"},
+                        ],
+                    },
+                },
+                "element": {"type": "custom", "id": "pm_root"},
+            }
+        )
+        lut = component.build_pixel_map_lut(32, 32, cfg["light"]["pixel_map"])
+        self.assertEqual(len(lut), 1024)
+        self.assertEqual(lut[0 * 32 + 0], 496)
+        self.assertEqual(lut[0 * 32 + 31], 783)
+        self.assertEqual(lut[16 * 32 + 0], 0)
+        self.assertEqual(lut[31 * 32 + 0], 15)
+        self.assertEqual(lut[31 * 32 + 31], 752)
+
+        CORE.component_ids.add(str(cfg["id"]))
+        _, main_cpp, global_cpp = test_helpers.run_to_code(
+            component.element_component_to_code(cfg)
+        )
+        self.assertIn("set_pixel_map_lut(", main_cpp)
+        self.assertIn("brightness_scale_binding()", main_cpp)
+        self.assertIn("(bright_num)->has_state()", main_cpp)
+        self.assertIn("static const uint16_t __elements_pixel_map_", global_cpp)
+
+        # Single-panel shorthand orders & origins
+        lut_rs = component.build_pixel_map_lut(
+            3, 2, component.PIXEL_MAP_SCHEMA({"order": "row_serpentine", "origin": "top_left"})
+        )
+        self.assertEqual(lut_rs, [0, 1, 2, 5, 4, 3])
+        lut_rp_br = component.build_pixel_map_lut(
+            2, 2, component.PIXEL_MAP_SCHEMA({"order": "row_progressive", "origin": "bottom_right"})
+        )
+        self.assertEqual(lut_rp_br, [3, 2, 1, 0])
+        lut_cp_tr = component.build_pixel_map_lut(
+            2, 2, component.PIXEL_MAP_SCHEMA({"order": "column_progressive", "origin": "top_right"})
+        )
+        self.assertEqual(lut_cp_tr, [2, 0, 3, 1])
+
+        # Unmapped pixels get 0xFFFF sentinel and explicit offset works
+        lut_partial = component.build_pixel_map_lut(
+            4,
+            2,
+            component.PIXEL_MAP_SCHEMA(
+                {"panels": [{"x": 0, "y": 0, "width": 2, "height": 2, "offset": 10}]}
+            ),
+        )
+        self.assertEqual(lut_partial, [10, 11, 0xFFFF, 0xFFFF, 12, 13, 0xFFFF, 0xFFFF])
+
+        # Invalid pixel_map configs rejected
+        for bad_light in (
+            {
+                "id": str(light_id),
+                "width": 4,
+                "height": 4,
+                "pixel_mapper": Lambda("return 0;"),
+                "pixel_map": {"order": "row_serpentine"},
+            },
+            {
+                "id": str(light_id),
+                "width": 4,
+                "height": 4,
+                "pixel_map": {"panels": [{"x": 3, "y": 0, "width": 2, "height": 2}]},
+            },
+            {
+                "id": str(light_id),
+                "width": 4,
+                "height": 4,
+                "pixel_map": {
+                    "panels": [
+                        {"x": 0, "y": 0, "width": 2, "height": 2},
+                        {"x": 1, "y": 1, "width": 2, "height": 2},
+                    ]
+                },
+            },
+            {
+                "id": str(light_id),
+                "width": 2,
+                "height": 2,
+                "pixel_map": {"panels": [{"x": 0, "y": 0, "width": 2, "height": 2, "offset": 65532}]},
+            },
+        ):
+            with self.assertRaises(cv.Invalid):
+                component.LIGHT_OUTPUT_SCHEMA(bad_light)
+
+        # Action elements.set_brightness_scale & conditions elements.is_enabled / elements.power_state
+        test_helpers.reset_core()
+        comp_id = test_helpers.register_var("el_comp", component.ElementComponent)
+
+        scale_cfg = component.ELEMENT_SET_BRIGHTNESS_SCALE_ACTION_SCHEMA(
+            {"id": str(comp_id), "scale": "75%"}
+        )
+        _, scale_cpp, _ = test_helpers.run_to_code(
+            component.elements_set_brightness_scale_to_code(
+                scale_cfg,
+                ID("act_bs", is_declaration=True, type=automation.Action),
+                cg.TemplateArguments(),
+                [],
+            )
+        )
+        self.assertIn("act_bs->set_scale(", scale_cpp)
+        self.assertIn("return 0.75f;", scale_cpp)
+
+        en_cond_cfg = component.ELEMENT_IS_ENABLED_CONDITION_SCHEMA(str(comp_id))
+        _, en_cond_cpp, _ = test_helpers.run_to_code(
+            component.elements_is_enabled_to_code(
+                en_cond_cfg,
+                ID("cond_en", is_declaration=True, type=automation.Condition),
+                cg.TemplateArguments(),
+                [],
+            )
+        )
+        self.assertIn("new(cond_en) Condition<>(el_comp)", en_cond_cpp)
+
+        ps_cond_cfg = component.ELEMENT_POWER_STATE_CONDITION_SCHEMA(
+            {"id": str(comp_id), "state": "disabled"}
+        )
+        _, ps_cond_cpp, _ = test_helpers.run_to_code(
+            component.elements_power_state_to_code(
+                ps_cond_cfg,
+                ID("cond_ps", is_declaration=True, type=automation.Condition),
+                cg.TemplateArguments(),
+                [],
+            )
+        )
+        self.assertIn("cond_ps->set_state(elements::PowerState::DISABLED)", ps_cond_cpp)
+
+        with self.assertRaises(cv.Invalid):
+            component.ELEMENT_POWER_STATE_CONDITION_SCHEMA(
+                {"id": str(comp_id), "state": "sleeping"}
+            )

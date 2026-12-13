@@ -59,7 +59,9 @@ elements:
         font: font_roboto_sdf
         font_size: 12
         color: "#00e5ff"
-        text: !lambda 'return id(current_time).now().strftime("%H:%M");'
+        text:
+          time: current_time
+          format: "%H:%M"
 ```
 
 ### Attributes
@@ -134,7 +136,7 @@ elements:
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `blend_mode` | enum | `NORMAL` | `NORMAL`, `ADD`, `SCREEN`, `MULTIPLY`, `LIGHTEN`, or `DARKEN` |
-| `alpha` | float (`0.0..1.0`) | `1.0` | Layer opacity applied via pooled `RGBA8888_PREMUL` buffer |
+| `alpha` | [`FloatBinding`](events_and_bindings.md#numeric-bindings-floatbinding) (`0.0..1.0`) | `1.0` | Static or dynamic layer opacity (clamped `0.0..1.0`) applied via pooled `RGBA8888_PREMUL` buffer |
 | `width` / `height` | int (`>= 1`) | parent size | Placed sub-box dimensions inside parent bounds |
 | `anchor` | [`Anchor`](positioning_and_transitions.md#positioning-anchor--align) or preset string | `{0.0, 0.0}` (unless named preset) | Reference point for placed sub-box (`TOP_LEFT`..`BOTTOM_RIGHT`, `TOP`, `BOTTOM`, `LEFT`, `RIGHT`, or `{ fraction, offset }`) |
 | `align` | [`Align`](positioning_and_transitions.md#positioning-anchor--align) | `TOP_LEFT` (or matching preset) | Sub-box alignment point placed onto `anchor` (cardinal presets `TOP`/`BOTTOM`/`LEFT`/`RIGHT` center the perpendicular axis) |
@@ -193,6 +195,7 @@ elements:
 | :--- | :--- | :--- | :--- | :--- |
 | `elements` | list[Element] | **Required** | `priority`, `sequence`, `random` | Candidate screens |
 | `auto_advance` | boolean | `true` | `sequence`, `random` | Advance automatically when visible child emits `on_complete` |
+| `reset_on_hide` | boolean | `false` | `sequence`, `random` | Reset selection when hidden (`sequence` restarts at the first active child; `random` records history and re-rolls on next show) |
 | `transition` | [`TransitionType`](positioning_and_transitions.md#screen-transitions-transitiontype) | `NONE` | `priority`, `sequence`, `random` | Screen change visual effect |
 | `transition_duration` | time | `300ms` | `priority`, `sequence`, `random` | Transition duration |
 | `transition_easing` | [`TransitionEasing`](positioning_and_transitions.md#easing-curves-transitioneasing) | `EASE_IN_OUT` | `priority`, `sequence`, `random` | Easing curve during transition |

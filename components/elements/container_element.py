@@ -2,7 +2,7 @@ import esphome.config_validation as cv
 import esphome.codegen as cg
 from esphome.const import CONF_ID, CONF_TYPE
 
-from . import element, element_registry, geometry, shared
+from . import binding, element, element_registry, geometry, shared
 
 CONF_ELEMENTS = "elements"
 CONF_ELEMENT = "element"
@@ -153,7 +153,20 @@ def _validate_overlay_child(value):
     align_raw = child.pop(CONF_ALIGN, None) if use_overlay_placement else None
 
     blend_mode = cv.enum(BLEND_MODE, upper=True, space="_")(blend_mode)
-    alpha = shared.finite_float_range(min=0.0, max=1.0)(alpha)
+    if isinstance(alpha, (dict, cv.Lambda)):
+        alpha_cfg = binding.FLOAT_BINDING_SCHEMA(alpha)
+        if (
+            binding.CONF_VALUE in alpha_cfg
+            and binding.CONF_CURVE not in alpha_cfg
+            and binding.CONF_SMOOTHING not in alpha_cfg
+        ):
+            alpha_cfg[binding.CONF_VALUE] = shared.finite_float_range(
+                min=0.0, max=1.0
+            )(alpha_cfg[binding.CONF_VALUE])
+    else:
+        alpha_cfg = {
+            binding.CONF_VALUE: shared.finite_float_range(min=0.0, max=1.0)(alpha)
+        }
 
     has_placement = use_overlay_placement and any(
         x is not None for x in (width, height, anchor_raw, align_raw, offset_raw)
@@ -206,7 +219,7 @@ def _validate_overlay_child(value):
     res = {
         CONF_ELEMENT: validated_child,
         CONF_BLEND_MODE: blend_mode,
-        CONF_ALPHA: alpha,
+        CONF_ALPHA: alpha_cfg,
         "has_placement": has_placement,
     }
     if has_placement:
@@ -224,19 +237,27 @@ OVERLAY_ELEMENT_SCHEMA = _container_schema(OverlayElement, _validate_overlay_chi
 
 async def overlay_element_to_code(config, component, parent):
     var = await element.element_to_code(config, component, parent)
-    for conf in config.get(CONF_ELEMENTS, []):
+    for idx, conf in enumerate(config.get(CONF_ELEMENTS, [])):
         element_var = await element_registry.typed_element_to_code(
             conf[CONF_ELEMENT], component, var
         )
         blend_mode = conf[CONF_BLEND_MODE]
-        alpha = float(conf[CONF_ALPHA])
+        alpha_cfg = conf[CONF_ALPHA]
+        is_static_alpha = (
+            binding.CONF_VALUE in alpha_cfg
+            and binding.CONF_CURVE not in alpha_cfg
+            and binding.CONF_SMOOTHING not in alpha_cfg
+        )
+        static_alpha = (
+            float(alpha_cfg[binding.CONF_VALUE]) if is_static_alpha else 1.0
+        )
         has_placement = conf.get("has_placement", False)
-        if blend_mode == "NORMAL" and alpha >= 1.0 and not has_placement:
+        if blend_mode == "NORMAL" and static_alpha >= 1.0 and not has_placement:
             cg.add(var.add_element(element_var))
         else:
             fields = [
                 ("blend_mode", blend_mode),
-                ("alpha", alpha),
+                ("alpha", static_alpha),
             ]
             if has_placement:
                 fields.extend(
@@ -250,6 +271,11 @@ async def overlay_element_to_code(config, component, parent):
                 )
             item = cg.StructInitializer(OverlayItem, *fields)
             cg.add(var.add_element(element_var, item))
+        if not is_static_alpha:
+            await binding.apply_float_binding(
+                alpha_cfg,
+                f"{var}->alpha_binding({idx})",
+            )
     _apply_container_modes(config, var)
     return var
 

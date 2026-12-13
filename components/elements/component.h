@@ -67,8 +67,22 @@ class ElementComponent : public Component,
   void set_update_interval(uint32_t interval_ms) {
     set_locked_(update_interval_ms_, interval_ms);
   }
+  /// Sentinel stored in `pixel_map_lut_` for unmapped display coordinates.
+  static constexpr uint16_t kUnmappedPixel = 0xFFFFu;
+
   void set_pixel_mapper(std::function<int(int, int)> mapper) {
-    set_locked_(pixel_mapper_, std::move(mapper));
+    with_lock_([&] {
+      pixel_mapper_ = std::move(mapper);
+      pixel_map_lut_ = nullptr;
+      pixel_map_lut_size_ = 0;
+    });
+  }
+  void set_pixel_map_lut(const uint16_t* lut, size_t count) {
+    with_lock_([&] {
+      pixel_map_lut_ = lut;
+      pixel_map_lut_size_ = lut != nullptr ? count : 0;
+      pixel_mapper_ = nullptr;
+    });
   }
   void set_dither_mode(DitherMode mode) { set_locked_(dither_mode_, mode); }
   DitherMode get_dither_mode() const { return get_locked_(dither_mode_); }
@@ -92,10 +106,21 @@ class ElementComponent : public Component,
       brightness_.set_range_span(1.0f);
     });
   }
-  void set_brightness_scale(float scale) {
-    set_locked_(brightness_scale_, clamp_finite(scale, 0.0f, 1.0f, 0.0f));
+  LockedRef<FloatBinding> brightness_scale_binding() {
+    return lock_ref_(brightness_scale_);
   }
-  float get_brightness_scale() const { return get_locked_(brightness_scale_); }
+  void set_brightness_scale(float scale) {
+    with_lock_([&] {
+      brightness_scale_.set_static(clamp_finite(scale, 0.0f, 1.0f, 0.0f));
+      brightness_scale_.set_range_span(1.0f);
+    });
+  }
+  float get_brightness_scale() const {
+    return with_lock_([&] {
+      const float s = brightness_scale_.current_smoothed();
+      return std::isfinite(s) ? std::clamp(s, 0.0f, 1.0f) : 1.0f;
+    });
+  }
 
   /// Active target dimensions (from either `display_` or direct `light:`).
   int get_width() const;
@@ -176,7 +201,7 @@ class ElementComponent : public Component,
   void finish_disable_locked_(uint32_t now);
   void clear_light_locked_();
   void flush_to_light_locked_(const Surface& src, float brightness);
-  float effective_brightness_locked_(float dt);
+  float effective_brightness_locked_(float dt, uint32_t now_ms);
   void draw_to_surface_locked_(Surface& target, SurfacePool& pool,
                                const FrameContext& ctx);
   void draw_locked_(display::Display& display, const FrameContext& ctx);
@@ -191,12 +216,14 @@ class ElementComponent : public Component,
   uint32_t last_light_draw_time_ = 0;
   bool has_light_draw_time_ = false;
   std::function<int(int, int)> pixel_mapper_;
+  const uint16_t* pixel_map_lut_ = nullptr;
+  size_t pixel_map_lut_size_ = 0;
   DitherMode dither_mode_ = DitherMode::NONE;
   uint8_t dither_phase_ = 0;
   float color_balance_[3] = {1.0f, 1.0f, 1.0f};
   const LinearLut* lut_ = &LinearLut::srgb_2_2();
   FloatBinding brightness_;
-  float brightness_scale_ = 1.0f;
+  FloatBinding brightness_scale_;
   Surface surface_;
   SurfacePool pool_;
   std::shared_ptr<TransitionRunner> transition_;
@@ -257,6 +284,46 @@ class ElementDisableAction : public Action<Ts...> {
 
  protected:
   ElementComponent* component_;
+};
+
+template <typename... Ts>
+class ElementSetBrightnessScaleAction : public Action<Ts...> {
+ public:
+  explicit ElementSetBrightnessScaleAction(ElementComponent* component)
+      : component_(component) {}
+  TEMPLATABLE_VALUE(float, scale)
+  void play(const Ts&... x) override {
+    component_->set_brightness_scale(this->scale_.value(x...));
+  }
+
+ protected:
+  ElementComponent* component_;
+};
+
+template <typename... Ts>
+class ElementIsEnabledCondition : public Condition<Ts...> {
+ public:
+  explicit ElementIsEnabledCondition(ElementComponent* component)
+      : component_(component) {}
+  bool check(const Ts&... x) override { return component_->is_enabled(); }
+
+ protected:
+  ElementComponent* component_;
+};
+
+template <typename... Ts>
+class ElementPowerStateCondition : public Condition<Ts...> {
+ public:
+  explicit ElementPowerStateCondition(ElementComponent* component)
+      : component_(component) {}
+  void set_state(PowerState state) { state_ = state; }
+  bool check(const Ts&... x) override {
+    return component_->power_state() == state_;
+  }
+
+ protected:
+  ElementComponent* component_;
+  PowerState state_{PowerState::ENABLED};
 };
 
 }  // namespace esphome::elements

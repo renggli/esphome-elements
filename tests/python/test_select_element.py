@@ -32,6 +32,7 @@ class SelectElementTests(unittest.TestCase):
             }
             if sel_type in ("sequence", "random"):
                 raw["auto_advance"] = False
+                raw["reset_on_hide"] = True
             cfg = element_registry.TYPED_ELEMENT_SCHEMA(raw)
             _, cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(cfg, comp, parent))
             self.assertIn("add_element(c1)", cpp)
@@ -39,7 +40,19 @@ class SelectElementTests(unittest.TestCase):
             self.assertNotIn("set_transition(", cpp)
             if sel_type in ("sequence", "random"):
                 self.assertIn("set_auto_advance(false)", cpp)
+                self.assertIn("set_reset_on_hide(true)", cpp)
             self.assertIn("SelectElementChangeTrigger(", cpp)
+
+        # reset_on_hide is not accepted on priority
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "priority",
+                    "id": "prio_bad",
+                    "reset_on_hide": True,
+                    "elements": [_custom_child("c1")],
+                }
+            )
 
     def test_transitions_schema_and_to_code(self):
         comp = cg.MockObj("comp", "->")

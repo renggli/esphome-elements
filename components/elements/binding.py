@@ -2,8 +2,8 @@ import re
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import binary_sensor, sensor, text_sensor
-from esphome.const import CONF_ID, CONF_LAMBDA, CONF_STATE
+from esphome.components import binary_sensor, number, sensor, text, text_sensor, time
+from esphome.const import CONF_ID, CONF_LAMBDA, CONF_STATE, CONF_TYPE
 from esphome.core import CORE, CoroPriority, coroutine_with_priority
 
 from . import color, shared, smoothing
@@ -13,6 +13,7 @@ CONF_ALL = "all"
 CONF_ANY = "any"
 CONF_BELOW = "below"
 CONF_BINARY_SENSOR = "binary_sensor"
+CONF_CASE = "case"
 CONF_CASES = "cases"
 CONF_COLOR = "color"
 CONF_COLOR_MAP = "color_map"
@@ -20,27 +21,102 @@ CONF_COLOR_MAPS = "color_maps"
 CONF_COLOR_SCHEME = "color_scheme"
 CONF_CURVE = "curve"
 CONF_DEFAULT = "default"
+CONF_DUTY_CYCLE = "duty_cycle"
 CONF_FALLBACK = "fallback"
 CONF_FORMAT = "format"
+CONF_HAS_STATE = "has_state"
 CONF_MAX = "max"
 CONF_MIN = "min"
 CONF_MODE = "mode"
 CONF_NON_EMPTY = "non_empty"
 CONF_NOT = "not"
+CONF_NUMBER = "number"
+CONF_PART = "part"
+CONF_PERIOD = "period"
+CONF_PHASE = "phase"
+CONF_RESET_ON_SHOW = "reset_on_show"
 CONF_SENSOR = "sensor"
+CONF_SMOOTH = "smooth"
 CONF_SMOOTHING = "smoothing"
 CONF_SOURCE = "source"
 CONF_STOPS = "stops"
+CONF_TEXT_ENTITY = "text_entity"
 CONF_TEXT_SENSOR = "text_sensor"
+CONF_TIME = "time"
 CONF_VALUE = "value"
+CONF_WAVE = "wave"
 
 CurvePoint = shared.elements_ns.struct("CurvePoint")
+WaveType = shared.elements_ns.enum("WaveType", is_class=True)
+WaveConfig = shared.elements_ns.struct("WaveConfig")
+TextCase = shared.elements_ns.enum("TextCase", is_class=True)
+TimePart = shared.elements_ns.enum("TimePart", is_class=True)
 FloatBinding = shared.elements_ns.class_("FloatBinding")
 TextBinding = shared.elements_ns.class_("TextBinding")
 ColorMapStop = shared.elements_ns.struct("ColorMapStop")
 ColorMapCase = shared.elements_ns.struct("ColorMapCase")
 ColorMap = shared.elements_ns.class_("ColorMap")
 ColorBinding = shared.elements_ns.class_("ColorBinding")
+
+TEXT_CASE = {
+    "NONE": TextCase.NONE,
+    "UPPER": TextCase.UPPER,
+    "LOWER": TextCase.LOWER,
+}
+
+TIME_PART = {
+    "SECOND": TimePart.SECOND,
+    "MINUTE": TimePart.MINUTE,
+    "HOUR": TimePart.HOUR,
+    "HOUR_12": TimePart.HOUR_12,
+    "DAY_OF_MONTH": TimePart.DAY_OF_MONTH,
+    "DAY_OF_WEEK": TimePart.DAY_OF_WEEK,
+    "MONTH": TimePart.MONTH,
+    "DAY_PROGRESS": TimePart.DAY_PROGRESS,
+}
+
+WAVE_TYPE = {
+    "SINE": WaveType.SINE,
+    "COSINE": WaveType.COSINE,
+    "TRIANGLE": WaveType.TRIANGLE,
+    "RAMP": WaveType.RAMP,
+    "SQUARE": WaveType.SQUARE,
+}
+
+TIME_FLOAT_SCHEMA = cv.Schema(
+    {
+        cv.Required(CONF_ID): cv.use_id(time.RealTimeClock),
+        cv.Required(CONF_PART): cv.enum(TIME_PART, upper=True, space="_"),
+        cv.Optional(CONF_SMOOTH, default=False): cv.boolean,
+    }
+)
+
+WAVE_SCHEMA = cv.Schema(
+    {
+        cv.Optional(CONF_TYPE, default="SINE"): cv.enum(
+            WAVE_TYPE, upper=True, space="_"
+        ),
+        cv.Optional(CONF_MIN, default=0.0): shared.finite_float,
+        cv.Optional(CONF_MAX, default=1.0): shared.finite_float,
+        cv.Optional(CONF_PERIOD, default="1000ms"): shared.positive_time_period_ms(
+            1, max_ms=0x7FFFFFFF
+        ),
+        cv.Optional(CONF_PHASE, default=0.0): shared.finite_float,
+        cv.Optional(CONF_DUTY_CYCLE, default=0.5): shared.finite_float_range(
+            min=0.0, max=1.0
+        ),
+        cv.Optional(CONF_RESET_ON_SHOW, default=False): cv.boolean,
+    }
+)
+
+_FLOAT_SOURCE_KEYS = (
+    CONF_VALUE,
+    CONF_SENSOR,
+    CONF_NUMBER,
+    CONF_TIME,
+    CONF_WAVE,
+    CONF_LAMBDA,
+)
 
 COLOR_MAP_MODES = ("STEPPED", "INTERPOLATE")
 
@@ -221,25 +297,33 @@ def curve_to_code(pts):
     return cg.RawExpression(arr_id), len(pts)
 
 
+def _float_source_fields(*, include_smoothing=True):
+    fields = {
+        cv.Optional(CONF_VALUE): shared.finite_float,
+        cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
+        cv.Optional(CONF_NUMBER): cv.use_id(number.Number),
+        cv.Optional(CONF_TIME): TIME_FLOAT_SCHEMA,
+        cv.Optional(CONF_WAVE): WAVE_SCHEMA,
+        cv.Optional(CONF_LAMBDA): cv.returning_lambda,
+        cv.Optional(CONF_CURVE): CURVE_SCHEMA,
+    }
+    if include_smoothing:
+        fields[cv.Optional(CONF_SMOOTHING)] = smoothing.SMOOTHING_SCHEMA
+    return fields
+
+
 def _validate_float_binding(value):
     if isinstance(value, cv.Lambda):
         return {CONF_LAMBDA: value}
     if not isinstance(value, dict):
         return {CONF_VALUE: shared.finite_float(value)}
 
-    cfg = cv.Schema(
-        {
-            cv.Optional(CONF_VALUE): shared.finite_float,
-            cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
-            cv.Optional(CONF_LAMBDA): cv.returning_lambda,
-            cv.Optional(CONF_CURVE): CURVE_SCHEMA,
-            cv.Optional(CONF_SMOOTHING): smoothing.SMOOTHING_SCHEMA,
-        }
-    )(value)
-    sources = [k for k in (CONF_VALUE, CONF_SENSOR, CONF_LAMBDA) if k in cfg]
+    cfg = cv.Schema(_float_source_fields())(value)
+    sources = [k for k in _FLOAT_SOURCE_KEYS if k in cfg]
     if len(sources) != 1:
+        keys_str = ", ".join(f"'{k}'" for k in _FLOAT_SOURCE_KEYS)
         raise cv.Invalid(
-            f"Float binding must specify exactly one of '{CONF_VALUE}', '{CONF_SENSOR}', or '{CONF_LAMBDA}'"
+            f"Float binding must specify exactly one of {keys_str}"
         )
     return cfg
 
@@ -248,14 +332,7 @@ FLOAT_BINDING_SCHEMA = _validate_float_binding
 
 
 def flat_float_source_schema(*, default_min=None, default_max=None, include_smoothing=True):
-    fields = {
-        cv.Optional(CONF_VALUE): shared.finite_float,
-        cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
-        cv.Optional(CONF_LAMBDA): cv.returning_lambda,
-        cv.Optional(CONF_CURVE): CURVE_SCHEMA,
-    }
-    if include_smoothing:
-        fields[cv.Optional(CONF_SMOOTHING)] = smoothing.SMOOTHING_SCHEMA
+    fields = _float_source_fields(include_smoothing=include_smoothing)
     if default_min is not None:
         fields[cv.Optional(CONF_MIN, default=default_min)] = shared.finite_float
     else:
@@ -268,11 +345,10 @@ def flat_float_source_schema(*, default_min=None, default_max=None, include_smoo
 
 
 def validate_flat_chart_range(config, *, require_paired_range=False):
-    sources = [k for k in (CONF_VALUE, CONF_LAMBDA, CONF_SENSOR) if k in config]
+    sources = [k for k in _FLOAT_SOURCE_KEYS if k in config]
     if len(sources) > 1:
-        raise cv.Invalid(
-            f"At most one of '{CONF_VALUE}', '{CONF_LAMBDA}', or '{CONF_SENSOR}' may be specified"
-        )
+        keys_str = ", ".join(f"'{k}'" for k in _FLOAT_SOURCE_KEYS)
+        raise cv.Invalid(f"At most one of {keys_str} may be specified")
     has_min = CONF_MIN in config
     has_max = CONF_MAX in config
     if require_paired_range and has_min != has_max:
@@ -292,22 +368,61 @@ def sensor_float_lambda(sensor_var):
     )
 
 
-def text_sensor_lambda(ts_var, fallback=""):
+def _apply_ascii_case(text_str, text_case):
+    if text_case == "UPPER":
+        return "".join(
+            chr(ord(c) - 32) if "a" <= c <= "z" else c for c in text_str
+        )
+    if text_case == "LOWER":
+        return "".join(
+            chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in text_str
+        )
+    return text_str
+
+
+def _wrap_case_expr(expr, text_case):
+    if text_case == "NONE":
+        return expr
+    return f"esphome::elements::apply_text_case({expr}, esphome::elements::TextCase::{text_case})"
+
+
+def text_sensor_lambda(ts_var, fallback="", text_case="NONE"):
+    val_expr = _wrap_case_expr(f"({ts_var})->state", text_case)
     if not fallback:
         return cg.RawExpression(
-            f"[]() -> std::string {{ return ({ts_var})->has_state() ? ({ts_var})->state : std::string(); }}"
+            f"[]() -> std::string {{ return ({ts_var})->has_state() ? {val_expr} : std::string(); }}"
         )
     fb_lit = cg.safe_exp(fallback)
     return cg.RawExpression(
-        f"[]() -> std::string {{ return ({ts_var})->has_state() && !({ts_var})->state.empty() ? ({ts_var})->state : std::string({fb_lit}); }}"
+        f"[]() -> std::string {{ return ({ts_var})->has_state() && !({ts_var})->state.empty() ? {val_expr} : std::string({fb_lit}); }}"
     )
 
 
-def sensor_text_lambda(sens_var, fmt="%.1f", fallback=""):
+def sensor_text_lambda(sens_var, fmt="%.1f", fallback="", text_case="NONE"):
     fmt_lit = cg.safe_exp(fmt)
     fb_expr = f"std::string({cg.safe_exp(fallback)})" if fallback else "std::string()"
+    formatted = _wrap_case_expr(
+        f"esphome::elements::format_sensor_value({fmt_lit}, static_cast<float>(({sens_var})->state))",
+        text_case,
+    )
     return cg.RawExpression(
-        f"[]() -> std::string {{ return ({sens_var})->has_state() ? esphome::elements::format_sensor_value({fmt_lit}, static_cast<float>(({sens_var})->state)) : {fb_expr}; }}"
+        f"[]() -> std::string {{ return ({sens_var})->has_state() && std::isfinite(static_cast<float>(({sens_var})->state)) ? {formatted} : {fb_expr}; }}"
+    )
+
+
+def time_text_lambda(clock_var, fmt="%H:%M", fallback="", text_case="NONE"):
+    fmt_lit = cg.safe_exp(fmt)
+    fb_lit = cg.safe_exp(fallback)
+    if text_case != "NONE":
+        return cg.RawExpression(
+            f"[]() -> std::string {{ return esphome::elements::format_time_value(({clock_var})->now(), {fmt_lit}, {fb_lit}, esphome::elements::TextCase::{text_case}); }}"
+        )
+    if fallback:
+        return cg.RawExpression(
+            f"[]() -> std::string {{ return esphome::elements::format_time_value(({clock_var})->now(), {fmt_lit}, {fb_lit}); }}"
+        )
+    return cg.RawExpression(
+        f"[]() -> std::string {{ return esphome::elements::format_time_value(({clock_var})->now(), {fmt_lit}); }}"
     )
 
 
@@ -339,6 +454,17 @@ def validate_float_format(value):
     return value
 
 
+_TEXT_SOURCE_KEYS = (
+    CONF_VALUE,
+    CONF_TEXT_SENSOR,
+    CONF_TEXT_ENTITY,
+    CONF_SENSOR,
+    CONF_NUMBER,
+    CONF_TIME,
+    CONF_LAMBDA,
+)
+
+
 def _validate_text_binding(value):
     if isinstance(value, cv.Lambda):
         return {CONF_LAMBDA: value}
@@ -349,24 +475,38 @@ def _validate_text_binding(value):
         {
             cv.Optional(CONF_VALUE): cv.string,
             cv.Optional(CONF_TEXT_SENSOR): cv.use_id(text_sensor.TextSensor),
+            cv.Optional(CONF_TEXT_ENTITY): cv.use_id(text.Text),
             cv.Optional(CONF_SENSOR): cv.use_id(sensor.Sensor),
-            cv.Optional(CONF_FORMAT): validate_float_format,
+            cv.Optional(CONF_NUMBER): cv.use_id(number.Number),
+            cv.Optional(CONF_TIME): cv.use_id(time.RealTimeClock),
+            cv.Optional(CONF_FORMAT): cv.string,
             cv.Optional(CONF_LAMBDA): cv.returning_lambda,
             cv.Optional(CONF_FALLBACK): cv.string,
+            cv.Optional(CONF_CASE, default="NONE"): cv.enum(
+                TEXT_CASE, upper=True
+            ),
         }
     )(value)
-    sources = [
-        k for k in (CONF_VALUE, CONF_TEXT_SENSOR, CONF_SENSOR, CONF_LAMBDA) if k in cfg
-    ]
+    sources = [k for k in _TEXT_SOURCE_KEYS if k in cfg]
     if len(sources) != 1:
+        keys_str = ", ".join(f"'{k}'" for k in _TEXT_SOURCE_KEYS)
         raise cv.Invalid(
-            f"Text binding must specify exactly one of '{CONF_VALUE}', '{CONF_TEXT_SENSOR}', '{CONF_SENSOR}', or '{CONF_LAMBDA}'"
+            f"Text binding must specify exactly one of {keys_str}"
         )
-    if CONF_FORMAT in cfg and CONF_SENSOR not in cfg:
-        raise cv.Invalid(f"'{CONF_FORMAT}' requires '{CONF_SENSOR}'")
-    if CONF_FALLBACK in cfg and CONF_SENSOR not in cfg and CONF_TEXT_SENSOR not in cfg:
+    if CONF_FORMAT in cfg:
+        if CONF_SENSOR in cfg or CONF_NUMBER in cfg:
+            cfg[CONF_FORMAT] = validate_float_format(cfg[CONF_FORMAT])
+        elif CONF_TIME not in cfg:
+            raise cv.Invalid(
+                f"'{CONF_FORMAT}' requires '{CONF_SENSOR}', '{CONF_NUMBER}', or '{CONF_TIME}'"
+            )
+    if CONF_FALLBACK in cfg and not any(
+        k in cfg
+        for k in (CONF_SENSOR, CONF_NUMBER, CONF_TEXT_SENSOR, CONF_TEXT_ENTITY, CONF_TIME)
+    ):
         raise cv.Invalid(
-            f"'{CONF_FALLBACK}' requires '{CONF_SENSOR}' or '{CONF_TEXT_SENSOR}'"
+            f"'{CONF_FALLBACK}' requires '{CONF_SENSOR}', '{CONF_NUMBER}', "
+            f"'{CONF_TEXT_SENSOR}', '{CONF_TEXT_ENTITY}', or '{CONF_TIME}'"
         )
     return cfg
 
@@ -382,39 +522,76 @@ async def apply_text_binding(
     set_lambda_fn=None,
     lambda_args=(),
 ):
+    text_case = config.get(CONF_CASE, "NONE")
     if CONF_VALUE in config:
-        cg.add(set_static_fn(config[CONF_VALUE]))
-    elif CONF_TEXT_SENSOR in config:
-        ts = await cg.get_variable(config[CONF_TEXT_SENSOR])
-        cg.add(set_fn_fn(text_sensor_lambda(ts, config.get(CONF_FALLBACK, ""))))
-    elif CONF_SENSOR in config:
-        sens = await cg.get_variable(config[CONF_SENSOR])
+        val = config[CONF_VALUE]
+        if isinstance(val, str) and text_case != "NONE":
+            val = _apply_ascii_case(val, text_case)
+        cg.add(set_static_fn(val))
+    elif CONF_TEXT_SENSOR in config or CONF_TEXT_ENTITY in config:
+        key = CONF_TEXT_SENSOR if CONF_TEXT_SENSOR in config else CONF_TEXT_ENTITY
+        ts = await cg.get_variable(config[key])
+        cg.add(
+            set_fn_fn(
+                text_sensor_lambda(ts, config.get(CONF_FALLBACK, ""), text_case)
+            )
+        )
+    elif CONF_SENSOR in config or CONF_NUMBER in config:
+        key = CONF_SENSOR if CONF_SENSOR in config else CONF_NUMBER
+        sens = await cg.get_variable(config[key])
         cg.add(
             set_fn_fn(
                 sensor_text_lambda(
                     sens,
                     config.get(CONF_FORMAT, "%.1f"),
                     config.get(CONF_FALLBACK, ""),
+                    text_case,
                 )
             )
         )
         if set_float_source_fn is not None:
             cg.add(set_float_source_fn(sensor_float_lambda(sens)))
+    elif CONF_TIME in config:
+        clock = await cg.get_variable(config[CONF_TIME])
+        cg.add(
+            set_fn_fn(
+                time_text_lambda(
+                    clock,
+                    config.get(CONF_FORMAT, "%H:%M"),
+                    config.get(CONF_FALLBACK, ""),
+                    text_case,
+                )
+            )
+        )
     elif CONF_LAMBDA in config:
         target_fn = set_lambda_fn if set_lambda_fn is not None else set_fn_fn
         CORE.add_job(
-            _apply_text_lambda_job, config[CONF_LAMBDA], lambda_args, target_fn
+            _apply_text_lambda_job,
+            config[CONF_LAMBDA],
+            lambda_args,
+            target_fn,
+            text_case,
         )
 
 
 @coroutine_with_priority(CoroPriority.AUTOMATION)
-async def _apply_text_lambda_job(lam_cfg, lambda_args, set_fn):
+async def _apply_text_lambda_job(lam_cfg, lambda_args, set_fn, text_case="NONE"):
     lam = await cg.process_lambda(
         lam_cfg,
         list(lambda_args),
         return_type=cg.std_string,
     )
-    cg.add(set_fn(lam))
+    if text_case != "NONE":
+        params = ", ".join(f"{t} {n}" for t, n in lambda_args)
+        args = ", ".join(n for _, n in lambda_args)
+        wrapped = _wrap_case_expr(f"({lam})({args})", text_case)
+        cg.add(
+            set_fn(
+                cg.RawExpression(f"[]({params}) -> std::string {{ return {wrapped}; }}")
+            )
+        )
+    else:
+        cg.add(set_fn(lam))
 
 
 @coroutine_with_priority(CoroPriority.AUTOMATION)
@@ -450,11 +627,36 @@ async def apply_float_binding(
         else:
             for proxy in proxies:
                 cg.add(proxy.set_static(val))
-    elif CONF_SENSOR in config:
-        sens = await cg.get_variable(config[CONF_SENSOR])
+    elif CONF_SENSOR in config or CONF_NUMBER in config:
+        key = CONF_SENSOR if CONF_SENSOR in config else CONF_NUMBER
+        sens = await cg.get_variable(config[key])
         fn_expr = sensor_float_lambda(sens)
         for proxy in proxies:
             cg.add(proxy.set_fn(fn_expr))
+    elif CONF_TIME in config:
+        t_cfg = config[CONF_TIME]
+        clock = await cg.get_variable(t_cfg[CONF_ID])
+        part = TIME_PART[t_cfg[CONF_PART]]
+        smooth = "true" if t_cfg[CONF_SMOOTH] else "false"
+        fn_expr = cg.RawExpression(
+            f"[]() -> float {{ return esphome::elements::read_time_part({clock}, {part}, {smooth}); }}"
+        )
+        for proxy in proxies:
+            cg.add(proxy.set_fn(fn_expr))
+    elif CONF_WAVE in config:
+        w_cfg = config[CONF_WAVE]
+        wave_struct = cg.StructInitializer(
+            WaveConfig,
+            ("type", WAVE_TYPE[w_cfg[CONF_TYPE]]),
+            ("min", float(w_cfg[CONF_MIN])),
+            ("max", float(w_cfg[CONF_MAX])),
+            ("period_ms", int(w_cfg[CONF_PERIOD].total_milliseconds)),
+            ("phase", float(w_cfg[CONF_PHASE])),
+            ("duty_cycle", float(w_cfg[CONF_DUTY_CYCLE])),
+            ("reset_on_show", bool(w_cfg[CONF_RESET_ON_SHOW])),
+        )
+        for proxy in proxies:
+            cg.add(proxy.set_wave(wave_struct))
     elif CONF_LAMBDA in config:
         CORE.add_job(
             _apply_float_lambda_job,
@@ -516,6 +718,52 @@ async def apply_color_binding(config, binding_expr):
     cg.add(proxy.set_scheme(await color.color_scheme_to_code(config)))
 
 
+def _validate_numeric_condition(value, key, cls):
+    cfg = cv.All(
+        cv.Schema(
+            {
+                cv.Required(key): cv.use_id(cls),
+                cv.Optional(CONF_ABOVE): shared.finite_float,
+                cv.Optional(CONF_BELOW): shared.finite_float,
+                cv.Optional(CONF_HAS_STATE): cv.boolean,
+            }
+        ),
+        cv.has_at_least_one_key(CONF_ABOVE, CONF_BELOW, CONF_HAS_STATE),
+    )(value)
+    if cfg.get(CONF_HAS_STATE) is False and (
+        CONF_ABOVE in cfg or CONF_BELOW in cfg
+    ):
+        raise cv.Invalid(
+            f"'{CONF_HAS_STATE}: false' cannot be combined with '{CONF_ABOVE}' or '{CONF_BELOW}'"
+        )
+    if CONF_ABOVE in cfg and CONF_BELOW in cfg and cfg[CONF_ABOVE] >= cfg[CONF_BELOW]:
+        raise cv.Invalid(
+            f"'{CONF_ABOVE}' ({cfg[CONF_ABOVE]}) must be < '{CONF_BELOW}' ({cfg[CONF_BELOW]})"
+        )
+    return cfg
+
+
+def _validate_string_condition(value, key, cls):
+    cfg = cv.All(
+        cv.Schema(
+            {
+                cv.Required(key): cv.use_id(cls),
+                cv.Optional(CONF_STATE): cv.string,
+                cv.Optional(CONF_NON_EMPTY): cv.boolean,
+                cv.Optional(CONF_HAS_STATE): cv.boolean,
+            }
+        ),
+        cv.has_at_least_one_key(CONF_STATE, CONF_NON_EMPTY, CONF_HAS_STATE),
+    )(value)
+    if cfg.get(CONF_HAS_STATE) is False and (
+        CONF_STATE in cfg or CONF_NON_EMPTY in cfg
+    ):
+        raise cv.Invalid(
+            f"'{CONF_HAS_STATE}: false' cannot be combined with '{CONF_STATE}' or '{CONF_NON_EMPTY}'"
+        )
+    return cfg
+
+
 def _validate_condition(value):
     if isinstance(value, cv.Lambda):
         return {CONF_LAMBDA: value}
@@ -543,43 +791,35 @@ def _validate_condition(value):
     if CONF_NOT in value:
         return cv.Schema({cv.Required(CONF_NOT): _validate_condition})(value)
     if CONF_BINARY_SENSOR in value:
-        return cv.Schema(
+        cfg = cv.Schema(
             {
                 cv.Required(CONF_BINARY_SENSOR): cv.use_id(binary_sensor.BinarySensor),
-                cv.Optional(CONF_STATE, default=True): cv.boolean,
+                cv.Optional(CONF_STATE): cv.boolean,
+                cv.Optional(CONF_HAS_STATE): cv.boolean,
             }
         )(value)
-    if CONF_SENSOR in value:
-        cfg = cv.All(
-            cv.Schema(
-                {
-                    cv.Required(CONF_SENSOR): cv.use_id(sensor.Sensor),
-                    cv.Optional(CONF_ABOVE): shared.finite_float,
-                    cv.Optional(CONF_BELOW): shared.finite_float,
-                }
-            ),
-            cv.has_at_least_one_key(CONF_ABOVE, CONF_BELOW),
-        )(value)
-        if CONF_ABOVE in cfg and CONF_BELOW in cfg and cfg[CONF_ABOVE] >= cfg[CONF_BELOW]:
+        if cfg.get(CONF_HAS_STATE) is False and CONF_STATE in cfg:
             raise cv.Invalid(
-                f"'{CONF_ABOVE}' ({cfg[CONF_ABOVE]}) must be < '{CONF_BELOW}' ({cfg[CONF_BELOW]})"
+                f"'{CONF_HAS_STATE}: false' cannot be combined with '{CONF_STATE}'"
             )
+        if CONF_STATE not in cfg and CONF_HAS_STATE not in cfg:
+            cfg[CONF_STATE] = True
         return cfg
+    if CONF_SENSOR in value:
+        return _validate_numeric_condition(value, CONF_SENSOR, sensor.Sensor)
+    if CONF_NUMBER in value:
+        return _validate_numeric_condition(value, CONF_NUMBER, number.Number)
     if CONF_TEXT_SENSOR in value:
-        return cv.All(
-            cv.Schema(
-                {
-                    cv.Required(CONF_TEXT_SENSOR): cv.use_id(text_sensor.TextSensor),
-                    cv.Optional(CONF_STATE): cv.string,
-                    cv.Optional(CONF_NON_EMPTY): cv.boolean,
-                }
-            ),
-            cv.has_at_least_one_key(CONF_STATE, CONF_NON_EMPTY),
-        )(value)
+        return _validate_string_condition(
+            value, CONF_TEXT_SENSOR, text_sensor.TextSensor
+        )
+    if CONF_TEXT_ENTITY in value:
+        return _validate_string_condition(value, CONF_TEXT_ENTITY, text.Text)
 
     raise cv.Invalid(
         f"Invalid condition: expected binary_sensor ID, lambda, or dict with one of "
-        f"'{CONF_BINARY_SENSOR}', '{CONF_SENSOR}', '{CONF_TEXT_SENSOR}', '{CONF_ALL}', '{CONF_ANY}', '{CONF_NOT}'"
+        f"'{CONF_BINARY_SENSOR}', '{CONF_SENSOR}', '{CONF_NUMBER}', "
+        f"'{CONF_TEXT_SENSOR}', '{CONF_TEXT_ENTITY}', '{CONF_ALL}', '{CONF_ANY}', '{CONF_NOT}'"
     )
 
 
@@ -604,18 +844,29 @@ async def _condition_expr(config, with_element: bool = True):
         return f"(!{inner})"
     if CONF_BINARY_SENSOR in config:
         bs = await cg.get_variable(config[CONF_BINARY_SENSOR])
-        expected = "true" if config.get(CONF_STATE, True) else "false"
-        return f"(({bs})->has_state() && ({bs})->state == {expected})"
-    if CONF_SENSOR in config:
-        sens = await cg.get_variable(config[CONF_SENSOR])
+        if config.get(CONF_HAS_STATE) is False:
+            return f"(!({bs})->has_state())"
+        checks = [f"({bs})->has_state()"]
+        if CONF_STATE in config:
+            expected = "true" if config[CONF_STATE] else "false"
+            checks.append(f"({bs})->state == {expected}")
+        return "(" + " && ".join(checks) + ")"
+    if CONF_SENSOR in config or CONF_NUMBER in config:
+        key = CONF_SENSOR if CONF_SENSOR in config else CONF_NUMBER
+        sens = await cg.get_variable(config[key])
+        if config.get(CONF_HAS_STATE) is False:
+            return f"(!(({sens})->has_state() && std::isfinite(({sens})->state)))"
         checks = [f"({sens})->has_state()", f"std::isfinite(({sens})->state)"]
         if CONF_ABOVE in config:
             checks.append(f"({sens})->state > {float(config[CONF_ABOVE])}f")
         if CONF_BELOW in config:
             checks.append(f"({sens})->state < {float(config[CONF_BELOW])}f")
         return "(" + " && ".join(checks) + ")"
-    if CONF_TEXT_SENSOR in config:
-        ts = await cg.get_variable(config[CONF_TEXT_SENSOR])
+    if CONF_TEXT_SENSOR in config or CONF_TEXT_ENTITY in config:
+        key = CONF_TEXT_SENSOR if CONF_TEXT_SENSOR in config else CONF_TEXT_ENTITY
+        ts = await cg.get_variable(config[key])
+        if config.get(CONF_HAS_STATE) is False:
+            return f"(!({ts})->has_state())"
         checks = [f"({ts})->has_state()"]
         if CONF_STATE in config:
             lit = cg.safe_exp(config[CONF_STATE])

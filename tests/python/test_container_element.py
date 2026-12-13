@@ -245,3 +245,40 @@ class ContainerElementTests(unittest.TestCase):
         self.assertIn("Align::BOTTOM_CENTER", cpp)
         self.assertIn("Align::CENTER_LEFT", cpp)
         self.assertIn("Align::CENTER_RIGHT", cpp)
+
+    def test_overlay_dynamic_alpha_binding_schema_and_to_code(self):
+        cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "overlay",
+                "id": "ov_dyn",
+                "elements": [
+                    _custom_child("bg"),
+                    {
+                        "type": "custom",
+                        "id": "fg",
+                        "blend_mode": "screen",
+                        "alpha": {
+                            "wave": {
+                                "type": "ramp",
+                                "min": 0.0,
+                                "max": 1.0,
+                                "period": "10s",
+                                "reset_on_show": True,
+                            },
+                            "curve": [[0.0, 0.0], [0.5, 1.0], [1.0, 0.0]],
+                        },
+                    },
+                ],
+            }
+        )
+        comp = cg.MockObj("comp", "->")
+        _, cpp, global_cpp = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(
+                cfg, comp, cg.RawExpression("nullptr")
+            )
+        )
+        self.assertIn("BlendMode::SCREEN", cpp)
+        self.assertIn("ov_dyn->alpha_binding(1)->set_wave(", cpp)
+        self.assertIn("WaveType::RAMP", cpp)
+        self.assertIn("ov_dyn->alpha_binding(1)->set_curve(", cpp)
+        self.assertIn("CurvePoint", global_cpp)

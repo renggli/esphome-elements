@@ -367,6 +367,7 @@ TRANSITION_GROUPS = [
     (
         "Fade & Dissolve",
         [
+            ("trans_none", "none"),
             ("trans_fade", "fade"),
             ("trans_fade_black", "fade black"),
             ("trans_dissolve", "dissolve"),
@@ -2389,6 +2390,7 @@ void render_transition_previews() {{
     float progress;
   }};
   constexpr TransSpec kTransitions[] = {{
+      {{"none", TransitionType::NONE, 0.5f}},
       {{"fade", TransitionType::FADE, 0.5f}},
       {{"fade_black", TransitionType::FADE_BLACK, 0.72f}},
       {{"dissolve", TransitionType::DISSOLVE, 0.5f}},

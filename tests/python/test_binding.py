@@ -2,7 +2,15 @@ import unittest
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import binary_sensor, color as esphome_color, sensor, text_sensor
+from esphome.components import (
+    binary_sensor,
+    color as esphome_color,
+    number,
+    sensor,
+    text,
+    text_sensor,
+    time,
+)
 from esphome.core import CORE, Lambda
 
 import test_helpers
@@ -383,3 +391,224 @@ class BindingTests(unittest.TestCase):
 
         with self.assertRaises(cv.Invalid):
             color.RAINBOW_CS_SCHEMA({"saturation_scale": float("nan")})
+
+    def test_text_binding_time_text_entity_number_and_case(self):
+        clk_id = test_helpers.register_var("clk1", time.RealTimeClock)
+        txt_id = test_helpers.register_var("msg_ent", text.Text)
+        num_id = test_helpers.register_var("target_num", number.Number)
+        mock_target = cg.MockObj("txt", "->")
+
+        cfg_time = binding.TEXT_BINDING_SCHEMA(
+            {"time": str(clk_id), "format": "%a %-d", "fallback": "CAL", "case": "upper"}
+        )
+        _, cpp_time, _ = test_helpers.run_to_code(
+            binding.apply_text_binding(
+                cfg_time, mock_target.set_text, mock_target.set_text_fn
+            )
+        )
+        self.assertIn("format_time_value((clk1)->now()", cpp_time)
+        self.assertIn("%a %-d", cpp_time)
+        self.assertIn("CAL", cpp_time)
+        self.assertIn("TextCase::UPPER", cpp_time)
+
+        test_helpers.reset_core()
+        clk_id = test_helpers.register_var("clk1", time.RealTimeClock)
+        txt_id = test_helpers.register_var("msg_ent", text.Text)
+        num_id = test_helpers.register_var("target_num", number.Number)
+
+        cfg_te = binding.TEXT_BINDING_SCHEMA(
+            {"text_entity": str(txt_id), "fallback": "empty", "case": "lower"}
+        )
+        _, cpp_te, _ = test_helpers.run_to_code(
+            binding.apply_text_binding(
+                cfg_te, mock_target.set_text, mock_target.set_text_fn
+            )
+        )
+        self.assertIn("(msg_ent)->has_state()", cpp_te)
+        self.assertIn("apply_text_case", cpp_te)
+        self.assertIn("TextCase::LOWER", cpp_te)
+
+        test_helpers.reset_core()
+        num_id = test_helpers.register_var("target_num", number.Number)
+        cfg_num = binding.TEXT_BINDING_SCHEMA(
+            {"number": str(num_id), "format": "%.0f%%", "fallback": "--"}
+        )
+        _, cpp_num, _ = test_helpers.run_to_code(
+            binding.apply_text_binding(
+                cfg_num,
+                mock_target.set_text,
+                mock_target.set_text_fn,
+                set_float_source_fn=mock_target.set_color_float_source,
+            )
+        )
+        self.assertIn("format_sensor_value", cpp_num)
+        self.assertIn("(target_num)->state", cpp_num)
+        self.assertIn("std::isfinite(static_cast<float>((target_num)->state))", cpp_num)
+        self.assertIn("set_color_float_source(", cpp_num)
+
+        # Static value with case transform resolves at codegen time.
+        cfg_val_case = binding.TEXT_BINDING_SCHEMA({"value": "Abc Äö", "case": "upper"})
+        _, cpp_val, _ = test_helpers.run_to_code(
+            binding.apply_text_binding(
+                cfg_val_case, mock_target.set_text, mock_target.set_text_fn
+            )
+        )
+        self.assertIn(f"txt->set_text({cg.safe_exp('ABC Äö')})", cpp_val)
+
+        # Invalid combinations
+        for bad in (
+            {"text_entity": str(txt_id), "format": "%.1f"},
+            {"number": str(num_id), "format": "%d"},
+            {"time": str(clk_id), "sensor": str(num_id)},
+            {"value": "hi", "case": "title"},
+        ):
+            with self.assertRaises(cv.Invalid):
+                binding.TEXT_BINDING_SCHEMA(bad)
+
+    def test_float_binding_time_number_and_wave(self):
+        clk_id = test_helpers.register_var("clk1", time.RealTimeClock)
+        num_id = test_helpers.register_var("num1", number.Number)
+
+        # Time part binding (all 8 parts validate)
+        for part in (
+            "second",
+            "minute",
+            "hour",
+            "hour_12",
+            "day_of_month",
+            "day_of_week",
+            "month",
+            "day_progress",
+        ):
+            cfg_t = binding.FLOAT_BINDING_SCHEMA(
+                {"time": {"id": str(clk_id), "part": part, "smooth": True}}
+            )
+            _, cpp_t, _ = test_helpers.run_to_code(
+                binding.apply_float_binding(cfg_t, "bar->value_binding()")
+            )
+            self.assertIn(f"TimePart::{part.upper()}", cpp_t)
+            self.assertIn("read_time_part(clk1", cpp_t)
+            self.assertIn("true", cpp_t)
+
+        # Number binding
+        test_helpers.reset_core()
+        num_id = test_helpers.register_var("num1", number.Number)
+        cfg_n = binding.FLOAT_BINDING_SCHEMA({"number": str(num_id)})
+        _, cpp_n, _ = test_helpers.run_to_code(
+            binding.apply_float_binding(cfg_n, "bar->value_binding()")
+        )
+        self.assertIn("(num1)->has_state()", cpp_n)
+
+        # Wave binding (all 5 types + curve)
+        for wtype in ("sine", "cosine", "triangle", "ramp", "square"):
+            test_helpers.reset_core()
+            cfg_w = binding.FLOAT_BINDING_SCHEMA(
+                {
+                    "wave": {
+                        "type": wtype,
+                        "min": 10,
+                        "max": 90,
+                        "period": "4s",
+                        "phase": 0.25,
+                        "duty_cycle": 0.3,
+                        "reset_on_show": True,
+                    },
+                    "curve": [[0, 0], [100, 1]],
+                }
+            )
+            _, cpp_w, global_w = test_helpers.run_to_code(
+                binding.apply_float_binding(cfg_w, "bar->value_binding()")
+            )
+            self.assertIn(f"WaveType::{wtype.upper()}", cpp_w)
+            self.assertIn(".period_ms = 4000", cpp_w)
+            self.assertIn(".reset_on_show = true", cpp_w)
+            self.assertIn("set_curve(", cpp_w)
+            self.assertIn("CurvePoint", global_w)
+
+        # Flat chart elements (bar / gauge / graph) accept wave, time, number.
+        test_helpers.reset_core()
+        clk_id = test_helpers.register_var("clk1", time.RealTimeClock)
+        bar_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "bar",
+                "id": "b_time",
+                "max": 60,
+                "time": {"id": str(clk_id), "part": "second", "smooth": True},
+            }
+        )
+        comp = cg.MockObj("comp", "->")
+        _, bar_cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(
+                bar_cfg, comp, cg.RawExpression("nullptr")
+            )
+        )
+        self.assertIn("read_time_part(clk1", bar_cpp)
+
+        for bad in (
+            {"time": {"id": str(clk_id), "part": "year"}},
+            {"wave": {"type": "noise"}},
+            {"wave": {"period": "0ms"}},
+            {"wave": {"period": "60d"}},
+            {"wave": {"duty_cycle": 1.5}},
+            {"wave": {"min": float("nan")}},
+            {"value": 1.0, "wave": {"type": "sine"}},
+        ):
+            with self.assertRaises(cv.Invalid):
+                binding.FLOAT_BINDING_SCHEMA(bad)
+
+    def test_condition_has_state_number_and_text_entity(self):
+        bs_id = test_helpers.register_var("door_bs", binary_sensor.BinarySensor)
+        s_id = test_helpers.register_var("az_s", sensor.Sensor)
+        n_id = test_helpers.register_var("lvl_n", number.Number)
+        ts_id = test_helpers.register_var("wx_ts", text_sensor.TextSensor)
+        te_id = test_helpers.register_var("msg_te", text.Text)
+
+        # binary_sensor with has_state: true does NOT require state == true
+        c_bs = binding.CONDITION_SCHEMA({"binary_sensor": str(bs_id), "has_state": True})
+        expr_bs, _, _ = test_helpers.run_to_code(binding.bool_condition_expr(c_bs))
+        self.assertEqual(expr_bs, "((door_bs)->has_state())")
+
+        c_bs_false = binding.CONDITION_SCHEMA(
+            {"binary_sensor": str(bs_id), "has_state": False}
+        )
+        expr_bs_f, _, _ = test_helpers.run_to_code(binding.bool_condition_expr(c_bs_false))
+        self.assertEqual(expr_bs_f, "(!(door_bs)->has_state())")
+
+        # sensor has_state: true checks has_state() && isfinite()
+        c_s = binding.CONDITION_SCHEMA({"sensor": str(s_id), "has_state": True})
+        expr_s, _, _ = test_helpers.run_to_code(binding.bool_condition_expr(c_s))
+        self.assertIn("(az_s)->has_state()", expr_s)
+        self.assertIn("std::isfinite((az_s)->state)", expr_s)
+
+        c_s_f = binding.CONDITION_SCHEMA({"sensor": str(s_id), "has_state": False})
+        expr_s_f, _, _ = test_helpers.run_to_code(binding.bool_condition_expr(c_s_f))
+        self.assertIn("!(", expr_s_f)
+        self.assertIn("std::isfinite((az_s)->state)", expr_s_f)
+
+        # number and text_entity conditions
+        c_num = binding.CONDITION_SCHEMA({"number": str(n_id), "above": 0.5, "below": 2.0})
+        expr_num, _, _ = test_helpers.run_to_code(binding.bool_condition_expr(c_num))
+        self.assertIn("(lvl_n)->state > 0.5f", expr_num)
+        self.assertIn("(lvl_n)->state < 2.0f", expr_num)
+
+        c_te = binding.CONDITION_SCHEMA({"text_entity": str(te_id), "non_empty": True})
+        expr_te, _, _ = test_helpers.run_to_code(binding.bool_condition_expr(c_te))
+        self.assertIn("(msg_te)->has_state()", expr_te)
+        self.assertIn("!(msg_te)->state.empty()", expr_te)
+
+        c_ts_has = binding.CONDITION_SCHEMA({"text_sensor": str(ts_id), "has_state": True})
+        expr_ts_has, _, _ = test_helpers.run_to_code(binding.bool_condition_expr(c_ts_has))
+        self.assertEqual(expr_ts_has, "((wx_ts)->has_state())")
+
+        # Contradictory has_state: false with value predicates rejected
+        for bad in (
+            {"binary_sensor": str(bs_id), "has_state": False, "state": True},
+            {"sensor": str(s_id), "has_state": False, "above": 0},
+            {"number": str(n_id), "has_state": False, "below": 5},
+            {"text_sensor": str(ts_id), "has_state": False, "non_empty": True},
+            {"text_entity": str(te_id), "has_state": False, "state": "ok"},
+            {"number": str(n_id)},
+            {"text_entity": str(te_id)},
+        ):
+            with self.assertRaises(cv.Invalid):
+                binding.CONDITION_SCHEMA(bad)

@@ -918,4 +918,110 @@ TEST(ComponentTests, Rgb565DisplayFlushColorBalanceAndOobPixelMapperSafe) {
   EXPECT_EQ(balanced.b, 0);
 }
 
+TEST(ComponentTests, BrightnessScaleBindingActionsConditionsAndPixelMapLut) {
+  esphome::test::g_mock_millis = 1000;
+  light::AddressableLight mock_light(4);
+  light::AddressableLightState light_state(&mock_light);
+  ElementComponent comp;
+  RectangleElement rect(&comp, nullptr);
+  rect.set_fill_color(Color::WHITE);
+
+  comp.set_light(&light_state);
+  comp.set_light_dimensions(2, 2);
+  comp.set_dither_mode(DitherMode::NONE);
+  comp.set_brightness(1.0f);
+
+  // 1. Pixel map LUT maps pixels and skips kUnmappedPixel (0xFFFF).
+  static constexpr uint16_t kLut[4] = {
+      3,
+      ElementComponent::kUnmappedPixel,
+      1,
+      0,
+  };
+  comp.set_pixel_map_lut(kLut, 4);
+
+  // 2. Dynamic brightness_scale_binding with NaN fallback to 1.0f in flush.
+  float scale_val = 0.5f;
+  comp.brightness_scale_binding()->set_fn([&]() { return scale_val; });
+  comp.set_root(&rect);
+  comp.setup();
+  comp.loop();
+
+  EXPECT_EQ(mock_light.raw_pixel(2), Color::BLACK);  // unmapped LED untouched
+  EXPECT_GT(mock_light.raw_pixel(3).r, 10);
+  EXPECT_LT(mock_light.raw_pixel(3).r, 128);
+  const uint8_t half_r = mock_light.raw_pixel(3).r;
+
+  // Dynamic NaN brightness_scale falls back to 1.0 in both effective
+  // brightness and get_brightness_scale(), while static set(NAN) clamps to 0.
+  scale_val = NAN;
+  esphome::test::g_mock_millis = 1050;
+  comp.loop();
+  EXPECT_EQ(mock_light.raw_pixel(3).r, 255);
+  EXPECT_GT(mock_light.raw_pixel(3).r, half_r);
+  EXPECT_NEAR(comp.get_brightness_scale(), 1.0f, 1e-4f);
+
+  // Wave brightness with reset_on_show=true animates on an initially-enabled
+  // component without requiring disable+enable first.
+  ElementComponent wave_comp;
+  light::AddressableLight wave_light(1);
+  light::AddressableLightState wave_state(&wave_light);
+  RectangleElement wave_rect(&wave_comp, nullptr);
+  wave_rect.set_fill_color(Color::WHITE);
+  wave_comp.set_light(&wave_state);
+  wave_comp.set_light_dimensions(1, 1);
+  wave_comp.set_dither_mode(DitherMode::NONE);
+  wave_comp.brightness_binding()->set_wave({.type = WaveType::RAMP,
+                                            .min = 0.0f,
+                                            .max = 1.0f,
+                                            .period_ms = 1000,
+                                            .reset_on_show = true});
+  wave_comp.set_root(&wave_rect);
+  esphome::test::g_mock_millis = 5000;
+  wave_comp.setup();
+  wave_comp.loop();
+  EXPECT_EQ(wave_light.raw_pixel(0).r, 0);
+  esphome::test::g_mock_millis = 5500;
+  wave_comp.loop();
+  EXPECT_GT(wave_light.raw_pixel(0).r, 20);
+  esphome::test::g_mock_millis = 5999;
+  wave_comp.loop();
+  EXPECT_GT(wave_light.raw_pixel(0).r, 240);
+
+  // 3. ElementSetBrightnessScaleAction sets static scale.
+  ElementSetBrightnessScaleAction<> set_scale_act(&comp);
+  set_scale_act.set_scale(0.0f);
+  set_scale_act.play();
+  EXPECT_NEAR(comp.get_brightness_scale(), 0.0f, 1e-4f);
+  esphome::test::g_mock_millis = 1100;
+  comp.loop();
+  EXPECT_EQ(mock_light.raw_pixel(3), Color::BLACK);
+
+  // 4. ElementIsEnabledCondition and ElementPowerStateCondition.
+  ElementIsEnabledCondition<> is_en(&comp);
+  ElementPowerStateCondition<> is_disabled(&comp);
+  is_disabled.set_state(PowerState::DISABLED);
+  ElementPowerStateCondition<> is_disabling(&comp);
+  is_disabling.set_state(PowerState::DISABLING);
+  ElementPowerStateCondition<> is_enabled(&comp);
+  is_enabled.set_state(PowerState::ENABLED);
+
+  EXPECT_TRUE(is_en.check());
+  EXPECT_TRUE(is_enabled.check());
+  EXPECT_FALSE(is_disabled.check());
+
+  comp.set_disable_transition(TransitionType::FADE);
+  comp.set_transition_duration(200);
+  comp.set_enabled(false);
+  EXPECT_FALSE(is_en.check());
+  EXPECT_TRUE(is_disabling.check());
+  EXPECT_FALSE(is_disabled.check());
+
+  esphome::test::g_mock_millis = 1400;
+  comp.loop();
+  EXPECT_FALSE(is_en.check());
+  EXPECT_TRUE(is_disabled.check());
+  EXPECT_FALSE(is_disabling.check());
+}
+
 }  // namespace esphome::elements::test

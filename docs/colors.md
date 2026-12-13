@@ -126,4 +126,4 @@ Attributes documented as `ColorBinding` (`rectangle.fill`/`border`, `bar.fill`/`
 | :--- | :--- | :--- |
 | Solid `Color` | `color: "#00e5ff"` | Static single color |
 | `ColorScheme` | `color: { type: rainbow }` | Spatial gradient swept along the element's `*direction` axis |
-| `{ color_map, source? }` | `color: { color_map: temp_scale }` | Samples the referenced `color_maps:` LUT from the element's own `sensor`/`text` or an explicit `source: <sensor_or_text_sensor_id>` |
+| `{ color_map, source? }` | `color: { color_map: temp_scale }` | Samples the referenced `color_maps:` LUT from the element's own `sensor`/`number`/`text` or an explicit `source: <sensor_or_number_or_text_id>` |

@@ -1,3 +1,4 @@
+#include "bar_element.h"
 #include "container_element.h"
 #include "mocks/test_helpers.h"
 #include "test_framework.h"
@@ -425,6 +426,122 @@ TEST(ContainerElement, NullAddBaseSliceAndNaNOverlayFlexInputsAreSafe) {
   flex.update_visibility(true);
   flex.draw(canvas, Rect<float>{0, 0, 16, 16}, make_ctx());
   EXPECT_GT(child.draw_bounds.size(), size_t(0));
+}
+
+TEST(ContainerElementTests,
+     OverlayDynamicAlphaBindingAndBlendModePreservation) {
+  esphome::test::g_mock_millis = 1000;
+  OverlayElement ov(nullptr, nullptr);
+  MockElement bg(nullptr, &ov);
+  MockElement fg(nullptr, &ov);
+  bg.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(0, 0, 200));
+  };
+  fg.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(200, 0, 0));
+  };
+  ov.add_element(&bg);
+  ov.add_element(&fg, {.blend_mode = BlendMode::ADD, .alpha = 1.0f});
+
+  // Dynamic wave alpha with reset_on_show.
+  ov.alpha_binding(1)->set_wave({.type = WaveType::RAMP,
+                                 .min = 0.0f,
+                                 .max = 1.0f,
+                                 .period_ms = 1000,
+                                 .reset_on_show = true});
+
+  ov.update_visibility(true);  // captures start = 1000
+  TestCanvas c0(8, 8);
+  ov.update_state(make_ctx(1000, 0.0f));
+  ov.draw(c0, Rect<float>{0, 0, 8, 8}, make_ctx(1000, 0.0f));
+  EXPECT_NEAR(ov.get_alpha(1), 0.0f, 1e-4f);
+  EXPECT_EQ(c0.get_pixel(4, 4).r, 0);
+  EXPECT_GT(c0.get_pixel(4, 4).b, 180);
+
+  // At t=1500 (50% ramp), ADD blends red on top of blue.
+  esphome::test::g_mock_millis = 1500;
+  TestCanvas c_mid(8, 8);
+  ov.update_state(make_ctx(1500, 0.5f));
+  ov.draw(c_mid, Rect<float>{0, 0, 8, 8}, make_ctx(1500, 0.5f));
+  EXPECT_NEAR(ov.get_alpha(1), 0.5f, 1e-3f);
+  EXPECT_GT(c_mid.get_pixel(4, 4).r, 80);
+  EXPECT_GT(c_mid.get_pixel(4, 4).b, 180);
+
+  // read_only draw does not mutate wave/binding state.
+  esphome::test::g_mock_millis = 1900;
+  TestCanvas c_ro(8, 8);
+  ov.draw(c_ro, Rect<float>{0, 0, 8, 8}, make_ctx(1900, 0.0f, true));
+  EXPECT_NEAR(ov.get_alpha(1), 0.5f, 1e-3f);
+
+  // set_blend_mode preserves dynamic alpha binding.
+  ov.set_blend_mode(1, BlendMode::NORMAL);
+  esphome::test::g_mock_millis = 1999;
+  TestCanvas c_full(8, 8);
+  ov.update_state(make_ctx(1999, 0.5f));
+  ov.draw(c_full, Rect<float>{0, 0, 8, 8}, make_ctx(1999, 0.5f));
+  EXPECT_GT(ov.get_alpha(1), 0.99f);
+  EXPECT_GT(c_full.get_pixel(4, 4).r, 180);
+  EXPECT_LT(c_full.get_pixel(4, 4).b, 20);
+
+  // set_alpha overrides and clears dynamic binding.
+  ov.set_alpha(1, 0.25f);
+  EXPECT_NEAR(ov.get_alpha(1), 0.25f, 1e-4f);
+  esphome::test::g_mock_millis = 1500;
+  ov.update_state(make_ctx(1500, 0.0f));
+  EXPECT_NEAR(ov.get_alpha(1), 0.25f, 1e-4f);
+
+  // set_item also clears an active dynamic alpha binding.
+  ov.alpha_binding(1)->set_fn([]() { return 0.9f; });
+  ov.set_item(1, {.blend_mode = BlendMode::SCREEN, .alpha = 0.35f});
+  EXPECT_NEAR(ov.get_alpha(1), 0.35f, 1e-4f);
+
+  // Dynamic smoothed alpha + non-NORMAL blend mode under read_only draw before
+  // first update_state must not mutate state or crash.
+  OverlayElement smooth_ov(nullptr, nullptr);
+  smooth_ov.add_element(&bg);
+  smooth_ov.add_element(&fg, {.blend_mode = BlendMode::SCREEN, .alpha = 1.0f});
+  float target_a = 0.6f;
+  smooth_ov.alpha_binding(1)->set_fn([&]() { return target_a; });
+  smooth_ov.alpha_binding(1)->set_smoothing(
+      {.mode = SmoothingMode::EXPONENTIAL, .duration_s = 0.5f});
+  TestCanvas ro_before(8, 8);
+  smooth_ov.draw(ro_before, Rect<float>{0, 0, 8, 8},
+                 make_ctx(2000, 0.0f, true));
+  EXPECT_GT(ro_before.get_pixel(4, 4).r, 50);
+  EXPECT_GT(ro_before.get_pixel(4, 4).b, 180);
+
+  // Synchronized Overlay alpha wave + child BarElement wave anchor to the exact
+  // same ctx.frame_time (independent of g_mock_millis drift during on_show).
+  OverlayElement sync_ov(nullptr, nullptr);
+  BarElement bar(nullptr, &sync_ov);
+  bar.set_min(0.0f);
+  bar.set_max(1.0f);
+  bar.set_fill_color(Color(0, 255, 0));
+  bar.clear_background();
+  const WaveConfig ramp_cfg{.type = WaveType::RAMP,
+                            .min = 0.0f,
+                            .max = 1.0f,
+                            .period_ms = 1000,
+                            .reset_on_show = true};
+  bar.value_binding()->set_wave(ramp_cfg);
+  sync_ov.add_element(&bg);
+  sync_ov.add_element(&fg, {.blend_mode = BlendMode::NORMAL, .alpha = 1.0f});
+  sync_ov.add_element(&bar);
+  sync_ov.alpha_binding(1)->set_wave(ramp_cfg);
+
+  esphome::test::g_mock_millis = 99999;  // deliberately unrelated to frame_time
+  sync_ov.update_visibility(true);
+  sync_ov.update_state(make_ctx(3000, 0.0f));
+  EXPECT_NEAR(sync_ov.get_alpha(1), 0.0f, 1e-4f);
+
+  // At frame_time=3500 (50% of 1000ms ramp), both overlay alpha and bar are
+  // 50%.
+  TestCanvas sync_c(10, 4);
+  sync_ov.update_state(make_ctx(3500, 0.5f));
+  sync_ov.draw(sync_c, Rect<float>{0, 0, 10, 4}, make_ctx(3500, 0.5f));
+  EXPECT_NEAR(sync_ov.get_alpha(1), 0.5f, 1e-3f);
+  EXPECT_EQ(sync_c.get_pixel(4, 2), Color(0, 255, 0));  // left half filled
+  EXPECT_NE(sync_c.get_pixel(5, 2), Color(0, 255, 0));  // right half unfilled
 }
 
 }  // namespace esphome::elements::test

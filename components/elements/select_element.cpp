@@ -76,6 +76,14 @@ void SelectElement::update_state(const FrameContext& ctx) {
   }
 }
 
+void SelectElement::on_hide() {
+  if (reset_on_hide_ && index_ != -1) {
+    index_ = -1;
+    ++selection_epoch_;
+  }
+  Element::on_hide();
+}
+
 void SelectElement::update_visibility(bool now_visible) {
   Element::update_visibility(now_visible);
   if (!this->visible_ && transition_ != nullptr) {
@@ -302,6 +310,13 @@ void SelectElement::advance_if_inactive_(const FrameContext& ctx) {
 // ---------------------------------------------------------------------------
 // RandomElement
 // ---------------------------------------------------------------------------
+
+void RandomElement::on_hide() {
+  if (reset_on_hide_ && index_ != -1) {
+    update_history_();
+  }
+  SelectElement::on_hide();
+}
 
 void RandomElement::update_state(const FrameContext& ctx) {
   if (ctx.read_only) return;

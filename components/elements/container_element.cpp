@@ -107,8 +107,7 @@ void OverlayElement::add_element(Element* element, OverlayItem item) {
   set_item(elements_.size() - 1, item);
 }
 
-void OverlayElement::set_item(size_t index, OverlayItem item) {
-  auto guard = lock_component_();
+void OverlayElement::set_item_locked_(size_t index, OverlayItem item) {
   if (index >= elements_.size()) return;
   item.alpha = clamp_finite(item.alpha, 0.0f, 1.0f, 0.0f);
   if (index >= items_.size()) {
@@ -121,34 +120,112 @@ void OverlayElement::set_item(size_t index, OverlayItem item) {
   items_[index] = item;
 }
 
+void OverlayElement::set_item(size_t index, OverlayItem item) {
+  auto guard = lock_component_();
+  if (index >= elements_.size()) return;
+  if (index < alpha_bindings_.size()) {
+    alpha_bindings_[index].reset();
+  }
+  set_item_locked_(index, item);
+}
+
 void OverlayElement::set_blend_mode(size_t index, BlendMode mode) {
   auto guard = lock_component_();
   if (index >= elements_.size()) return;
   OverlayItem item = index < items_.size() ? items_[index] : OverlayItem{};
   item.blend_mode = mode;
-  set_item(index, item);
+  set_item_locked_(index, item);
 }
 
 void OverlayElement::set_alpha(size_t index, float alpha) {
   auto guard = lock_component_();
   if (index >= elements_.size()) return;
+  if (index < alpha_bindings_.size()) {
+    alpha_bindings_[index].reset();
+  }
   OverlayItem item = index < items_.size() ? items_[index] : OverlayItem{};
   item.alpha = clamp_finite(alpha, 0.0f, 1.0f, 0.0f);
-  set_item(index, item);
+  set_item_locked_(index, item);
 }
 
 float OverlayElement::get_alpha(size_t index) const {
   auto guard = lock_component_();
-  if (index >= elements_.size() || index >= items_.size()) return 1.0f;
+  if (index >= elements_.size()) return 1.0f;
+  if (index < alpha_bindings_.size() && alpha_bindings_[index]) {
+    return clamp_finite(alpha_bindings_[index]->current_smoothed(), 0.0f, 1.0f,
+                        0.0f);
+  }
+  if (index >= items_.size()) return 1.0f;
   return items_[index].alpha;
+}
+
+LockedRef<FloatBinding> OverlayElement::alpha_binding(size_t index) {
+  auto guard = lock_component_();
+  if (index >= alpha_bindings_.size()) {
+    alpha_bindings_.resize(index + 1);
+  }
+  if (!alpha_bindings_[index]) {
+    alpha_bindings_[index] = std::make_unique<FloatBinding>();
+    const float init_alpha = index < items_.size() ? items_[index].alpha : 1.0f;
+    alpha_bindings_[index]->set_static(init_alpha);
+    alpha_bindings_[index]->set_range_span(1.0f);
+  }
+  return LockedRef<FloatBinding>(std::move(guard), *alpha_bindings_[index]);
+}
+
+void OverlayElement::on_show() {
+  has_alpha_updated_frame_ = false;
+  for (const auto& binding : alpha_bindings_) {
+    if (binding) {
+      binding->on_show();
+    }
+  }
+  ContainerElement::on_show();
+}
+
+void OverlayElement::on_hide() {
+  has_alpha_updated_frame_ = false;
+  for (const auto& binding : alpha_bindings_) {
+    if (binding) {
+      binding->reset_smoothing();
+    }
+  }
+  ContainerElement::on_hide();
+}
+
+void OverlayElement::update_alpha_bindings_(float dt, uint32_t frame_time) {
+  const size_t limit = std::min(alpha_bindings_.size(), elements_.size());
+  for (size_t i = 0; i < limit; ++i) {
+    if (alpha_bindings_[i]) {
+      alpha_bindings_[i]->eval(dt, frame_time, false);
+    }
+  }
+  alpha_updated_frame_ = frame_time;
+  has_alpha_updated_frame_ = true;
+}
+
+void OverlayElement::update_state(const FrameContext& ctx) {
+  ContainerElement::update_state(ctx);
+  if (ctx.read_only || alpha_bindings_.empty()) return;
+  update_alpha_bindings_(ctx.dt, ctx.frame_time);
 }
 
 void OverlayElement::draw(Canvas& canvas, const Rect<float>& bounds,
                           const FrameContext& ctx) {
   if (elements_.empty() || !canvas.is_visible(bounds)) return;
+  if (!ctx.read_only && !alpha_bindings_.empty() &&
+      (!has_alpha_updated_frame_ || alpha_updated_frame_ != ctx.frame_time)) {
+    update_alpha_bindings_(ctx.dt, ctx.frame_time);
+  }
   for (size_t i = 0; i < elements_.size(); ++i) {
     const OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
-    if (!(item.alpha > 0.0f)) continue;
+    float alpha = item.alpha;
+    if (i < alpha_bindings_.size() && alpha_bindings_[i]) {
+      alpha =
+          clamp_finite(alpha_bindings_[i]->current_smoothed_at(ctx.frame_time),
+                       0.0f, 1.0f, 0.0f);
+    }
+    if (!(alpha > 0.0f)) continue;
     Rect<float> child_bounds = bounds;
     if (item.has_placement) {
       const float cw =
@@ -160,7 +237,7 @@ void OverlayElement::draw(Canvas& canvas, const Rect<float>& bounds,
       child_bounds = Rect<float>{origin.x, origin.y, cw, ch};
       if (child_bounds.empty() || !canvas.is_visible(child_bounds)) continue;
     }
-    auto layer = canvas.push_layer(child_bounds, item.alpha, item.blend_mode);
+    auto layer = canvas.push_layer(child_bounds, alpha, item.blend_mode);
     if (!layer.is_empty()) {
       elements_[i]->draw(canvas, child_bounds, ctx);
     }

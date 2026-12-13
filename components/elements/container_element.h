@@ -96,12 +96,23 @@ class OverlayElement : public ContainerElement {
   void set_alpha(size_t index, float alpha);
   /// Return the normalized alpha [0.0, 1.0] of a child layer.
   float get_alpha(size_t index) const;
+  /// Dynamic alpha binding for a child layer (clamped to [0.0, 1.0]).
+  LockedRef<FloatBinding> alpha_binding(size_t index);
 
+  void on_show() override;
+  void on_hide() override;
+  void update_state(const FrameContext& ctx) override;
   void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
  protected:
+  void set_item_locked_(size_t index, OverlayItem item);
+  void update_alpha_bindings_(float dt, uint32_t frame_time);
+
   std::vector<OverlayItem> items_;
+  std::vector<std::unique_ptr<FloatBinding>> alpha_bindings_;
+  uint32_t alpha_updated_frame_ = 0;
+  bool has_alpha_updated_frame_ = false;
 };
 
 /// Main axis direction for flex containers.

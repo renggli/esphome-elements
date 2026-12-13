@@ -23,12 +23,16 @@ def finite_float_range(min=None, max=None, min_included=True, max_included=True)
     )
 
 
-def positive_time_period_ms(min_ms=1):
+def positive_time_period_ms(min_ms=1, max_ms=None):
     def validator(value):
         period = cv.positive_time_period_milliseconds(value)
         if period.total_milliseconds < min_ms:
             raise cv.Invalid(
                 f"Expected duration >= {min_ms}ms (got {period.total_milliseconds}ms)"
+            )
+        if max_ms is not None and period.total_milliseconds > max_ms:
+            raise cv.Invalid(
+                f"Expected duration <= {max_ms}ms (got {period.total_milliseconds}ms)"
             )
         return period
 

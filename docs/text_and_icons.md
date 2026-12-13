@@ -16,7 +16,7 @@ Draws single-line, multi-line, or scrolling text using [`sdf_fonts:`](#sdf-fonts
 | Preview | Style | YAML Options |
 | :---: | :--- | :--- |
 | <img src="images/text_static.webp" width="64" alt="static"> | **Static text** | `font: font_roboto_sdf`, `font_size: 9`, `color: "#ffffff"`, `text: "HELLO"` |
-| <img src="images/text_dynamic.webp" width="64" alt="lambda"> | **Dynamic text** | `font: font_roboto_sdf`, `font_size: 8.5`, `color: "#ff9800"`, `text: !lambda '...'` (or `text: { sensor: ..., format: ... }`) |
+| <img src="images/text_dynamic.webp" width="64" alt="dynamic"> | **Dynamic text** | `font: font_roboto_sdf`, `font_size: 8.5`, `color: "#ff9800"`, `text: { time: current_time, format: "%H:%M" }` (or `sensor` / `number` / `text_sensor` / `text_entity` / `!lambda`) |
 | <img src="images/text_bg.webp" width="64" alt="background"> | **Background box** | `font: font_roboto_sdf`, `font_size: 9`, `color: "#ffffff"`, `background_color: "#1565c0"`, `text: "LIVE"` |
 | <img src="images/text_align.webp" width="64" alt="anchor and align"> | **Anchor & align** | `{ anchor: { fraction: { x: 0, y: 0 }, offset: { x: 2, y: 3 } }, align: TOP_LEFT }` & `BOTTOM_RIGHT` |
 | <img src="images/text_stroke.webp" width="64" alt="stroke font"> | **Built-in `stroke` font** | `font: stroke`, `font_size: 11`, `color: "#00e5ff"`, `text: "ABC"` |
@@ -68,7 +68,7 @@ text: "ZURICH MAIN STATION"
 | Attribute | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `font` | ID / `stroke` | **Required** | `font:` ID, `sdf_fonts:` ID, or built-in analytic `"stroke"` |
-| `text` | [`TextBinding`](events_and_bindings.md#string-bindings-textbinding) | — | Static string, `{ text_sensor, fallback? }`, `{ sensor, format?, fallback? }`, or `!lambda '...'` (`TextElement& element`) |
+| `text` | [`TextBinding`](events_and_bindings.md#string-bindings-textbinding) | — | Static string, `{ time, format?, fallback?, case? }`, `{ text_sensor\|text_entity, fallback?, case? }`, `{ sensor\|number, format?, fallback?, case? }`, or `!lambda '...'` (`TextElement& element`) |
 | `font_size` | float (`>= 1.0`) | `0.0` (native) | Target em height in pixels (`SdfFont` and `stroke`) |
 | `weight` | float (`-4.0..4.0`) | `0.0` | Morphological SDF boldness (`> 0` thickens, `< 0` thins) |
 | `letter_spacing` | float (`-8.0..16.0`) | `0.0` | Extra horizontal tracking between glyphs in pixels |

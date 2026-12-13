@@ -75,6 +75,8 @@ interval:
     then:
       - if:
           condition:
-            lambda: "return id(elements_display).power_state() == elements::PowerState::DISABLED;"
+            elements.power_state:
+              id: elements_display
+              state: DISABLED
           then:
             - component.update: temperature

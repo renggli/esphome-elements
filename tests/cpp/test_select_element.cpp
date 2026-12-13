@@ -1300,6 +1300,31 @@ TEST(SelectElementTests, SetTransitionHidesActiveOutgoingAndSelfReselectEpoch) {
   ASSERT_TRUE(c2.size() == size_t(1));
   EXPECT_EQ(c2[0].first, 1);
   EXPECT_EQ(c2[0].second, 0);
+
+  // NONE default transition with non-default duration/easing/reverse preserves
+  // them for explicit action overrides.
+  SequenceElement sel_ovr(nullptr, nullptr);
+  MockElement o1(nullptr, &sel_ovr), o2(nullptr, &sel_ovr);
+  o1.draw_callback = [](Canvas& cnv, const Rect<float>& bnd) {
+    cnv.fill_rect(bnd, Color(255, 0, 0));
+  };
+  o2.draw_callback = [](Canvas& cnv, const Rect<float>& bnd) {
+    cnv.fill_rect(bnd, Color(0, 255, 0));
+  };
+  sel_ovr.add_element(&o1);
+  sel_ovr.add_element(&o2);
+  sel_ovr.set_transition(TransitionType::NONE, 1000, TransitionEasing::LINEAR,
+                         false);
+  esphome::test::g_mock_millis = 0;
+  sel_ovr.update_visibility(true);
+  sel_ovr.go_to(0);
+  sel_ovr.go_to(1, TransitionType::FADE);
+  TestCanvas oc(8, 8);
+  esphome::test::g_mock_millis = 500;  // 50% of 1000ms custom duration
+  sel_ovr.draw(oc, Rect<float>{0, 0, 8, 8}, make_ctx(500));
+  const Color mid = oc.get_pixel(4, 4);
+  EXPECT_GT(mid.r, 50);
+  EXPECT_GT(mid.g, 50);
 }
 
 }  // namespace esphome::elements::test

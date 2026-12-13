@@ -174,8 +174,26 @@ def _final_validate(config):
     fconf = fv.full_config.get(None)
     if fconf is None:
         return config
-    entries = config if isinstance(config, list) else [config]
-    for idx, entry in enumerate(entries):
+    all_elements = (
+        fconf.get("elements")
+        if isinstance(fconf, dict) and isinstance(fconf.get("elements"), list)
+        else (config if isinstance(config, list) else [config])
+    )
+    if isinstance(config, list):
+        targets = list(enumerate(config))
+    else:
+        resolved_idx = 0
+        for i, cand in enumerate(all_elements):
+            if cand is config or (
+                isinstance(cand, dict)
+                and isinstance(config, dict)
+                and CONF_ID in config
+                and str(cand.get(CONF_ID, "")) == str(config[CONF_ID])
+            ):
+                resolved_idx = i
+                break
+        targets = [(resolved_idx, config)]
+    for idx, entry in targets:
         if not isinstance(entry, dict):
             continue
         if light_cfg := entry.get(component.CONF_LIGHT):
@@ -230,7 +248,7 @@ def _final_validate(config):
                             path=[cv.ROOT_CONFIG_PATH, "elements", idx, component.CONF_DISPLAY],
                         )
         _validate_element_tree_ids(
-            entry, fconf, entries, [cv.ROOT_CONFIG_PATH, "elements", idx]
+            entry, fconf, all_elements, [cv.ROOT_CONFIG_PATH, "elements", idx]
         )
     return config
 

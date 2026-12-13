@@ -392,3 +392,29 @@ class ComponentTests(unittest.TestCase):
                 elements.FINAL_VALIDATE_SCHEMA([cfg_bad_source])
         finally:
             fv.full_config.reset(tok)
+
+        # MULTI_CONF single-dict dispatch must preserve the true element index
+        # and resolve cross-instance resources declared in earlier instances.
+        cfg_second_ok = _make_cfg(font_ref=str(sdf_id), source_ref=str(ts_id))
+        fconf_multi = {
+            **base_fconf,
+            "elements": [*base_fconf["elements"], cfg_second_ok],
+        }
+        tok = fv.full_config.set(fconf_multi)
+        try:
+            elements.FINAL_VALIDATE_SCHEMA(cfg_second_ok)
+        finally:
+            fv.full_config.reset(tok)
+
+        cfg_second_bad = _make_cfg(font_ref=str(sens_id), source_ref=str(sens_id))
+        fconf_multi_bad = {
+            **base_fconf,
+            "elements": [*base_fconf["elements"], cfg_second_bad],
+        }
+        tok = fv.full_config.set(fconf_multi_bad)
+        try:
+            with self.assertRaises(cv.FinalExternalInvalid) as ctx_err:
+                elements.FINAL_VALIDATE_SCHEMA(cfg_second_bad)
+            self.assertEqual(ctx_err.exception.path[2], 1)
+        finally:
+            fv.full_config.reset(tok)

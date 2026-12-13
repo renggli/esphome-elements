@@ -71,6 +71,13 @@ class AnimationElementTests(unittest.TestCase):
             {"type": "kaleidoscope_animation", "id": "b8", "count": 2},
             {"type": "truchet_animation", "id": "b9", "count": 13},
             {"type": "topo_animation", "id": "b10", "count": 1},
+            {"type": "clockwork_animation", "id": "b11", "count": 4},
+            {"type": "interference_animation", "id": "b12", "count": 13},
+            {"type": "frizzle_animation", "id": "b13", "count": 13},
+            {"type": "splatter_animation", "id": "b14", "count": 9},
+            {"type": "meatballs_animation", "id": "b15", "count": 33},
+            {"type": "ripples_animation", "id": "b16", "count": 33},
+            {"type": "voronoi_animation", "id": "b17", "count": 33},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)
@@ -125,6 +132,7 @@ class AnimationElementTests(unittest.TestCase):
         )
         _, custom_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(custom_cfg, comp, parent))
         self.assertIn("cust1->set_draw(", custom_cpp)
+        self.assertIn("CustomAnimationElement & element", custom_cpp)
         self.assertIn("cust1->set_condition(", custom_cpp)
 
     def test_solid_animation_rejects_excessive_vertex_count(self):

@@ -86,9 +86,16 @@ class WeatherElementTests(unittest.TestCase):
             {"type": "weather", "id": "w_bad3", "speed": float("inf")},
             {"type": "weather", "id": "w_bad4", "speed": float("nan")},
             {"type": "weather", "id": "w_bad5", "condition": {"value": "tornado"}},
+            {"type": "weather", "id": "w_bad6", "condition": {"format": "%.0f"}},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)
+
+        bad_sens = test_helpers.register_var("num_s", sensor.Sensor)
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {"type": "weather", "id": "w_bad7", "condition": {"sensor": str(bad_sens)}}
+            )
 
     def test_dynamic_condition_and_night_bindings(self):
         ts_id = test_helpers.register_var("ha_weather", text_sensor.TextSensor)

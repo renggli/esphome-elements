@@ -56,7 +56,7 @@ EFFECT_ELEMENT_SCHEMA = cv.All(
             ),
             cv.Optional(
                 CONF_PERIOD, default="2000ms"
-            ): cv.positive_time_period_milliseconds,
+            ): shared.positive_time_period_ms(1),
             cv.Optional(CONF_MIN_ALPHA, default=0.0): shared.finite_float_range(
                 min=0.0, max=1.0
             ),
@@ -68,7 +68,7 @@ EFFECT_ELEMENT_SCHEMA = cv.All(
             ),
             cv.Optional(
                 CONF_DURATION, default="500ms"
-            ): cv.positive_time_period_milliseconds,
+            ): shared.positive_time_period_ms(1),
             cv.Optional(CONF_EASING, default="EASE_IN_OUT"): cv.enum(
                 transition.TRANSITION_EASING, upper=True, space="_"
             ),
@@ -160,12 +160,16 @@ async def transform_element_to_code(config, component, parent):
             await binding.apply_float_binding(
                 config[conf_key], f"{var}->{binding_name}()"
             )
-    if CONF_SCALE in config:
-        await binding.apply_float_binding(
-            config[CONF_SCALE],
-            [f"{var}->scale_x()", f"{var}->scale_y()"],
-            set_static_fn=var.set_scale,
-        )
+    if scale_cfg := config.get(CONF_SCALE):
+        if (
+            binding.CONF_VALUE in scale_cfg
+            and binding.CONF_CURVE not in scale_cfg
+            and binding.CONF_SMOOTHING not in scale_cfg
+        ):
+            cg.add(var.set_scale(float(scale_cfg[binding.CONF_VALUE])))
+        else:
+            cg.add(var.set_uniform_scale(True))
+            await binding.apply_float_binding(scale_cfg, f"{var}->scale_x()")
     if str(config[CONF_FILTER]) != str(FilterMode.BILINEAR):
         cg.add(var.set_filter(config[CONF_FILTER]))
     return var

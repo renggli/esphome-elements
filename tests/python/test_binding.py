@@ -77,6 +77,25 @@ class BindingTests(unittest.TestCase):
                     "color_scheme": "#ffffff",
                 }
             )
+        with self.assertRaises(cv.Invalid):
+            binding.COLOR_MAP_SCHEMA(
+                {
+                    "id": "bad_stops_default",
+                    "stops": [{"value": 0, "color": "#ff0000"}],
+                    "default": "#000000",
+                }
+            )
+        with self.assertRaises(cv.Invalid):
+            binding.COLOR_MAP_SCHEMA(
+                {
+                    "id": "bad_scheme_default",
+                    "mode": "interpolate",
+                    "min": 0,
+                    "max": 100,
+                    "color_scheme": "#ffffff",
+                    "default": "#000000",
+                }
+            )
 
         test_helpers.reset_core()
         red_id = test_helpers.register_var("theme_red", esphome_color.ColorStruct)
@@ -180,6 +199,13 @@ class BindingTests(unittest.TestCase):
             self.assertNotIn("Element& element", combined)
             self.assertIn("())", combined)
         self.assertIn("return true;", cpp_lam)
+        lam = Lambda("return 0.5f;")
+        self.assertEqual(
+            str(binding.FLOAT_BINDING_SCHEMA(lam)["lambda"]),
+            "return 0.5f;",
+        )
+        with self.assertRaises(cv.Invalid):
+            binding.CONDITION_SCHEMA({"sensor": str(s_id), "above": 10, "below": 10})
 
     def test_text_binding_schema_and_codegen(self):
         s_id = test_helpers.register_var("temp_s", sensor.Sensor)

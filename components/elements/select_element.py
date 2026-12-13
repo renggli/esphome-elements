@@ -76,7 +76,12 @@ async def select_element_to_code(config, component, parent):
             cg.add(var.add_element(element_var))
     if not config.get(CONF_AUTO_ADVANCE, True):
         cg.add(var.set_auto_advance(False))
-    if config.get(CONF_TRANSITION, "NONE") != "NONE":
+    if (
+        config.get(CONF_TRANSITION, "NONE") != "NONE"
+        or config[CONF_TRANSITION_DURATION].total_milliseconds != 300
+        or config[CONF_TRANSITION_EASING] != "EASE_IN_OUT"
+        or not config[CONF_REVERSE_ON_PREV]
+    ):
         cg.add(
             var.set_transition(
                 config[CONF_TRANSITION],

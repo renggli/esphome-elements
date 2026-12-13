@@ -61,6 +61,24 @@ class EffectAndTransformTests(unittest.TestCase):
                     "element": {"type": "rectangle", "id": "c2"},
                 }
             )
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "effect",
+                    "id": "bad_period_0",
+                    "period": "0ms",
+                    "element": {"type": "rectangle", "id": "c2b"},
+                }
+            )
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "effect",
+                    "id": "bad_dur_0",
+                    "duration": "0ms",
+                    "element": {"type": "rectangle", "id": "c2c"},
+                }
+            )
 
     def test_transform_element_schema_validation_and_to_code(self):
         comp = cg.MockObj("comp", "->")
@@ -100,6 +118,24 @@ class EffectAndTransformTests(unittest.TestCase):
                     "element": {"type": "rectangle", "id": "c3"},
                 }
             )
+
+        # Dynamic scale: lambda must bind once via set_uniform_scale(true)
+        # instead of twice on scale_x and scale_y.
+        test_helpers.reset_core()
+        dyn_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "transform",
+                "id": "tx_dyn_scale",
+                "scale": Lambda("return 1.5f;"),
+                "element": {"type": "rectangle", "id": "tx_dyn_child"},
+            }
+        )
+        _, dyn_cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(dyn_cfg, comp, parent)
+        )
+        self.assertIn("tx_dyn_scale->set_uniform_scale(true)", dyn_cpp)
+        self.assertEqual(dyn_cpp.count("scale_x()->set_fn"), 1)
+        self.assertNotIn("scale_y()->set_fn", dyn_cpp)
 
 
 if __name__ == "__main__":

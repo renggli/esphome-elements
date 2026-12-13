@@ -70,27 +70,27 @@ _ANIMATIONS = (
     (
         "meatballs_animation",
         "MetaballsAnimationElement",
-        {cv.Optional(CONF_COUNT, default=3): cv.int_range(min=1)},
+        {cv.Optional(CONF_COUNT, default=3): cv.int_range(min=1, max=32)},
         ((CONF_COUNT, "set_count"),),
     ),
     ("plasma_animation", "PlasmaAnimationElement", None, None),
     (
         "ripples_animation",
         "RipplesAnimationElement",
-        {cv.Optional(CONF_COUNT, default=8): cv.int_range(min=1)},
+        {cv.Optional(CONF_COUNT, default=8): cv.int_range(min=1, max=32)},
         ((CONF_COUNT, "set_count"),),
     ),
     ("spiral_animation", "SpiralAnimationElement", None, None),
     (
         "voronoi_animation",
         "VoronoiAnimationElement",
-        {cv.Optional(CONF_COUNT, default=5): cv.int_range(min=1)},
+        {cv.Optional(CONF_COUNT, default=5): cv.int_range(min=1, max=32)},
         ((CONF_COUNT, "set_count"),),
     ),
     (
         "interference_animation",
         "InterferenceAnimationElement",
-        {cv.Optional(CONF_COUNT, default=3): cv.int_range(min=1)},
+        {cv.Optional(CONF_COUNT, default=3): cv.int_range(min=1, max=12)},
         ((CONF_COUNT, "set_count"),),
     ),
     ("julia_animation", "JuliaAnimationElement", None, None),
@@ -140,13 +140,13 @@ _ANIMATIONS = (
     (
         "clockwork_animation",
         "ClockworkAnimationElement",
-        {cv.Optional(CONF_COUNT, default=3): cv.int_range(min=1)},
+        {cv.Optional(CONF_COUNT, default=3): cv.int_range(min=1, max=3)},
         ((CONF_COUNT, "set_count"),),
     ),
     (
         "frizzle_animation",
         "FrizzleAnimationElement",
-        {cv.Optional(CONF_COUNT, default=6): cv.int_range(min=1)},
+        {cv.Optional(CONF_COUNT, default=6): cv.int_range(min=1, max=12)},
         ((CONF_COUNT, "set_count"),),
     ),
     (
@@ -158,7 +158,7 @@ _ANIMATIONS = (
     (
         "splatter_animation",
         "SplatterAnimationElement",
-        {cv.Optional(CONF_COUNT, default=5): cv.int_range(min=1)},
+        {cv.Optional(CONF_COUNT, default=5): cv.int_range(min=1, max=8)},
         ((CONF_COUNT, "set_count"),),
     ),
     (
@@ -205,6 +205,7 @@ for _name, _cpp_class, _extra_schema, _setters in _ANIMATIONS:
 CustomAnimationElement = shared.elements_ns.class_(
     "CustomAnimationElement", AnimationElement
 )
+CustomAnimationElementRef = CustomAnimationElement.operator("ref")
 
 CUSTOM_ANIMATION_ELEMENT_SCHEMA = ANIMATION_ELEMENT_SCHEMA.extend(
     {
@@ -219,7 +220,7 @@ async def _build_custom_animation_draw(conf, var):
     value = await cg.process_lambda(
         conf,
         [
-            (shared.ElementRef, CONF_ELEMENT),
+            (CustomAnimationElementRef, CONF_ELEMENT),
             (shared.CanvasRef, CONF_CANVAS),
             (shared.RectFConstRef, "bounds"),
             (cg.float_, "time"),

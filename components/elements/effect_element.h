@@ -90,10 +90,12 @@ class TransformElement final : public DelegateElement {
   void set_filter(FilterMode filter) { set_locked_(filter_, filter); }
   void set_scale(float v) {
     with_lock_([&] {
+      uniform_scale_ = false;
       scale_x_.set_static(v);
       scale_y_.set_static(v);
     });
   }
+  void set_uniform_scale(bool uniform) { set_locked_(uniform_scale_, uniform); }
 
   LockedRef<FloatBinding> offset_x() { return lock_ref_(offset_x_); }
   LockedRef<FloatBinding> offset_y() { return lock_ref_(offset_y_); }
@@ -117,6 +119,7 @@ class TransformElement final : public DelegateElement {
   FloatBinding scale_y_{};
   FloatBinding angle_{};
   FilterMode filter_ = FilterMode::BILINEAR;
+  bool uniform_scale_ = false;
   uint32_t last_frame_time_ = 0;
   bool has_last_frame_time_ = false;
 };

@@ -113,6 +113,29 @@ class SelectElementTests(unittest.TestCase):
             )
             self.assertIn(f"TransitionEasing::{key}", ease_cpp)
 
+        # Even with transition: none, non-default duration/easing/reverse must be
+        # emitted so action overrides inherit configured timing/easing.
+        test_helpers.reset_core()
+        cfg_none_custom = element_registry.TYPED_ELEMENT_SCHEMA(
+            {
+                "type": "sequence",
+                "id": "seq_none_custom",
+                "transition": "none",
+                "transition_duration": "600ms",
+                "transition_easing": "linear",
+                "reverse_on_prev": False,
+                "elements": [_custom_child("nc_a"), _custom_child("nc_b")],
+            }
+        )
+        _, none_cpp, _ = test_helpers.run_to_code(
+            element_registry.typed_element_to_code(cfg_none_custom, comp, parent)
+        )
+        self.assertIn(
+            "seq_none_custom->set_transition(elements::TransitionType::NONE, 600, "
+            "elements::TransitionEasing::LINEAR, false)",
+            none_cpp,
+        )
+
     def test_actions_validation_and_to_code(self):
         seq_id = test_helpers.register_var("seq1", select_element.SequenceElement)
         rnd_id = test_helpers.register_var("rnd1", select_element.RandomElement)

@@ -242,6 +242,28 @@ TEST(TransformElement, DrawUpdatesBindingsNeutralShowSeedsAndHugeBoundsSafe) {
   huge.draw(empty_canvas, Rect<float>{0, 0, 16, 16}, make_ctx(0));
   TestCanvas tiny(8, 8);
   huge.draw(tiny, Rect<float>{0, 0, 1e20f, 1e20f}, make_ctx(16));
+
+  // 4. Uniform scale evaluates scale_x lambda once per frame and scales both
+  // axes equally.
+  int scale_calls = 0;
+  TransformElement uniform(nullptr, nullptr);
+  uniform.set_element(&rect);
+  uniform.set_uniform_scale(true);
+  uniform.scale_x()->set_fn([&]() {
+    ++scale_calls;
+    return 0.5f;
+  });
+  uniform.scale_y()->set_fn([&]() -> float {
+    scale_calls += 100;
+    return 2.0f;
+  });
+  uniform.update_visibility(true);
+  TestCanvas u_canvas(16, 16);
+  uniform.update_state(make_ctx(50));
+  uniform.draw(u_canvas, Rect<float>{0, 0, 16, 16}, make_ctx(50));
+  EXPECT_EQ(scale_calls, 1);
+  EXPECT_GT(u_canvas.pixel_count_in(Rect<int>{4, 4, 8, 8}), 0);
+  EXPECT_EQ(u_canvas.pixel_count_in(Rect<int>{0, 0, 3, 16}), 0);
 }
 
 }  // namespace esphome::elements::test

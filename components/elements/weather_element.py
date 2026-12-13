@@ -47,6 +47,10 @@ def _normalize_condition(value):
 
 def _validate_weather_condition(value):
     cfg = binding.TEXT_BINDING_SCHEMA(value)
+    if binding.CONF_SENSOR in cfg or binding.CONF_FORMAT in cfg:
+        raise cv.Invalid(
+            "Weather 'condition' does not support 'sensor' or 'format'"
+        )
     if binding.CONF_VALUE in cfg:
         return {
             binding.CONF_VALUE: _CONDITION_ENUM(

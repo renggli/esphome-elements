@@ -25,7 +25,8 @@ void SelectElement::set_transition(TransitionType type, uint32_t duration_ms,
       elements_[old_from]->update_visibility(false);
     }
   }
-  if (type == TransitionType::NONE) {
+  if (type == TransitionType::NONE && duration_ms == 300 &&
+      easing == TransitionEasing::EASE_IN_OUT && reverse_on_prev) {
     transition_.reset();
     return;
   }

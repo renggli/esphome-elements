@@ -59,3 +59,11 @@ class GraphElementTests(unittest.TestCase):
             graph_element.GRAPH_ELEMENT_SCHEMA(
                 {"id": "g4", "value": 1, "lambda": Lambda("return 1.0f;")}
             )
+        with self.assertRaises(cv.Invalid):
+            graph_element.GRAPH_ELEMENT_SCHEMA(
+                {"id": "g5", "sample_interval": "5ms"}
+            )
+        with self.assertRaises(cv.Invalid):
+            graph_element.GRAPH_ELEMENT_SCHEMA(
+                {"id": "g6", "duration": "0ms"}
+            )

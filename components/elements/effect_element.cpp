@@ -178,7 +178,9 @@ void TransformElement::update_bindings_(float dt_s, bool read_only) {
   offset_x_.eval(dt_s, read_only);
   offset_y_.eval(dt_s, read_only);
   scale_x_.eval(dt_s, read_only);
-  scale_y_.eval(dt_s, read_only);
+  if (!uniform_scale_) {
+    scale_y_.eval(dt_s, read_only);
+  }
   angle_.eval(dt_s, read_only);
 }
 
@@ -216,7 +218,8 @@ void TransformElement::draw(Canvas& canvas, const Rect<float>& bounds,
   const float ox = sanitize_or(offset_x_.current_smoothed(), 0.0f);
   const float oy = sanitize_or(offset_y_.current_smoothed(), 0.0f);
   const float sx = sanitize_or(scale_x_.current_smoothed(), 1.0f);
-  const float sy = sanitize_or(scale_y_.current_smoothed(), 1.0f);
+  const float sy =
+      uniform_scale_ ? sx : sanitize_or(scale_y_.current_smoothed(), 1.0f);
   const float angle_deg = sanitize_or(angle_.current_smoothed(), 0.0f);
 
   // Zero-allocation fast path when unscaled and unrotated.

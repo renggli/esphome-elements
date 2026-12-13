@@ -64,6 +64,10 @@ def _validate_color_map(config):
 
     mode = config.get(CONF_MODE)
     if has_stops:
+        if CONF_DEFAULT in config:
+            raise cv.Invalid(
+                f"'{CONF_DEFAULT}' is only supported on '{CONF_CASES}' color_maps"
+            )
         if mode == "INTERPOLATE":
             raise cv.Invalid(
                 f"'{CONF_STOPS}' cannot be combined with '{CONF_MODE}: interpolate'"
@@ -71,6 +75,10 @@ def _validate_color_map(config):
         if CONF_MIN in config or CONF_MAX in config:
             raise cv.Invalid(f"'{CONF_MIN}' / '{CONF_MAX}' require '{CONF_COLOR_SCHEME}'")
     elif has_scheme:
+        if CONF_DEFAULT in config:
+            raise cv.Invalid(
+                f"'{CONF_DEFAULT}' is only supported on '{CONF_CASES}' color_maps"
+            )
         if mode == "STEPPED":
             raise cv.Invalid(
                 f"'{CONF_COLOR_SCHEME}' cannot be combined with '{CONF_MODE}: stepped'"
@@ -88,6 +96,7 @@ def _validate_color_map(config):
             raise cv.Invalid(
                 f"'{CONF_CASES}' color_map cannot be combined with '{CONF_MODE}', '{CONF_MIN}', or '{CONF_MAX}'"
             )
+        config.setdefault(CONF_DEFAULT, color.COLOR_SCHEMA("#ffffff"))
     return config
 
 
@@ -106,7 +115,7 @@ COLOR_MAP_SCHEMA = cv.All(
                 cv.Schema({cv.string_strict: color.COLOR_SCHEMA}),
                 cv.Length(min=1),
             ),
-            cv.Optional(CONF_DEFAULT, default="#ffffff"): color.COLOR_SCHEMA,
+            cv.Optional(CONF_DEFAULT): color.COLOR_SCHEMA,
         }
     ),
     _validate_color_map,
@@ -213,6 +222,8 @@ def curve_to_code(pts):
 
 
 def _validate_float_binding(value):
+    if isinstance(value, cv.Lambda):
+        return {CONF_LAMBDA: value}
     if not isinstance(value, dict):
         return {CONF_VALUE: shared.finite_float(value)}
 
@@ -510,9 +521,9 @@ def _validate_condition(value):
             ),
             cv.has_at_least_one_key(CONF_ABOVE, CONF_BELOW),
         )(value)
-        if CONF_ABOVE in cfg and CONF_BELOW in cfg and cfg[CONF_ABOVE] > cfg[CONF_BELOW]:
+        if CONF_ABOVE in cfg and CONF_BELOW in cfg and cfg[CONF_ABOVE] >= cfg[CONF_BELOW]:
             raise cv.Invalid(
-                f"'{CONF_ABOVE}' ({cfg[CONF_ABOVE]}) must be <= '{CONF_BELOW}' ({cfg[CONF_BELOW]})"
+                f"'{CONF_ABOVE}' ({cfg[CONF_ABOVE]}) must be < '{CONF_BELOW}' ({cfg[CONF_BELOW]})"
             )
         return cfg
     if CONF_TEXT_SENSOR in value:

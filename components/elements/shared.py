@@ -23,6 +23,18 @@ def finite_float_range(min=None, max=None, min_included=True, max_included=True)
     )
 
 
+def positive_time_period_ms(min_ms=1):
+    def validator(value):
+        period = cv.positive_time_period_milliseconds(value)
+        if period.total_milliseconds < min_ms:
+            raise cv.Invalid(
+                f"Expected duration >= {min_ms}ms (got {period.total_milliseconds}ms)"
+            )
+        return period
+
+    return validator
+
+
 # Elements namespace
 elements_ns = cg.esphome_ns.namespace("elements")
 ElementRef = elements_ns.class_("Element").operator("ref")

@@ -55,8 +55,6 @@ GRAPH_ELEMENT_SCHEMA = cv.All(
             ): shared.positive_time_period_ms(10),
             cv.Optional(CONF_MAX_SAMPLES): cv.int_range(min=2, max=256),
             cv.Optional(CONF_DURATION): shared.positive_time_period_ms(1),
-            cv.Optional(CONF_MIN): shared.finite_float,
-            cv.Optional(CONF_MAX): shared.finite_float,
             cv.Optional(CONF_MIN_SPAN, default=1.0): shared.finite_float_range(
                 min=0.0, min_included=False
             ),

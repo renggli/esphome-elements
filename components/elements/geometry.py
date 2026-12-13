@@ -3,8 +3,6 @@ import esphome.config_validation as cv
 
 from . import shared
 
-CONF_ALIGN = "align"
-CONF_ANCHOR = "anchor"
 CONF_OFFSET = "offset"
 CONF_FRACTION = "fraction"
 CONF_POINT_X = "x"

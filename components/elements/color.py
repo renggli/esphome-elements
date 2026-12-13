@@ -355,7 +355,6 @@ def _scheme_config_to_sampler(config):
 # ---------------------------------------------------------------------------
 
 ColorScheme = shared.elements_ns.class_("ColorScheme")
-LinearLut = shared.elements_ns.struct("LinearLut")
 
 
 # ---------------------------------------------------------------------------

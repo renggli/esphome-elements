@@ -51,12 +51,9 @@ WaveType = shared.elements_ns.enum("WaveType", is_class=True)
 WaveConfig = shared.elements_ns.struct("WaveConfig")
 TextCase = shared.elements_ns.enum("TextCase", is_class=True)
 TimePart = shared.elements_ns.enum("TimePart", is_class=True)
-FloatBinding = shared.elements_ns.class_("FloatBinding")
-TextBinding = shared.elements_ns.class_("TextBinding")
 ColorMapStop = shared.elements_ns.struct("ColorMapStop")
 ColorMapCase = shared.elements_ns.struct("ColorMapCase")
 ColorMap = shared.elements_ns.class_("ColorMap")
-ColorBinding = shared.elements_ns.class_("ColorBinding")
 
 TEXT_CASE = {
     "NONE": TextCase.NONE,
@@ -595,7 +592,7 @@ async def _apply_text_lambda_job(lam_cfg, lambda_args, set_fn, text_case="NONE")
 
 
 @coroutine_with_priority(CoroPriority.AUTOMATION)
-async def _apply_float_lambda_job(lam_cfg, lambda_args, set_lambda_fn, proxies):
+async def _apply_float_lambda_job(lam_cfg, lambda_args, set_lambda_fn, proxy):
     lam = await cg.process_lambda(
         lam_cfg,
         list(lambda_args),
@@ -604,8 +601,7 @@ async def _apply_float_lambda_job(lam_cfg, lambda_args, set_lambda_fn, proxies):
     if set_lambda_fn is not None:
         cg.add(set_lambda_fn(lam))
     else:
-        for proxy in proxies:
-            cg.add(proxy.set_fn(lam))
+        cg.add(proxy.set_fn(lam))
 
 
 async def apply_float_binding(
@@ -615,24 +611,19 @@ async def apply_float_binding(
     set_static_fn=None,
     set_lambda_fn=None,
 ):
-    binding_exprs = (
-        [binding_expr] if isinstance(binding_expr, str) else list(binding_expr)
-    )
-    proxies = [cg.MockObj(expr, "->") for expr in binding_exprs]
+    proxy = cg.MockObj(binding_expr, "->")
 
     if CONF_VALUE in config:
         val = float(config[CONF_VALUE])
         if set_static_fn is not None:
             cg.add(set_static_fn(val))
         else:
-            for proxy in proxies:
-                cg.add(proxy.set_static(val))
+            cg.add(proxy.set_static(val))
     elif CONF_SENSOR in config or CONF_NUMBER in config:
         key = CONF_SENSOR if CONF_SENSOR in config else CONF_NUMBER
         sens = await cg.get_variable(config[key])
         fn_expr = sensor_float_lambda(sens)
-        for proxy in proxies:
-            cg.add(proxy.set_fn(fn_expr))
+        cg.add(proxy.set_fn(fn_expr))
     elif CONF_TIME in config:
         t_cfg = config[CONF_TIME]
         clock = await cg.get_variable(t_cfg[CONF_ID])
@@ -641,8 +632,7 @@ async def apply_float_binding(
         fn_expr = cg.RawExpression(
             f"[]() -> float {{ return esphome::elements::read_time_part({clock}, {part}, {smooth}); }}"
         )
-        for proxy in proxies:
-            cg.add(proxy.set_fn(fn_expr))
+        cg.add(proxy.set_fn(fn_expr))
     elif CONF_WAVE in config:
         w_cfg = config[CONF_WAVE]
         wave_struct = cg.StructInitializer(
@@ -655,25 +645,22 @@ async def apply_float_binding(
             ("duty_cycle", float(w_cfg[CONF_DUTY_CYCLE])),
             ("reset_on_show", bool(w_cfg[CONF_RESET_ON_SHOW])),
         )
-        for proxy in proxies:
-            cg.add(proxy.set_wave(wave_struct))
+        cg.add(proxy.set_wave(wave_struct))
     elif CONF_LAMBDA in config:
         CORE.add_job(
             _apply_float_lambda_job,
             config[CONF_LAMBDA],
             lambda_args,
             set_lambda_fn,
-            proxies,
+            proxy,
         )
 
     if CONF_CURVE in config:
         arr_expr, count = curve_to_code(config[CONF_CURVE])
-        for proxy in proxies:
-            cg.add(proxy.set_curve(arr_expr, count))
+        cg.add(proxy.set_curve(arr_expr, count))
     if CONF_SMOOTHING in config:
         sm_expr = smoothing.smoothing_to_code(config[CONF_SMOOTHING])
-        for proxy in proxies:
-            cg.add(proxy.set_smoothing(sm_expr))
+        cg.add(proxy.set_smoothing(sm_expr))
 
 
 _COLOR_MAP_REF_SCHEMA = cv.Schema(

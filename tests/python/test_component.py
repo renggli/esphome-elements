@@ -3,13 +3,13 @@ import unittest
 import esphome.automation as automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import display, light, sensor
+from esphome.components import display, font as esphome_font, light, sensor, text_sensor
 from esphome.core import CORE, ID, Lambda
 import esphome.final_validate as fv
 
 import test_helpers
 import elements
-from elements import component
+from elements import component, font as elements_font
 
 
 class ComponentTests(unittest.TestCase):
@@ -310,5 +310,85 @@ class ComponentTests(unittest.TestCase):
         try:
             with self.assertRaises(cv.FinalExternalInvalid):
                 elements.FINAL_VALIDATE_SCHEMA([disp_entry])
+        finally:
+            fv.full_config.reset(tok)
+
+    def test_final_validate_rejects_wrong_id_types_for_font_and_color_map_source(self):
+        font_id = test_helpers.register_var("ui_font", esphome_font.Font)
+        sdf_id = test_helpers.register_var("sdf1", elements_font.SdfFont)
+        sens_id = test_helpers.register_var("temp_sens", sensor.Sensor)
+        ts_id = test_helpers.register_var("mode_ts", text_sensor.TextSensor)
+        disp_id = test_helpers.register_var("main_disp", display.Display)
+
+        base_fconf = {
+            "display": [{"id": disp_id}],
+            "font": [{"id": font_id}],
+            "sensor": [{"id": sens_id}],
+            "text_sensor": [{"id": ts_id}],
+            "elements": [{"id": "other_comp", "sdf_fonts": [{"id": sdf_id}]}],
+        }
+
+        def _make_cfg(font_ref="stroke", source_ref=None):
+            bar_fill = {"color_map": "cm1"}
+            if source_ref is not None:
+                bar_fill["source"] = str(source_ref)
+            return component.ELEMENT_COMPONENT_SCHEMA(
+                {
+                    "id": "el_comp",
+                    "display": str(disp_id),
+                    "color_maps": [
+                        {
+                            "id": "cm1",
+                            "stops": [{"value": 0, "color": "#0000ff"}],
+                        }
+                    ],
+                    "element": {
+                        "type": "overlay",
+                        "elements": [
+                            {
+                                "type": "text",
+                                "id": "txt1",
+                                "font": font_ref,
+                                "text": "Hi",
+                            },
+                            {
+                                "type": "bar",
+                                "id": "bar1",
+                                "value": 0.5,
+                                "fill": bar_fill,
+                            },
+                        ],
+                    },
+                }
+            )
+
+        # Valid combinations: font::Font, elements::SdfFont, "stroke"; sensor::Sensor, text_sensor::TextSensor
+        for valid_font, valid_src in (
+            (str(font_id), str(sens_id)),
+            (str(sdf_id), str(ts_id)),
+            ("stroke", str(sens_id)),
+        ):
+            cfg_ok = _make_cfg(font_ref=valid_font, source_ref=valid_src)
+            tok = fv.full_config.set(base_fconf)
+            try:
+                elements.FINAL_VALIDATE_SCHEMA([cfg_ok])
+            finally:
+                fv.full_config.reset(tok)
+
+        # Sensor ID passed to text.font must be rejected.
+        cfg_bad_font = _make_cfg(font_ref=str(sens_id), source_ref=str(sens_id))
+        tok = fv.full_config.set(base_fconf)
+        try:
+            with self.assertRaises(cv.Invalid):
+                elements.FINAL_VALIDATE_SCHEMA([cfg_bad_font])
+        finally:
+            fv.full_config.reset(tok)
+
+        # Display ID passed to color_map.source must be rejected.
+        cfg_bad_source = _make_cfg(font_ref=str(font_id), source_ref=str(disp_id))
+        tok = fv.full_config.set(base_fconf)
+        try:
+            with self.assertRaises(cv.Invalid):
+                elements.FINAL_VALIDATE_SCHEMA([cfg_bad_source])
         finally:
             fv.full_config.reset(tok)

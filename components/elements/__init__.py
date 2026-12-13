@@ -1,5 +1,5 @@
 import esphome.config_validation as cv
-from esphome.components import font as esphome_font
+from esphome.components import font as esphome_font, sensor, text_sensor
 from esphome.const import (
     CONF_ADDRESSABLE_LIGHT_ID,
     CONF_COLOR_CORRECT,
@@ -15,6 +15,7 @@ from . import (
     animation_3d,
     animation_element,
     bar_element,
+    binding,
     clock_element,
     container_element,
     delegate_element,
@@ -54,6 +55,119 @@ def _find_declaring_config(id_, fconf, domain=None):
             if isinstance(entry, dict) and str(entry.get(CONF_ID, "")) == target_str:
                 return entry
     return None
+
+
+def _resolve_id_domain_and_type(id_, fconf, elements_entries):
+    target_str = str(id_)
+    for entry in elements_entries:
+        if not isinstance(entry, dict):
+            continue
+        for sdf in entry.get(component.CONF_SDF_FONTS, []) or []:
+            if isinstance(sdf, dict) and str(sdf.get(CONF_ID, "")) == target_str:
+                return ("elements.sdf_fonts", elements_font.SdfFont)
+        for icon in entry.get(component.CONF_SDF_ICONS, []) or []:
+            if isinstance(icon, dict) and str(icon.get(CONF_ID, "")) == target_str:
+                return ("elements.sdf_icons", icon_element.SdfIcon)
+        for cmap in entry.get(component.CONF_COLOR_MAPS, []) or []:
+            if isinstance(cmap, dict) and str(cmap.get(CONF_ID, "")) == target_str:
+                return ("elements.color_maps", binding.ColorMap)
+
+    if fconf is None:
+        return None
+    if hasattr(fconf, "get_path_for_id"):
+        try:
+            path = fconf.get_path_for_id(id_)
+            decl = fv.get_declaring_config(id_, fconf)
+        except (KeyError, TypeError):
+            return None
+        decl_id = decl.get(CONF_ID) if isinstance(decl, dict) else None
+        decl_type = getattr(decl_id, "type", None)
+        if path and len(path) >= 3 and path[0] == "elements" and isinstance(path[2], str):
+            return (f"elements.{path[2]}", decl_type)
+        if path:
+            return (str(path[0]), decl_type)
+        return (None, decl_type)
+
+    if isinstance(fconf, dict):
+        def _walk(node, domain):
+            if isinstance(node, dict):
+                if CONF_ID in node and str(node[CONF_ID]) == target_str:
+                    return (domain, getattr(node[CONF_ID], "type", None))
+                for k, v in node.items():
+                    sub_domain = (
+                        f"elements.{k}"
+                        if domain == "elements"
+                        and k in ("sdf_fonts", "sdf_icons", "color_maps")
+                        else domain
+                    )
+                    res = _walk(v, sub_domain)
+                    if res is not None:
+                        return res
+            elif isinstance(node, list):
+                for item in node:
+                    res = _walk(item, domain)
+                    if res is not None:
+                        return res
+            return None
+
+        for dom, val in fconf.items():
+            res = _walk(val, dom)
+            if res is not None:
+                return res
+    return None
+
+
+def _validate_element_tree_ids(node, fconf, entries, path):
+    if isinstance(node, list):
+        for idx, item in enumerate(node):
+            _validate_element_tree_ids(item, fconf, entries, [*path, idx])
+        return
+    if not isinstance(node, dict):
+        return
+
+    id_obj = node.get(CONF_ID)
+    is_text = node.get("type") == "text" or (
+        id_obj is not None and getattr(id_obj, "type", None) is text_element.TextElement
+    )
+    if is_text and text_element.CONF_FONT in node:
+        font_ref = node[text_element.CONF_FONT]
+        if font_ref is not None and not isinstance(font_ref, str):
+            resolved = _resolve_id_domain_and_type(font_ref, fconf, entries)
+            if resolved is not None:
+                domain, decl_type = resolved
+                valid = (
+                    domain in ("font", "elements.sdf_fonts")
+                    or decl_type is esphome_font.Font
+                    or decl_type is elements_font.SdfFont
+                )
+                if not valid:
+                    raise cv.FinalExternalInvalid(
+                        f"Text 'font' ID '{font_ref}' must reference a font::Font or "
+                        f"elements::SdfFont (found in '{domain}' / {decl_type}).",
+                        path=[*path, text_element.CONF_FONT],
+                    )
+
+    if binding.CONF_COLOR_MAP in node and binding.CONF_SOURCE in node:
+        src_ref = node[binding.CONF_SOURCE]
+        if src_ref is not None:
+            resolved = _resolve_id_domain_and_type(src_ref, fconf, entries)
+            if resolved is not None:
+                domain, decl_type = resolved
+                valid = (
+                    domain in ("sensor", "text_sensor")
+                    or decl_type is sensor.Sensor
+                    or decl_type is text_sensor.TextSensor
+                )
+                if not valid:
+                    raise cv.FinalExternalInvalid(
+                        f"Color map 'source' ID '{src_ref}' must reference a "
+                        f"sensor::Sensor or text_sensor::TextSensor "
+                        f"(found in '{domain}' / {decl_type}).",
+                        path=[*path, binding.CONF_SOURCE],
+                    )
+
+    for key, val in node.items():
+        _validate_element_tree_ids(val, fconf, entries, [*path, key])
 
 
 def _final_validate(config):
@@ -115,6 +229,9 @@ def _final_validate(config):
                             "Elements' sRGB linear blending LUT, or switch to 'elements.light'.",
                             path=[cv.ROOT_CONFIG_PATH, "elements", idx, component.CONF_DISPLAY],
                         )
+        _validate_element_tree_ids(
+            entry, fconf, entries, [cv.ROOT_CONFIG_PATH, "elements", idx]
+        )
     return config
 
 

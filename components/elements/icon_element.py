@@ -308,9 +308,7 @@ ICON_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(IconElement),
         cv.Required(CONF_ICON): cv.use_id(SdfIcon),
-        cv.Optional(CONF_COLOR, default="#ffffff"): binding.color_binding_schema(
-            allow_scheme=True
-        ),
+        cv.Optional(CONF_COLOR, default="#ffffff"): binding.color_binding_schema(),
         cv.Optional(CONF_DIRECTION, default="VERTICAL"): cv.enum(
             rectangle_element.GRADIENT_DIRECTION, upper=True, space="_"
         ),

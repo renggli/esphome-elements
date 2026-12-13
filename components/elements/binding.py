@@ -432,13 +432,11 @@ _COLOR_MAP_REF_SCHEMA = cv.Schema(
 )
 
 
-def color_binding_schema(allow_scheme=True):
-    fallback = color.COLOR_SCHEME_SCHEMA if allow_scheme else color.COLOR_SCHEMA
-
+def color_binding_schema():
     def validator(value):
         if isinstance(value, dict) and CONF_COLOR_MAP in value:
             return _COLOR_MAP_REF_SCHEMA(value)
-        return fallback(value)
+        return color.COLOR_SCHEME_SCHEMA(value)
 
     return validator
 

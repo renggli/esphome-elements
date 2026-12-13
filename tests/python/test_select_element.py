@@ -6,7 +6,7 @@ import esphome.config_validation as cv
 from esphome.core import CORE, ID
 
 import test_helpers
-from elements import element, element_registry, select_element
+from elements import element, element_registry, select_element, transition
 
 
 def _custom_child(cid):
@@ -75,8 +75,8 @@ class SelectElementTests(unittest.TestCase):
 
         # Every registered TransitionType validates cleanly in sequence and step actions.
         seq_id = test_helpers.register_var("seq_all", select_element.SequenceElement)
-        self.assertEqual(len(select_element.TRANSITION_TYPE), 44)
-        for idx, key in enumerate(select_element.TRANSITION_TYPE):
+        self.assertEqual(len(transition.TRANSITION_TYPE), 44)
+        for idx, key in enumerate(transition.TRANSITION_TYPE):
             seq_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
                 {
                     "type": "sequence",
@@ -97,8 +97,8 @@ class SelectElementTests(unittest.TestCase):
             self.assertIn(f"TransitionType::{key}", step_cpp)
 
         # Every registered TransitionEasing validates and emits the C++ enum.
-        self.assertEqual(len(select_element.TRANSITION_EASING), 6)
-        for idx, key in enumerate(select_element.TRANSITION_EASING):
+        self.assertEqual(len(transition.TRANSITION_EASING), 6)
+        for idx, key in enumerate(transition.TRANSITION_EASING):
             ease_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
                 {
                     "type": "sequence",

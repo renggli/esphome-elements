@@ -2,7 +2,7 @@ import esphome.config_validation as cv
 import esphome.codegen as cg
 from esphome.const import CONF_ID
 
-from . import binding, color, element, element_registry, shared
+from . import binding, element, element_registry, shared
 
 CONF_BORDER = "border"
 CONF_BORDER_DIRECTION = "border_direction"
@@ -30,8 +30,8 @@ RectangleElement = shared.elements_ns.class_("RectangleElement", element.Element
 RECTANGLE_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(RectangleElement),
-        cv.Optional(CONF_FILL): binding.color_binding_schema(allow_scheme=True),
-        cv.Optional(CONF_BORDER): binding.color_binding_schema(allow_scheme=True),
+        cv.Optional(CONF_FILL): binding.color_binding_schema(),
+        cv.Optional(CONF_BORDER): binding.color_binding_schema(),
         cv.Optional(CONF_FILL_DIRECTION, default="HORIZONTAL"): cv.enum(
             GRADIENT_DIRECTION, upper=True
         ),

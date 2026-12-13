@@ -62,15 +62,11 @@ BAR_ELEMENT_SCHEMA = cv.All(
                 BAR_DIRECTION, upper=True
             ),
             cv.Optional(CONF_REVERSE, default=False): cv.boolean,
-            cv.Optional(CONF_FILL, default="#ffffff"): binding.color_binding_schema(
-                allow_scheme=True
-            ),
+            cv.Optional(CONF_FILL, default="#ffffff"): binding.color_binding_schema(),
             cv.Optional(CONF_FILL_DIRECTION): cv.enum(
                 rectangle_element.GRADIENT_DIRECTION, upper=True
             ),
-            cv.Optional(CONF_BACKGROUND): binding.color_binding_schema(
-                allow_scheme=True
-            ),
+            cv.Optional(CONF_BACKGROUND): binding.color_binding_schema(),
             cv.Optional(CONF_SEGMENTS, default=0): cv.int_range(min=0, max=64),
             cv.Optional(CONF_GAP, default=1): cv.int_range(min=0),
             cv.Optional(CONF_TIP_COLOR): color.COLOR_SCHEMA,

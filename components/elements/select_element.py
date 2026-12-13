@@ -19,13 +19,6 @@ CONF_TRANSITION_DURATION = "transition_duration"
 CONF_TRANSITION_EASING = "transition_easing"
 CONF_REVERSE_ON_PREV = "reverse_on_prev"
 
-TransitionType = transition.TransitionType
-TRANSITION_TYPE = transition.TRANSITION_TYPE
-TransitionEasing = transition.TransitionEasing
-TRANSITION_EASING = transition.TRANSITION_EASING
-TRANSITION_TYPE_VALIDATOR = transition.TRANSITION_TYPE_VALIDATOR
-TRANSITION_EASING_VALIDATOR = transition.TRANSITION_EASING_VALIDATOR
-
 # Abstract Select Element
 
 SelectElement = shared.elements_ns.class_("SelectElement", element.Element)
@@ -41,15 +34,11 @@ SELECT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
             cv.ensure_list(element_registry.TYPED_ELEMENT_SCHEMA),
             cv.Length(min=1),
         ),
-        cv.Optional(CONF_TRANSITION, default="NONE"): cv.enum(
-            TRANSITION_TYPE, upper=True, space="_"
-        ),
+        cv.Optional(CONF_TRANSITION, default="NONE"): transition.TRANSITION_TYPE_VALIDATOR,
         cv.Optional(
             CONF_TRANSITION_DURATION, default="300ms"
         ): cv.positive_time_period_milliseconds,
-        cv.Optional(CONF_TRANSITION_EASING, default="EASE_IN_OUT"): cv.enum(
-            TRANSITION_EASING, upper=True, space="_"
-        ),
+        cv.Optional(CONF_TRANSITION_EASING, default="EASE_IN_OUT"): transition.TRANSITION_EASING_VALIDATOR,
         cv.Optional(CONF_REVERSE_ON_PREV, default=True): cv.boolean,
         cv.Optional(CONF_ON_CHANGE): automation.validate_automation(
             {
@@ -104,9 +93,7 @@ async def select_element_to_code(config, component, parent):
 SELECT_STEP_ACTION_SCHEMA = automation.maybe_simple_id(
     {
         cv.Required(CONF_ID): cv.use_id(SelectElement),
-        cv.Optional(CONF_TRANSITION): cv.enum(
-            TRANSITION_TYPE, upper=True, space="_"
-        ),
+        cv.Optional(CONF_TRANSITION): transition.TRANSITION_TYPE_VALIDATOR,
     }
 )
 
@@ -145,9 +132,7 @@ SELECT_GO_TO_ACTION_SCHEMA = cv.All(
             cv.Required(CONF_ID): cv.use_id(SelectElement),
             cv.Optional(CONF_INDEX): cv.templatable(cv.int_),
             cv.Optional(CONF_ELEMENT): cv.use_id(element.Element),
-            cv.Optional(CONF_TRANSITION): cv.enum(
-                TRANSITION_TYPE, upper=True, space="_"
-            ),
+            cv.Optional(CONF_TRANSITION): transition.TRANSITION_TYPE_VALIDATOR,
         }
     ),
     cv.has_exactly_one_key(CONF_INDEX, CONF_ELEMENT),
@@ -208,9 +193,7 @@ RANDOM_PUSH_ACTION_SCHEMA = cv.Schema(
         cv.Required(CONF_ID): cv.use_id(RandomElement),
         cv.Optional(CONF_CLEAR, default=False): cv.boolean,
         cv.Optional(CONF_ADVANCE, default=False): cv.boolean,
-        cv.Optional(CONF_TRANSITION): cv.enum(
-            TRANSITION_TYPE, upper=True, space="_"
-        ),
+        cv.Optional(CONF_TRANSITION): transition.TRANSITION_TYPE_VALIDATOR,
         cv.Optional(CONF_ELEMENT): cv.use_id(element.Element),
         cv.Optional(CONF_ELEMENTS, default=[]): cv.ensure_list(
             cv.use_id(element.Element)

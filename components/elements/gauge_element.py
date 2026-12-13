@@ -69,9 +69,7 @@ GAUGE_ELEMENT_SCHEMA = cv.All(
             cv.Optional(CONF_THICKNESS, default=3.0): shared.finite_float_range(
                 min=0.0, min_included=False
             ),
-            cv.Optional(CONF_COLOR, default="#00e5ff"): binding.color_binding_schema(
-                allow_scheme=True
-            ),
+            cv.Optional(CONF_COLOR, default="#00e5ff"): binding.color_binding_schema(),
             cv.Optional(CONF_COLOR_DIRECTION, default="HORIZONTAL"): cv.enum(
                 rectangle_element.GRADIENT_DIRECTION, upper=True
             ),

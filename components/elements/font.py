@@ -31,7 +31,6 @@ DEFAULT_SDF_GLYPHS = (
 TextFont = shared.elements_ns.class_("TextFont")
 SdfGlyph = shared.elements_ns.class_("SdfGlyph")
 SdfFont = shared.elements_ns.class_("SdfFont", TextFont)
-StrokeFont = shared.elements_ns.class_("StrokeFont", TextFont)
 
 SDF_FONT_SCHEMA = cv.Schema(
     {

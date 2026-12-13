@@ -62,31 +62,5 @@ TRANSITION_EASING = {
     "EASE_OUT_BACK": TransitionEasing.EASE_OUT_BACK,
 }
 
-_REVERSE_PAIRS = {
-    "SLIDE_LEFT": "SLIDE_RIGHT",
-    "SLIDE_UP": "SLIDE_DOWN",
-    "COVER_LEFT": "COVER_RIGHT",
-    "COVER_UP": "COVER_DOWN",
-    "REVEAL_LEFT": "REVEAL_RIGHT",
-    "REVEAL_UP": "REVEAL_DOWN",
-    "WIPE_LEFT": "WIPE_RIGHT",
-    "WIPE_UP": "WIPE_DOWN",
-    "WIPE_UP_LEFT": "WIPE_DOWN_RIGHT",
-    "WIPE_UP_RIGHT": "WIPE_DOWN_LEFT",
-    "SPLIT_HORIZONTAL_OUT": "SPLIT_HORIZONTAL_IN",
-    "SPLIT_VERTICAL_OUT": "SPLIT_VERTICAL_IN",
-    "IRIS_OUT": "IRIS_IN",
-    "DIAMOND_OUT": "DIAMOND_IN",
-    "BOX_OUT": "BOX_IN",
-    "CLOCK_CW": "CLOCK_CCW",
-    "ZOOM_IN": "ZOOM_OUT",
-}
-_REVERSE_MAP = {**_REVERSE_PAIRS, **{v: k for k, v in _REVERSE_PAIRS.items()}}
-
-
-def reverse_transition_name(name: str) -> str:
-    return _REVERSE_MAP.get(name, name)
-
-
 TRANSITION_TYPE_VALIDATOR = cv.enum(TRANSITION_TYPE, upper=True, space="_")
 TRANSITION_EASING_VALIDATOR = cv.enum(TRANSITION_EASING, upper=True, space="_")

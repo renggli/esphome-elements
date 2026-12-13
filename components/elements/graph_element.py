@@ -91,9 +91,7 @@ GRAPH_ELEMENT_SCHEMA = cv.All(
             cv.Optional(CONF_SHOW_CURRENT_DOT, default=True): cv.boolean,
             cv.Optional(CONF_BACKGROUND): color.COLOR_SCHEMA,
             cv.Optional(CONF_GRID_COLOR): color.COLOR_SCHEMA,
-            cv.Optional(CONF_COLOR, default="#00e5ff"): binding.color_binding_schema(
-                allow_scheme=True
-            ),
+            cv.Optional(CONF_COLOR, default="#00e5ff"): binding.color_binding_schema(),
             cv.Optional(CONF_COLOR_DIRECTION, default="VERTICAL"): cv.enum(
                 rectangle_element.GRADIENT_DIRECTION, upper=True
             ),

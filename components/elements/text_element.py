@@ -108,9 +108,7 @@ TEXT_ELEMENT_SCHEMA = cv.All(
             cv.Optional(CONF_FORMAT): binding.validate_float_format,
             cv.Optional(CONF_TEXT_SENSOR): cv.use_id(text_sensor.TextSensor),
             cv.Optional(CONF_FALLBACK): cv.string,
-            cv.Optional(CONF_COLOR, default="#ffffff"): binding.color_binding_schema(
-                allow_scheme=True
-            ),
+            cv.Optional(CONF_COLOR, default="#ffffff"): binding.color_binding_schema(),
             cv.Optional(CONF_COLOR_DIRECTION, default="HORIZONTAL"): cv.enum(
                 rectangle_element.GRADIENT_DIRECTION, upper=True, space="_"
             ),

@@ -37,4 +37,3 @@ RectFConstRef = (
 
 # Other types
 nullptr = cg.esphome_ns.class_("nullptr")
-nullopt = cg.esphome_ns.class_("nullopt")

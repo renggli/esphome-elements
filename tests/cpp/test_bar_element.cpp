@@ -213,6 +213,11 @@ TEST(BarElement, SmoothingAndColorMap) {
   bar.update_state(make_ctx(1000, 0.5f));
   bar.draw(c2, Rect<float>{0, 0, 10, 2}, make_ctx(1000, 0.5f));
   EXPECT_EQ(c2.get_pixel(9, 0), Color(255, 0, 0));
+
+  // read_only update_state must not advance smoother state.
+  live = 0.0f;
+  bar.update_state(make_ctx(1500, 0.5f, true));
+  EXPECT_NEAR(bar.value_binding()->current_smoothed(), 100.0f, 1e-4f);
 }
 
 }  // namespace esphome::elements::test

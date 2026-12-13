@@ -190,5 +190,38 @@ TEST(WebServerEsp32, LoopStaysEnabledWhileStreamClientsExistWhenDisabled) {
   EXPECT_FALSE(comp.is_loop_enabled());
 }
 
+TEST(WebServerEsp32, HandlerDestructorDetachesInFlightSessionSafely) {
+  auto& env = esp32_mock::mock_env();
+  env.reset();
+
+  httpd_req_t req{};
+  int fd = -1;
+  {
+    web_server_base::WebServerBase ws;
+    web_server_base::global_web_server_base = &ws;
+
+    MockDisplay disp(8, 8);
+    MockElement root;
+    ElementComponent comp;
+    comp.set_display(&disp);
+    comp.set_root(&root);
+    comp.setup();
+
+    ASSERT_TRUE(ws.handlers().size() == 1);
+    auto* handler =
+        static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
+
+    fd = open_stream_client(handler, req);
+    std::vector<uint16_t> frame(64, 0xF800);
+    handler->publish_frame(frame.data(), 8, 8, 200);
+  }
+  web_server_base::global_web_server_base = nullptr;
+
+  // Handler destroyed while send_work_queued == true and socket fd is open.
+  env.run_all_queued_work();
+  env.close_and_destroy_on_httpd(fd);
+  EXPECT_EQ(env.off_task_violations, 0);
+}
+
 }  // namespace esphome::elements::test
 #endif

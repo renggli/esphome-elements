@@ -24,6 +24,7 @@ enum class GraphStyle : std::uint8_t {
 class GraphElement : public Element {
  public:
   GraphElement(ElementComponent* component, Element* parent);
+  ~GraphElement() override;
 
   const char* get_type_name() const override { return "graph"; }
   void dump_config(int level) override;
@@ -87,7 +88,6 @@ class GraphElement : public Element {
   void sample_if_due_(uint32_t now);
   float sample_at_locked_(size_t index) const;
 
-  std::shared_ptr<bool> alive_;
   FloatBinding value_;
   RAMBuffer<float> samples_;
   RAMBuffer<Vec2> pts_scratch_;
@@ -108,6 +108,7 @@ class GraphElement : public Element {
   std::optional<Color> grid_color_;
   ColorBinding color_;
   GradientDirection color_dir_ = GradientDirection::VERTICAL;
+  std::shared_ptr<bool> alive_;
 };
 
 }  // namespace esphome::elements

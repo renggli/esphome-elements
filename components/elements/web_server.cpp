@@ -432,6 +432,21 @@ struct ElementComponentHandler::StreamSession {
 };
 
 ElementComponentHandler::~ElementComponentHandler() {
+#if defined(USE_ESP32) || defined(ELEMENTS_TEST_ESP32_STREAM)
+  std::lock_guard<std::mutex> lock(pending_mutex_);
+  for (StreamSession* session : sessions_) {
+    session->owner = nullptr;
+    session->close_requested.store(true, std::memory_order_release);
+    if (session->safe_to_delete()) delete session;
+  }
+  sessions_.clear();
+  for (StreamSession* session : pending_sessions_) {
+    session->owner = nullptr;
+    session->close_requested.store(true, std::memory_order_release);
+    if (session->safe_to_delete()) delete session;
+  }
+  pending_sessions_.clear();
+#else
   for (StreamSession* session : sessions_) {
     delete session;
   }
@@ -441,6 +456,7 @@ ElementComponentHandler::~ElementComponentHandler() {
     delete session;
   }
   pending_sessions_.clear();
+#endif
 }
 
 ElementComponentHandler* register_web_server_handler(
@@ -950,6 +966,7 @@ void ElementComponentHandler::handle_stream_request_(
       if (!surface.resize(width, height, Surface::Format::RGB565)) {
         alloc_failed = true;
       } else {
+        surface.clear({0, 0, 0, 255});
         component_->draw(surface, true);
         if (encode_frame_rgb565(
                 reinterpret_cast<const uint16_t*>(surface.row_ptr(0)),

@@ -512,6 +512,7 @@ void WeatherElement::on_show() {
 }
 
 void WeatherElement::update_state(const FrameContext& ctx) {
+  if (ctx.read_only) return;
   Element::update_state(ctx);
   if (condition_binding_.is_dynamic()) {
     const ParsedWeatherCondition parsed =

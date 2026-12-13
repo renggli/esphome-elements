@@ -19,6 +19,7 @@ bool DelegateElement::can_complete() const {
 }
 
 void DelegateElement::update_state(const FrameContext& ctx) {
+  if (ctx.read_only) return;
   Element::update_state(ctx);
   if (element_ == nullptr) return;
   element_->update_state(ctx);
@@ -50,8 +51,8 @@ bool TimeoutElement::can_complete() const {
 }
 
 void TimeoutElement::update_state(const FrameContext& ctx) {
-  DelegateElement::update_state(ctx);
   if (!this->visible_ || ctx.read_only) return;
+  DelegateElement::update_state(ctx);
   const uint32_t now = ctx.frame_time;
   const uint32_t step = elapsed_ms(now, last_time_);
   if (step > 0) {

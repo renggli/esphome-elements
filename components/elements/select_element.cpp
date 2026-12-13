@@ -47,6 +47,7 @@ bool SelectElement::is_active_self() {
 }
 
 void SelectElement::update_state(const FrameContext& ctx) {
+  if (ctx.read_only) return;
   if (transition_ != nullptr) {
     transition_->update(ctx.frame_time);
   }
@@ -252,6 +253,7 @@ bool PriorityElement::can_complete() const {
 }
 
 void PriorityElement::update_state(const FrameContext& ctx) {
+  if (ctx.read_only) return;
   SelectElement::update_state(ctx);
   int next = find_active_index_();
   if (next != index_) {
@@ -286,6 +288,7 @@ void SelectElement::advance_if_inactive_(const FrameContext& ctx) {
 // ---------------------------------------------------------------------------
 
 void RandomElement::update_state(const FrameContext& ctx) {
+  if (ctx.read_only) return;
   SelectElement::update_state(ctx);
   advance_if_inactive_(ctx);
 }
@@ -375,6 +378,7 @@ void RandomElement::next(std::optional<TransitionType> transition) {
 // ---------------------------------------------------------------------------
 
 void SequenceElement::update_state(const FrameContext& ctx) {
+  if (ctx.read_only) return;
   SelectElement::update_state(ctx);
   advance_if_inactive_(ctx);
 }

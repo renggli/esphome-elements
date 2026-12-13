@@ -166,4 +166,23 @@ TEST(GraphElementTests, AreaFillBoundsAndLargeSeriesScratchOomSafety) {
   graph_large.on_hide();
 }
 
+TEST(GraphElementTests, DestroyedBeforeComponentTickDoesNotUseAfterFree) {
+  ElementComponent comp;
+  comp.set_enabled(true);
+  MockDisplay disp(16, 16);
+  comp.set_display(&disp);
+  {
+    auto graph = std::make_unique<GraphElement>(&comp, nullptr);
+    comp.set_root(graph.get());
+    graph->set_value(42.0f);
+    graph->set_sample_interval(10);
+    comp.setup();
+    comp.set_root(nullptr);
+    // graph destroyed here while background updater remains registered on comp.
+  }
+  comp.loop();
+  comp.loop();
+  EXPECT_TRUE(true);
+}
+
 }  // namespace esphome::elements::test

@@ -346,6 +346,24 @@ TEST(WebServer, StreamAndPublishHandleRamBufferOomCleanly) {
   handler->publish_frame(noisy.data(), 8, 8, 100);
   esphome::test::g_mock_ram_alloc_fail_after = -1;
   handler->publish_frame(noisy.data(), 8, 8, 200);
+
+  // Snapshot /stream on an enabled component with root_ == nullptr must clear
+  // the temporary surface rather than leaking uninitialized 0xCD heap bytes.
+  ElementComponent empty_comp;
+  empty_comp.set_enabled(true);
+  MockDisplay empty_disp(8, 8);
+  empty_comp.set_display(&empty_disp);
+  empty_comp.setup();
+  auto* empty_handler = register_web_server_handler(&empty_comp);
+  ASSERT_TRUE(empty_handler != nullptr);
+  AsyncWebServerRequest empty_req(HTTP_GET, "/stream");
+  empty_handler->handleRequest(&empty_req);
+  EXPECT_EQ(empty_req.response_code(), 200);
+  uint16_t rw = 0, rh = 0;
+  uint8_t rfmt = 0;
+  auto rpx = decode_frame_packet(empty_req.response_bytes(), rw, rh, rfmt);
+  ASSERT_TRUE(rpx.size() == 64);
+  EXPECT_EQ(rpx[0], uint16_t(0));
 }
 
 }  // namespace esphome::elements::test

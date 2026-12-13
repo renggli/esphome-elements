@@ -829,4 +829,29 @@ TEST(TextElement, MarqueeAndBounceFireOnCompleteAfterDrawing) {
   }
 }
 
+TEST(TextElementTests, UpdateStateRespectsReadOnly) {
+  MockFont font;
+  std::string live = "II";
+  TextElement txt(nullptr, nullptr);
+  txt.set_font(&font);
+  txt.set_anchor(Anchor{.offset = {0, 0}, .fraction = {0.0f, 0.0f}});
+  txt.set_align(Align::TOP_LEFT);
+  txt.set_lambda([&](TextElement&) { return live; });
+  txt.update_visibility(true);
+  txt.update_state(make_ctx(0, 0.05f, false));
+
+  live = "MMMMMMMM";
+  txt.update_state(make_ctx(100, 0.05f, true));
+  TestCanvas c_ro(40, 10);
+  txt.draw(c_ro, Rect<float>{0.0f, 0.0f, 40.0f, 10.0f},
+           make_ctx(100, 0.05f, true));
+  EXPECT_EQ(c_ro.pixel_count_in(Rect<int>{20, 0, 20, 10}), 0);
+
+  txt.update_state(make_ctx(100, 0.05f, false));
+  TestCanvas c_rw(40, 10);
+  txt.draw(c_rw, Rect<float>{0.0f, 0.0f, 40.0f, 10.0f},
+           make_ctx(100, 0.05f, false));
+  EXPECT_GT(c_rw.pixel_count_in(Rect<int>{20, 0, 20, 10}), 0);
+}
+
 }  // namespace esphome::elements::test

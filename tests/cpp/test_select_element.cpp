@@ -24,7 +24,6 @@ TEST(SelectElement, NavigationTriggersAndAutoAdvance) {
 
   seq.update_visibility(true);
   seq.update_state(make_ctx());
-  seq.update_visibility(true);
   EXPECT_TRUE(a.is_visible());
   EXPECT_FALSE(b.is_visible());
 
@@ -1234,6 +1233,26 @@ TEST(SelectElementTests, IgnoresNullChildren) {
   seq.add_element(&child);
   EXPECT_EQ(seq.index_of(&child), 0);
   EXPECT_TRUE(seq.is_active());
+}
+
+TEST(SelectElementTests, UpdateStateRespectsReadOnly) {
+  SequenceElement seq(nullptr, nullptr);
+  MockElement a(nullptr, &seq), b(nullptr, &seq);
+  seq.add_element(&a);
+  seq.add_element(&b);
+  seq.update_visibility(true);
+  seq.update_state(make_ctx(0, 0.0f, false));
+  EXPECT_TRUE(a.is_visible());
+  EXPECT_FALSE(b.is_visible());
+
+  a.active_ = false;
+  seq.update_state(make_ctx(100, 0.0f, true));
+  EXPECT_TRUE(a.is_visible());
+  EXPECT_FALSE(b.is_visible());
+
+  seq.update_state(make_ctx(100, 0.0f, false));
+  EXPECT_FALSE(a.is_visible());
+  EXPECT_TRUE(b.is_visible());
 }
 
 }  // namespace esphome::elements::test

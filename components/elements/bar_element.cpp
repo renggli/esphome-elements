@@ -51,6 +51,7 @@ void BarElement::on_show() {
 }
 
 void BarElement::update_state(const FrameContext& ctx) {
+  if (ctx.read_only) return;
   Element::update_state(ctx);
   if (value_binding_.has_smoothing()) {
     cached_value_ = value_binding_.eval(ctx.dt, ctx.read_only);

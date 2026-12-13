@@ -81,6 +81,7 @@ void TextElement::refresh_text_(uint32_t frame_time) {
 }
 
 void TextElement::update_state(const FrameContext& ctx) {
+  if (ctx.read_only) return;
   Element::update_state(ctx);
   if (is_dynamic_()) {
     refresh_text_(ctx.frame_time);

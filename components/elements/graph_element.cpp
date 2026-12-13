@@ -18,6 +18,11 @@ GraphElement::GraphElement(ElementComponent* component, Element* parent)
   }
 }
 
+GraphElement::~GraphElement() {
+  auto guard = lock_component_();
+  alive_.reset();
+}
+
 void GraphElement::dump_config(int level) {
   Element::dump_config(level);
   ESP_LOGCONFIG("elements.graph",

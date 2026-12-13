@@ -541,4 +541,31 @@ TEST(Font, MeasureAndDrawLayoutHandlesNewlinesWrappingAndEllipsis) {
   EXPECT_GT(tc.pixel_count_in(Rect<int>{0, 9, 25, 8}), 0);
 }
 
+TEST(Font, ExtremeAndNanCoordinatesDoNotOverflowFloatToIntCasts) {
+  const uint8_t data_8bpp[] = {255, 255, 255, 255};
+  const font::Glyph bmp_glyphs[] = {{'A', data_8bpp, 3, 0, 0, 2, 2}};
+  font::Font f_bmp(bmp_glyphs, 1, 2, 3, 1, 0, 0, 8);
+  BitmapFont bf(&f_bmp);
+
+  const std::vector<uint8_t> sdf_bmp = make_disk_sdf_bitmap(8, 2.0f, 2.0f);
+  const SdfGlyph sdf_glyphs[] = {{'A', 0u, 8 << 6, 0, 8, 8, 8}};
+  SdfFont sdf(sdf_glyphs, 1, sdf_bmp.data(), 8.0f, 2.0f, 6.0f, 2.0f, 8.0f);
+
+  TestCanvas tc(8, 8);
+  const TextStyle style{.fill = Paint::solid(Color::WHITE)};
+  for (float bad : {1e20f, -1e20f, NAN, INFINITY}) {
+    tc->draw_text(Vec2{bad, 0.0f}, "A", bf, Align::TOP_LEFT, style);
+    tc->draw_text(Vec2{bad, 0.0f}, "A", sdf, Align::TOP_LEFT, style);
+    tc->draw_text(Vec2{bad, 0.0f}, "A", StrokeFont::instance(), Align::TOP_LEFT,
+                  style);
+    bf.draw_measured(tc.canvas, bad, 0.0f, "A", style, bf.measure("A", style));
+    sdf.draw_measured(tc.canvas, bad, 0.0f, "A", style,
+                      sdf.measure("A", style));
+    StrokeFont::instance().draw_measured(
+        tc.canvas, bad, 0.0f, "A", style,
+        StrokeFont::instance().measure("A", style));
+  }
+  EXPECT_EQ(tc.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
+}
+
 }  // namespace esphome::elements::test

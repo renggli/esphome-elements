@@ -184,7 +184,11 @@ void draw_sdf_bitmap_prepared(Canvas& canvas, const uint8_t* bmp, int bw,
                               int bh, float gx0, float gy0, float scale,
                               float spread, float weight_px, float aa_px,
                               float edge_pad, const PreparedTextEffects& fx) {
-  if (bmp == nullptr || bw <= 0 || bh <= 0 || !(scale > 0.0f)) return;
+  if (bmp == nullptr || bw <= 0 || bh <= 0 || !std::isfinite(scale) ||
+      !(scale > 0.0f) || !std::isfinite(gx0) || !std::isfinite(gy0) ||
+      !std::isfinite(edge_pad)) {
+    return;
+  }
   const Rect<int> clip = canvas.clip_rect();
   const float inv_scale = 1.0f / scale;
   const float dist_scale = (spread / 128.0f) * scale;
@@ -207,14 +211,10 @@ void draw_sdf_bitmap_prepared(Canvas& canvas, const uint8_t* bmp, int bw,
 
   const float gw_px = static_cast<float>(bw) * scale;
   const float gh_px = static_cast<float>(bh) * scale;
-  const int sx0 =
-      std::max(clip.x, static_cast<int>(std::floor(gx0 - edge_pad)));
-  const int sx1 =
-      std::min(clip.x2(), static_cast<int>(std::ceil(gx0 + gw_px + edge_pad)));
-  const int sy0 =
-      std::max(clip.y, static_cast<int>(std::floor(gy0 - edge_pad)));
-  const int sy1 =
-      std::min(clip.y2(), static_cast<int>(std::ceil(gy0 + gh_px + edge_pad)));
+  const int sx0 = clamp_floor_int(gx0 - edge_pad, clip.x, clip.x2());
+  const int sx1 = clamp_ceil_int(gx0 + gw_px + edge_pad, clip.x, clip.x2());
+  const int sy0 = clamp_floor_int(gy0 - edge_pad, clip.y, clip.y2());
+  const int sy1 = clamp_ceil_int(gy0 + gh_px + edge_pad, clip.y, clip.y2());
   if (sx1 <= sx0 || sy1 <= sy0) return;
 
   const float u_start =
@@ -639,6 +639,12 @@ void BitmapFont::draw_measured(Canvas& canvas, float x, float y,
   const float inv_bpp_max =
       bpp_max > 0 ? 1.0f / static_cast<float>(bpp_max) : 1.0f;
   const Rect<int> clip = canvas.clip_rect();
+  if (clip.empty() || !std::isfinite(x) || !std::isfinite(y) ||
+      !std::isfinite(metrics.x_offset) || !std::isfinite(canvas.origin().x) ||
+      !std::isfinite(canvas.origin().y) ||
+      !std::isfinite(style.letter_spacing)) {
+    return;
+  }
 
   float pen_x = x + canvas.origin().x - metrics.x_offset;
   std::string_view cursor = text;
@@ -657,12 +663,23 @@ void BitmapFont::draw_measured(Canvas& canvas, float x, float y,
     }
 
     const float gx_start = pen_x + static_cast<float>(glyph->offset_x);
+    const float gy_start = surf_y + static_cast<float>(glyph->offset_y);
+    const float min_gx = static_cast<float>(clip.x - glyph->width - 1);
+    const float max_gx = static_cast<float>(clip.x2() + 1);
+    const float min_gy = static_cast<float>(clip.y - glyph->height - 1);
+    const float max_gy = static_cast<float>(clip.y2() + 1);
+    if (!std::isfinite(gx_start) || !std::isfinite(gy_start) ||
+        gx_start < min_gx || gx_start > max_gx || gy_start < min_gy ||
+        gy_start > max_gy) {
+      pen_x += static_cast<float>(glyph->advance) + style.letter_spacing;
+      continue;
+    }
+
     const int ix0 = static_cast<int>(std::floor(gx_start));
     const float fx = gx_start - static_cast<float>(ix0);
     const bool subpixel_x = fx > 1e-3f && fx < 1.0f - 1e-3f;
     const int x_shift = fx >= 1.0f - 1e-3f ? 1 : 0;
 
-    const float gy_start = surf_y + static_cast<float>(glyph->offset_y);
     const int iy0 = static_cast<int>(std::floor(gy_start));
     const float fy = gy_start - static_cast<float>(iy0);
     const bool subpixel_y = fy > 1e-3f && fy < 1.0f - 1e-3f;
@@ -925,6 +942,12 @@ void StrokeFont::draw(Canvas& canvas, float x, float y, std::string_view text,
       target_size <= 16.0f && (y_frac < 1e-3f || y_frac > 1.0f - 1e-3f);
   const float top_y = snap_y ? std::round(raw_top) : raw_top;
   const Rect<int> clip = canvas.clip_rect();
+  if (clip.empty() || !std::isfinite(x) || !std::isfinite(top_y) ||
+      !std::isfinite(scale) || !std::isfinite(pad) ||
+      !std::isfinite(canvas.origin().x) || !std::isfinite(canvas.origin().y) ||
+      !std::isfinite(style.letter_spacing)) {
+    return;
+  }
 
   float pen_x = x + canvas.origin().x;
   std::string_view cursor = text;
@@ -941,16 +964,12 @@ void StrokeFont::draw(Canvas& canvas, float x, float y, std::string_view text,
 
     const float adv_px = static_cast<float>(kStrokeAdvances[idx]) * scale;
     const uint16_t start = kStrokeOffsets.offsets[idx];
-    if (kStrokeStream[start] != kStrokeEnd) {
-      const int sx0 =
-          std::max(clip.x, static_cast<int>(std::floor(pen_x - pad)));
-      const int sx1 = std::min(
-          clip.x2(), static_cast<int>(std::ceil(pen_x + adv_px + pad)));
-      const int sy0 =
-          std::max(clip.y, static_cast<int>(std::floor(top_y - pad)));
-      const int sy1 = std::min(
-          clip.y2(),
-          static_cast<int>(std::ceil(top_y + kStrokeEmUnits * scale + pad)));
+    if (kStrokeStream[start] != kStrokeEnd && std::isfinite(pen_x)) {
+      const int sx0 = clamp_floor_int(pen_x - pad, clip.x, clip.x2());
+      const int sx1 = clamp_ceil_int(pen_x + adv_px + pad, clip.x, clip.x2());
+      const int sy0 = clamp_floor_int(top_y - pad, clip.y, clip.y2());
+      const int sy1 = clamp_ceil_int(top_y + kStrokeEmUnits * scale + pad,
+                                     clip.y, clip.y2());
 
       for (int sy = sy0; sy < sy1; ++sy) {
         const float gy = (static_cast<float>(sy) + 0.5f - top_y) * inv_scale;

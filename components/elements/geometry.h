@@ -27,6 +27,22 @@ inline float positive_finite(float value, float fallback) {
   return (std::isfinite(value) && value > 0.0f) ? value : fallback;
 }
 
+/// Returns `floor(v)` clamped to `[lo, hi]` as `int`, or `lo` if non-finite.
+inline int clamp_floor_int(float v, int lo, int hi) {
+  if (lo > hi) std::swap(lo, hi);
+  if (!std::isfinite(v) || v <= static_cast<float>(lo)) return lo;
+  if (v >= static_cast<float>(hi)) return hi;
+  return std::clamp(static_cast<int>(std::floor(v)), lo, hi);
+}
+
+/// Returns `ceil(v)` clamped to `[lo, hi]` as `int`, or `lo` if non-finite.
+inline int clamp_ceil_int(float v, int lo, int hi) {
+  if (lo > hi) std::swap(lo, hi);
+  if (!std::isfinite(v) || v <= static_cast<float>(lo)) return lo;
+  if (v >= static_cast<float>(hi)) return hi;
+  return std::clamp(static_cast<int>(std::ceil(v)), lo, hi);
+}
+
 /// A 2D point or vector parameterized over scalar type (`int`, `float`, ...).
 template <typename T>
 struct Point {

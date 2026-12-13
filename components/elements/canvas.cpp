@@ -253,12 +253,18 @@ void rasterize_span_with_solid_interior(uint8_t* row, Surface::Format fmt,
 }
 
 inline bool is_near_int(float v, int& out) {
+  if (!std::isfinite(v) || std::abs(v) > 8388608.0f) return false;
   const float r = std::round(v);
   if (std::abs(v - r) <= 1e-4f) {
     out = static_cast<int>(r);
     return true;
   }
   return false;
+}
+
+inline bool origin_in_range(Vec2 origin) {
+  return std::isfinite(origin.x) && std::isfinite(origin.y) &&
+         std::abs(origin.x) <= 8388608.0f && std::abs(origin.y) <= 8388608.0f;
 }
 
 inline void composite_sampled_premul(uint8_t* dst_row, Surface::Format dfmt,
@@ -300,6 +306,10 @@ void draw_sampled_rgba(Surface& target, const Rect<int>& vis,
   const Surface::Format dfmt = target.format();
   const float scale_x = static_cast<float>(sw) / dst.w;
   const float scale_y = static_cast<float>(sh) / dst.h;
+  if (!std::isfinite(scale_x) || !std::isfinite(scale_y) || !(scale_x > 0.0f) ||
+      !(scale_y > 0.0f)) {
+    return;
+  }
 
   for (int py_i = vis.y; py_i < vis.y2(); ++py_i) {
     const float py = static_cast<float>(py_i) + 0.5f;
@@ -328,13 +338,12 @@ void draw_sampled_rgba(Surface& target, const Rect<int>& vis,
       if (mask_cov <= 0.0f) continue;
 
       const float u_src = local_x * scale_x;
+      if (!std::isfinite(u_src) || !std::isfinite(v_src)) continue;
       uint32_t acc_r = 0, acc_g = 0, acc_b = 0, acc_a = 0;
 
       if (filter == FilterMode::NEAREST) {
-        const int sx =
-            std::clamp(static_cast<int>(std::floor(u_src)), 0, sw - 1);
-        const int sy =
-            std::clamp(static_cast<int>(std::floor(v_src)), 0, sh - 1);
+        const int sx = clamp_floor_int(u_src, 0, sw - 1);
+        const int sy = clamp_floor_int(v_src, 0, sh - 1);
         const Rgba8 p = read_premul(sx, sy);
         acc_r = p.r;
         acc_g = p.g;
@@ -342,11 +351,11 @@ void draw_sampled_rgba(Surface& target, const Rect<int>& vis,
         acc_a = p.a;
       } else if (filter == FilterMode::BILINEAR) {
         const float fu =
-            std::clamp(u_src - 0.5f, 0.0f, static_cast<float>(sw - 1));
+            clamp_finite(u_src - 0.5f, 0.0f, static_cast<float>(sw - 1), 0.0f);
         const float fv =
-            std::clamp(v_src - 0.5f, 0.0f, static_cast<float>(sh - 1));
-        const int x0 = static_cast<int>(std::floor(fu));
-        const int y0 = static_cast<int>(std::floor(fv));
+            clamp_finite(v_src - 0.5f, 0.0f, static_cast<float>(sh - 1), 0.0f);
+        const int x0 = clamp_floor_int(fu, 0, sw - 1);
+        const int y0 = clamp_floor_int(fv, 0, sh - 1);
         const int x1 = std::min(x0 + 1, sw - 1);
         const int y1 = std::min(y0 + 1, sh - 1);
         const float tx = fu - static_cast<float>(x0);
@@ -370,19 +379,19 @@ void draw_sampled_rgba(Surface& target, const Rect<int>& vis,
       } else {
         // Exact 2D fractional area-weighted BOX filter over [u0, u1) x [v0,
         // v1).
-        const float u0 = std::clamp((local_x - 0.5f) * scale_x, 0.0f,
-                                    static_cast<float>(sw));
-        const float u1 = std::clamp((local_x + 0.5f) * scale_x, 0.0f,
-                                    static_cast<float>(sw));
-        const float v0 = std::clamp((local_y - 0.5f) * scale_y, 0.0f,
-                                    static_cast<float>(sh));
-        const float v1 = std::clamp((local_y + 0.5f) * scale_y, 0.0f,
-                                    static_cast<float>(sh));
+        const float u0 = clamp_finite((local_x - 0.5f) * scale_x, 0.0f,
+                                      static_cast<float>(sw), 0.0f);
+        const float u1 = clamp_finite((local_x + 0.5f) * scale_x, 0.0f,
+                                      static_cast<float>(sw), 0.0f);
+        const float v0 = clamp_finite((local_y - 0.5f) * scale_y, 0.0f,
+                                      static_cast<float>(sh), 0.0f);
+        const float v1 = clamp_finite((local_y + 0.5f) * scale_y, 0.0f,
+                                      static_cast<float>(sh), 0.0f);
         if (u1 <= u0 || v1 <= v0) continue;
-        const int x0 = std::clamp(static_cast<int>(std::floor(u0)), 0, sw - 1);
-        const int x1 = std::clamp(static_cast<int>(std::ceil(u1)), x0 + 1, sw);
-        const int y0 = std::clamp(static_cast<int>(std::floor(v0)), 0, sh - 1);
-        const int y1 = std::clamp(static_cast<int>(std::ceil(v1)), y0 + 1, sh);
+        const int x0 = clamp_floor_int(u0, 0, sw - 1);
+        const int x1 = clamp_ceil_int(u1, x0 + 1, sw);
+        const int y0 = clamp_floor_int(v0, 0, sh - 1);
+        const int y1 = clamp_ceil_int(v1, y0 + 1, sh);
         float sum_r = 0.0f, sum_g = 0.0f, sum_b = 0.0f, sum_a = 0.0f;
         float sum_w = 0.0f;
         for (int sy = y0; sy < y1; ++sy) {
@@ -696,20 +705,28 @@ bool Canvas::is_visible(const Rect<int>& local_bounds) const {
 }
 
 Rect<int> Canvas::visible_rect(const Rect<float>& local_bounds) const {
-  if (clip_.empty() || local_bounds.empty()) return {};
-  const Rect<float> world{
-      local_bounds.x + origin_.x,
-      local_bounds.y + origin_.y,
-      local_bounds.w,
-      local_bounds.h,
-  };
-  const Rect<float> clip_f{
-      static_cast<float>(clip_.x),
-      static_cast<float>(clip_.y),
-      static_cast<float>(clip_.w),
-      static_cast<float>(clip_.h),
-  };
-  return world.intersect(clip_f).round_out().intersect(clip_);
+  if (clip_.empty() || local_bounds.empty() || !std::isfinite(origin_.x) ||
+      !std::isfinite(origin_.y)) {
+    return {};
+  }
+  const float wx0 =
+      std::max(local_bounds.x + origin_.x, static_cast<float>(clip_.x));
+  const float wy0 =
+      std::max(local_bounds.y + origin_.y, static_cast<float>(clip_.y));
+  const float wx1 = std::min(local_bounds.x + local_bounds.w + origin_.x,
+                             static_cast<float>(clip_.x2()));
+  const float wy1 = std::min(local_bounds.y + local_bounds.h + origin_.y,
+                             static_cast<float>(clip_.y2()));
+  if (!std::isfinite(wx0) || !std::isfinite(wy0) || !std::isfinite(wx1) ||
+      !std::isfinite(wy1) || wx1 <= wx0 || wy1 <= wy0) {
+    return {};
+  }
+  const int ix0 = clamp_floor_int(wx0, clip_.x, clip_.x2());
+  const int iy0 = clamp_floor_int(wy0, clip_.y, clip_.y2());
+  const int ix1 = clamp_ceil_int(wx1, clip_.x, clip_.x2());
+  const int iy1 = clamp_ceil_int(wy1, clip_.y, clip_.y2());
+  if (ix1 <= ix0 || iy1 <= iy0) return {};
+  return {.x = ix0, .y = iy0, .w = ix1 - ix0, .h = iy1 - iy0};
 }
 
 Canvas::ScopedClip Canvas::push_clip(const Rect<int>& local_rect) {
@@ -905,7 +922,7 @@ void Canvas::apply_edge_fade(const Rect<float>& bounds, float left_px,
 }
 
 void Canvas::set_pixel(int x, int y, Color color) {
-  if (is_empty()) return;
+  if (is_empty() || !origin_in_range(origin_)) return;
   const int sx = x + static_cast<int>(std::lround(origin_.x));
   const int sy = y + static_cast<int>(std::lround(origin_.y));
   if (!clip_.contains(sx, sy)) return;
@@ -913,7 +930,7 @@ void Canvas::set_pixel(int x, int y, Color color) {
 }
 
 void Canvas::blend_pixel(int x, int y, Color color, float alpha) {
-  if (is_empty() || alpha <= 0.0f) return;
+  if (is_empty() || alpha <= 0.0f || !origin_in_range(origin_)) return;
   const int sx = x + static_cast<int>(std::lround(origin_.x));
   const int sy = y + static_cast<int>(std::lround(origin_.y));
   if (!clip_.contains(sx, sy)) return;
@@ -925,7 +942,7 @@ void Canvas::blend_pixel(int x, int y, ColorF color) {
 }
 
 void Canvas::fill_span(int y, int x0, int x1, Color color) {
-  if (is_empty() || x1 <= x0) return;
+  if (is_empty() || x1 <= x0 || !origin_in_range(origin_)) return;
   const int ox = static_cast<int>(std::lround(origin_.x));
   const int oy = static_cast<int>(std::lround(origin_.y));
   const int sy = y + oy;
@@ -943,7 +960,10 @@ void Canvas::blend_surface_paint(int sx, int sy, const PreparedPaint& pp,
 }
 void Canvas::blit(const Surface& src, int x, int y, float alpha,
                   BlendMode mode) {
-  if (is_empty() || !src.valid() || alpha <= 0.0f) return;
+  if (is_empty() || !src.valid() || alpha <= 0.0f ||
+      !origin_in_range(origin_)) {
+    return;
+  }
   const uint8_t alpha_u8 = float_to_u8(alpha);
   if (alpha_u8 == 0) return;
 
@@ -1035,11 +1055,11 @@ void Canvas::fill_rect(const Rect<float>& rect, const Paint& paint) {
 
   const Surface::Format fmt = target_->format();
   const size_t bpp = Surface::bytes_per_pixel(fmt);
-  const int in_x0 =
-      std::max(clipped.x, static_cast<int>(std::ceil(sx0 + 1e-4f)));
+  const int in_x0 = clamp_ceil_int(sx0 + 1e-4f, clipped.x, clipped.x2());
   const int in_x1 =
-      std::min(clipped.x2(),
-               static_cast<int>(std::floor(sx0 + rect.w - 1.0f - 1e-4f)) + 1);
+      std::min(clipped.x2(), clamp_floor_int(sx0 + rect.w - 1.0f - 1e-4f,
+                                             clipped.x - 1, clipped.x2()) +
+                                 1);
 
   for (int sy = clipped.y; sy < clipped.y2(); ++sy) {
     const float py = static_cast<float>(sy) + 0.5f;
@@ -1112,9 +1132,10 @@ void Canvas::fill_rounded_rect(const Rect<float>& rect, float radius,
         }
       }
       if (dx_in > 0.0f) {
-        in_x0 = std::max(vis.x, static_cast<int>(std::ceil(cx - dx_in - 0.5f)));
-        in_x1 = std::min(vis.x2(),
-                         static_cast<int>(std::floor(cx + dx_in - 0.5f)) + 1);
+        in_x0 = clamp_ceil_int(cx - dx_in - 0.5f, vis.x, vis.x2());
+        in_x1 = std::min(
+            vis.x2(),
+            clamp_floor_int(cx + dx_in - 0.5f, vis.x - 1, vis.x2()) + 1);
       }
     }
 
@@ -1180,9 +1201,10 @@ void Canvas::fill_circle(Vec2 center, float radius, const Paint& paint) {
     int in_x1 = vis.x2();
     if (fast_span && dy_sq < r_in_sq) {
       const float dx_in = std::sqrt(r_in_sq - dy_sq);
-      in_x0 = std::max(vis.x, static_cast<int>(std::ceil(scx - dx_in - 0.5f)));
-      in_x1 = std::min(vis.x2(),
-                       static_cast<int>(std::floor(scx + dx_in - 0.5f)) + 1);
+      in_x0 = clamp_ceil_int(scx - dx_in - 0.5f, vis.x, vis.x2());
+      in_x1 = std::min(
+          vis.x2(),
+          clamp_floor_int(scx + dx_in - 0.5f, vis.x - 1, vis.x2()) + 1);
     }
 
     rasterize_span_with_solid_interior(
@@ -1281,8 +1303,8 @@ void Canvas::stroke_line(Vec2 a, Vec2 b, const Stroke& stroke,
     int sx1 = vis.x2();
     if (use_band) {
       const float x_mid = ax + (py - ay) * dx_per_dy;
-      sx0 = std::max(vis.x, static_cast<int>(std::floor(x_mid - x_margin)));
-      sx1 = std::min(vis.x2(), static_cast<int>(std::ceil(x_mid + x_margin)));
+      sx0 = clamp_floor_int(x_mid - x_margin, vis.x, vis.x2());
+      sx1 = clamp_ceil_int(x_mid + x_margin, vis.x, vis.x2());
     }
     if (sx0 >= sx1) continue;
     uint8_t* row = target_->row_ptr(sy);

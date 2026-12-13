@@ -864,4 +864,47 @@ TEST(Canvas, RamBufferAndSurfaceRejectSizeOverflow) {
   EXPECT_FALSE(s.valid());
 }
 
+TEST(Canvas, ExtremeAndTinyFloatGeometryDoesNotOverflowOrReadOob) {
+  Surface src;
+  EXPECT_TRUE(src.resize(4, 4, Surface::Format::RGB888));
+  src.clear({255, 0, 0, 255});
+
+  Surface dst;
+  EXPECT_TRUE(dst.resize(8, 8, Surface::Format::RGB888));
+  dst.clear({0, 0, 0, 255});
+  Canvas c(dst);
+
+  // Tiny dst dims produce +Inf scale and 0.0f * +Inf = NaN u_src/v_src.
+  for (FilterMode fm :
+       {FilterMode::NEAREST, FilterMode::BILINEAR, FilterMode::BOX}) {
+    c.draw_surface(src, Rect<float>{0.5f, 0.5f, 1e-38f, 1e-38f}, fm);
+    c.draw_surface(src, Rect<float>{0.0f, 0.0f, 1e-38f, 1e-38f}, fm);
+  }
+
+  // Huge and non-finite bounds must not trigger float-to-int UB.
+  EXPECT_TRUE(c.visible_rect(Rect<float>{1e20f, 0.0f, 10.0f, 10.0f}).empty());
+  EXPECT_TRUE(c.visible_rect(Rect<float>{NAN, 0.0f, 10.0f, 10.0f}).empty());
+
+  c.fill_rect(Rect<float>{-1e20f, 0.0f, 2e20f, 8.0f}, Color::WHITE);
+  c.fill_rounded_rect(Rect<float>{-1e20f, 0.0f, 2e20f, 8.0f}, 2.0f,
+                      Color::WHITE);
+  c.fill_circle(Vec2{1e20f, 4.0f}, 1e20f, Color::WHITE);
+  c.stroke_line(Vec2{-1e20f, 4.0f}, Vec2{1e20f, 4.0001f}, Stroke(2.0f),
+                Color::WHITE);
+
+  {
+    auto tr = c.push_translate(1e20f, -1e20f);
+    EXPECT_TRUE(c.visible_rect(Rect<float>{0.0f, 0.0f, 4.0f, 4.0f}).empty());
+    c.set_pixel(0, 0, Color::WHITE);
+    c.blend_pixel(0, 0, Color::WHITE, 0.5f);
+    c.fill_span(0, 0, 4, Color::WHITE);
+    c.blit(src, 0, 0);
+  }
+  {
+    auto tr_nan = c.push_translate(NAN, INFINITY);
+    EXPECT_TRUE(c.visible_rect(Rect<float>{0.0f, 0.0f, 4.0f, 4.0f}).empty());
+    c.set_pixel(0, 0, Color::WHITE);
+  }
+}
+
 }  // namespace esphome::elements::test

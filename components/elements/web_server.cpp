@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -288,20 +289,17 @@ sync();
 </body>
 </html>)HTML";
 
-}  // namespace
-
-size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
-                           uint16_t height, std::vector<uint8_t>& out) {
+size_t encode_frame_rgb565_into(const uint16_t* pixels, uint16_t width,
+                                uint16_t height, uint8_t* dst,
+                                size_t raw_size) {
   const size_t total = static_cast<size_t>(width) * static_cast<size_t>(height);
-  const size_t raw_size = total * 2;
-  out.clear();
-  out.reserve(FRAME_HEADER_SIZE + raw_size);
-  out.resize(FRAME_HEADER_SIZE);
-
+  uint8_t* payload = dst + FRAME_HEADER_SIZE;
   auto get_pixel = [pixels](size_t idx) -> uint16_t {
     return pixels != nullptr ? pixels[idx] : 0;
   };
 
+  size_t rle_pos = 0;
+  bool rle_fits = true;
   size_t i = 0;
   while (i < total) {
     const uint16_t p = get_pixel(i);
@@ -310,9 +308,13 @@ size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
       ++run;
     }
     if (run >= 2) {
-      out.push_back(static_cast<uint8_t>(128 + (run - 2)));
-      out.push_back(static_cast<uint8_t>(p & 0xFF));
-      out.push_back(static_cast<uint8_t>(p >> 8));
+      if (rle_pos + 3 >= raw_size) {
+        rle_fits = false;
+        break;
+      }
+      payload[rle_pos++] = static_cast<uint8_t>(128 + (run - 2));
+      payload[rle_pos++] = static_cast<uint8_t>(p & 0xFF);
+      payload[rle_pos++] = static_cast<uint8_t>(p >> 8);
       i += run;
     } else {
       size_t lit = 1;
@@ -323,32 +325,67 @@ size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
         }
         ++lit;
       }
-      out.push_back(static_cast<uint8_t>(lit - 1));
+      const size_t needed = 1 + lit * 2;
+      if (rle_pos + needed >= raw_size) {
+        rle_fits = false;
+        break;
+      }
+      payload[rle_pos++] = static_cast<uint8_t>(lit - 1);
       for (size_t k = 0; k < lit; ++k) {
         const uint16_t lp = get_pixel(i + k);
-        out.push_back(static_cast<uint8_t>(lp & 0xFF));
-        out.push_back(static_cast<uint8_t>(lp >> 8));
+        payload[rle_pos++] = static_cast<uint8_t>(lp & 0xFF);
+        payload[rle_pos++] = static_cast<uint8_t>(lp >> 8);
       }
       i += lit;
     }
   }
 
-  const size_t rle_size = out.size() - FRAME_HEADER_SIZE;
-  if (rle_size < raw_size) {
-    write_frame_header(out.data(), FRAME_FORMAT_RGB565_RLE, width, height,
-                       static_cast<uint32_t>(rle_size));
-    return out.size();
+  if (rle_fits && rle_pos < raw_size) {
+    write_frame_header(dst, FRAME_FORMAT_RGB565_RLE, width, height,
+                       static_cast<uint32_t>(rle_pos));
+    return FRAME_HEADER_SIZE + rle_pos;
   }
 
-  out.resize(FRAME_HEADER_SIZE + raw_size);
   for (size_t idx = 0; idx < total; ++idx) {
     const uint16_t p = get_pixel(idx);
-    out[FRAME_HEADER_SIZE + idx * 2] = static_cast<uint8_t>(p & 0xFF);
-    out[FRAME_HEADER_SIZE + idx * 2 + 1] = static_cast<uint8_t>(p >> 8);
+    payload[idx * 2] = static_cast<uint8_t>(p & 0xFF);
+    payload[idx * 2 + 1] = static_cast<uint8_t>(p >> 8);
   }
-  write_frame_header(out.data(), FRAME_FORMAT_RGB565_RAW, width, height,
+  write_frame_header(dst, FRAME_FORMAT_RGB565_RAW, width, height,
                      static_cast<uint32_t>(raw_size));
-  return out.size();
+  return FRAME_HEADER_SIZE + raw_size;
+}
+
+}  // namespace
+
+size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
+                           uint16_t height, std::vector<uint8_t>& out) {
+  const size_t total = static_cast<size_t>(width) * static_cast<size_t>(height);
+  if (total > (std::numeric_limits<size_t>::max() - FRAME_HEADER_SIZE) / 2) {
+    out.clear();
+    return 0;
+  }
+  const size_t raw_size = total * 2;
+  out.resize(FRAME_HEADER_SIZE + raw_size);
+  const size_t used =
+      encode_frame_rgb565_into(pixels, width, height, out.data(), raw_size);
+  out.resize(used);
+  return used;
+}
+
+size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
+                           uint16_t height, RAMBuffer<uint8_t>& out) {
+  const size_t total = static_cast<size_t>(width) * static_cast<size_t>(height);
+  if (total > (std::numeric_limits<size_t>::max() - FRAME_HEADER_SIZE) / 2) {
+    out.reset();
+    return 0;
+  }
+  const size_t raw_size = total * 2;
+  if (!out.resize(FRAME_HEADER_SIZE + raw_size)) return 0;
+  const size_t used =
+      encode_frame_rgb565_into(pixels, width, height, out.data(), raw_size);
+  out.resize(used);
+  return used;
 }
 
 struct ElementComponentHandler::StreamSession {
@@ -480,15 +517,24 @@ void ElementComponentHandler::publish_frame(const uint16_t* pixels, int width,
   const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
   const bool changed =
       !has_last_frame_ || last_width_ != width || last_height_ != height ||
+      last_frame_.size() != count ||
       std::memcmp(last_frame_.data(), pixels, count * sizeof(uint16_t)) != 0;
   if (changed) {
-    last_frame_.assign(pixels, pixels + count);
+    if (encode_frame_rgb565(pixels, static_cast<uint16_t>(width),
+                            static_cast<uint16_t>(height), encoded_buf_) == 0) {
+      has_last_frame_ = false;
+      encoded_buf_.reset();
+      return;
+    }
+    if (last_frame_.resize(count)) {
+      std::memcpy(last_frame_.data(), pixels, count * sizeof(uint16_t));
+      has_last_frame_ = true;
+    } else {
+      has_last_frame_ = false;
+    }
     last_width_ = width;
     last_height_ = height;
-    has_last_frame_ = true;
     ++frame_seq_;
-    encode_frame_rgb565(pixels, static_cast<uint16_t>(width),
-                        static_cast<uint16_t>(height), encoded_buf_);
   }
   send_to_ready_sessions_(now, false);
 }
@@ -498,13 +544,20 @@ void ElementComponentHandler::push_black_frame(int width, int height,
   adopt_pending_sessions_();
   if (width <= 0 || height <= 0) return;
   const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
-  last_frame_.assign(count, 0);
+  if (encode_frame_rgb565(nullptr, static_cast<uint16_t>(width),
+                          static_cast<uint16_t>(height), encoded_buf_) == 0) {
+    has_last_frame_ = false;
+    encoded_buf_.reset();
+    return;
+  }
+  if (last_frame_.assign(count, 0)) {
+    has_last_frame_ = true;
+  } else {
+    has_last_frame_ = false;
+  }
   last_width_ = width;
   last_height_ = height;
-  has_last_frame_ = true;
   ++frame_seq_;
-  encode_frame_rgb565(nullptr, static_cast<uint16_t>(width),
-                      static_cast<uint16_t>(height), encoded_buf_);
   send_to_ready_sessions_(now, true);
 }
 
@@ -812,13 +865,15 @@ void ElementComponentHandler::handle_stream_request_(
   int nodelay = 1;
   setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
 
-  std::vector<uint8_t> init_packet;
+  RAMBuffer<uint8_t> init_packet;
   bool sent_initial_frame = false;
   if (!component_->is_enabled() && width > 0 && height > 0) {
-    encode_frame_rgb565(nullptr, width, height, init_packet);
-    sent_initial_frame = true;
-  } else {
-    init_packet.resize(FRAME_HEADER_SIZE);
+    if (encode_frame_rgb565(nullptr, width, height, init_packet) > 0) {
+      sent_initial_frame = true;
+    }
+  }
+  if (!sent_initial_frame) {
+    if (!init_packet.resize(FRAME_HEADER_SIZE)) return;
     write_frame_header(init_packet.data(), FRAME_FORMAT_KEEPALIVE, width,
                        height, 0);
   }
@@ -861,26 +916,34 @@ void ElementComponentHandler::handle_stream_request_(
     return;
   }
 
-  std::vector<uint8_t> packet;
+  RAMBuffer<uint8_t> packet;
   bool alloc_failed = false;
   {
     auto guard = component_->lock();
     if (!component_->is_enabled()) {
-      encode_frame_rgb565(nullptr, static_cast<uint16_t>(width),
-                          static_cast<uint16_t>(height), packet);
+      if (encode_frame_rgb565(nullptr, static_cast<uint16_t>(width),
+                              static_cast<uint16_t>(height), packet) == 0) {
+        alloc_failed = true;
+      }
     } else if (has_last_frame_ && last_width_ == width &&
                last_height_ == height && !encoded_buf_.empty()) {
-      packet = encoded_buf_;
+      if (!packet.resize(encoded_buf_.size())) {
+        alloc_failed = true;
+      } else {
+        std::memcpy(packet.data(), encoded_buf_.data(), encoded_buf_.size());
+      }
     } else {
       Surface surface;
       if (!surface.resize(width, height, Surface::Format::RGB565)) {
         alloc_failed = true;
       } else {
         component_->draw(surface, true);
-        std::vector<uint16_t> rgb565(static_cast<size_t>(width) * height, 0);
-        surface.copy_rgb565_to(rgb565.data());
-        encode_frame_rgb565(rgb565.data(), static_cast<uint16_t>(width),
-                            static_cast<uint16_t>(height), packet);
+        if (encode_frame_rgb565(
+                reinterpret_cast<const uint16_t*>(surface.row_ptr(0)),
+                static_cast<uint16_t>(width), static_cast<uint16_t>(height),
+                packet) == 0) {
+          alloc_failed = true;
+        }
       }
     }
   }

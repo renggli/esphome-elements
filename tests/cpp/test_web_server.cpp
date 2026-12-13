@@ -293,4 +293,59 @@ TEST(WebServer, ConcurrentPublishAndStreamRequestSafe) {
   drawer.join();
 }
 
+TEST(WebServer, StreamAndPublishHandleRamBufferOomCleanly) {
+  web_server_base::WebServerBase ws;
+  web_server_base::global_web_server_base = &ws;
+
+  MockDisplay disp(8, 8);
+  MockElement root;
+  root.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(255, 0, 0));
+  };
+
+  ElementComponent comp;
+  comp.set_display(&disp);
+  comp.set_root(&root);
+  comp.setup();
+
+  ASSERT_TRUE(ws.handlers().size() == 1);
+  auto* handler = static_cast<ElementComponentHandler*>(ws.handlers()[0].get());
+
+  // When Surface::resize succeeds (alloc #1) and packet RAMBuffer fails (alloc
+  // #2), /stream must fail gracefully with HTTP 500.
+  esphome::test::g_mock_ram_alloc_fail_after = 1;
+  AsyncWebServerRequest oom_req(HTTP_GET, "/stream");
+  handler->handleRequest(&oom_req);
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
+  EXPECT_EQ(oom_req.response_code(), 500);
+
+  // RAMBuffer overload of encode_frame_rgb565 handles OOM cleanly and matches
+  // noisy / RLE round-trips without growing past header + raw_size.
+  RAMBuffer<uint8_t> rbuf;
+  std::vector<uint16_t> noisy(64);
+  for (size_t i = 0; i < noisy.size(); ++i) {
+    noisy[i] = static_cast<uint16_t>(0x1001 + i * 137);
+  }
+  esphome::test::g_mock_ram_alloc_fail_after = 0;
+  EXPECT_EQ(encode_frame_rgb565(noisy.data(), 8, 8, rbuf), size_t(0));
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
+
+  const size_t nbytes = encode_frame_rgb565(noisy.data(), 8, 8, rbuf);
+  EXPECT_EQ(nbytes, FRAME_HEADER_SIZE + noisy.size() * 2);
+  std::vector<uint8_t> pkt(rbuf.data(), rbuf.data() + nbytes);
+  uint16_t dw = 0, dh = 0;
+  uint8_t fmt = 0;
+  auto dec = decode_frame_packet(pkt, dw, dh, fmt);
+  EXPECT_EQ(fmt, FRAME_FORMAT_RGB565_RAW);
+  ASSERT_TRUE(dec.size() == noisy.size());
+  EXPECT_EQ(dec[0], noisy[0]);
+
+  // publish_frame under OOM skips gracefully without crashing or poisoning
+  // deduplication state.
+  esphome::test::g_mock_ram_alloc_fail_after = 0;
+  handler->publish_frame(noisy.data(), 8, 8, 100);
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
+  handler->publish_frame(noisy.data(), 8, 8, 200);
+}
+
 }  // namespace esphome::elements::test

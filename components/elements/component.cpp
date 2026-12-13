@@ -251,8 +251,7 @@ void ElementComponent::finish_disable_locked_(uint32_t now) {
   if (web_handler_ != nullptr && w > 0 && h > 0) {
     web_handler_->push_black_frame(w, h, now);
   }
-  capture_buf_.clear();
-  capture_buf_.shrink_to_fit();
+  capture_buf_.reset();
 #else
   (void)now;
 #endif
@@ -366,8 +365,7 @@ void ElementComponent::loop() {
   if (web_handler_ != nullptr) {
     web_handler_->poll(now);
     if (!web_handler_->has_clients() && !capture_buf_.empty()) {
-      capture_buf_.clear();
-      capture_buf_.shrink_to_fit();
+      capture_buf_.reset();
     }
   }
 #endif
@@ -424,10 +422,11 @@ void ElementComponent::loop() {
       if (web_handler_ != nullptr && web_handler_->wants_frame(now)) {
         const size_t pixels = static_cast<size_t>(light_width_) *
                               static_cast<size_t>(light_height_);
-        capture_buf_.resize(pixels);
-        surface_.copy_rgb565_to(capture_buf_.data());
-        web_handler_->publish_frame(capture_buf_.data(), light_width_,
-                                    light_height_, now);
+        if (capture_buf_.resize(pixels)) {
+          surface_.copy_rgb565_to(capture_buf_.data());
+          web_handler_->publish_frame(capture_buf_.data(), light_width_,
+                                      light_height_, now);
+        }
       }
 #endif
     }
@@ -575,10 +574,15 @@ void ElementComponent::draw_locked_(display::Display& display,
 #ifdef USE_WEBSERVER
   if (!ctx.read_only && web_handler_ != nullptr &&
       web_handler_->wants_frame(ctx.frame_time)) {
-    capture_buf_.resize(pixels);
-    target->copy_rgb565_to(capture_buf_.data());
-    web_handler_->publish_frame(capture_buf_.data(), width, height,
-                                ctx.frame_time);
+    if (target->format() == Surface::Format::RGB565) {
+      web_handler_->publish_frame(
+          reinterpret_cast<const uint16_t*>(target->row_ptr(0)), width, height,
+          ctx.frame_time);
+    } else if (capture_buf_.resize(pixels)) {
+      target->copy_rgb565_to(capture_buf_.data());
+      web_handler_->publish_frame(capture_buf_.data(), width, height,
+                                  ctx.frame_time);
+    }
   }
 #endif
 }

@@ -218,7 +218,7 @@ class ElementComponent : public Component,
   mutable ElementMutex lock_;
 #ifdef USE_WEBSERVER
   ElementComponentHandler* web_handler_ = nullptr;
-  std::vector<uint16_t> capture_buf_;
+  RAMBuffer<uint16_t> capture_buf_;
 #endif
 };
 

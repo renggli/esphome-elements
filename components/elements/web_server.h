@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "esphome/components/web_server_base/web_server_base.h"
+#include "ram_buffer.h"
 
 namespace esphome::elements {
 
@@ -28,6 +29,8 @@ inline constexpr size_t FRAME_HEADER_SIZE = 10;
 /// smaller than raw RGB565 (`0x01`). Returns total encoded byte count.
 size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
                            uint16_t height, std::vector<uint8_t>& out);
+size_t encode_frame_rgb565(const uint16_t* pixels, uint16_t width,
+                           uint16_t height, RAMBuffer<uint8_t>& out);
 
 /// HTTP handler serving the `/preview` live canvas and `/stream` binary frame
 /// feed.
@@ -88,12 +91,12 @@ class ElementComponentHandler : public AsyncWebHandler {
 #endif
 
   ElementComponent* component_;
-  std::vector<uint16_t> last_frame_;
+  RAMBuffer<uint16_t> last_frame_;
   int last_width_{0};
   int last_height_{0};
   bool has_last_frame_{false};
   uint32_t frame_seq_{0};
-  std::vector<uint8_t> encoded_buf_;
+  RAMBuffer<uint8_t> encoded_buf_;
 
   std::vector<StreamSession*> sessions_;
   std::vector<StreamSession*> pending_sessions_;

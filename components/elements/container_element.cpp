@@ -10,6 +10,8 @@ namespace esphome::elements {
 // ---------------------------------------------------------------------------
 
 void ContainerElement::add_element(Element* element) {
+  if (element == nullptr) return;
+  auto guard = lock_component_();
   elements_.push_back(element);
   completed_.push_back(false);
 }
@@ -99,6 +101,8 @@ void ContainerElement::on_child_complete(Element* child) {
 // ---------------------------------------------------------------------------
 
 void OverlayElement::add_element(Element* element, OverlayItem item) {
+  if (element == nullptr) return;
+  auto guard = lock_component_();
   ContainerElement::add_element(element);
   set_item(elements_.size() - 1, item);
 }
@@ -106,7 +110,7 @@ void OverlayElement::add_element(Element* element, OverlayItem item) {
 void OverlayElement::set_item(size_t index, OverlayItem item) {
   auto guard = lock_component_();
   if (index >= elements_.size()) return;
-  item.alpha = std::clamp(item.alpha, 0.0f, 1.0f);
+  item.alpha = clamp_finite(item.alpha, 0.0f, 1.0f, 0.0f);
   if (index >= items_.size()) {
     if (item.blend_mode == BlendMode::NORMAL && item.alpha >= 1.0f &&
         !item.has_placement) {
@@ -129,7 +133,7 @@ void OverlayElement::set_alpha(size_t index, float alpha) {
   auto guard = lock_component_();
   if (index >= elements_.size()) return;
   OverlayItem item = index < items_.size() ? items_[index] : OverlayItem{};
-  item.alpha = std::clamp(alpha, 0.0f, 1.0f);
+  item.alpha = clamp_finite(alpha, 0.0f, 1.0f, 0.0f);
   set_item(index, item);
 }
 
@@ -144,7 +148,7 @@ void OverlayElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (elements_.empty() || !canvas.is_visible(bounds)) return;
   for (size_t i = 0; i < elements_.size(); ++i) {
     const OverlayItem item = i < items_.size() ? items_[i] : OverlayItem{};
-    if (item.alpha <= 0.0f) continue;
+    if (!(item.alpha > 0.0f)) continue;
     Rect<float> child_bounds = bounds;
     if (item.has_placement) {
       const float cw =
@@ -181,6 +185,11 @@ void OverlayElement::draw(Canvas& canvas, const Rect<float>& bounds,
 // ---------------------------------------------------------------------------
 
 void FlexElement::add_element(Element* element, FlexItem item) {
+  if (element == nullptr) return;
+  auto guard = lock_component_();
+  item.grow = min_finite(item.grow, 0.0f, 0.0f);
+  item.shrink = min_finite(item.shrink, 0.0f, 0.0f);
+  item.basis = std::max(0, item.basis);
   ContainerElement::add_element(element);
   items_.push_back(item);
 }
@@ -195,7 +204,11 @@ void FlexElement::update_visibility(bool now_visible) {
 
 void FlexElement::draw(Canvas& canvas, const Rect<float>& bounds,
                        const FrameContext& ctx) {
-  if (elements_.empty() || !canvas.is_visible(bounds)) return;
+  if (elements_.empty() || !canvas.is_visible(bounds) ||
+      !std::isfinite(bounds.w) || !std::isfinite(bounds.h) ||
+      bounds.w > 16384.0f || bounds.h > 16384.0f) {
+    return;
+  }
 
   const int main_size = static_cast<int>(
       std::lround(direction_ == FlexDirection::ROW ? bounds.w : bounds.h));
@@ -220,10 +233,11 @@ void FlexElement::draw(Canvas& canvas, const Rect<float>& bounds,
     bool is_act = elements_[i]->is_active();
     active[i] = is_act ? 1 : 0;
     if (!collapse_inactive_ || is_act) {
+      const FlexItem item = i < items_.size() ? items_[i] : FlexItem{};
       participating++;
-      total_basis += items_[i].basis;
-      total_grow += items_[i].grow;
-      total_shrink_weight += items_[i].basis * items_[i].shrink;
+      total_basis += item.basis;
+      total_grow += item.grow;
+      total_shrink_weight += static_cast<float>(item.basis) * item.shrink;
     }
   }
   if (participating == 0) return;
@@ -252,16 +266,17 @@ void FlexElement::draw(Canvas& canvas, const Rect<float>& bounds,
   for (size_t i = 0; i < elements_.size(); i++) {
     if (collapse_inactive_ && active[i] == 0) continue;
 
-    int item_size = items_[i].basis;
-    if (remaining > 0 && total_grow > 0.0f && items_[i].grow > 0.0f) {
-      acc_grow += items_[i].grow;
+    const FlexItem item = i < items_.size() ? items_[i] : FlexItem{};
+    int item_size = item.basis;
+    if (remaining > 0 && total_grow > 0.0f && item.grow > 0.0f) {
+      acc_grow += item.grow;
       int target_grow =
           static_cast<int>(std::lround(remaining * (acc_grow / total_grow)));
       item_size += target_grow - used_grow;
       used_grow = target_grow;
     } else if (remaining < 0) {
       if (total_shrink_weight > 0.0f) {
-        float weight = items_[i].basis * items_[i].shrink;
+        float weight = static_cast<float>(item.basis) * item.shrink;
         if (weight > 0.0f) {
           acc_shrink += weight;
           int target_shrink = static_cast<int>(

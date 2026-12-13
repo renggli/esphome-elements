@@ -391,4 +391,40 @@ TEST(ContainerElement, OverlayPlacementSubBoxesAndClipping) {
   EXPECT_EQ(canvas.get_pixel(0, 13), Color(10, 10, 10));
 }
 
+TEST(ContainerElement, NullAddBaseSliceAndNaNOverlayFlexInputsAreSafe) {
+  TestCanvas canvas(16, 16);
+  MockElement child;
+  child.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(0, 255, 0));
+  };
+
+  // 1. Null children ignored cleanly on Overlay & Flex.
+  OverlayElement overlay(nullptr, nullptr);
+  overlay.add_element(nullptr);
+  overlay.add_element(nullptr, {.alpha = 0.5f});
+  overlay.add_element(&child, {.alpha = NAN});
+  EXPECT_EQ(overlay.get_alpha(0), 0.0f);
+  overlay.set_alpha(0, NAN);
+  EXPECT_EQ(overlay.get_alpha(0), 0.0f);
+  overlay.draw(canvas, Rect<float>{0, 0, 16, 16}, make_ctx());
+  EXPECT_EQ(canvas.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+
+  // 2. Flex via ContainerElement* keeps items_ synced and sanitizes FlexItem.
+  FlexElement flex(nullptr, nullptr);
+  flex.add_element(nullptr);
+  flex.add_element(nullptr, {.grow = 1.0f});
+  ContainerElement* base = &flex;
+  base->add_element(&child);
+  flex.set_gap(-10);
+  MockElement bad_child;
+  bad_child.draw_callback = [](Canvas& c, const Rect<float>& b) {
+    c.fill_rect(b, Color(255, 0, 0));
+  };
+  flex.add_element(&bad_child, {.grow = NAN, .shrink = -1.0f, .basis = -5});
+  EXPECT_TRUE(flex.is_active());
+  flex.update_visibility(true);
+  flex.draw(canvas, Rect<float>{0, 0, 16, 16}, make_ctx());
+  EXPECT_GT(child.draw_bounds.size(), size_t(0));
+}
+
 }  // namespace esphome::elements::test

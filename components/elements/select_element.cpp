@@ -27,6 +27,8 @@ void SelectElement::set_transition(TransitionType type, uint32_t duration_ms,
 }
 
 void SelectElement::add_element(Element* element) {
+  if (element == nullptr) return;
+  auto guard = lock_component_();
   elements_.push_back(element);
 }
 
@@ -136,6 +138,7 @@ void SelectElement::on_child_complete(Element* child) {
 
 int SelectElement::index_of(const Element* element) const {
   if (element == nullptr) return -1;
+  auto guard = lock_component_();
   for (size_t i = 0; i < elements_.size(); i++) {
     if (elements_[i] == element) {
       return static_cast<int>(i);

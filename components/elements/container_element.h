@@ -46,7 +46,7 @@ class ContainerElement : public Element {
   }
   CompleteMode get_complete_mode() const { return get_locked_(complete_mode_); }
 
-  void add_element(Element* element);
+  virtual void add_element(Element* element);
 
   void dump_config(int level) override;
 
@@ -141,12 +141,15 @@ class FlexElement : public ContainerElement {
   void set_justify_content(JustifyContent justify_content) {
     set_locked_(justify_content_, justify_content);
   }
-  void set_gap(int gap) { set_locked_(gap_, gap); }
+  void set_gap(int gap) { set_locked_(gap_, std::max(0, gap)); }
   void set_collapse_inactive(bool collapse_inactive) {
     set_locked_(collapse_inactive_, collapse_inactive);
   }
 
-  void add_element(Element* element, FlexItem item = {});
+  void add_element(Element* element) override {
+    add_element(element, FlexItem{});
+  }
+  void add_element(Element* element, FlexItem item);
 
   void update_visibility(bool now_visible) override;
   void draw(Canvas& canvas, const Rect<float>& bounds,

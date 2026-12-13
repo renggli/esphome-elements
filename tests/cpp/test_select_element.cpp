@@ -1224,4 +1224,16 @@ TEST(SelectElementTests, HideClearsAllChildrenWhenOnHideMutatesSelection) {
   EXPECT_FALSE(b.is_visible());
 }
 
+TEST(SelectElementTests, IgnoresNullChildren) {
+  SequenceElement seq(nullptr, nullptr);
+  seq.add_element(nullptr);
+  EXPECT_FALSE(seq.is_active());
+  EXPECT_EQ(seq.index_of(nullptr), -1);
+
+  MockElement child(nullptr, &seq);
+  seq.add_element(&child);
+  EXPECT_EQ(seq.index_of(&child), 0);
+  EXPECT_TRUE(seq.is_active());
+}
+
 }  // namespace esphome::elements::test

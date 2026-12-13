@@ -30,23 +30,15 @@ class AsyncWebParameter {
 class AsyncWebServerResponse {
  public:
   AsyncWebServerResponse(int code, std::string content_type,
-                         const uint8_t* data, size_t len)
-      : code_(code),
-        content_type_(std::move(content_type)),
-        bytes_(data, data + len) {}
-  void addHeader(const char* name, const char* value) {
-    headers_.insert_or_assign(name, value);
-  }
+                         const uint8_t* /*data*/, size_t /*len*/)
+      : code_(code), content_type_(std::move(content_type)) {}
+  void addHeader(const char* /*name*/, const char* /*value*/) {}
   int code() const { return code_; }
   const std::string& content_type() const { return content_type_; }
-  const std::vector<uint8_t>& bytes() const { return bytes_; }
-  const std::map<std::string, std::string>& headers() const { return headers_; }
 
  private:
   int code_;
   std::string content_type_;
-  std::vector<uint8_t> bytes_;
-  std::map<std::string, std::string> headers_;
 };
 #endif
 
@@ -55,17 +47,12 @@ class AsyncResponseStream {
   explicit AsyncResponseStream(std::string content_type)
       : content_type_(std::move(content_type)) {}
 
-  void write(uint8_t byte) {
-    bytes_.push_back(byte);
-    write_calls_++;
-  }
+  void write(uint8_t byte) { bytes_.push_back(byte); }
   void write(const uint8_t* data, size_t len) {
     bytes_.insert(bytes_.end(), data, data + len);
-    write_calls_++;
   }
   void print(const std::string& str) {
     bytes_.insert(bytes_.end(), str.begin(), str.end());
-    write_calls_++;
   }
   void addHeader(const char* name, const char* value) {
     headers_.insert_or_assign(name, value);
@@ -73,13 +60,11 @@ class AsyncResponseStream {
   const std::map<std::string, std::string>& headers() const { return headers_; }
   const std::string& content_type() const { return content_type_; }
   const std::vector<uint8_t>& bytes() const { return bytes_; }
-  size_t write_calls() const { return write_calls_; }
 
  private:
   std::string content_type_;
   std::vector<uint8_t> bytes_;
   std::map<std::string, std::string> headers_;
-  size_t write_calls_ = 0;
 };
 
 class AsyncWebServerRequest {
@@ -104,10 +89,9 @@ class AsyncWebServerRequest {
   }
 
   void send(int code, const std::string& content_type,
-            const std::string& content) {
+            const std::string& /*content*/) {
     response_code_ = code;
     response_content_type_ = content_type;
-    response_text_ = content;
   }
 
   AsyncResponseStream* beginResponseStream(const std::string& content_type) {
@@ -145,7 +129,6 @@ class AsyncWebServerRequest {
   const std::string& response_content_type() const {
     return response_content_type_;
   }
-  const std::string& response_text() const { return response_text_; }
   std::string response_header(const std::string& name) const {
     if (!stream_) return "";
     auto it = stream_->headers().find(name);
@@ -155,9 +138,6 @@ class AsyncWebServerRequest {
     static const std::vector<uint8_t> kEmpty;
     return stream_ ? stream_->bytes() : kEmpty;
   }
-  size_t response_write_calls() const {
-    return stream_ ? stream_->write_calls() : 0;
-  }
 
  private:
   HTTPMethod method_;
@@ -165,7 +145,6 @@ class AsyncWebServerRequest {
   std::map<std::string, AsyncWebParameter> params_;
   int response_code_ = 0;
   std::string response_content_type_;
-  std::string response_text_;
   std::unique_ptr<AsyncResponseStream> stream_;
 #ifdef ELEMENTS_TEST_ESP32_STREAM
   httpd_req_t* httpd_req_{nullptr};

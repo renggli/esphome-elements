@@ -1,5 +1,4 @@
 #include <cmath>
-#include <limits>
 
 #include "smoothing.h"
 #include "test_framework.h"

@@ -20,7 +20,6 @@ class LightState : public Component {
  public:
   explicit LightState(LightOutput* output = nullptr) : output_(output) {}
 
-  void set_output(LightOutput* output) { output_ = output; }
   LightOutput* get_output() const { return output_; }
 
  protected:
@@ -64,11 +63,6 @@ class AddressableLight : public LightOutput, public Component {
       : raw_pixels_(static_cast<size_t>(std::max<int32_t>(0, size)),
                     Color::BLACK) {}
 
-  void resize(int32_t size) {
-    raw_pixels_.assign(static_cast<size_t>(std::max<int32_t>(0, size)),
-                       Color::BLACK);
-  }
-
   virtual int32_t size() const {
     return static_cast<int32_t>(raw_pixels_.size());
   }
@@ -77,8 +71,6 @@ class AddressableLight : public LightOutput, public Component {
     const int32_t idx = index < 0 ? size() + index : index;
     return ESPColorView(&raw_pixels_, idx);
   }
-
-  ESPColorView get(int32_t index) { return (*this)[index]; }
 
   bool is_effect_active() const { return effect_active_; }
   void set_effect_active(bool effect_active) { effect_active_ = effect_active; }
@@ -93,7 +85,6 @@ class AddressableLight : public LightOutput, public Component {
   }
 
   int show_count() const { return show_count_; }
-  void reset_show_count() { show_count_ = 0; }
 
  protected:
   std::vector<Color> raw_pixels_;

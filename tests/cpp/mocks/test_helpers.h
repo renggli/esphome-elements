@@ -183,9 +183,8 @@ class MockElement : public Element {
   bool is_active_self() override { return active_; }
   bool can_complete() const override { return completable_; }
 
-  void update_state(const FrameContext& ctx) override {
+  void update_state(const FrameContext& /*ctx*/) override {
     update_state_count++;
-    last_update_ctx = ctx;
   }
 
   void on_show() override {
@@ -212,7 +211,6 @@ class MockElement : public Element {
   int show_count = 0;
   int hide_count = 0;
   int update_state_count = 0;
-  FrameContext last_update_ctx;
   FrameContext last_draw_ctx;
   std::vector<Rect<float>> draw_bounds;
   std::function<void(Canvas&, const Rect<float>&)> draw_callback;

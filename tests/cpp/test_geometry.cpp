@@ -1,5 +1,4 @@
 #include <cmath>
-#include <limits>
 
 #include "esphome/core/helpers.h"
 #include "geometry.h"

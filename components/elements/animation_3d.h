@@ -43,20 +43,20 @@ class SolidAnimationElement : public AnimationElement {
   void set_points(const Vec3* points, size_t num_points) {
     with_lock_([&] {
       points_ = points;
-      num_points_ = num_points;
+      num_points_ = points != nullptr ? num_points : 0;
     });
   }
   void set_edges(const Edge* edges, size_t num_edges) {
     with_lock_([&] {
       edges_ = edges;
-      num_edges_ = num_edges;
+      num_edges_ = edges != nullptr ? std::min<size_t>(num_edges, NO_EDGE) : 0;
     });
   }
   void set_faces(const Face* faces, const Vec3* normals, size_t num_faces) {
     with_lock_([&] {
       faces_ = faces;
       normals_ = normals;
-      num_faces_ = num_faces;
+      num_faces_ = (faces != nullptr && normals != nullptr) ? num_faces : 0;
       face_edges_ = nullptr;
       num_face_edges_ = 0;
     });

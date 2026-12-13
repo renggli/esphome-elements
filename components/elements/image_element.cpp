@@ -45,10 +45,18 @@ void ImageElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (clip.is_empty()) return;
 
   if (scale_ == 1.0f) {
+    if (!ctx.read_only && scaled_cache_.valid()) {
+      scaled_cache_.reset();
+      invalidate_cache_();
+    }
     canvas.draw_image(*image_, dst, FilterMode::NEAREST);
     return;
   }
   if (scale_ > 1.0f) {
+    if (!ctx.read_only && scaled_cache_.valid()) {
+      scaled_cache_.reset();
+      invalidate_cache_();
+    }
     canvas.draw_image(*image_, dst, FilterMode::BILINEAR);
     return;
   }

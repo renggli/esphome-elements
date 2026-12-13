@@ -9,10 +9,6 @@ namespace esphome::elements {
 
 namespace {
 
-inline float sanitize_or(float val, float fallback) {
-  return std::isfinite(val) ? val : fallback;
-}
-
 class ScopedPooledSurface {
  public:
   ScopedPooledSurface(SurfacePool* pool, int w, int h) : pool_(pool) {
@@ -215,12 +211,12 @@ void TransformElement::draw(Canvas& canvas, const Rect<float>& bounds,
     has_last_frame_time_ = true;
     update_bindings_(dt_s, false);
   }
-  const float ox = sanitize_or(offset_x_.current_smoothed(), 0.0f);
-  const float oy = sanitize_or(offset_y_.current_smoothed(), 0.0f);
-  const float sx = sanitize_or(scale_x_.current_smoothed(), 1.0f);
+  const float ox = finite_or(offset_x_.current_smoothed(), 0.0f);
+  const float oy = finite_or(offset_y_.current_smoothed(), 0.0f);
+  const float sx = finite_or(scale_x_.current_smoothed(), 1.0f);
   const float sy =
-      uniform_scale_ ? sx : sanitize_or(scale_y_.current_smoothed(), 1.0f);
-  const float angle_deg = sanitize_or(angle_.current_smoothed(), 0.0f);
+      uniform_scale_ ? sx : finite_or(scale_y_.current_smoothed(), 1.0f);
+  const float angle_deg = finite_or(angle_.current_smoothed(), 0.0f);
 
   // Zero-allocation fast path when unscaled and unrotated.
   if (std::abs(sx - 1.0f) < 1e-4f && std::abs(sy - 1.0f) < 1e-4f &&

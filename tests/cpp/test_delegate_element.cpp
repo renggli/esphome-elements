@@ -226,6 +226,16 @@ TEST(DelegateElement, SelfCycleSwapSyncAndPaddingOverflowSafety) {
   pad.draw(tc, Rect<float>{0, 0, 8, 8}, make_ctx(0));
   pad.draw(tc, Rect<float>{0, 0, NAN, 8}, make_ctx(0));
   EXPECT_EQ(child.draw_bounds.size(), size_t(0));
+
+  RepeatElement zero_rep(nullptr, nullptr);
+  MockElement rep_child(nullptr, &zero_rep);
+  zero_rep.set_element(&rep_child);
+  zero_rep.set_count(0);
+  int rep_done = 0;
+  zero_rep.add_on_complete_callback([&](Element*) { ++rep_done; });
+  zero_rep.update_visibility(true);
+  zero_rep.on_child_complete(&rep_child);
+  EXPECT_EQ(rep_done, 1);
 }
 
 }  // namespace esphome::elements::test

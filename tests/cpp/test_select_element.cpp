@@ -1325,6 +1325,21 @@ TEST(SelectElementTests, SetTransitionHidesActiveOutgoingAndSelfReselectEpoch) {
   const Color mid = oc.get_pixel(4, 4);
   EXPECT_GT(mid.r, 50);
   EXPECT_GT(mid.g, 50);
+
+  // RandomElement skips pushing duplicate consecutive history on queued same
+  // index.
+  RandomElement rnd(nullptr, nullptr);
+  MockElement r0(nullptr, &rnd), r1(nullptr, &rnd);
+  rnd.add_element(&r0);
+  rnd.add_element(&r1);
+  rnd.update_visibility(true);
+  rnd.go_to(0);
+  rnd.next();
+  rnd.push(1);
+  rnd.next();
+  rnd.prev();
+  EXPECT_TRUE(r0.is_visible());
+  EXPECT_FALSE(r1.is_visible());
 }
 
 }  // namespace esphome::elements::test

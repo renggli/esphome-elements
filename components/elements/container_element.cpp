@@ -155,22 +155,9 @@ void OverlayElement::draw(Canvas& canvas, const Rect<float>& bounds,
           item.width > 0 ? static_cast<float>(item.width) : bounds.w;
       const float ch =
           item.height > 0 ? static_cast<float>(item.height) : bounds.h;
-      const Vec2 pt = item.anchor.get_float(bounds);
-      float cx = pt.x;
-      float cy = pt.y;
-      const Align ha = item.align & Align::HORIZONTAL_MASK;
-      if (ha == Align::RIGHT) {
-        cx -= cw;
-      } else if (ha == Align::CENTER_HORIZONTAL) {
-        cx -= 0.5f * cw;
-      }
-      const Align va = item.align & Align::VERTICAL_MASK;
-      if (va == Align::BOTTOM) {
-        cy -= ch;
-      } else if (va == Align::CENTER_VERTICAL) {
-        cy -= 0.5f * ch;
-      }
-      child_bounds = Rect<float>{cx, cy, cw, ch};
+      const Vec2 origin =
+          align_origin(item.anchor.get_float(bounds), item.align, cw, ch);
+      child_bounds = Rect<float>{origin.x, origin.y, cw, ch};
       if (child_bounds.empty() || !canvas.is_visible(child_bounds)) continue;
     }
     auto layer = canvas.push_layer(child_bounds, item.alpha, item.blend_mode);

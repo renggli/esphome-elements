@@ -67,7 +67,9 @@ class RepeatElement : public DelegateElement {
 
   const char* get_type_name() const override { return "repeat"; }
 
-  void set_count(uint32_t count) { set_locked_(count_, count); }
+  void set_count(uint32_t count) {
+    set_locked_(count_, std::max<uint32_t>(1u, count));
+  }
 
   void on_show() override;
   void on_child_complete(Element* child) override;

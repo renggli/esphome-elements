@@ -251,6 +251,18 @@ TEST(BarElementTests, SetValueClearsFrameCacheAndExtremeSpanAvoidsInf) {
 
   bar.on_hide();
 
+  // Huge runtime set_segments values are capped at 64.
+  BarElement seg_bar(nullptr, nullptr);
+  seg_bar.set_min(0.0f);
+  seg_bar.set_max(100.0f);
+  seg_bar.set_value(100.0f);
+  seg_bar.set_segments(50000);
+  seg_bar.set_gap(1);
+  seg_bar.set_fill_color(Color::WHITE);
+  TestCanvas cs(64, 2);
+  seg_bar.draw(cs, Rect<float>{0, 0, 64, 2}, make_ctx(0));
+  EXPECT_GT(cs.pixel_count_in(Rect<int>{0, 0, 64, 2}), 0);
+
   float s_val = 100.0f;
   BarElement hide_bar(nullptr, nullptr);
   hide_bar.set_min(0.0f);

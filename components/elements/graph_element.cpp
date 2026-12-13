@@ -81,7 +81,8 @@ float GraphElement::sample_at_locked_(size_t index) const {
 
 void GraphElement::sample_if_due_(uint32_t now) {
   auto guard = lock_component_();
-  if (has_sampled_ && (now - last_sample_time_) < sample_interval_ms_) {
+  if (has_sampled_ &&
+      elapsed_ms(now, last_sample_time_) < sample_interval_ms_) {
     return;
   }
   last_sample_time_ = now;

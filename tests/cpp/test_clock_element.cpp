@@ -434,4 +434,30 @@ TEST(ClockElement, HugeAndNonFiniteBoundsDoNotOverflow) {
   EXPECT_EQ(c.pixel_count_in(Rect<int>{0, 0, 32, 32}), 0);
 }
 
+TEST(ClockElement, ReleasesDialCacheWhenBoundsBecomeIneligible) {
+  struct InspectableClockElement : public ClockElement {
+    using ClockElement::ClockElement;
+    bool has_dial_cache() const { return dial_cache_.valid(); }
+  };
+  time::RealTimeClock rtc;
+  ESPTime now;
+  now.valid = true;
+  now.hour = 6;
+  now.minute = 0;
+  now.second = 0;
+  rtc.set_time(now);
+
+  InspectableClockElement clock(nullptr, nullptr);
+  clock.set_time(&rtc);
+
+  TestCanvas small_c(32, 32);
+  clock.draw(small_c, Rect<float>{0, 0, 32, 32}, make_ctx());
+  EXPECT_TRUE(clock.has_dial_cache());
+
+  // Exceeds 4096-pixel cache budget -> cache must be released cleanly.
+  TestCanvas large_c(80, 80);
+  clock.draw(large_c, Rect<float>{0, 0, 80, 80}, make_ctx());
+  EXPECT_FALSE(clock.has_dial_cache());
+}
+
 }  // namespace esphome::elements::test

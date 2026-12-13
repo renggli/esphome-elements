@@ -80,7 +80,7 @@ class BarElement : public Element {
   }
 
   void set_segments(int segments) {
-    set_locked_(segments_, std::max(0, segments));
+    set_locked_(segments_, std::clamp(segments, 0, 64));
   }
   void set_gap(int gap) { set_locked_(gap_, std::max(0, gap)); }
   void set_tip_color(Color color) { set_locked_(tip_color_, color); }

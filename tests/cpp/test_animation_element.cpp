@@ -1447,4 +1447,17 @@ TEST(AnimationElement, FireAndSplatterResizeShrinkBlackAndBlackholeCoarse) {
   }
 }
 
+TEST(AnimationElement, SolidSetEdgesClampsAtNoEdgeSentinel) {
+  struct InspectableSolid : public SolidAnimationElement {
+    using SolidAnimationElement::SolidAnimationElement;
+    size_t edge_count() const { return num_edges_; }
+  };
+  static constexpr Edge kOneEdge = {0, 1};
+  InspectableSolid solid(nullptr, nullptr);
+  solid.set_edges(&kOneEdge, size_t(NO_EDGE) + 100u);
+  EXPECT_EQ(solid.edge_count(), size_t(NO_EDGE));
+  solid.set_edges(nullptr, 10u);
+  EXPECT_EQ(solid.edge_count(), size_t(0));
+}
+
 }  // namespace esphome::elements::test

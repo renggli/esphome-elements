@@ -380,6 +380,14 @@ void ClockElement::draw(Canvas& canvas, const Rect<float>& bounds,
       box_w > 0 && box_h > 0 && box_w <= 4096 && box_h <= 4096 &&
       (static_cast<size_t>(box_w) * static_cast<size_t>(box_h)) <=
           kMaxDialCachePixels;
+  if (!cache_eligible && !ctx.read_only && dial_cache_.valid()) {
+    dial_cache_.reset();
+    dial_cache_bounds_w_ = 0;
+    dial_cache_bounds_h_ = 0;
+    dial_cache_box_w_ = 0;
+    dial_cache_box_h_ = 0;
+    dial_cache_version_ = 0;
+  }
   bool use_dial_cache =
       cache_eligible && dial_cache_bounds_w_ == bw_i &&
       dial_cache_bounds_h_ == bh_i && dial_cache_box_w_ == box_w &&

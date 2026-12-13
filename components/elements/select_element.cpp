@@ -310,7 +310,7 @@ void RandomElement::update_state(const FrameContext& ctx) {
 }
 
 void RandomElement::update_history_() {
-  if (index_ != -1) {
+  if (index_ != -1 && (history_.empty() || history_.back() != index_)) {
     history_.push_back(index_);
     while (history_.size() > 2 * elements_.size()) {
       history_.pop_front();
@@ -356,7 +356,7 @@ void RandomElement::next(std::optional<TransitionType> transition) {
     queue_.pop_front();
     if (index >= 0 && index < (int)elements_.size() &&
         elements_[index]->is_active()) {
-      update_history_();
+      if (index != index_) update_history_();
       go_to(index, transition);
       return;
     }

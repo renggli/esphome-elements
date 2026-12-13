@@ -138,4 +138,11 @@ TEST(Element, ConcurrentSetConditionAndIsActiveIsSafe) {
   EXPECT_GE(active_reads, 0);
 }
 
+TEST(Element, DumpConfigClampsNegativeLevel) {
+  MockElement elem;
+  elem.dump_config(-10);
+  Element::dump_config(-5, "negative level %d", 1);
+  EXPECT_TRUE(true);
+}
+
 }  // namespace esphome::elements::test

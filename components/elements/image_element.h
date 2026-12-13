@@ -22,6 +22,7 @@ class ImageElement : public Element {
     with_lock_([&] {
       image_ = nullptr;
       invalidate_cache_();
+      scaled_cache_.reset();
     });
   }
 
@@ -31,6 +32,9 @@ class ImageElement : public Element {
     with_lock_([&] {
       scale_ = positive_finite(scale, 1.0f);
       invalidate_cache_();
+      if (scale_ >= 1.0f) {
+        scaled_cache_.reset();
+      }
     });
   }
 

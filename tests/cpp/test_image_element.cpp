@@ -235,4 +235,31 @@ TEST(ImageElement, SetScaleRejectsNonFiniteNonPositiveAndHugeDimensions) {
   EXPECT_EQ(huge_c.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
 }
 
+TEST(ImageElement, ReleasesDownscaleCacheOnClearAndScaleUp) {
+  struct InspectableImageElement : public ImageElement {
+    using ImageElement::ImageElement;
+    bool has_cache() const { return scaled_cache_.valid(); }
+  };
+  image::Image img(8, 8);
+  img.set_has_transparency(false);
+  img.set_pixel_raw(0, 0, Color(255, 0, 0, 255));
+
+  InspectableImageElement elem(nullptr, nullptr);
+  elem.set_image(&img);
+  elem.set_scale(0.5f);
+  TestCanvas c(8, 8);
+  elem.draw(c, Rect<float>{0, 0, 8, 8}, make_ctx());
+  EXPECT_TRUE(elem.has_cache());
+
+  elem.set_scale(1.0f);
+  EXPECT_FALSE(elem.has_cache());
+
+  elem.set_scale(0.5f);
+  elem.draw(c, Rect<float>{0, 0, 8, 8}, make_ctx());
+  EXPECT_TRUE(elem.has_cache());
+
+  elem.clear_image();
+  EXPECT_FALSE(elem.has_cache());
+}
+
 }  // namespace esphome::elements::test

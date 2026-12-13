@@ -274,7 +274,8 @@ inline void prepare_rain_capsule(const RainSpec& spec, float t,
                                  float fall_speed, float travel_span,
                                  float x_slope, float y_slope,
                                  PreparedUnevenCapsule& out_cap,
-                                 float& out_fade) {
+                                 float& out_fade, float fade_in = 0.22f,
+                                 float fade_out = 0.72f) {
   float dx = spec.base_x;
   float dy = spec.base_y;
   float fade = 1.0f;
@@ -283,8 +284,8 @@ inline void prepare_rain_capsule(const RainSpec& spec, float t,
     const float travel = (prog - 0.5f) * travel_span;
     dx = spec.base_x - x_slope * travel;
     dy = 14.0f + y_slope * travel;
-    fade =
-        sdf_smoothstep(0.0f, 0.22f, prog) * sdf_smoothstep(1.0f, 0.72f, prog);
+    fade = sdf_smoothstep(0.0f, fade_in, prog) *
+           sdf_smoothstep(1.0f, fade_out, prog);
   }
   const float bx = dx - 0.28f * spec.scale;
   const float by = dy + 0.30f * spec.scale;
@@ -845,13 +846,8 @@ void WeatherElement::draw(Canvas& canvas, const Rect<float>& bounds,
       constexpr float kMixedDropFall = 5.0f * (0.85f / kTwoPi);
       constexpr float kMixedSnowFall = 3.0f * (0.85f / kTwoPi);
       prepare_rain_capsule(kMixedDrops[i], t, kMixedDropFall, 4.0f, 0.55f,
-                           0.80f, mixed_caps[i], mixed_drop_fade[i]);
-      if (t > 0.0f) {
-        const float prog_d =
-            std::fmod(kMixedDrops[i].phase + t * kMixedDropFall, 1.0f);
-        mixed_drop_fade[i] = sdf_smoothstep(0.0f, 0.20f, prog_d) *
-                             sdf_smoothstep(1.0f, 0.74f, prog_d);
-      }
+                           0.80f, mixed_caps[i], mixed_drop_fade[i], 0.20f,
+                           0.74f);
       mixed_fx[i] = kMixedFlakes[i].base_x;
       mixed_fy[i] = kMixedFlakes[i].base_y;
       mixed_flake_fade[i] = 1.0f;

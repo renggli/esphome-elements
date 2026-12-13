@@ -40,7 +40,7 @@ namespace time {
 class RealTimeClock {
  public:
   void set_time(ESPTime t) { now_ = t; }
-  ESPTime now() { return now_; }
+  ESPTime now() const { return now_; }
 
  private:
   ESPTime now_;

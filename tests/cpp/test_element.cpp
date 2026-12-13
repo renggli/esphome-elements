@@ -3,6 +3,7 @@
 
 #include "element.h"
 #include "mocks/test_helpers.h"
+#include "rectangle_element.h"
 #include "test_framework.h"
 
 namespace esphome::elements::test {
@@ -143,6 +144,24 @@ TEST(Element, DumpConfigClampsNegativeLevel) {
   elem.dump_config(-10);
   Element::dump_config(-5, "negative level %d", 1);
   EXPECT_TRUE(true);
+}
+
+TEST(Element, RecursiveMutexAndLockedRefSafety) {
+  ElementMutex mtx;
+  {
+    ElementLockGuard g1(&mtx);
+    ElementLockGuard g2(&mtx);
+    ElementLockGuard g3 = std::move(g2);
+  }
+  ElementLockGuard g_null(nullptr);
+
+  ElementComponent comp;
+  RectangleElement rect(&comp, nullptr);
+  {
+    auto ref = rect.fill_binding();
+    ref->set_color(Color(1, 2, 3));
+    EXPECT_EQ(ref->static_color(), Color(1, 2, 3));
+  }
 }
 
 }  // namespace esphome::elements::test

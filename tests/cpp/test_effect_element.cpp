@@ -264,6 +264,27 @@ TEST(TransformElement, DrawUpdatesBindingsNeutralShowSeedsAndHugeBoundsSafe) {
   EXPECT_EQ(scale_calls, 1);
   EXPECT_GT(u_canvas.pixel_count_in(Rect<int>{4, 4, 8, 8}), 0);
   EXPECT_EQ(u_canvas.pixel_count_in(Rect<int>{0, 0, 3, 16}), 0);
+
+  // 5. Non-uniform scale and zero-scale early-out.
+  TransformElement asym(nullptr, nullptr);
+  asym.set_element(&rect);
+  asym.scale_x()->set_static(2.0f);
+  asym.scale_y()->set_static(0.5f);
+  asym.update_visibility(true);
+  TestCanvas asym_c(16, 16);
+  asym.update_state(make_ctx(60));
+  asym.draw(asym_c, Rect<float>{4, 4, 4, 4}, make_ctx(60));
+  EXPECT_GT(asym_c.pixel_count_in(Rect<int>{2, 5, 8, 2}), 0);
+  EXPECT_EQ(asym_c.pixel_count_in(Rect<int>{0, 0, 16, 4}), 0);
+
+  TransformElement zero_s(nullptr, nullptr);
+  zero_s.set_element(&rect);
+  zero_s.set_scale(0.0f);
+  zero_s.update_visibility(true);
+  TestCanvas zero_c(16, 16);
+  zero_s.update_state(make_ctx(70));
+  zero_s.draw(zero_c, Rect<float>{4, 4, 4, 4}, make_ctx(70));
+  EXPECT_EQ(zero_c.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 }
 
 }  // namespace esphome::elements::test

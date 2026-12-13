@@ -11,7 +11,6 @@ from elements import color
 class ColorTests(unittest.TestCase):
     def setUp(self):
         test_helpers.reset_core()
-        CORE.config = None
 
     def test_hex_rgb_hsv_validation(self):
         self.assertEqual(color.COLOR_SCHEMA("#123456"), (0x12, 0x34, 0x56, 0))
@@ -37,7 +36,11 @@ class ColorTests(unittest.TestCase):
             "#-10",
             "# -1",
             {"r": 256, "g": 0, "b": 0},
+            {"r": -1, "g": 0, "b": 0},
+            {"r": 0, "g": 0, "b": 0, "w": 256},
             {"h": 400, "s": 1, "v": 1},
+            {"h": 0, "s": 1.5, "v": 1},
+            {"h": 0, "s": 1, "v": -0.1},
         ):
             with self.subTest(bad=bad):
                 with self.assertRaises(cv.Invalid):

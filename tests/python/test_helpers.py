@@ -17,8 +17,12 @@ import elements  # noqa: E402, F401  (registers all element types)
 
 
 def reset_core():
-    """Reset ESPHome's global CORE state between tests."""
+    """Reset ESPHome's global CORE state and module caches between tests."""
+    from elements import icon_element
+
     CORE.reset()
+    CORE.config = None
+    icon_element._MDI_CACHE.clear()
 
 
 def register_var(name, type_):

@@ -71,9 +71,77 @@ TEST(Binding, ColorMapsAndColorBinding) {
   tb.set_static(std::string(128, 'X'));
   EXPECT_EQ(tb.static_text().size(), 128u);
   tb.set_fn([]() { return std::string("dyn"); });
+  EXPECT_TRUE(tb.is_dynamic());
   EXPECT_TRUE(tb.static_text().empty());
   EXPECT_LT(tb.static_text().capacity(), 128u);
   EXPECT_EQ(tb.eval(), "dyn");
+  tb.set_static("plain");
+  EXPECT_FALSE(tb.is_dynamic());
+  EXPECT_EQ(tb.eval(), "plain");
+  tb.set_fn({});
+  EXPECT_FALSE(tb.is_dynamic());
+  EXPECT_EQ(tb.eval(), "");
+}
+
+TEST(Binding, BindColorSourceAndResolvePaintVariants) {
+  struct FloatSrc {
+    float state = 0.0f;
+    bool present = true;
+    bool has_state() const { return present; }
+  };
+  struct TextSrc {
+    std::string state;
+    bool present = true;
+    bool has_state() const { return present; }
+  };
+
+  static constexpr ColorMapStop kStops[] = {
+      {10.0f, Color(0, 0, 255)},
+      {20.0f, Color(255, 0, 0)},
+  };
+  const ColorMap stop_map(kStops, 2);
+
+  static constexpr ColorMapCase kCases[] = {
+      {"OK", Color(0, 255, 0)},
+      {"ERR", Color(255, 0, 0)},
+  };
+  const ColorMap case_map(kCases, 2, Color(64, 64, 64));
+
+  static constexpr Color kGrad[] = {Color(255, 0, 0), Color(0, 0, 255)};
+  const ColorScheme scheme(kGrad, 2);
+
+  ColorBinding cb;
+  EXPECT_FALSE(cb.has_value());
+  EXPECT_EQ(cb.resolve_color(), Color::BLACK);
+  EXPECT_TRUE(
+      cb.resolve_paint(GradientDirection::HORIZONTAL, {0, 0, 8, 8}).is_solid());
+
+  cb.set_scheme(&scheme);
+  EXPECT_EQ(cb.kind(), ColorBinding::Kind::SCHEME);
+  const Paint grad_paint =
+      cb.resolve_paint(GradientDirection::HORIZONTAL, {0, 0, 8, 8});
+  EXPECT_FALSE(grad_paint.is_solid());
+  EXPECT_EQ(grad_paint.scheme, &scheme);
+
+  FloatSrc fsrc{15.0f, true};
+  cb.set_map(&stop_map);
+  bind_color_source(cb, &fsrc);
+  EXPECT_EQ(cb.resolve_color(), Color(255, 0, 0));
+  fsrc.present = false;
+  EXPECT_EQ(cb.resolve_color(), Color(0, 0, 255));  // NaN falls back to first
+  EXPECT_EQ(cb.resolve_paint(GradientDirection::HORIZONTAL, {0, 0, 8, 8}).color,
+            Color(0, 0, 255));
+
+  TextSrc tsrc{"OK", true};
+  cb.set_map(&case_map);
+  bind_color_source(cb, &tsrc);
+  EXPECT_EQ(cb.resolve_color(), Color(0, 255, 0));
+  tsrc.present = false;
+  EXPECT_EQ(cb.resolve_color(), Color(64, 64, 64));  // empty -> default
+
+  cb.clear();
+  EXPECT_EQ(cb.kind(), ColorBinding::Kind::NONE);
+  EXPECT_FALSE(cb.has_value());
 }
 
 }  // namespace esphome::elements::test

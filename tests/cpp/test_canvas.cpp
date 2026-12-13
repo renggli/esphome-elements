@@ -981,4 +981,49 @@ TEST(Canvas, ZeroLengthButtArcDrawsNothingAndSelfBlitPreservesPixels) {
   EXPECT_EQ(read_surface_rgb(self, 1, 2), Color(0, 0, 255));
 }
 
+TEST(Canvas, SurfacePoolExhaustionShrinkAndOpaqueImageAlphaZero) {
+  SurfacePool pool;
+  Surface* acquired[SurfacePool::kMaxSlots] = {};
+  for (size_t i = 0; i < SurfacePool::kMaxSlots; ++i) {
+    acquired[i] = pool.acquire(8, 8);
+    ASSERT_TRUE(acquired[i] != nullptr);
+  }
+  EXPECT_EQ(pool.acquire(8, 8), nullptr);
+
+  // ScopedLayer still succeeds via owned fallback surface when pool is full.
+  {
+    Surface dst;
+    ASSERT_TRUE(dst.resize(8, 8, Surface::Format::RGB888));
+    dst.clear({0, 0, 0, 255});
+    Canvas c(dst, &pool);
+    {
+      auto layer =
+          c.push_layer(Rect<float>{0, 0, 8, 8}, 0.5f, BlendMode::NORMAL);
+      EXPECT_FALSE(layer.is_empty());
+      c.fill_rect(Rect<float>{0, 0, 8, 8}, Color::WHITE);
+    }
+    EXPECT_GT(read_surface_rgb(dst, 4, 4).r, 100u);
+  }
+
+  pool.release(acquired[0]);
+  Surface* reacquired = pool.acquire(8, 8);
+  EXPECT_EQ(reacquired, acquired[0]);
+  pool.release(reacquired);
+  for (size_t i = 1; i < SurfacePool::kMaxSlots; ++i) {
+    pool.release(acquired[i]);
+  }
+  pool.shrink();
+
+  // Opaque ESPHome images must ignore alpha=0 even for non-black pixels.
+  image::Image opaque(2, 1);
+  opaque.set_has_transparency(false);
+  opaque.set_pixel_raw(0, 0, Color(200, 100, 50, 0));
+  opaque.set_pixel_raw(1, 0, Color(10, 20, 30, 0));
+  TestCanvas tc(4, 2);
+  tc.fill(Color(255, 255, 255));
+  tc->draw_image(opaque, Rect<float>{1, 0, 2, 1});
+  EXPECT_EQ(tc.get_pixel(1, 0), Color(200, 100, 50));
+  EXPECT_EQ(tc.get_pixel(2, 0), Color(10, 20, 30));
+}
+
 }  // namespace esphome::elements::test

@@ -204,4 +204,53 @@ TEST(GraphElementTests, ExtremeSpanAndSubPixelBarsDrawCleanly) {
   EXPECT_EQ(c_full.get_pixel(6, 1), Color(255, 255, 0));
 }
 
+TEST(GraphElementTests, AutoScaleGridColorLargeLineAndAreaEdgeCases) {
+  // 1. Auto-scale (unset min/max) handles flat series & expanding dynamic
+  // range plus grid_color midline.
+  GraphElement auto_g(nullptr, nullptr);
+  auto_g.set_grid_color(Color(40, 40, 40));
+  auto_g.set_color(Color(0, 255, 0));
+  auto_g.set_max_samples(4);
+  auto_g.push_sample(50.0f);
+  auto_g.push_sample(50.0f);
+
+  TestCanvas c_flat(12, 12);
+  auto_g.draw(c_flat.canvas, Rect<float>{0, 0, 12, 12}, make_ctx(0));
+  EXPECT_EQ(c_flat.get_pixel(0, 6), Color(40, 40, 40));
+
+  auto_g.push_sample(100.0f);
+  TestCanvas c_scaled(12, 12);
+  auto_g.draw(c_scaled.canvas, Rect<float>{0, 0, 12, 12}, make_ctx(1));
+  EXPECT_GT(c_scaled.pixel_count_in(Rect<int>{0, 0, 12, 12}), 0);
+
+  // 2. Empty & single-sample AREA graph do not crash or draw stale fill.
+  GraphElement area_edge(nullptr, nullptr);
+  area_edge.set_style(GraphStyle::AREA);
+  area_edge.set_color(Color(0, 180, 255));
+  area_edge.set_max_samples(4);
+  TestCanvas c_empty(8, 8);
+  area_edge.draw(c_empty.canvas, Rect<float>{0, 0, 8, 8}, make_ctx(0));
+  EXPECT_EQ(c_empty.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
+
+  area_edge.push_sample(0.5f);
+  TestCanvas c_single(8, 8);
+  area_edge.draw(c_single.canvas, Rect<float>{0, 0, 8, 8}, make_ctx(1));
+  EXPECT_GT(c_single.pixel_count_in(Rect<int>{0, 0, 8, 8}), 0);
+
+  // 3. Large LINE graph (> 64 samples) draws cleanly across bounds.
+  GraphElement line_large(nullptr, nullptr);
+  line_large.set_style(GraphStyle::LINE);
+  line_large.set_min(0.0f);
+  line_large.set_max(100.0f);
+  line_large.set_color(Color(255, 80, 0));
+  line_large.set_max_samples(80);
+  for (int i = 0; i < 80; ++i) {
+    line_large.push_sample(static_cast<float>(i));
+  }
+  TestCanvas c_line(16, 16);
+  line_large.draw(c_line.canvas, Rect<float>{0, 0, 16, 16}, make_ctx(0));
+  EXPECT_GT(c_line.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+  line_large.on_hide();
+}
+
 }  // namespace esphome::elements::test

@@ -27,7 +27,7 @@ class ElementRegistryTests(unittest.TestCase):
             "ripples_animation", "sequence", "shadows_animation",
             "solid_animation",
             "spectral_animation", "spiral_animation", "splatter_animation",
-            "stars_animation", "text", "timeout", "timeout",
+            "stars_animation", "text", "timeout",
             "topo_animation", "transform", "truchet_animation",
             "tunnel_animation", "vertical", "voronoi_animation",
             "wave_animation", "weather",

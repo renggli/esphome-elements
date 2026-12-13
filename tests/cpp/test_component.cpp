@@ -871,4 +871,51 @@ TEST(ComponentTests, PowerTransitionsRecoverFromTransitionBufferOom) {
   EXPECT_TRUE(comp.is_enabled());
 }
 
+TEST(ComponentTests, Rgb565DisplayFlushColorBalanceAndOobPixelMapperSafe) {
+  // 1. Display > 4096 px uses RGB565 surface format cleanly.
+  esphome::test::g_mock_millis = 9000;
+  MockDisplay large_disp(65, 65);
+  ElementComponent disp_comp;
+  RectangleElement fill(&disp_comp, nullptr);
+  fill.set_fill_color(Color(255, 128, 0));
+  disp_comp.set_display(&large_disp);
+  disp_comp.set_root(&fill);
+  disp_comp.setup();
+  disp_comp.draw(large_disp, false);
+  const Color flushed = large_disp.get_pixel(32, 32);
+  EXPECT_GT(flushed.r, 240);
+  EXPECT_GT(flushed.g, 110);
+  EXPECT_LT(flushed.g, 145);
+  EXPECT_EQ(flushed.b, 0);
+
+  // 2. color_balance scales RGB channels and OOB pixel_mapper indices are
+  // ignored without crashing or writing out of bounds.
+  light::AddressableLight mock_light(8);
+  light::AddressableLightState light_state(&mock_light);
+  ElementComponent light_comp;
+  RectangleElement white(&light_comp, nullptr);
+  white.set_fill_color(Color::WHITE);
+  light_comp.set_light(&light_state);
+  light_comp.set_light_dimensions(4, 2);
+  light_comp.set_dither_mode(DitherMode::NONE);
+  light_comp.set_brightness(1.0f);
+  light_comp.set_color_balance(1.0f, 0.5f, 0.0f);
+  light_comp.set_pixel_mapper([](int x, int y) -> int {
+    if (x == 0 && y == 0) return -1;   // negative OOB
+    if (x == 1 && y == 0) return 999;  // past light->size()
+    return y * 4 + x;
+  });
+  light_comp.set_root(&white);
+  light_comp.setup();
+  light_comp.loop();
+
+  EXPECT_EQ(mock_light.raw_pixel(0), Color::BLACK);
+  EXPECT_EQ(mock_light.raw_pixel(1), Color::BLACK);
+  const Color balanced = mock_light.raw_pixel(2);
+  EXPECT_EQ(balanced.r, 255);
+  EXPECT_GT(balanced.g, 115);
+  EXPECT_LT(balanced.g, 140);
+  EXPECT_EQ(balanced.b, 0);
+}
+
 }  // namespace esphome::elements::test

@@ -661,4 +661,42 @@ TEST(Font, BitmapFontCullsGlyphsAndMissingBoxOutsideClip) {
   EXPECT_EQ(tc.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
 }
 
+TEST(Font, MalformedAndTruncatedUtf8SequencesSafe) {
+  const uint8_t data_8bpp[] = {255, 255, 255, 255};
+  const font::Glyph bmp_glyphs[] = {{'A', data_8bpp, 3, 0, 0, 2, 2}};
+  font::Font f_bmp(bmp_glyphs, 1, 2, 3, 1, 0, 0, 8);
+  BitmapFont bf(&f_bmp);
+
+  const std::vector<uint8_t> sdf_bmp = make_disk_sdf_bitmap(8, 2.0f, 2.0f);
+  const SdfGlyph sdf_glyphs[] = {{'A', 0u, 8 << 6, 0, 8, 8, 8}};
+  SdfFont sdf(sdf_glyphs, 1, sdf_bmp.data(), 8.0f, 2.0f, 6.0f, 2.0f, 8.0f);
+
+  const std::string bad_inputs[] = {
+      std::string("\x80\xBF", 2),      // lone continuation bytes
+      std::string("A\xC2", 2),         // truncated 2-byte sequence
+      std::string("\xE2\x82", 2),      // truncated 3-byte sequence
+      std::string("\xF0\x9F\x98", 3),  // truncated 4-byte sequence
+      std::string("\xFE\xFF", 2),      // invalid UTF-8 lead bytes
+      std::string("\xC0\x80"
+                  "A",
+                  3),  // overlong + ASCII
+  };
+
+  TextLayout layout;
+  layout.wrap = WrapMode::CHAR;
+  layout.max_width = 12.0f;
+  TestCanvas tc(24, 24);
+  for (const std::string& bad : bad_inputs) {
+    EXPECT_TRUE(std::isfinite(bf.measure(bad, {}).width));
+    EXPECT_TRUE(std::isfinite(sdf.measure(bad, {}).width));
+    EXPECT_TRUE(std::isfinite(StrokeFont::instance().measure(bad, {}).width));
+    std::vector<TextLine> lines;
+    measure_layout(bad, StrokeFont::instance(), {.size = 8.0f}, layout, &lines);
+    tc->draw_text({2.0f, 2.0f}, bad, bf, Align::TOP_LEFT);
+    tc->draw_text({2.0f, 8.0f}, bad, sdf, Align::TOP_LEFT, {.size = 8.0f});
+    tc->draw_text({2.0f, 16.0f}, bad, StrokeFont::instance(), Align::TOP_LEFT,
+                  {.size = 8.0f});
+  }
+}
+
 }  // namespace esphome::elements::test

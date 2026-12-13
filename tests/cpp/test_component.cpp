@@ -818,4 +818,57 @@ TEST(ComponentTests, ReentrantDisableDuringDrawAndTransitionSafe) {
   EXPECT_EQ(disp2.get_pixel(0, 0), Color::BLACK);
 }
 
+TEST(ComponentTests, PowerTransitionsRecoverFromTransitionBufferOom) {
+  esphome::test::g_mock_millis = 1000;
+  ElementComponent comp;
+  MockDisplay disp(16, 16);
+  RectangleElement rect(&comp, nullptr);
+  rect.set_fill_color(Color::WHITE);
+
+  comp.set_display(&disp);
+  comp.set_root(&rect);
+  comp.set_transition_duration(200);
+  comp.setup();
+
+  // Warm up main Surface allocation before injecting OOM on transition buffers.
+  comp.draw(disp, false);
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::WHITE);
+
+  // 1. DISABLING transition OOM cancels TransitionRunner; next loop/draw must
+  // still transition cleanly to DISABLED rather than staying stuck DISABLING.
+  comp.set_enabled(false, TransitionType::FADE);
+  EXPECT_EQ(comp.power_state(), PowerState::DISABLING);
+
+  esphome::test::g_mock_millis = 1050;
+  esphome::test::g_mock_ram_alloc_fail_after = 0;
+  comp.draw(disp, false);
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
+
+  esphome::test::g_mock_millis = 1300;
+  comp.loop();
+  comp.draw(disp, false);
+  EXPECT_EQ(comp.power_state(), PowerState::DISABLED);
+  EXPECT_FALSE(comp.is_enabled());
+  EXPECT_EQ(disp.get_pixel(0, 0), Color::BLACK);
+
+  // 2. ENABLING transition OOM must similarly recover to ENABLED.
+  comp.set_enabled(true, TransitionType::FADE);
+  EXPECT_EQ(comp.power_state(), PowerState::ENABLING);
+
+  esphome::test::g_mock_millis = 1350;
+  comp.draw(disp, false);  // allocate surface first
+  comp.set_enabled(false, TransitionType::NONE);
+  comp.set_enabled(true, TransitionType::FADE);
+  esphome::test::g_mock_millis = 1400;
+  // Let surface_ resize succeed, fail TransitionRunner::from_buf_ resize.
+  esphome::test::g_mock_ram_alloc_fail_after = 1;
+  comp.draw(disp, false);
+  esphome::test::g_mock_ram_alloc_fail_after = -1;
+
+  esphome::test::g_mock_millis = 1650;
+  comp.loop();
+  EXPECT_EQ(comp.power_state(), PowerState::ENABLED);
+  EXPECT_TRUE(comp.is_enabled());
+}
+
 }  // namespace esphome::elements::test

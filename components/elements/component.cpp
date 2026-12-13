@@ -376,14 +376,16 @@ void ElementComponent::loop() {
   }
   if (power_state_ == PowerState::DISABLED || root_ == nullptr) return;
 
-  if (transition_ != nullptr) {
-    const bool was_active = transition_->is_active();
-    transition_->update(now);
-    if (was_active && !transition_->is_active()) {
+  if (power_state_ == PowerState::ENABLING ||
+      power_state_ == PowerState::DISABLING) {
+    if (transition_ != nullptr) {
+      transition_->update(now);
+    }
+    if (transition_ == nullptr || !transition_->is_active()) {
       if (power_state_ == PowerState::ENABLING) {
         power_state_ = PowerState::ENABLED;
         transition_.reset();
-      } else if (power_state_ == PowerState::DISABLING) {
+      } else {
         finish_disable_locked_(now);
         return;
       }
@@ -492,14 +494,16 @@ void ElementComponent::draw_to_surface_locked_(Surface& target,
       !target.valid()) {
     return;
   }
-  if (!ctx.read_only && transition_ != nullptr) {
-    const bool was_active = transition_->is_active();
-    transition_->update(ctx.frame_time);
-    if (was_active && !transition_->is_active()) {
+  if (!ctx.read_only && (power_state_ == PowerState::ENABLING ||
+                         power_state_ == PowerState::DISABLING)) {
+    if (transition_ != nullptr) {
+      transition_->update(ctx.frame_time);
+    }
+    if (transition_ == nullptr || !transition_->is_active()) {
       if (power_state_ == PowerState::ENABLING) {
         power_state_ = PowerState::ENABLED;
         transition_.reset();
-      } else if (power_state_ == PowerState::DISABLING) {
+      } else {
         target.clear({0, 0, 0, 255});
         finish_disable_locked_(ctx.frame_time);
         return;

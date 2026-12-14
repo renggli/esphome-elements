@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Export animation_data.py meshes, edges, faces, and normals to a Blender file (shapes.blend)
-and render a transparent overview image (assets/shapes.png) grouped by classification.
+"""Export animation_data.py meshes, edges, faces, and normals to a Blender file (build/shapes.blend).
 
 Usage:
   blender --background --python bin/export_blender.py
@@ -367,18 +366,6 @@ def main():
     blend_path = os.path.join(build_dir, "shapes.blend")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
     print(f"Exported {len(shape_data)} polyhedra to {blend_path}")
-
-    # Render PNG overview
-    build_png = os.path.join(build_dir, "shapes_overview.png")
-    scene.render.filepath = build_png
-    bpy.ops.render.render(write_still=True)
-
-    # Copy to assets/shapes.png for README documentation
-    assets_dir = os.path.join(project_root, "assets")
-    os.makedirs(assets_dir, exist_ok=True)
-    assets_png = os.path.join(assets_dir, "shapes.png")
-    shutil.copyfile(build_png, assets_png)
-    print(f"Rendered transparent overview to {assets_png}")
 
 
 if __name__ == "__main__":

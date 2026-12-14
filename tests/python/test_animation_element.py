@@ -35,6 +35,12 @@ class AnimationElementTests(unittest.TestCase):
             {"type": "spectral_animation", "id": "a17", "length": 10.0},
             {"type": "splatter_animation", "id": "a18", "count": 5},
             {"type": "blackhole_animation", "id": "a19", "speed": 2.0, "color_scheme": {"type": "rainbow"}},
+            {"type": "shadows_animation", "id": "a20", "count": 4},
+            {"type": "lavalamp_animation", "id": "a21", "count": 5},
+            {"type": "kaleidoscope_animation", "id": "a22", "count": 6},
+            {"type": "morph_animation", "id": "a23", "speed": 1.2},
+            {"type": "truchet_animation", "id": "a24", "count": 4},
+            {"type": "topo_animation", "id": "a25", "count": 5},
         ]
         comp = cg.MockObj("comp", "->")
         parent = cg.RawExpression("nullptr")
@@ -53,6 +59,25 @@ class AnimationElementTests(unittest.TestCase):
             {"type": "solid_animation", "id": "b3", "shape": "not_a_shape"},
             {"type": "solid_animation", "id": "b4", "mode": "xray"},
             {"type": "plasma_animation", "id": "b5", "speed": -0.5},
+            {"type": "plasma_animation", "id": "b5_inf", "speed": float("inf")},
+            {"type": "plasma_animation", "id": "b5_nan", "speed": float("nan")},
+            {"type": "matrix_animation", "id": "b_mat_inf", "length": float("inf")},
+            {"type": "lorenz_animation", "id": "b_lor_inf", "sigma": float("inf")},
+            {"type": "lorenz_animation", "id": "b_lor_sig", "sigma": 100.0},
+            {"type": "lorenz_animation", "id": "b_lor_rho", "rho": 200.0},
+            {"type": "lorenz_animation", "id": "b_lor_beta", "beta": 50.0},
+            {"type": "shadows_animation", "id": "b6", "count": 9},
+            {"type": "lavalamp_animation", "id": "b7", "count": 0},
+            {"type": "kaleidoscope_animation", "id": "b8", "count": 2},
+            {"type": "truchet_animation", "id": "b9", "count": 13},
+            {"type": "topo_animation", "id": "b10", "count": 1},
+            {"type": "clockwork_animation", "id": "b11", "count": 4},
+            {"type": "interference_animation", "id": "b12", "count": 13},
+            {"type": "frizzle_animation", "id": "b13", "count": 13},
+            {"type": "splatter_animation", "id": "b14", "count": 9},
+            {"type": "meatballs_animation", "id": "b15", "count": 33},
+            {"type": "ripples_animation", "id": "b16", "count": 33},
+            {"type": "voronoi_animation", "id": "b17", "count": 33},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)
@@ -90,22 +115,29 @@ class AnimationElementTests(unittest.TestCase):
         self.assertIn("solid_shape_cube_face_edges", solid_cpp1)
         self.assertIn("SolidMode::SOLID", solid_cpp1)
         self.assertIn("sol2->set_points(solid_shape_cube_verts", solid_cpp2)
-        self.assertIn("sol2->set_face_edges(solid_shape_cube_face_edges", solid_cpp2)
+        self.assertIn("sol2->set_face_edges(solid_shape_cube_face_edges, 12)", solid_cpp2)
         self.assertEqual(solid_cpp2.count("solid_shape_cube_verts"), 3)  # 1 decl + 2 calls
         self.assertEqual(solid_cpp2.count("solid_shape_cube_face_edges"), 3)  # 1 decl + 2 calls
 
         test_helpers.reset_core()
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA({"type": "custom_animation", "id": "cust_old"})
+        with self.assertRaises(cv.Invalid):
+            element_registry.TYPED_ELEMENT_SCHEMA(
+                {"type": "custom", "id": "cust_cs", "color_scheme": "#ffffff"}
+            )
         custom_cfg = element_registry.TYPED_ELEMENT_SCHEMA(
             {
-                "type": "custom_animation",
+                "type": "custom",
                 "id": "cust1",
-                "draw": Lambda("display.clear();"),
-                "is_active": Lambda("return false;"),
+                "draw": Lambda("canvas.clear();"),
+                "when": Lambda("return false;"),
             }
         )
         _, custom_cpp, _ = test_helpers.run_to_code(element_registry.typed_element_to_code(custom_cfg, comp, parent))
         self.assertIn("cust1->set_draw(", custom_cpp)
-        self.assertIn("cust1->set_is_active(", custom_cpp)
+        self.assertIn("CustomAnimationElement & element", custom_cpp)
+        self.assertIn("cust1->set_condition(", custom_cpp)
 
     def test_solid_animation_rejects_excessive_vertex_count(self):
         fake_shape = {

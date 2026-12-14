@@ -69,9 +69,9 @@ TIMEOUT_ELEMENT_SCHEMA = cv.All(
     DELEGATE_ELEMENT_SCHEMA.extend(
         {
             cv.GenerateID(CONF_ID): cv.declare_id(TimeoutElement),
-            cv.Optional(CONF_DURATION): cv.positive_time_period_milliseconds,
-            cv.Optional(CONF_MIN_DURATION): cv.positive_time_period_milliseconds,
-            cv.Optional(CONF_MAX_DURATION): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_DURATION): shared.positive_time_period_ms(1),
+            cv.Optional(CONF_MIN_DURATION): shared.positive_time_period_ms(1),
+            cv.Optional(CONF_MAX_DURATION): shared.positive_time_period_ms(1),
         }
     ),
     _validate_timeout,

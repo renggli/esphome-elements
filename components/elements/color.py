@@ -1,5 +1,6 @@
 import colorsys
 import logging
+import re
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -27,10 +28,19 @@ CONF_CS_FRACTION = "fraction"
 # ---------------------------------------------------------------------------
 
 
+_HEX_COLOR_RE = re.compile(
+    r"[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}"
+)
+
+
 def _color_validation(value):
     if not isinstance(value, str) or not value.startswith("#"):
         raise cv.Invalid("Invalid value for hex color")
     value = value[1:]
+    if not _HEX_COLOR_RE.fullmatch(value):
+        if len(value) not in (3, 4, 6, 8):
+            raise cv.Invalid("Hex color must have 3, 4, 6, or 8 hex digits")
+        raise cv.Invalid("Color must be hexadecimal")
     try:
         if len(value) == 8:
             return (
@@ -82,9 +92,9 @@ def _rgb_validation(value):
 
 _HSV_SCHEMA = cv.Schema(
     {
-        cv.Required("h"): cv.float_range(min=0.0, max=360.0),
-        cv.Required("s"): cv.float_range(min=0.0, max=1.0),
-        cv.Required("v"): cv.float_range(min=0.0, max=1.0),
+        cv.Required("h"): shared.finite_float_range(min=0.0, max=360.0),
+        cv.Required("s"): shared.finite_float_range(min=0.0, max=1.0),
+        cv.Required("v"): shared.finite_float_range(min=0.0, max=1.0),
     }
 )
 
@@ -139,6 +149,20 @@ def _resolve_color_id(color_id: core.ID) -> tuple[int, int, int, int] | None:
             return (r, g, b, 0)
         return color.from_rgbw(entry)
     return None
+
+
+def resolve_color_tuple(config) -> tuple[int, int, int, int]:
+    """Resolve COLOR_SCHEMA output (tuple or color ID) to compile-time (r, g, b, w)."""
+    if isinstance(config, tuple):
+        return config
+    if isinstance(config, core.ID):
+        resolved = _resolve_color_id(config)
+        if resolved is not None:
+            return resolved
+        raise cv.Invalid(
+            f"Could not resolve color ID '{config}' at compile time for PROGMEM color map"
+        )
+    raise cv.Invalid(f"Invalid color configuration: {config}")
 
 
 def _parse_color_to_rgb(config) -> tuple[float, float, float]:
@@ -259,6 +283,14 @@ def _hue_segment_sampler(from_h, s, from_v, to_h, to_v):
 # ---------------------------------------------------------------------------
 
 
+_HARMONY_OFFSETS = {
+    "complementary": (0.0, 180.0),
+    "split_complementary": (0.0, 150.0, 210.0),
+    "triadic": (0.0, 120.0, 240.0),
+    "square": (0.0, 90.0, 180.0, 270.0),
+}
+
+
 def _scheme_config_to_sampler(config):
     scheme_type = config.get("type")
 
@@ -284,7 +316,7 @@ def _scheme_config_to_sampler(config):
         ]
         return _sampler_sequence(items)
 
-    if scheme_type in ("rainbow", "hue_gradient"):
+    if scheme_type == "rainbow":
         start_h = config.get(CONF_CS_HUE_OFFSET, 0.0)
         s = config.get(CONF_CS_SATURATION_SCALE, 1.0)
         v = config.get(CONF_CS_VALUE_SCALE, 1.0)
@@ -301,7 +333,7 @@ def _scheme_config_to_sampler(config):
         sweep = config[CONF_CS_SWEEP]
         return _hue_segment_sampler(h - sweep, s, v, h + sweep, v)
 
-    if scheme_type == "complementary":
+    if offsets := _HARMONY_OFFSETS.get(scheme_type):
         sweep = config[CONF_CS_SWEEP]
         return _sampler_sequence(
             [
@@ -311,49 +343,7 @@ def _scheme_config_to_sampler(config):
                         h + offset - sweep, s, v, h + offset + sweep, v
                     ),
                 )
-                for offset in (0.0, 180.0)
-            ]
-        )
-
-    if scheme_type == "split_complementary":
-        sweep = config[CONF_CS_SWEEP]
-        return _sampler_sequence(
-            [
-                (
-                    1.0,
-                    _hue_segment_sampler(
-                        h + offset - sweep, s, v, h + offset + sweep, v
-                    ),
-                )
-                for offset in (0.0, 150.0, 210.0)
-            ]
-        )
-
-    if scheme_type == "triadic":
-        sweep = config[CONF_CS_SWEEP]
-        return _sampler_sequence(
-            [
-                (
-                    1.0,
-                    _hue_segment_sampler(
-                        h + offset - sweep, s, v, h + offset + sweep, v
-                    ),
-                )
-                for offset in (0.0, 120.0, 240.0)
-            ]
-        )
-
-    if scheme_type == "square":
-        sweep = config[CONF_CS_SWEEP]
-        return _sampler_sequence(
-            [
-                (
-                    1.0,
-                    _hue_segment_sampler(
-                        h + offset - sweep, s, v, h + offset + sweep, v
-                    ),
-                )
-                for offset in (0.0, 90.0, 180.0, 270.0)
+                for offset in offsets
             ]
         )
 
@@ -378,7 +368,9 @@ def color_scheme_schema(value):  # forward-declare for recursion
 
 CS_BASE_SCHEMA = cv.Schema(
     {
-        cv.Optional(CONF_CS_FRACTION, default=1.0): cv.float_range(min=0.001),
+        cv.Optional(CONF_CS_FRACTION, default=1.0): shared.finite_float_range(
+            min=0.001
+        ),
         cv.Optional(CONF_CS_STEPS, default=32): cv.int_range(min=1, max=1024),
     }
 )
@@ -386,6 +378,7 @@ CS_BASE_SCHEMA = cv.Schema(
 STATIC_CS_SCHEMA = CS_BASE_SCHEMA.extend(
     {
         cv.Required(CONF_COLOR): COLOR_SCHEMA,
+        cv.Optional(CONF_CS_STEPS, default=1): cv.int_range(min=1, max=1024),
     }
 )
 
@@ -420,56 +413,38 @@ INVERSE_CS_SCHEMA = CS_BASE_SCHEMA.extend(
 MONOCHROMATIC_CS_SCHEMA = CS_BASE_SCHEMA.extend(
     {
         cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_MIN_BRIGHTNESS, default=0.2): cv.float_range(
+        cv.Optional(CONF_CS_MIN_BRIGHTNESS, default=0.2): shared.finite_float_range(
             min=0.0, max=1.0
         ),
     }
 )
 
-ANALOGOUS_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=30.0): cv.float_range(min=0.0, max=180.0),
-    }
-)
+def _sweep_cs_schema(default_sweep: float, max_sweep: float):
+    return CS_BASE_SCHEMA.extend(
+        {
+            cv.Required(CONF_COLOR): COLOR_SCHEMA,
+            cv.Optional(CONF_CS_SWEEP, default=default_sweep): shared.finite_float_range(
+                min=0.0, max=max_sweep
+            ),
+        }
+    )
 
-COMPLEMENTARY_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=20.0): cv.float_range(min=0.0, max=90.0),
-    }
-)
 
-SPLIT_COMPLEMENTARY_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=20.0): cv.float_range(min=0.0, max=45.0),
-    }
-)
-
-TRIADIC_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=20.0): cv.float_range(min=0.0, max=45.0),
-    }
-)
-
-SQUARE_CS_SCHEMA = CS_BASE_SCHEMA.extend(
-    {
-        cv.Required(CONF_COLOR): COLOR_SCHEMA,
-        cv.Optional(CONF_CS_SWEEP, default=15.0): cv.float_range(min=0.0, max=45.0),
-    }
-)
+ANALOGOUS_CS_SCHEMA = _sweep_cs_schema(30.0, 180.0)
+COMPLEMENTARY_CS_SCHEMA = _sweep_cs_schema(20.0, 90.0)
+SPLIT_COMPLEMENTARY_CS_SCHEMA = _sweep_cs_schema(20.0, 45.0)
+TRIADIC_CS_SCHEMA = _sweep_cs_schema(20.0, 45.0)
+SQUARE_CS_SCHEMA = _sweep_cs_schema(15.0, 45.0)
 
 RAINBOW_CS_SCHEMA = CS_BASE_SCHEMA.extend(
     {
-        cv.Optional(CONF_CS_HUE_OFFSET, default=0.0): cv.float_range(min=0.0, max=360.0),
-        cv.Optional(CONF_CS_SATURATION_SCALE, default=1.0): cv.float_range(min=0.0, max=1.0),
-        cv.Optional(CONF_CS_VALUE_SCALE, default=1.0): cv.float_range(min=0.0, max=1.0),
+        cv.Optional(CONF_CS_HUE_OFFSET, default=0.0): shared.finite_float_range(min=0.0, max=360.0),
+        cv.Optional(CONF_CS_SATURATION_SCALE, default=1.0): shared.finite_float_range(min=0.0, max=1.0),
+        cv.Optional(CONF_CS_VALUE_SCALE, default=1.0): shared.finite_float_range(min=0.0, max=1.0),
     }
 )
 
-COLOR_SCHEME_SCHEMA = cv.typed_schema(
+_TYPED_COLOR_SCHEME_SCHEMA = cv.typed_schema(
     {
         "static": STATIC_CS_SCHEMA,
         "gradient": GRADIENT_CS_SCHEMA,
@@ -483,10 +458,28 @@ COLOR_SCHEME_SCHEMA = cv.typed_schema(
         "triadic": TRIADIC_CS_SCHEMA,
         "square": SQUARE_CS_SCHEMA,
         "rainbow": RAINBOW_CS_SCHEMA,
-        "hue_gradient": RAINBOW_CS_SCHEMA,
     },
     lower=True,
 )
+
+
+def is_solid_static_scheme(config) -> bool:
+    return (
+        isinstance(config, dict)
+        and config.get("type") == "static"
+        and config.get(CONF_CS_STEPS, 32) == 1
+    )
+
+
+def COLOR_SCHEME_SCHEMA(value):
+    if isinstance(value, dict) and "type" in value:
+        return _TYPED_COLOR_SCHEME_SCHEMA(value)
+    return {
+        "type": "static",
+        CONF_COLOR: COLOR_SCHEMA(value),
+        CONF_CS_STEPS: 1,
+        CONF_CS_FRACTION: 1.0,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -514,13 +507,9 @@ def _compute_sampled_data(sampler, steps):
     return data
 
 
-async def color_scheme_to_code(config):
-    """Emit or reuse a ColorScheme* with a precomputed LUT from the Python sampler."""
+def _emit_color_scheme_from_data(scheme_data):
+    """Emit or reuse a ColorScheme* backed by a PROGMEM Color array."""
     global _color_scheme_counter
-
-    sampler = _scheme_config_to_sampler(config)
-    steps = config.get(CONF_CS_STEPS, 32)
-    scheme_data = _compute_sampled_data(sampler, steps)
 
     cache_key = tuple(tuple(int(c) for c in row) for row in scheme_data)
     cache = core.CORE.data.setdefault("elements_color_schemes", {})
@@ -540,6 +529,99 @@ async def color_scheme_to_code(config):
         type=ColorScheme,
     )
 
-    scheme_var = cg.new_Pvariable(scheme_object_id, scheme_array, steps)
+    scheme_var = cg.new_Pvariable(scheme_object_id, scheme_array, len(scheme_data))
     cache[cache_key] = scheme_var
     return scheme_var
+
+
+async def _emit_color_id_scheme(color_id: core.ID):
+    """Emit or reuse a 1-entry ColorScheme* pointing to an unresolved Color ID."""
+    global _color_scheme_counter
+
+    cache_key = ("id", str(color_id))
+    cache = core.CORE.data.setdefault("elements_color_schemes", {})
+    if cache_key in cache:
+        return cache[cache_key]
+
+    var = await cg.get_variable(color_id)
+    _color_scheme_counter += 1
+    scheme_object_id = core.ID(
+        f"color_scheme_{_color_scheme_counter}",
+        is_declaration=True,
+        type=ColorScheme,
+    )
+    scheme_var = cg.new_Pvariable(scheme_object_id, cg.RawExpression(f"&{var}"), 1)
+    cache[cache_key] = scheme_var
+    return scheme_var
+
+
+async def color_scheme_to_code(config):
+    """Emit or reuse a ColorScheme* with a precomputed LUT from the Python sampler."""
+    steps = config.get(CONF_CS_STEPS, 32)
+    if config.get("type") == "static" and steps == 1:
+        color_cfg = config[CONF_COLOR]
+        if isinstance(color_cfg, core.ID):
+            resolved = _resolve_color_id(color_cfg)
+            if resolved is None:
+                return await _emit_color_id_scheme(color_cfg)
+            r, g, b, w = resolved
+        else:
+            r, g, b, w = color_cfg
+        return _emit_color_scheme_from_data(
+            [
+                [
+                    core.HexInt(r),
+                    core.HexInt(g),
+                    core.HexInt(b),
+                    core.HexInt(w),
+                ]
+            ]
+        )
+
+    sampler = _scheme_config_to_sampler(config)
+    scheme_data = _compute_sampled_data(sampler, steps)
+    return _emit_color_scheme_from_data(scheme_data)
+
+
+def linear_lut_to_code(gamma: float):
+    """Return a pointer expression to a Flash-resident LinearLut for `gamma`.
+
+    Reuses `LinearLut::srgb_2_2()` for the default 2.2 gamma (0 bytes extra
+    Flash/RAM) and emits a deduplicated `static const LinearLut` otherwise.
+    """
+    safe_g = max(0.1, float(gamma))
+    if abs(safe_g - 2.2) < 1e-4:
+        return cg.RawExpression("&elements::LinearLut::srgb_2_2()")
+
+    cache_key = round(safe_g, 4)
+    cache = core.CORE.data.setdefault("elements_linear_luts", {})
+    if cache_key in cache:
+        return cache[cache_key]
+
+    inv_g = 1.0 / safe_g
+    to_linear = [int(round((i / 255.0) ** safe_g * 65535.0)) for i in range(256)]
+    to_linear[0] = 0
+    to_linear[255] = 65535
+    to_srgb_low = [
+        max(0, min(255, int(round((i / 65535.0) ** inv_g * 255.0))))
+        for i in range(256)
+    ]
+    to_srgb_low[0] = 0
+    to_srgb_high = [
+        max(0, min(255, int(round(((i * 64 + 32) / 65535.0) ** inv_g * 255.0))))
+        for i in range(1024)
+    ]
+    to_srgb_high[1023] = 255
+
+    lut_name = f"elements_linear_lut_{len(cache) + 1}"
+    cg.add_global(
+        cg.RawStatement(
+            f"static const elements::LinearLut {lut_name} = {{"
+            f"{{{', '.join(str(v) for v in to_linear)}}}, "
+            f"{{{', '.join(str(v) for v in to_srgb_low)}}}, "
+            f"{{{', '.join(str(v) for v in to_srgb_high)}}}}};"
+        )
+    )
+    expr = cg.RawExpression(f"&{lut_name}")
+    cache[cache_key] = expr
+    return expr

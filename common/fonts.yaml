@@ -1,0 +1,9 @@
+# Shared SDF font configuration.
+- id: font_roboto_sdf
+  file: "gfonts://Roboto"
+  glyphsets:
+    - GF_Latin_Core
+- id: font_roboto_condensed_sdf
+  file: "gfonts://Roboto Condensed"
+  glyphsets:
+    - GF_Latin_Core

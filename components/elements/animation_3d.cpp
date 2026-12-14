@@ -5,9 +5,14 @@
 #include <cstring>
 #include <new>
 
-#include "display.h"
-
 namespace esphome::elements {
+
+namespace {
+
+inline constexpr float kSolidEdgeWidth = 0.60f;
+inline constexpr float kSolidEdgeAa = 0.60f;
+
+}  // namespace
 
 // ---------------------------------------------------------------------------
 // SolidAnimationElement
@@ -18,21 +23,27 @@ void SolidAnimationElement::on_hide() {
   Element::on_hide();
 }
 
-void SolidAnimationElement::draw(display::Display& display,
-                                 const display::Rect& bounds, float time,
-                                 const FrameContext& ctx) {
-  const int bx = bounds.x, by = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0 || points_ == nullptr || num_points_ == 0) {
+void SolidAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                 float time, const FrameContext& ctx) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty() || points_ == nullptr || num_points_ == 0) {
     return;
   }
+  if (!std::isfinite(time)) time = 0.0f;
+  const int width = vp.width, height = vp.height;
 
-  const float ax = time * TWO_PI_F * 0.397f;
-  const float ay = time * TWO_PI_F;
+  const float ax = std::fmod(time * TWO_PI_F * 0.397f, TWO_PI_F);
+  const float ay = std::fmod(time * TWO_PI_F, TWO_PI_F);
   const float cx_r = std::cos(ax), sx_r = std::sin(ax);
   const float cy_r = std::cos(ay), sy_r = std::sin(ay);
   const float scale = std::min(width, height) * 0.42f;
   const float ox = (width - 1) * 0.5f, oy = (height - 1) * 0.5f;
+  const float fcx = bounds.x + 0.5f * bounds.w;
+  const float fcy = bounds.y + 0.5f * bounds.h;
+  const float min_fx = bounds.w >= 1.0f ? bounds.x + 0.5f : fcx;
+  const float max_fx = bounds.w >= 1.0f ? bounds.x2() - 0.5f : fcx;
+  const float min_fy = bounds.h >= 1.0f ? bounds.y + 0.5f : fcy;
+  const float max_fy = bounds.h >= 1.0f ? bounds.y2() - 0.5f : fcy;
 
   SolidScratch local_scratch;
   SolidScratch* scratch_ptr = &local_scratch;
@@ -46,14 +57,15 @@ void SolidAnimationElement::draw(display::Display& display,
   }
   SolidScratch& scratch = *scratch_ptr;
   auto& rz = scratch.rz;
+  auto& fx = scratch.fx;
+  auto& fy = scratch.fy;
   auto& px = scratch.px;
   auto& py = scratch.py;
   auto& pz = scratch.pz;
-  if (px.size() < num_points_) {
-    if (!px.resize(num_points_) || !py.resize(num_points_) ||
-        !pz.resize(num_points_) || !rz.resize(num_points_)) {
-      return;
-    }
+  if (!px.resize(num_points_) || !py.resize(num_points_) ||
+      !pz.resize(num_points_) || !rz.resize(num_points_) ||
+      !fx.resize(num_points_) || !fy.resize(num_points_)) {
+    return;
   }
 
   int min_py = height - 1;
@@ -61,11 +73,16 @@ void SolidAnimationElement::draw(display::Display& display,
 
   // Transform and project points.
   for (size_t i = 0; i < num_points_; i++) {
-    const Vec3& vert = points_[i];
-    const float y1 = vert.y * cx_r - vert.z * sx_r;
-    const float z1 = vert.y * sx_r + vert.z * cx_r;
-    const float x2 = vert.x * cy_r + z1 * sy_r;
-    rz[i] = -vert.x * sy_r + z1 * cy_r;
+    const Vec3& raw_vert = points_[i];
+    const float vx = finite_or(raw_vert.x, 0.0f);
+    const float vy = finite_or(raw_vert.y, 0.0f);
+    const float vz = finite_or(raw_vert.z, 0.0f);
+    const float y1 = vy * cx_r - vz * sx_r;
+    const float z1 = vy * sx_r + vz * cx_r;
+    const float x2 = vx * cy_r + z1 * sy_r;
+    rz[i] = -vx * sy_r + z1 * cy_r;
+    fx[i] = std::clamp(fcx + x2 * scale, min_fx, max_fx);
+    fy[i] = std::clamp(fcy - y1 * scale, min_fy, max_fy);
     px[i] =
         std::clamp(static_cast<int>(std::round(ox + x2 * scale)), 0, width - 1);
     py[i] = std::clamp(static_cast<int>(std::round(oy - y1 * scale)), 0,
@@ -82,39 +99,28 @@ void SolidAnimationElement::draw(display::Display& display,
     if (edges_ == nullptr || num_edges_ == 0) {
       return;
     }
-    ScopedDisplayClip clip(display, bounds);
-    // Draw background lines first
-    for (size_t i = 0; i < num_edges_; i++) {
-      const Edge& edge = edges_[i];
-      if (edge.a >= num_points_ || edge.b >= num_points_) {
-        continue;
+    auto clip = canvas.push_clip(bounds);
+    if (clip.is_empty()) return;
+    auto draw_edges = [&](bool foreground) {
+      for (size_t i = 0; i < num_edges_; i++) {
+        const Edge& edge = edges_[i];
+        if (edge.a >= num_points_ || edge.b >= num_points_) continue;
+        const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
+        if ((depth >= 0.5f) != foreground) continue;
+        canvas.stroke_line(
+            Vec2{fx[edge.a], fy[edge.a]}, Vec2{fx[edge.b], fy[edge.b]},
+            Stroke(kSolidEdgeWidth, LineCap::ROUND, kSolidEdgeAa),
+            get_color_(std::clamp(depth, 0.0f, 1.0f)));
       }
-      const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
-      if (depth < 0.5f) {
-        display.line(bx + px[edge.a], by + py[edge.a], bx + px[edge.b],
-                     by + py[edge.b],
-                     get_color_(std::clamp(depth, 0.0f, 1.0f)));
-      }
-    }
-    // Draw foreground lines on top
-    for (size_t i = 0; i < num_edges_; i++) {
-      const Edge& edge = edges_[i];
-      if (edge.a >= num_points_ || edge.b >= num_points_) {
-        continue;
-      }
-      const float depth = ((rz[edge.a] + rz[edge.b]) * 0.5f + 1.0f) * 0.5f;
-      if (depth >= 0.5f) {
-        display.line(bx + px[edge.a], by + py[edge.a], bx + px[edge.b],
-                     by + py[edge.b],
-                     get_color_(std::clamp(depth, 0.0f, 1.0f)));
-      }
-    }
+    };
+    draw_edges(false);
+    draw_edges(true);
     return;
   }
 
   auto& depth_buffer = scratch.depth_buffer;
-  const size_t buffer_size =
-      static_cast<size_t>(width) * static_cast<size_t>(height);
+  size_t buffer_size = 0;
+  if (!checked_buffer_count<uint16_t>(width, height, buffer_size)) return;
   if (depth_buffer.size() != buffer_size) {
     if (!depth_buffer.resize(buffer_size)) {
       return;
@@ -160,7 +166,7 @@ void SolidAnimationElement::draw(display::Display& display,
 
     float face_intensity = 0.0f;
     if (mode_ == SolidMode::HIDDEN) {
-      rasterize_triangle_(display, depth_buffer.data(), bounds, px[face.a],
+      rasterize_triangle_(canvas, depth_buffer.data(), vp, px[face.a],
                           py[face.a], pz[face.a], px[face.b], py[face.b],
                           pz[face.b], px[face.c], py[face.c], pz[face.c], false,
                           Color{});
@@ -175,48 +181,46 @@ void SolidAnimationElement::draw(display::Display& display,
       face_intensity = std::clamp(intensity, 0.0f, 0.85f);
       const Color color = get_color_(face_intensity);
 
-      rasterize_triangle_(display, depth_buffer.data(), bounds, px[face.a],
+      rasterize_triangle_(canvas, depth_buffer.data(), vp, px[face.a],
                           py[face.a], pz[face.a], px[face.b], py[face.b],
                           pz[face.b], px[face.c], py[face.c], pz[face.c], true,
                           color);
     }
 
     // Mark edges belonging to this front-facing face
-    if (edges_ != nullptr && num_edges_ > 0) {
+    if (edges_ != nullptr && num_edges_ > 0 && face_edges_ != nullptr &&
+        num_face_edges_ == num_faces_) {
       auto mark_edge = [&](size_t e) {
         edge_front[e] = 1;
         if (mode_ == SolidMode::SOLID) {
           edge_intensity[e] = std::max(edge_intensity[e], face_intensity);
         }
       };
-      if (face_edges_ != nullptr) {
-        const FaceEdges& fe = face_edges_[i];
-        if (fe.a < num_edges_) mark_edge(fe.a);
-        if (fe.b < num_edges_) mark_edge(fe.b);
-        if (fe.c < num_edges_) mark_edge(fe.c);
-      } else {
-        for (size_t e = 0; e < num_edges_; ++e) {
-          const Edge& edge = edges_[e];
-          if ((face.a == edge.a && face.b == edge.b) ||
-              (face.a == edge.b && face.b == edge.a) ||
-              (face.b == edge.a && face.c == edge.b) ||
-              (face.b == edge.b && face.c == edge.a) ||
-              (face.c == edge.a && face.a == edge.b) ||
-              (face.c == edge.b && face.a == edge.a)) {
-            mark_edge(e);
-          }
-        }
-      }
+      const FaceEdges& fe = face_edges_[i];
+      if (fe.a < num_edges_) mark_edge(fe.a);
+      if (fe.b < num_edges_) mark_edge(fe.b);
+      if (fe.c < num_edges_) mark_edge(fe.c);
     }
   }
 
   constexpr uint16_t BIAS = 2048;
+
+  auto clear_depth_band = [&]() {
+    if (min_py <= max_py) {
+      const size_t clear_start = static_cast<size_t>(min_py) * width;
+      const size_t clear_count =
+          static_cast<size_t>(max_py - min_py + 1) * width;
+      std::memset(&depth_buffer[clear_start], 0,
+                  clear_count * sizeof(uint16_t));
+    }
+  };
 
   if (edges_ != nullptr &&
       (mode_ == SolidMode::HIDDEN || mode_ == SolidMode::SOLID)) {
     auto& visible_edges = scratch.visible_edges;
     if (visible_edges.size() < num_edges_ &&
         !visible_edges.resize(num_edges_)) {
+      clear_depth_band();
       return;
     }
     size_t visible_edge_count = 0;
@@ -238,6 +242,8 @@ void SolidAnimationElement::draw(display::Display& display,
         visible_edges.data(), visible_edges.data() + visible_edge_count,
         [](const SolidScratch::EdgeDrawItem& a,
            const SolidScratch::EdgeDrawItem& b) { return a.depth < b.depth; });
+    const float to_vp_x = canvas.origin().x - static_cast<float>(vp.ox);
+    const float to_vp_y = canvas.origin().y - static_cast<float>(vp.oy);
     for (size_t i = 0; i < visible_edge_count; i++) {
       const auto& item = visible_edges[i];
       const Edge& edge = edges_[item.index];
@@ -246,28 +252,23 @@ void SolidAnimationElement::draw(display::Display& display,
               ? get_color_(std::clamp(item.depth, 0.0f, 1.0f))
               : get_color_(std::clamp(edge_intensity[item.index] + 0.15f, 0.15f,
                                       1.0f));
-      draw_line_depth_(scratch, display, depth_buffer.data(), bounds,
-                       px[edge.a], py[edge.a], pz[edge.a], px[edge.b],
-                       py[edge.b], pz[edge.b], BIAS, color);
+      draw_line_depth_(canvas, depth_buffer.data(), vp, fx[edge.a] + to_vp_x,
+                       fy[edge.a] + to_vp_y, pz[edge.a], fx[edge.b] + to_vp_x,
+                       fy[edge.b] + to_vp_y, pz[edge.b], BIAS, color);
     }
   }
 
-  // Reset depth buffer for the active vertical span while cache-warm
-  if (min_py <= max_py) {
-    const size_t clear_start = static_cast<size_t>(min_py) * width;
-    const size_t clear_count = static_cast<size_t>(max_py - min_py + 1) * width;
-    std::memset(&depth_buffer[clear_start], 0, clear_count * sizeof(uint16_t));
-  }
+  // Reset depth buffer for the active vertical span while cache-warm.
+  clear_depth_band();
 }
 
 void SolidAnimationElement::rasterize_triangle_(
-    display::Display& display, uint16_t* depth_buffer,
-    const display::Rect& bounds, int x0, int y0, uint16_t z0, int x1, int y1,
-    uint16_t z1, int x2, int y2, uint16_t z2, bool write_color, Color color) {
-  const int width = bounds.w, height = bounds.h;
-  const int bx_off = bounds.x, by_off = bounds.y;
-  const float det =
-      static_cast<float>((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0));
+    Canvas& canvas, uint16_t* depth_buffer, const AnimationViewport& vp, int x0,
+    int y0, uint16_t z0, int x1, int y1, uint16_t z1, int x2, int y2,
+    uint16_t z2, bool write_color, Color color) {
+  const int width = vp.width, height = vp.height;
+  const float det = static_cast<float>(x1 - x0) * static_cast<float>(y2 - y0) -
+                    static_cast<float>(x2 - x0) * static_cast<float>(y1 - y0);
   if (std::abs(det) < 0.001f) {
     return;
   }
@@ -359,161 +360,104 @@ void SolidAnimationElement::rasterize_triangle_(
     float z_curr = z0_f + static_cast<float>(xs - x0) * dz_dx +
                    static_cast<float>(y - y0) * dz_dy;
 
-    if (write_color) {
-      for (int x = xs; x <= xe; ++x, z_curr += dz_dx, ++dptr) {
-        const float z_write = z_curr - poly_offset;
-        const uint16_t z_val = static_cast<uint16_t>(
-            std::clamp(z_write, z_min_limit, z_max_limit));
-        if (z_val > *dptr) {
-          *dptr = z_val;
-          display.draw_pixel_at(bx_off + x, by_off + y, color);
-        }
-      }
-    } else {
-      for (int x = xs; x <= xe; ++x, z_curr += dz_dx, ++dptr) {
-        const float z_write = z_curr - poly_offset;
-        const uint16_t z_val = static_cast<uint16_t>(
-            std::clamp(z_write, z_min_limit, z_max_limit));
-        if (z_val > *dptr) {
-          *dptr = z_val;
+    const bool row_vis = write_color && y >= vp.y0() && y < vp.y1();
+    RowView row = row_vis ? canvas.row_unchecked(vp.oy + y)
+                          : canvas.row_unchecked(vp.vis.y);
+    for (int x = xs; x <= xe; ++x, z_curr += dz_dx, ++dptr) {
+      const float z_write = z_curr - poly_offset;
+      const uint16_t z_val =
+          static_cast<uint16_t>(std::clamp(z_write, z_min_limit, z_max_limit));
+      if (z_val > *dptr) {
+        *dptr = z_val;
+        if (row_vis && x >= vp.x0() && x < vp.x1()) {
+          row.set(vp.ox + x, color);
         }
       }
     }
   }
 }
 
-void SolidAnimationElement::draw_line_depth_(
-    SolidScratch& scratch, display::Display& display,
-    const uint16_t* depth_buffer, const display::Rect& bounds, int x0, int y0,
-    uint16_t z0, int x1, int y1, uint16_t z1, uint16_t bias, Color color) {
-  const int width = bounds.w, height = bounds.h;
-  const int bx_off = bounds.x, by_off = bounds.y;
-  if (width <= 0 || height <= 0) {
+void SolidAnimationElement::draw_line_depth_(Canvas& canvas,
+                                             const uint16_t* depth_buffer,
+                                             const AnimationViewport& vp,
+                                             float x0, float y0, uint16_t z0,
+                                             float x1, float y1, uint16_t z1,
+                                             uint16_t bias, Color color) {
+  const int width = vp.width;
+  if (width <= 0 || vp.height <= 0) {
     return;
   }
-  const int dx = std::abs(x1 - x0);
-  const int dy = std::abs(y1 - y0);
-  const int steps = std::max(dx, dy);
 
-  if (steps == 0) {
-    if (x0 >= 0 && x0 < width && y0 >= 0 && y0 < height) {
-      const size_t idx = static_cast<size_t>(y0) * width + x0;
-      if (static_cast<uint32_t>(z0) + bias >= depth_buffer[idx]) {
-        display.draw_pixel_at(bx_off + x0, by_off + y0, color);
+  constexpr float kHw = 0.5f * kSolidEdgeWidth;
+  constexpr float kPad = 0.5f * kSolidEdgeAa;
+  constexpr float kSupportR = kHw + kPad + 1e-4f;
+  constexpr float kSupportRSq = kSupportR * kSupportR;
+
+  const int y_start = std::max(
+      vp.y0(), static_cast<int>(std::floor(std::min(y0, y1) - kSupportR)));
+  const int y_end = std::min(
+      vp.y1(), static_cast<int>(std::ceil(std::max(y0, y1) + kSupportR)));
+  const int aabb_x0 = std::max(
+      vp.x0(), static_cast<int>(std::floor(std::min(x0, x1) - kSupportR)));
+  const int aabb_x1 = std::min(
+      vp.x1(), static_cast<int>(std::ceil(std::max(x0, x1) + kSupportR)));
+  if (y_start >= y_end || aabb_x0 >= aabb_x1) {
+    return;
+  }
+
+  const PreparedPaint pp = PreparedPaint::prepare(Paint::solid(color));
+  if (pp.is_invisible) {
+    return;
+  }
+
+  const float dx = x1 - x0;
+  const float dy = y1 - y0;
+  const float len_sq = dx * dx + dy * dy;
+  const float len = std::sqrt(len_sq);
+  const float inv_len_sq = len_sq > 1e-6f ? (1.0f / len_sq) : 0.0f;
+  const bool use_band = std::abs(dy) > 1e-4f && len > 1e-5f;
+  const float dx_per_dy = use_band ? (dx / dy) : 0.0f;
+  const float x_margin = use_band ? (kSupportR * len / std::abs(dy)) : 0.0f;
+  const float dz = static_cast<float>(z1) - static_cast<float>(z0);
+
+  for (int y = y_start; y < y_end; ++y) {
+    const float py = static_cast<float>(y) + 0.5f;
+    const float py_dy = (py - y0) * dy;
+    int x_start = aabb_x0;
+    int x_end = aabb_x1;
+    if (use_band) {
+      const float x_mid = x0 + (py - y0) * dx_per_dy;
+      x_start =
+          std::max(aabb_x0, static_cast<int>(std::floor(x_mid - x_margin)));
+      x_end = std::min(aabb_x1, static_cast<int>(std::ceil(x_mid + x_margin)));
+    }
+    if (x_start >= x_end) {
+      continue;
+    }
+
+    const uint16_t* depth_row = &depth_buffer[static_cast<size_t>(y) * width];
+    float dot_xy = (static_cast<float>(x_start) + 0.5f - x0) * dx + py_dy;
+    for (int x = x_start; x < x_end; ++x, dot_xy += dx) {
+      const float px = static_cast<float>(x) + 0.5f;
+      const float h =
+          len_sq > 1e-6f ? std::clamp(dot_xy * inv_len_sq, 0.0f, 1.0f) : 0.0f;
+      const float rx = px - (x0 + h * dx);
+      const float ry = py - (y0 + h * dy);
+      const float d_sq = rx * rx + ry * ry;
+      if (d_sq >= kSupportRSq) {
+        continue;
       }
-    }
-    return;
-  }
-
-  // Re-usable scratch vectors avoiding static retention when hidden
-  auto& line_x = scratch.line_x;
-  auto& line_y = scratch.line_y;
-  auto& line_pass = scratch.line_pass;
-  const size_t total_points = static_cast<size_t>(steps + 1);
-  if (line_x.size() < total_points) {
-    if (!line_x.resize(total_points) || !line_y.resize(total_points) ||
-        !line_pass.resize(total_points)) {
-      return;
-    }
-  }
-
-  // Fast path: if both endpoints pass depth test, line connects visible
-  // vertices. The algorithm renders an unbroken continuous line to prevent
-  // gaps.
-  const bool pass0 = (x0 >= 0 && x0 < width && y0 >= 0 && y0 < height) &&
-                     (static_cast<uint32_t>(z0) + bias >=
-                      depth_buffer[static_cast<size_t>(y0) * width + x0]);
-  const bool pass1 = (x1 >= 0 && x1 < width && y1 >= 0 && y1 < height) &&
-                     (static_cast<uint32_t>(z1) + bias >=
-                      depth_buffer[static_cast<size_t>(y1) * width + x1]);
-
-  if (pass0 && pass1) {
-    int cur_x = x0;
-    int cur_y = y0;
-    const int sx = (x0 < x1) ? 1 : -1;
-    const int sy = (y0 < y1) ? 1 : -1;
-    int err = dx - dy;
-    for (int i = 0; i <= steps; ++i) {
-      display.draw_pixel_at(bx_off + cur_x, by_off + cur_y, color);
-      if (i < steps) {
-        const int e2 = 2 * err;
-        if (e2 > -dy) {
-          err -= dy;
-          cur_x += sx;
-        }
-        if (e2 < dx) {
-          err += dx;
-          cur_y += sy;
-        }
+      const float cov = sdf_aa_coverage(std::sqrt(d_sq) - kHw, kSolidEdgeAa);
+      if (cov <= 0.0f) {
+        continue;
       }
-    }
-    return;
-  }
-
-  const int sx = (x0 < x1) ? 1 : -1;
-  const int sy = (y0 < y1) ? 1 : -1;
-  int err = dx - dy;
-  float z_curr = static_cast<float>(z0);
-  const float dz = (static_cast<float>(z1) - static_cast<float>(z0)) /
-                   static_cast<float>(steps);
-
-  int cur_x = x0;
-  int cur_y = y0;
-  bool any_pass = false;
-
-  for (size_t i = 0; i < total_points; ++i) {
-    line_x[i] = cur_x;
-    line_y[i] = cur_y;
-
-    if (cur_x >= 0 && cur_x < width && cur_y >= 0 && cur_y < height) {
-      const size_t idx = static_cast<size_t>(cur_y) * width + cur_x;
+      const float z_edge = static_cast<float>(z0) + h * dz;
       const uint16_t z_val =
-          static_cast<uint16_t>(std::clamp(z_curr, 0.0f, 65535.0f));
-      const bool pass =
-          (static_cast<uint32_t>(z_val) + bias >= depth_buffer[idx]);
-      line_pass[i] = pass;
-      any_pass |= pass;
-    } else {
-      line_pass[i] = 0;
-    }
-
-    if (i < static_cast<size_t>(steps)) {
-      const int e2 = 2 * err;
-      if (e2 > -dy) {
-        err -= dy;
-        cur_x += sx;
+          static_cast<uint16_t>(std::clamp(z_edge, 0.0f, 65535.0f));
+      if (static_cast<uint32_t>(z_val) + bias < depth_row[x]) {
+        continue;
       }
-      if (e2 < dx) {
-        err += dx;
-        cur_y += sy;
-      }
-      z_curr += dz;
-    }
-  }
-
-  if (!any_pass) {
-    return;
-  }
-
-  // Fill up to 2-pixel gaps caused by rasterization/slope depth fighting
-  for (size_t i = 1; i + 1 < total_points; ++i) {
-    if (!line_pass[i] && line_pass[i - 1] && line_pass[i + 1]) {
-      line_pass[i] = 1;
-    }
-  }
-  for (size_t i = 1; i + 2 < total_points; ++i) {
-    if (!line_pass[i] && !line_pass[i + 1] && line_pass[i - 1] &&
-        line_pass[i + 2]) {
-      line_pass[i] = 1;
-      line_pass[i + 1] = 1;
-    }
-  }
-
-  // Otherwise draw all visible pixels (including stubs and runs on partially
-  // occluded edges)
-  for (size_t i = 0; i < total_points; ++i) {
-    if (line_pass[i]) {
-      display.draw_pixel_at(bx_off + line_x[i], by_off + line_y[i], color);
+      canvas.blend_surface_paint(vp.ox + x, vp.oy + y, pp, cov);
     }
   }
 }
@@ -522,27 +466,32 @@ void SolidAnimationElement::draw_line_depth_(
 // BlackholeAnimationElement
 // ---------------------------------------------------------------------------
 
-void BlackholeAnimationElement::draw(display::Display& display,
-                                     const display::Rect& bounds, float time,
-                                     const FrameContext& /*ctx*/) {
-  const int ox = bounds.x, oy = bounds.y;
-  const int width = bounds.w, height = bounds.h;
-  if (width <= 0 || height <= 0) return;
+void BlackholeAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
+                                     float time, const FrameContext& /*ctx*/) {
+  const AnimationViewport vp = animation_viewport(canvas, bounds);
+  if (vp.empty()) return;
+  if (!std::isfinite(time)) time = 0.0f;
+  const int width = vp.width, height = vp.height;
   const int min_dim = std::min(width, height);
   const int step = std::max(1, min_dim / 32);
 
-  const float orbit_angle = time * 0.85f;
+  const float orbit_angle = std::fmod(time * 0.85f, TWO_PI_F);
   const float cam_dist = 3.6f;
   // Slowly vary elevation between ~10 deg and ~23 deg
-  const float elev = 0.28f + 0.12f * std::sin(time * 0.50f);
+  const float elev_phase = std::fmod(time * 0.50f, TWO_PI_F);
+  const float elev = 0.28f + 0.12f * std::sin(elev_phase);
 
-  const float cx = cam_dist * std::cos(orbit_angle) * std::cos(elev);
+  const float cos_orb = std::cos(orbit_angle);
+  const float sin_orb = std::sin(orbit_angle);
+  const float cos_elev = std::cos(elev);
+  const float cx = cam_dist * cos_orb * cos_elev;
   const float cy = cam_dist * std::sin(elev);
-  const float cz = cam_dist * std::sin(orbit_angle) * std::cos(elev);
+  const float cz = cam_dist * sin_orb * cos_elev;
 
-  const float fwd_x = -cx / cam_dist;
-  const float fwd_y = -cy / cam_dist;
-  const float fwd_z = -cz / cam_dist;
+  constexpr float kInvCamDist = 1.0f / 3.6f;
+  const float fwd_x = -cx * kInvCamDist;
+  const float fwd_y = -cy * kInvCamDist;
+  const float fwd_z = -cz * kInvCamDist;
 
   const float rx = fwd_z;
   const float rz = -fwd_x;
@@ -568,19 +517,24 @@ void BlackholeAnimationElement::draw(display::Display& display,
   const float dt = 0.18f;
   const int n_steps = 38;
   const float fov_scale = 0.85f;
-  const float inv_half_dim = 1.0f / ((float)min_dim * 0.5f);
+  const float ray_scale = fov_scale / (static_cast<float>(min_dim) * 0.5f);
+  const float half_w_1 = static_cast<float>(width - 1) * 0.5f;
+  const float half_h_1 = static_cast<float>(height - 1) * 0.5f;
 
-  for (int y = 0; y < height; y += step) {
-    const float py =
-        ((float)(height - 1) * 0.5f - (float)y) * inv_half_dim * fov_scale;
-    for (int x = 0; x < width; x += step) {
-      const float px =
-          ((float)x - (float)(width - 1) * 0.5f) * inv_half_dim * fov_scale;
+  const int y_start = (vp.y0() / step) * step;
+  const int x_start = (vp.x0() / step) * step;
+  for (int y = y_start; y < vp.y1(); y += step) {
+    const float py = (half_h_1 - static_cast<float>(y)) * ray_scale;
+    const float base_x_y = fwd_x + py * up_x;
+    const float base_y_y = fwd_y + py * up_y;
+    const float base_z_y = fwd_z + py * up_z;
+    for (int x = x_start; x < vp.x1(); x += step) {
+      const float px = (static_cast<float>(x) - half_w_1) * ray_scale;
 
-      float rdx = fwd_x + px * right_x + py * up_x;
-      float rdy = fwd_y + py * up_y;
-      float rdz = fwd_z + px * right_z + py * up_z;
-      const float inv_len = 1.0f / std::sqrt(rdx * rdx + rdy * rdy + rdz * rdz);
+      float rdx = base_x_y + px * right_x;
+      float rdy = base_y_y;
+      float rdz = base_z_y + px * right_z;
+      const float inv_len = fast_rsqrt(rdx * rdx + rdy * rdy + rdz * rdz);
       rdx *= inv_len;
       rdy *= inv_len;
       rdz *= inv_len;
@@ -600,8 +554,12 @@ void BlackholeAnimationElement::draw(display::Display& display,
           fell_in = true;
           break;
         }
+        if (r2 > 16.0f && (pos_x * rdx + pos_y * rdy + pos_z * rdz) > 0.0f) {
+          break;
+        }
 
-        const float r = std::sqrt(r2);
+        const float inv_r = fast_rsqrt(r2);
+        const float r = r2 * inv_r;
         if (r < min_r) min_r = r;
 
         // Conserved angular momentum L = pos x rd
@@ -611,12 +569,12 @@ void BlackholeAnimationElement::draw(display::Display& display,
         const float l2 = lx * lx + ly * ly + lz * lz;
 
         // Gravitational light deflection in Schwarzschild metric
-        const float bend = 1.5f * rs * l2 / (r2 * r2 * r + 1e-4f);
+        const float inv_r2 = inv_r * inv_r;
+        const float bend = 1.5f * rs * l2 * inv_r2 * inv_r2 * inv_r;
         rdx -= pos_x * bend * dt;
         rdy -= pos_y * bend * dt;
         rdz -= pos_z * bend * dt;
-        const float inv_rd =
-            1.0f / std::sqrt(rdx * rdx + rdy * rdy + rdz * rdz);
+        const float inv_rd = fast_rsqrt(rdx * rdx + rdy * rdy + rdz * rdz);
         rdx *= inv_rd;
         rdy *= inv_rd;
         rdz *= inv_rd;
@@ -626,26 +584,28 @@ void BlackholeAnimationElement::draw(display::Display& display,
         // Check if ray crosses the equatorial accretion disk plane y = 0
         if ((pos_y > 0.0f && next_y <= 0.0f) ||
             (pos_y < 0.0f && next_y >= 0.0f)) {
-          const float t_c = -pos_y / (next_y - pos_y + 1e-9f);
+          const float t_c = blackhole_disk_crossing_t(pos_y, next_y);
           const float cx_p = pos_x + rdx * dt * t_c;
           const float cz_p = pos_z + rdz * dt * t_c;
           const float r_disk_sq = cx_p * cx_p + cz_p * cz_p;
 
           if (r_disk_sq >= r_in_sq && r_disk_sq <= r_out_sq) {
-            const float r_disk = std::sqrt(r_disk_sq);
+            const float inv_r_disk = fast_rsqrt(r_disk_sq);
+            const float r_disk = r_disk_sq * inv_r_disk;
             const float t_d = (r_disk - r_in) * inv_r_span;
             const float prof =
-                std::sin(t_d * PI_F) * std::pow(r_in / r_disk, 0.65f);
-            const float phi = std::atan2(cz_p, cx_p);
+                fast_sin(t_d * PI_F) * std::pow(r_in * inv_r_disk, 0.65f);
+            const float phi = fast_atan2(cz_p, cx_p);
             const float omega =
                 std::sqrt(rs / (r_disk_sq * r_disk + 0.1f)) * 3.2f;
-            const float arm1 =
-                std::sin(3.0f * (phi - omega * time) - r_disk * 4.0f);
+            const float omega_t = std::fmod(omega * time, TWO_PI_F);
+            const float omega7_t = std::fmod(0.7f * omega * time, TWO_PI_F);
+            const float arm1 = fast_sin(3.0f * (phi - omega_t) - r_disk * 4.0f);
             const float arm2 =
-                std::sin(7.0f * (phi - 0.7f * omega * time) + r_disk * 3.0f);
+                fast_sin(7.0f * (phi - omega7_t) + r_disk * 3.0f);
             const float swirl = 0.45f + 0.35f * arm1 + 0.20f * arm2;
-            const float v_rot = 0.65f * std::sqrt(rs / r_disk);
-            const float v_proj = (cz_p * rdx - cx_p * rdz) / r_disk * v_rot;
+            const float v_rot = 0.65f * std::sqrt(rs * inv_r_disk);
+            const float v_proj = (cz_p * rdx - cx_p * rdz) * inv_r_disk * v_rot;
             const float doppler =
                 std::max(0.08f, std::pow(1.0f + v_proj, 3.2f));
             const float emission = prof * swirl * doppler;
@@ -666,7 +626,8 @@ void BlackholeAnimationElement::draw(display::Display& display,
       // Thin photon ring encircling the event horizon shadow
       if (!fell_in && min_r < rs * 2.0f) {
         const float d_ph = std::abs(min_r - rs * 1.5f);
-        const float ring = std::exp(-(d_ph * d_ph) / 0.008f) * 0.45f;
+        const float ring =
+            fast_exp_neg((d_ph * d_ph) * (1.0f / 0.008f)) * 0.45f;
         val += ring * (1.0f - opacity);
       }
 
@@ -677,10 +638,20 @@ void BlackholeAnimationElement::draw(display::Display& display,
 
       Color c = get_color_(p);
       if (step == 1) {
-        display.draw_pixel_at(ox + x, oy + y, c);
+        if (x >= vp.x0() && x < vp.x1() && y >= vp.y0() && y < vp.y1()) {
+          canvas.row_unchecked(vp.oy + y).set(vp.ox + x, c);
+        }
       } else {
-        display.filled_rectangle(ox + x, oy + y, std::min(step, width - x),
-                                 std::min(step, height - y), c);
+        const int rx0 = std::max(vp.x0(), x);
+        const int rx1 = std::min(vp.x1(), x + step);
+        const int ry0 = std::max(vp.y0(), y);
+        const int ry1 = std::min(vp.y1(), y + step);
+        for (int by = ry0; by < ry1; ++by) {
+          RowView row_view = canvas.row_unchecked(vp.oy + by);
+          for (int bx = rx0; bx < rx1; ++bx) {
+            row_view.set(vp.ox + bx, c);
+          }
+        }
       }
     }
   }

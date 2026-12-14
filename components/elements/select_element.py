@@ -7,41 +7,18 @@ from esphome.core import CORE, CoroPriority, coroutine_with_priority
 from . import shared
 from . import element
 from . import element_registry
+from . import transition
 
 CONF_ON_CHANGE = "on_change"
 CONF_ELEMENTS = "elements"
 CONF_ELEMENT = "element"
 CONF_ADVANCE = "advance"
 CONF_AUTO_ADVANCE = "auto_advance"
+CONF_RESET_ON_HIDE = "reset_on_hide"
 CONF_TRANSITION = "transition"
 CONF_TRANSITION_DURATION = "transition_duration"
 CONF_TRANSITION_EASING = "transition_easing"
 CONF_REVERSE_ON_PREV = "reverse_on_prev"
-
-TransitionType = shared.elements_ns.enum("TransitionType", is_class=True)
-
-TRANSITION_TYPE = {
-    "NONE": TransitionType.NONE,
-    "FADE": TransitionType.FADE,
-    "DISSOLVE": TransitionType.DISSOLVE,
-    "SLIDE_LEFT": TransitionType.SLIDE_LEFT,
-    "SLIDE_RIGHT": TransitionType.SLIDE_RIGHT,
-    "SLIDE_UP": TransitionType.SLIDE_UP,
-    "SLIDE_DOWN": TransitionType.SLIDE_DOWN,
-    "WIPE_LEFT": TransitionType.WIPE_LEFT,
-    "WIPE_RIGHT": TransitionType.WIPE_RIGHT,
-    "WIPE_UP": TransitionType.WIPE_UP,
-    "WIPE_DOWN": TransitionType.WIPE_DOWN,
-}
-
-TransitionEasing = shared.elements_ns.enum("TransitionEasing", is_class=True)
-
-TRANSITION_EASING = {
-    "LINEAR": TransitionEasing.LINEAR,
-    "EASE_IN": TransitionEasing.EASE_IN,
-    "EASE_OUT": TransitionEasing.EASE_OUT,
-    "EASE_IN_OUT": TransitionEasing.EASE_IN_OUT,
-}
 
 # Abstract Select Element
 
@@ -58,16 +35,11 @@ SELECT_ELEMENT_SCHEMA = element.ELEMENT_SCHEMA.extend(
             cv.ensure_list(element_registry.TYPED_ELEMENT_SCHEMA),
             cv.Length(min=1),
         ),
-        cv.Optional(CONF_TRANSITION, default="NONE"): cv.enum(
-            TRANSITION_TYPE, upper=True, space="_"
-        ),
+        cv.Optional(CONF_TRANSITION, default="NONE"): transition.TRANSITION_TYPE_VALIDATOR,
         cv.Optional(
             CONF_TRANSITION_DURATION, default="300ms"
         ): cv.positive_time_period_milliseconds,
-        cv.Optional(CONF_TRANSITION_EASING, default="EASE_IN_OUT"): cv.enum(
-            TRANSITION_EASING, upper=True, space="_"
-        ),
-        cv.Optional(CONF_REVERSE_ON_PREV, default=True): cv.boolean,
+        cv.Optional(CONF_TRANSITION_EASING, default="EASE_IN_OUT"): transition.TRANSITION_EASING_VALIDATOR,
         cv.Optional(CONF_ON_CHANGE): automation.validate_automation(
             {
                 cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(
@@ -104,13 +76,21 @@ async def select_element_to_code(config, component, parent):
             cg.add(var.add_element(element_var))
     if not config.get(CONF_AUTO_ADVANCE, True):
         cg.add(var.set_auto_advance(False))
-    if config.get(CONF_TRANSITION, "NONE") != "NONE":
+    if config.get(CONF_RESET_ON_HIDE, False):
+        cg.add(var.set_reset_on_hide(True))
+    reverse_on_prev = config.get(CONF_REVERSE_ON_PREV, True)
+    if (
+        config.get(CONF_TRANSITION, "NONE") != "NONE"
+        or config[CONF_TRANSITION_DURATION].total_milliseconds != 300
+        or config[CONF_TRANSITION_EASING] != "EASE_IN_OUT"
+        or not reverse_on_prev
+    ):
         cg.add(
             var.set_transition(
                 config[CONF_TRANSITION],
                 config[CONF_TRANSITION_DURATION],
                 config[CONF_TRANSITION_EASING],
-                config[CONF_REVERSE_ON_PREV],
+                reverse_on_prev,
             )
         )
     if CONF_ON_CHANGE in config:
@@ -118,26 +98,40 @@ async def select_element_to_code(config, component, parent):
     return var
 
 
+SELECT_STEP_ACTION_SCHEMA = automation.maybe_simple_id(
+    {
+        cv.Required(CONF_ID): cv.use_id(SelectElement),
+        cv.Optional(CONF_TRANSITION): transition.TRANSITION_TYPE_VALIDATOR,
+    }
+)
+
+
+async def _select_step_action_to_code(config, action_id, template_arg):
+    paren = await cg.get_variable(config[CONF_ID])
+    var = cg.new_Pvariable(action_id, template_arg, paren)
+    if CONF_TRANSITION in config:
+        cg.add(var.set_transition(config[CONF_TRANSITION]))
+    return var
+
+
 @automation.register_action(
     "elements.next",
     shared.elements_ns.class_("SelectNextAction", automation.Action),
-    automation.maybe_simple_id({cv.Required(CONF_ID): cv.use_id(SelectElement)}),
+    SELECT_STEP_ACTION_SCHEMA,
     synchronous=True,
 )
 async def elements_next_to_code(config, action_id, template_arg, args):
-    paren = await cg.get_variable(config[CONF_ID])
-    return cg.new_Pvariable(action_id, template_arg, paren)
+    return await _select_step_action_to_code(config, action_id, template_arg)
 
 
 @automation.register_action(
     "elements.prev",
     shared.elements_ns.class_("SelectPrevAction", automation.Action),
-    automation.maybe_simple_id({cv.Required(CONF_ID): cv.use_id(SelectElement)}),
+    SELECT_STEP_ACTION_SCHEMA,
     synchronous=True,
 )
 async def elements_prev_to_code(config, action_id, template_arg, args):
-    paren = await cg.get_variable(config[CONF_ID])
-    return cg.new_Pvariable(action_id, template_arg, paren)
+    return await _select_step_action_to_code(config, action_id, template_arg)
 
 
 SELECT_GO_TO_ACTION_SCHEMA = cv.All(
@@ -146,6 +140,7 @@ SELECT_GO_TO_ACTION_SCHEMA = cv.All(
             cv.Required(CONF_ID): cv.use_id(SelectElement),
             cv.Optional(CONF_INDEX): cv.templatable(cv.int_),
             cv.Optional(CONF_ELEMENT): cv.use_id(element.Element),
+            cv.Optional(CONF_TRANSITION): transition.TRANSITION_TYPE_VALIDATOR,
         }
     ),
     cv.has_exactly_one_key(CONF_INDEX, CONF_ELEMENT),
@@ -167,6 +162,8 @@ async def elements_go_to_to_code(config, action_id, template_arg, args):
     if CONF_ELEMENT in config:
         elem = await cg.get_variable(config[CONF_ELEMENT])
         cg.add(var.set_element(elem))
+    if CONF_TRANSITION in config:
+        cg.add(var.set_transition(config[CONF_TRANSITION]))
     return var
 
 
@@ -192,6 +189,8 @@ RANDOM_ELEMENT_SCHEMA = SELECT_ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(RandomElement),
         cv.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
+        cv.Optional(CONF_RESET_ON_HIDE, default=False): cv.boolean,
+        cv.Optional(CONF_REVERSE_ON_PREV, default=True): cv.boolean,
     }
 )
 
@@ -204,6 +203,7 @@ RANDOM_PUSH_ACTION_SCHEMA = cv.Schema(
         cv.Required(CONF_ID): cv.use_id(RandomElement),
         cv.Optional(CONF_CLEAR, default=False): cv.boolean,
         cv.Optional(CONF_ADVANCE, default=False): cv.boolean,
+        cv.Optional(CONF_TRANSITION): transition.TRANSITION_TYPE_VALIDATOR,
         cv.Optional(CONF_ELEMENT): cv.use_id(element.Element),
         cv.Optional(CONF_ELEMENTS, default=[]): cv.ensure_list(
             cv.use_id(element.Element)
@@ -225,6 +225,8 @@ async def elements_push_to_code(config, action_id, template_arg, args):
         cg.add(var.set_clear(True))
     if config[CONF_ADVANCE]:
         cg.add(var.set_advance(True))
+    if CONF_TRANSITION in config:
+        cg.add(var.set_transition(config[CONF_TRANSITION]))
     if CONF_ELEMENT in config:
         elem = await cg.get_variable(config[CONF_ELEMENT])
         cg.add(var.add_element(elem))
@@ -259,6 +261,8 @@ SEQUENCE_ELEMENT_SCHEMA = SELECT_ELEMENT_SCHEMA.extend(
     {
         cv.GenerateID(CONF_ID): cv.declare_id(SequenceElement),
         cv.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
+        cv.Optional(CONF_RESET_ON_HIDE, default=False): cv.boolean,
+        cv.Optional(CONF_REVERSE_ON_PREV, default=True): cv.boolean,
     }
 )
 

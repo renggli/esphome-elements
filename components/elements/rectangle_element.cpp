@@ -1,75 +1,83 @@
 #include "rectangle_element.h"
 
 #include <algorithm>
-#include <cmath>
-
-#include "display.h"
 
 namespace esphome::elements {
 
-void RectangleElement::draw(display::Display& display,
-                            const display::Rect& bounds,
+void RectangleElement::draw(Canvas& canvas, const Rect<float>& bounds,
                             const FrameContext& /*ctx*/) {
-  if (bounds.w <= 0 || bounds.h <= 0) {
+  if (bounds.empty() || !canvas.is_visible(bounds)) {
     return;
   }
 
-  ScopedDisplayClip clip(display, bounds);
-  if (clip.is_empty()) {
+  const bool has_border = border_width_ > 0 && border_.has_value();
+  const bool has_fill = fill_.has_value();
+  if (!has_fill && !has_border) {
     return;
   }
 
-  if (color_scheme_ == nullptr) {
-    display.filled_rectangle(bounds.x, bounds.y, bounds.w, bounds.h, color_);
-    return;
-  }
+  const Paint fill_paint = fill_.resolve_paint(fill_direction_, bounds);
+  const Paint border_paint = border_.resolve_paint(border_direction_, bounds);
+  const float bw = has_border ? static_cast<float>(border_width_) : 0.0f;
 
-  const float inv_w =
-      bounds.w > 1 ? 1.0f / static_cast<float>(bounds.w - 1) : 0.0f;
-  const float inv_h =
-      bounds.h > 1 ? 1.0f / static_cast<float>(bounds.h - 1) : 0.0f;
-
-  if (direction_ == GradientDirection::HORIZONTAL) {
-    for (int lx = 0; lx < bounds.w; ++lx) {
-      const Color col_color =
-          color_scheme_->get_color(static_cast<float>(lx) * inv_w);
-      display.vertical_line(bounds.x + lx, bounds.y, bounds.h, col_color);
+  if (border_radius_ <= 0) {
+    if (has_border && (2.0f * bw >= bounds.w || 2.0f * bw >= bounds.h)) {
+      canvas.fill_rect(bounds, border_paint);
+      return;
+    }
+    if (has_border) {
+      canvas.fill_rect({bounds.x, bounds.y, bounds.w, bw}, border_paint);
+      canvas.fill_rect({bounds.x, bounds.y + bounds.h - bw, bounds.w, bw},
+                       border_paint);
+      canvas.fill_rect({bounds.x, bounds.y + bw, bw, bounds.h - 2.0f * bw},
+                       border_paint);
+      canvas.fill_rect(
+          {bounds.x + bounds.w - bw, bounds.y + bw, bw, bounds.h - 2.0f * bw},
+          border_paint);
+    }
+    if (has_fill) {
+      canvas.fill_rect({bounds.x + bw, bounds.y + bw, bounds.w - 2.0f * bw,
+                        bounds.h - 2.0f * bw},
+                       fill_paint);
     }
     return;
   }
 
-  if (direction_ == GradientDirection::VERTICAL) {
-    for (int ly = 0; ly < bounds.h; ++ly) {
-      const Color row_color =
-          color_scheme_->get_color(static_cast<float>(ly) * inv_h);
-      display.horizontal_line(bounds.x, bounds.y + ly, bounds.w, row_color);
-    }
+  const float r = std::min(static_cast<float>(border_radius_),
+                           0.5f * std::min(bounds.w, bounds.h));
+  if (!has_border) {
+    canvas.fill_rounded_rect(bounds, r, fill_paint);
+    return;
+  }
+  if (2.0f * bw >= bounds.w || 2.0f * bw >= bounds.h) {
+    canvas.fill_rounded_rect(bounds, r, border_paint);
     return;
   }
 
-  const float cx = 0.5f * static_cast<float>(bounds.w - 1);
-  const float cy = 0.5f * static_cast<float>(bounds.h - 1);
-  float inv_max_r = 0.0f;
-  if (direction_ == GradientDirection::RADIAL) {
-    const float max_r = std::sqrt(cx * cx + cy * cy);
-    inv_max_r = max_r > 0.0f ? 1.0f / max_r : 0.0f;
+  const float r_in = std::max(0.0f, r - bw);
+  if (has_fill) {
+    canvas.fill_rounded_rect(bounds, r, border_paint);
+    canvas.fill_rounded_rect({bounds.x + bw, bounds.y + bw,
+                              bounds.w - 2.0f * bw, bounds.h - 2.0f * bw},
+                             r_in, fill_paint);
+    return;
   }
 
-  for (int ly = 0; ly < bounds.h; ++ly) {
-    const float ty = static_cast<float>(ly) * inv_h;
-    const float dy = static_cast<float>(ly) - cy;
-    for (int lx = 0; lx < bounds.w; ++lx) {
-      float p = 0.0f;
-      if (direction_ == GradientDirection::DIAGONAL) {
-        p = 0.5f * (static_cast<float>(lx) * inv_w + ty);
-      } else {
-        const float dx = static_cast<float>(lx) - cx;
-        p = std::sqrt(dx * dx + dy * dy) * inv_max_r;
-      }
-      display.draw_pixel_at(bounds.x + lx, bounds.y + ly,
-                            color_scheme_->get_color(p));
-    }
-  }
+  // Border-only rounded rect keeps interior transparent via annular SDF.
+  const float cx = bounds.x + 0.5f * bounds.w;
+  const float cy = bounds.y + 0.5f * bounds.h;
+  const float hx = 0.5f * bounds.w;
+  const float hy = 0.5f * bounds.h;
+  const float ihx = hx - bw;
+  const float ihy = hy - bw;
+  canvas.fill_sdf(
+      bounds,
+      [cx, cy, hx, hy, r, ihx, ihy, r_in](float px, float py) {
+        const float d_out = sd_rounded_box(px, py, cx, cy, hx, hy, r);
+        const float d_in = sd_rounded_box(px, py, cx, cy, ihx, ihy, r_in);
+        return std::max(d_out, -d_in);
+      },
+      border_paint, 1.0f);
 }
 
 }  // namespace esphome::elements

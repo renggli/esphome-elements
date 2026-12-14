@@ -6,361 +6,146 @@
 [![GitHub Stars](https://img.shields.io/github/stars/renggli/esphome-elements.svg)](https://github.com/renggli/esphome-elements/stargazers)
 [![GitHub License](https://img.shields.io/badge/license-MIT-blue.svg)](https://raw.githubusercontent.com/renggli/esphome-elements/main/LICENSE)
 
-Personalize your LED matrix with [ESPHome](https://esphome.io) Elements, a custom component to easily combine text, images, and custom visualizations.
+Build expressive LED matrix displays in [ESPHome](https://esphome.io) by composing crisp text, vector icons, weather animations, analog clocks, gauges, graphs, layouts, and transitions right in YAML.
 
 ![ESPHome Elements Example](assets/frame.gif)
 
-## Basic Setup
+## Highlights
 
-To integrate _ESPHome Elements_ into your project, simply add the following to your ESPHome configuration file:
+- **Vibrant, smooth LED colors**: Drives addressable LED matrices directly for smooth low-brightness fades and crisp visuals (`display:` panels are also supported for LCDs).
+- **Rich widgets & animations**: Glowing or outlined text, Material Design & SVG icons, animated day/night weather, analog clocks, gauges, bars, sparkline graphs, and 26 live animations.
+- **Built for Home Assistant**: Show live sensor values, trigger priority alerts with `when:`, color-code readings, and rotate screens with 43 smooth transitions.
+- **Live preview anywhere**: Watch your matrix live in a browser or on a Home Assistant dashboard with the bundled preview card.
 
-```yaml
+## Quick Start
+
+1. Add the external component to your ESPHome configuration:
+
+```yaml no-validate
 external_components:
   - source: github://renggli/esphome-elements
 ```
 
-Next, define an [Addressable Light Component](https://esphome.io/components/light/index.html) that is connected to an [Addressable Light Display](https://esphome.io/components/display/addressable_light.html). Configure both parts according to your display hardware. You do not need to define a `lambda` for rendering, as _ESPHome Elements_ will manage the display updates.
+2. Configure your LED matrix:
 
-```yaml
+```yaml no-validate
 light:
-  # configuration of addressable light component
-  - id: led_light
-    ...
-
-display:
-  # configuration of addressable light display
-  - platform: addressable_light
-    id: led_display
-    addressable_light_id: led_light
+  - platform: esp32_rmt_led_strip # or your LED platform
+    id: led_light
+    gamma_correct: 1.0
+    default_transition_length: 0s
     ...
 ```
 
-Finally, define the `elements` configuration block. This is where you'll bring your display to life. Here's an example showing a default animation of the [custom element](#custom-element):
+3. Connect it to `elements:` and build your first screen:
 
 ```yaml
 elements:
   id: elements_display
-  display: led_display
+  light:
+    id: led_light
+    width: 32
+    height: 32
+    dither: temporal
+    brightness: 0.5
   element:
-    type: custom
+    type: overlay
+    elements:
+      - type: wave_animation
+        color_scheme:
+          type: gradient
+          from: "#06142e"
+          to: "#114b7a"
+      - type: text
+        font: stroke
+        font_size: 10
+        color: "#ffffff"
+        text: "HELLO"
 ```
 
-[![ESPHome Elements Lissajous Animation](assets/lissajous.png)](https://www.youtube.com/shorts/Ih7tS33tRmk)
+See the runnable configs for complete setups:
+[elements.yaml](elements.yaml),
+[example_text.yaml](example_text.yaml),
+[example_composition.yaml](example_composition.yaml),
+[example_charts.yaml](example_charts.yaml),
+[example_animations.yaml](example_animations.yaml),
+[example_transitions.yaml](example_transitions.yaml),
+[example_blends.yaml](example_blends.yaml), and
+[example_weather.yaml](example_weather.yaml).
 
-For a complete configuration example demonstrating various features, refer to [example.yaml](example.yaml), [example_animations.yaml](example_animations.yaml), [example_transitions.yaml](example_transitions.yaml), and [example_blends.yaml](example_blends.yaml).
+## Building Your Display
 
-## Elements
+Every display is a tree of visual building blocks arranged and switched declaratively in YAML:
 
-_ESPHome Elements_ provides a variety of configurable elements to dynamically compose and sequence content on your LED matrix, allowing for sophisticated displays with text, images, and advanced visualizations.
+| Role | Element Types | Purpose |
+| :--- | :--- | :--- |
+| **Content** | `text`, `icon`, `image`, `weather`, `clock`, `rectangle`, `bar`, `gauge`, `graph`, `custom`, 26 animations | Draw text, icons, widgets, charts, or live animations |
+| **Layouts** | `flex`, `horizontal`, `vertical`, `overlay` | Split the screen into rows/columns or stack layers cleanly |
+| **Screen Selection** | `priority`, `sequence`, `random` | Switch or rotate screens one at a time with smooth transitions |
+| **Timing & Effects** | `timeout`, `repeat`, `padding`, `effect`, `transform` | Control screen durations, margins, pulsing/blinking, or motion |
 
-### Common Element Triggers
+A typical multi-screen display uses a `priority` root (so urgent alerts immediately take over) above a `sequence` or `random` carousel:
 
-All elements support the following triggers out-of-the-box:
-
-- **on_show** (Optional, Action): An automation to perform when the element becomes visible on the display. This is useful for performing setup tasks or starting other actions.
-- **on_hide** (Optional, Action): An automation to perform when the element is no longer visible on the display. This can be used to clean up resources or stop actions.
-- **on_complete** (Optional, Action): An automation to perform when the element finishes displaying (supported on elements that can complete, such as scrolling text, composition containers, `timeout`, and `repeat`). Completions also bubble up to parent elements (for example, `sequence` and `random` auto-advance by default when their active child completes).
-
-### Text Elements
-
-_Displays textual information, labels, or dynamic messages._
-
-There are three text elements with the following specific configuration variables:
-
-1. `static_text` displays a fixed string:
-   - **text** (Required, string): The string to be displayed. This string remains constant and does not change dynamically.
-2. `dynamic_text` uses a lambda function to generate the string
-   - **lambda** (Required, lambda): A lambda function that returns the string to be displayed. This allows the text to update dynamically based on sensor values, variables, or other changing conditions. The lambda function should return a value of type string, possibly an empty string.
-3. `time_text` uses a format string to display date and time (automatically reports inactive until time is synced):
-   - **time** (Required, ID): The ID of a [time component](https://esphome.io/components/time/index.html). This specifies the source of the time for the clock.
-   - **format** (Required, string): A format string that defines how the date and time should be displayed. This string uses format specifiers (e.g., `%Y` for year, `%m` for month, `%H` for hour) as defined by the C `strftime` function.
-
-All text elements support the following configuration variables:
-
-- **font** (Required, ID): The ID of the font to use for rendering the text. This links to a font definition within your ESPHome configuration, allowing you to customize the text's appearance.
-- **color** (Optional, ID or #rrggbb): The color of the text specified either as an ID reference or as a hexadecimal color code. Defaults to white if not specified.
-- **background_color** (Optional, ID or #rrggbb): The background color of the text. Similar to color, this can be an ID reference or a hexadecimal color code. If not specified, the background is transparent.
-- **anchor** (Optional, Anchor): Specifies the reference point of the text box with an absolute `offset` and/or a relative `fraction`. This is used in conjunction with align to position the text.
-- **align** (Optional, enum): Specifies how the text is aligned at the point defined by the anchor. Possible values are
-  `TOP`, `CENTER_VERTICAL`, `BASELINE`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER` (default), `CENTER_RIGHT`, `BASELINE_LEFT`, `BASELINE_CENTER`, `BASELINE_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, and `BOTTOM_RIGHT`.
-- **scroll_mode** (Optional, enum): Specifies the scrolling behavior of the text, if any. Useful for long texts that exceed the display area. Possible values are `NONE` (default), `LEFT_TO_RIGHT`, `RIGHT_TO_LEFT`, `BOTTOM_TO_TOP`, and `TOP_TO_BOTTOM`. If scrolling is enabled, an `on_complete` trigger is fired each time the animation completes a full pass. Empty text is treated as inactive (`is_active()` returns `false`) and automatically skipped by selection elements.
-- **scroll_speed** (Optional, float): Specifies the speed of the scrolling animation in pixels per second.
-- **scroll_overflow_only** (Optional, boolean): When `true`, renders the text statically at its configured `anchor` and `align` if it fits within the element bounds along the scroll axis, and scrolls only when it overflows. Defaults to `false`.
-- **scroll_overflow_pause** (Optional, time): Duration after which static text rendered via `scroll_overflow_only` fires `on_complete`. When omitted or `0s`, fitting text stays static and does not trigger `on_complete`.
-
-The following example scrolls the string "Hello World" over the display:
-
-```yaml
-type: static_text
-font: font_matrix_chunky_8
-scroll_mode: LEFT_TO_RIGHT
-text: "Hello World"
+```mermaid
+flowchart TD
+    Root["LED Matrix (32x32)"] --> Priority["priority (Alerts take over first)"]
+    Priority -->|"when: smoke_alarm"| Alert["overlay: blinking badge + alert text"]
+    Priority -->|"default"| Carousel["random (fade transition)"]
+    Carousel --> Screen1["10s timeout -> analog clock"]
+    Carousel --> Screen2["10s timeout -> column: icon + temp + graph"]
+    Carousel --> Screen3["10s timeout -> live weather"]
 ```
 
-The following example displays a sensor value:
+- **Smart hiding (`when:` & empty data)**: Gate any screen with `when:` (`binary_sensor`, sensor thresholds, or text state). Widgets with unavailable data or empty text also hide automatically so carousels skip straight past them.
+- **Hands-free rotation**: Use `timeout`, `repeat`, or scrolling `text` inside `sequence` or `random` to advance automatically to the next active screen.
+- **Reusable styles (`color_maps`, `sdf_fonts`, `sdf_icons`)**: Define severity color palettes, fonts, and vector icons once and share them across every screen.
 
-```yaml
-type: dynamic_text
-font: font_matrix_chunky_8
-lambda: |-
-  if (id(outside_temperature).has_state()) {
-    float temp = id(outside_temperature).state;
-    return str_snprintf("%.1f °C", 12, temp);
-  }
-  return "";
-```
+## Documentation
 
-The following example displays the current time:
+See the **[Complete Documentation Index](docs/README.md)** for navigation across setup, core concepts, and per-element references, or read **[Engine Architecture](docs/architecture.md)** for contributor internals.
 
-```yaml
-type: time_text
-time: current_time
-font: font_matrix_chunky_8
-format: "%H:%M:%S"
-```
+<!-- BEGIN:GENERATED_README_INDEX -->
+### Concepts & Architecture
 
-### Image Element
+| Guide | Topics Covered |
+| :--- | :--- |
+| [Setup, Output & Web Preview](docs/setup.md) | Top-level `elements:`, direct `light:` output (`pixel_map:`, dithering, gamma), `display:` mode, power actions, and `/preview` + Home Assistant card |
+| [Layout & Positioning](docs/layout.md) | Bounds flow, `anchor` & `align` geometry, flex sizing (`flex`, `flex_basis`, `justify_content`), overlay placement, and `padding` |
+| [Lifecycle & Events](docs/events.md) | `is_active()`, `when:`, `on_show`, `on_hide`, `on_complete`, `on_change`, `ActiveMode`, `CompleteMode`, and completion bubbling |
+| [Bindings, Conditions & Smoothing](docs/bindings.md) | `FloatBinding` (`sensor`, `number`, `time`, `wave`, `lambda`, `curve`), `Smoothing`, `TextBinding`, and `Condition` predicates |
+| [Colors, Gradients & Blend Modes](docs/colors.md) | Linear-light rendering, `Color` formats, 12 `ColorScheme` generators, `GradientDirection`, `color_maps:`, `ColorBinding`, and 6 `BlendMode`s |
+| [Transitions & Easing](docs/transitions.md) | All 43 animated `TransitionType` effects (plus `none`), `reverse_on_prev`, and 6 `TransitionEasing` curves |
+| [Fonts & Vector Icons](docs/typography_and_icons.md) | `sdf_fonts:`, built-in zero-atlas `font: stroke`, ESPHome bitmap `font:`, and `sdf_icons:` (`mdi:*` and `.svg`) |
+| [Custom Drawing & Canvas API](docs/canvas.md) | C++ `Canvas` coordinate model, RAII guards (`push_clip`, `push_translate`, `push_layer`), vector shapes, and `sdf.h` primitives |
+| [Engine Architecture](docs/architecture.md) | Header layering, adaptive `RGB888`/`RGB565` `Surface`, `SurfacePool`, Flash tables, concurrency, and binary HTTP streaming |
 
-Shows static or animated images on the display.
+### Elements Reference (Abstract & Concrete)
 
-The following configuration variables are supported:
-
-- **image** (Required, ID): The ID of the image to display. This references an image definition in your configuration.
-- **anchor** (Optional, Anchor): Specifies the reference point of the image with an absolute `offset` and/or a relative `fraction`. This is used in conjunction with align to position the image.
-- **align** (Optional, enum): Specifies how the image is aligned relative to its anchor point. This determines where the rest of the image is positioned, given the anchor's location. Possible values are `TOP`, `CENTER_VERTICAL`, `BOTTOM`, `LEFT`, `CENTER_HORIZONTAL`, `RIGHT`, `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `CENTER_LEFT`, `CENTER` (default), `CENTER_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT`, `HORIZONTAL_ALIGNMENT`, and `VERTICAL_ALIGNMENT`.
-
-The following example displays the image of a cat:
-
-```yaml
-type: image
-image: cat
-```
-
-### Clock Element
-
-Shows a configurable analog clock on the display (automatically reports inactive until time is synced).
-
-The following configuration variables are supported:
-
-- **time** (Required, ID): The ID of a [time component](https://esphome.io/components/time/index.html). This specifies the source of the time for the clock.
-- **minute_markers** (Optional, AnalogClockOptions): Configuration options for the minute markers. This allows you to customize the appearance of the small lines or dots that indicate the minutes on the clock face.
-- **hour_markers** (Optional, AnalogClockOptions): Configuration options for the hour markers. This allows you to customize the appearance of the lines or numbers that indicate the hours on the clock face.
-- **quarter_markers** (Optional, AnalogClockOptions): Configuration options for the quarter-hour markers. This allows you to customize the appearance of the markers that indicate the 15-minute intervals.
-- **second_hand** (Optional, AnalogClockOptions): Configuration options for the second hand.
-- **minute_hand** (Optional, AnalogClockOptions): Configuration options for the minute hand.
-- **hour_hand** (Optional, AnalogClockOptions): Configuration options for the hour hand.
-
-For each of the `AnalogClockOptions` the following fields can be defined:
-
-- **start** (Optional, float): The starting position of the marker or hand as a fraction of the clock radius. A value of 0 indicates the center of the clock, and 1 indicates the edge.
-- **end** (Optional, float): The ending position of the marker or hand, expressed as a fraction of the clock radius, using the same scale as start.
-- **color** (Optional, ID or #rrggbb): The color of the marker or hand. This can be specified as an ID reference to a color defined elsewhere or as a hexadecimal color code.
-- **visible** (Optional, boolean): Whether the marker or hand is visible. If set to `false`, the marker or hand will not be displayed.
-- **smooth** (Optional, boolean): Whether the hand moves smoothly. If set to `false`, the hand steps to the next increment.
-
-The following example configures the default clock settings. Use this as a template to create your own unique clock face:
-
-```yaml
-type: clock
-time: current_time
-minute_markers:
-  start: 0.95
-  end: 1.00
-  color: "#0000ff"
-  visible: false
-hour_markers:
-  start: 0.90
-  end: 1.00
-  color: "#0000ff"
-  visible: true
-quarter_markers:
-  start: 0.75
-  end: 1.00
-  color: "#0000ff"
-  visible: true
-second_hand:
-  start: 0.00
-  end: 0.75
-  color: "#ff0000"
-  visible: true
-  smooth: true
-minute_hand:
-  start: 0.00
-  end: 0.95
-  color: "#ffffff"
-  visible: true
-  smooth: false
-hour_hand:
-  start: 0.00
-  end: 0.66
-  color: "#ffffff"
-  visible: true
-  smooth: true
-```
-
-### Animation Elements
-
-Provides complex procedural animations to serve as backgrounds or standalone visualizations. The following animations are available:
-
-`blackhole_animation`, `caustics_animation`, `clockwork_animation`, `fire_animation`, `frizzle_animation`, `interference_animation`, `julia_animation`, `lorenz_animation`, `matrix_animation`, `meatballs_animation`, `plasma_animation`, `ripples_animation`, `solid_animation`, `spectral_animation`, `spiral_animation`, `splatter_animation`, `stars_animation`, `tunnel_animation`, `voronoi_animation`, and `wave_animation`.
-
-All animations support the following configuration variables:
-
-- **color_scheme** (Optional, ColorScheme): Configures the color palette and gradients of the animation. Depending on the `type`, it can be `static`, `gradient`, `sequence`, `mirror`, `inverse`, `rainbow` (full 360° HSV hue rotation with optional `hue_offset`, `saturation`, and `value`), `monochromatic`, `analogous`, `complementary`, `split_complementary`, `triadic`, or `square`. Scheme colors support hex literals, RGB/HSV objects, and named ESPHome `color:` IDs.
-- **speed** (Optional, float): A multiplier to speed up or slow down the animation. Defaults to `1.0`.
-
-Depending on the animation type, extra options like `strength`, `cooling`, `length`, `density`, `count`, `shape`, `mode`, or `layers` might also be available.
-
-The `solid_animation` renders 3D polyhedra with depth testing and supports:
-
-- **mode** (Optional, string): 3D rendering mode: `wire` (default, transparent wireframe showing all edges), `hidden` (wireframe with back edges hidden behind front faces), or `solid` (solid filled faces with directional lighting mapped to the color palette).
-- **shape** (Optional, string): The 3D polyhedral mesh to display:
-  - **Platonic solids:** `tetrahedron`, `cube`, `octahedron`, `icosahedron`, `dodecahedron`
-  - **Star polyhedra:** `stella_octangula`, `star`, `triakis_tetrahedron`, `small_stellated_dodecahedron`, `great_stellated_dodecahedron`
-  - **Archimedean solids:** `truncated_tetrahedron`, `cuboctahedron`, `truncated_cube`, `truncated_octahedron`, `rhombicuboctahedron`, `truncated_cuboctahedron`, `snub_cube`, `icosidodecahedron`, `truncated_dodecahedron`, `truncated_icosahedron`, `rhombicosidodecahedron`, `truncated_icosidodecahedron`, `snub_dodecahedron`
-  - **Primitives & Others:** `pyramid`, `cylinder`, `cone`, `torus`, `diamond`, `rhombic_dodecahedron`, `triangular_prism`, `pentagonal_prism`, `square_antiprism`, `pentagonal_antiprism`, `triangular_bipyramid`, `square_bipyramid`, `pentagonal_bipyramid`, `sphere`
-
-![3D Shapes Overview](assets/shapes.png)
-
-### Rectangle Element
-
-Fills its bounding rectangle with a solid color or a `color_scheme` gradient.
-
-- **color** (Optional, ID or #rrggbb): Solid fill color (mutually exclusive with `color_scheme`). Defaults to white (`#ffffff`).
-- **color_scheme** (Optional, ColorScheme): Gradient palette filling the bounds (mutually exclusive with `color`). Supports the same scheme types as [Animation Elements](#animation-elements).
-- **direction** (Optional, enum): Gradient axis when `color_scheme` is set: `horizontal` (default), `vertical`, `diagonal`, or `radial`.
-
-```yaml
-type: rectangle
-direction: diagonal
-color_scheme:
-  type: gradient
-  from: "#001030"
-  to: "#00e5ff"
-```
-
-### Custom Element
-
-Allows for user-defined, highly specific visual elements or behaviors beyond the built-in options. Both `type: custom` and `type: custom_animation` are supported.
-
-The following configuration variables are supported:
-
-- **draw** (Optional, lambda): A lambda function that defines how the element is rendered on the display. This is the core of a custom element, allowing you to draw anything you want using the [Display](https://esphome.io/components/display/index.html#display-rendering-engine) drawing primitives. The variable `element` refers to the custom element, `display` to the render display, `bounds` to the element's drawing rectangle (`bounds.x`, `bounds.y`, `bounds.w`, `bounds.h`), and `time` to the pre-scaled drift-free relative elapsed time in seconds (float). If the lambda is not set, the default lissajous animation is displayed.
-- **is_active** (Optional, lambda): A lambda that returns a boolean which determines whether the element is currently active and should be displayed. The variable `element` refers to the custom element.
-
-The following example displays a yellow circle in the center of the element's bounds when the weather is sunny, and otherwise a blue rectangle, automatically adapting to the available region:
-
-```yaml
-type: custom
-is_active: |-
-  return id(outside_weather).has_state();
-draw: |-
-  auto state = id(outside_weather).state;
-  int cx = bounds.x + bounds.w / 2;
-  int cy = bounds.y + bounds.h / 2;
-  if (state == "sunny") {
-    display.filled_circle(cx, cy, 8, Color(0xffff00));
-  } else {
-    display.filled_rectangle(cx - 8, cy - 8, 16, 16, Color(0x0000ff));
-  }
-```
-
-### Composition Elements
-
-Arranges multiple elements within the display area to create a cohesive visual layout.
-
-1. `flex` arranges its children along a `row` (default) or `column` axis with configurable spacing, alignment, collapsing, and per-child flex sizing.
-2. `horizontal` is a shorthand for `flex` with `direction: row`.
-3. `vertical` is a shorthand for `flex` with `direction: column`.
-4. `overlay` displays its children stacked on top of each other, with optional per-layer `blend_mode` (`normal`, `add`, `screen`, `multiply`, `lighten`, `darken`) and `opacity` (`0.0..1.0`, default `1.0`). When all layers use `normal` and `1.0` opacity, children draw directly onto the display with zero off-screen buffering.
-
-The following configuration variables are supported on all composition elements:
-
-- **active_mode** (Optional, enum): Specifies how the activity state of the children should propagate to the container. Possible values are:
-  - `ALWAYS`: the container is always active;
-  - `ANY`: the container is active, if any of its children are (default for `overlay`);
-  - `ALL`: the container is active, if all of its children are (default for `flex`, `horizontal`, and `vertical`); and
-  - `NEVER`: the container is never active.
-- **complete_mode** (Optional, enum): Specifies how child `on_complete` events propagate to the container. Possible values are:
-  - `ALL` (default): completes once every active child capable of completing has completed at least once;
-  - `ANY`: completes whenever any active child completes; and
-  - `NEVER`: ignores child completions.
-- **elements** (Required, Array&lt;Element&gt;): A list of child elements in the desired drawing order.
-
-Additionally, `flex`, `horizontal`, and `vertical` support:
-
-- **direction** (Optional, enum, only on `flex`): Main layout axis, either `row` (default) or `column`.
-- **gap** (Optional, int): Spacing in pixels between adjacent participating children (default `0`).
-- **justify_content** (Optional, enum): Distributes leftover main-axis space when children do not grow to fill the container. Possible values are `START` (default), `CENTER`, `END`, `SPACE_BETWEEN`, `SPACE_AROUND`, and `SPACE_EVENLY`.
-- **collapse_inactive** (Optional, boolean): When `true` (default), inactive children take zero space and omit gaps so active siblings expand into the available space. When `false`, inactive children keep their allocated slot.
-
-Direct children of `flex`, `horizontal`, and `vertical` also support CSS-style sizing fields:
-
-- **flex_basis** (Optional, int): Base main-axis size in pixels (default `0`).
-- **flex_grow** (Optional, float): Share of remaining positive space. Defaults to `1.0` when `flex_basis` is omitted and `0.0` when `flex_basis` is set.
-- **flex_shrink** (Optional, float): Shrink factor when total `flex_basis` exceeds the container size (default `1.0`).
-- **flex** (Optional, float): Shorthand for `flex_grow` with `flex_basis: 0` (cannot be combined with `flex_grow`).
-
-The following example displays a fixed 8px header above two weighted rows with a 1px gap:
-
-```yaml
-type: flex
-direction: column
-gap: 1
-elements:
-  - type: static_text
-    flex_basis: 8
-    font: font_matrix_chunky_8
-    text: "Time"
-  - type: time_text
-    flex: 2
-    time: current_time
-    font: font_matrix_chunky_8
-    format: "%H:%M:%S"
-```
-
-### Selection Elements
-
-This category of elements displays exactly one child at a time, with different strategies for choosing which one.
-
-- `priority`: Displays the first active child element in its list, re-evaluated each frame based on each child's `is_active` state.
-- `sequence`: Presents its active children in a defined order, automatically advancing when the current child completes (configurable via `auto_advance`) and skipping inactive children. Use the `elements.next` and `elements.prev` actions to advance manually.
-- `random`: Shows its active children in a random order, avoiding recently shown items, automatically advancing when the current child completes (configurable via `auto_advance`) and skipping inactive children. Use the `elements.next` and `elements.prev` actions to advance manually.
-
-**Navigation Actions:**
-
-To control `sequence` and `random` elements from automations, use their respective actions:
-
-- `elements.next` / `elements.prev`
-
-Both require the `id` of the target element.
-
-The following configuration variables are supported:
-
-- **elements** (Required, Array&lt;Element&gt;): A list of child elements.
-- **auto_advance** (Optional, boolean, only on `sequence` and `random`): Whether to automatically advance to the next active child when the current child completes. Defaults to `true`.
-- **transition** (Optional, enum): Animated transition when switching between screens: `none` (default), `fade`, `dissolve`, `slide_left`, `slide_right`, `slide_up`, `slide_down`, `wipe_left`, `wipe_right`, `wipe_up`, or `wipe_down`. Both outgoing and incoming screens keep animating during the transition.
-- **transition_duration** (Optional, time): Duration of the transition animation (default `300ms`).
-- **transition_easing** (Optional, enum): Easing curve (`linear`, `ease_in`, `ease_out`, or `ease_in_out` default).
-- **reverse_on_prev** (Optional, boolean): Automatically reverse `slide_*` and `wipe_*` directions on `prev()` calls (default `true`).
-- **on_change** (Optional, Action): An automation to perform when the active child changes. The variables `from_index` and `to_index` provide the indices of the transition.
-
-### Delegate Elements
-
-Changes the default behavior of elements by wrapping them.
-
-- `timeout`: Wraps a single child element and fires `on_complete` based on configurable time bounds and child completion. The timer resets each time the element becomes visible or completes.
-  - **duration** (Optional, time): Exact duration after which `on_complete` fires (cannot be combined with `min_duration` or `max_duration`).
-  - **min_duration** (Optional, time): Minimum visible time before a child's `on_complete` can trigger `timeout`'s `on_complete` (or before completing a non-completing child when `max_duration` is unset).
-  - **max_duration** (Optional, time): Maximum visible time after which `on_complete` fires even if the child has not completed.
-- `repeat`: Wraps a single child element and fires `on_complete` after the child completes a configured number of times.
-  - **count** (Optional, int): Number of child completions required before `on_complete` fires (default `1`).
-- `padding`: Insets the drawing area of a single child element (at least one inset option must be set).
-  - **all** (Optional, int): Default pixel inset for all four sides.
-  - **horizontal** (Optional, int): Pixel inset for `left` and `right` (overrides `all`).
-  - **vertical** (Optional, int): Pixel inset for `top` and `bottom` (overrides `all`).
-  - **top** / **right** / **bottom** / **left** (Optional, int): Per-side pixel insets (override `horizontal`/`vertical`/`all`).
-
-The following configuration variable is supported:
-
-- **element** (Required, Element): A single child element.
+| Guide | YAML `type:` / Role | Summary |
+| :--- | :--- | :--- |
+| [Element (Abstract)](docs/elements/element.md) | Abstract base | Universal base class of every element in the display tree; owns identifiers, `when:` activeness gating, and lifecycle hooks. |
+| [ContainerElement (Abstract)](docs/elements/container.md) | Abstract base | Base class for multi-child layout and stacking containers that roll up child activeness (`active_mode`) and completions (`complete_mode`). |
+| [SelectElement (Abstract)](docs/elements/select.md) | Abstract base | Base class for screen-switching containers that display one active child at a time, skip inactive children, and animate transitions. |
+| [DelegateElement (Abstract)](docs/elements/delegate.md) | Abstract base | Base class for single-child wrapper elements that modify timing, repeat counts, bounds, opacity, or transforms without altering the wrapped widget. |
+| [AnimationElement & Procedural Animations](docs/elements/animation.md) | Abstract base + 26 `*_animation` types | Base class for time-based procedural animations (`color_scheme`, `speed`) and reference for all 26 built-in shader, SDF, simulation, and 3D animations. |
+| [Text](docs/elements/text.md) | `text` | Renders single-line, wrapped multi-line, or scrolling text using `sdf_fonts:`, built-in `font: stroke`, or ESPHome bitmap fonts. |
+| [Icon](docs/elements/icon.md) | `icon` | Renders scalable anti-aliased vector glyphs from `sdf_icons:` (`mdi:<name>` or `.svg`) with gradients, `color_maps:`, outlines, and glow. |
+| [Image](docs/elements/image.md) | `image` | Draws static or animated ESPHome `image:` assets with exact 1:1 integer blits, linear-light bilinear upscaling, or cached box-filtered downscaling. |
+| [Weather](docs/elements/weather.md) | `weather` | Animated procedural day and night scenes covering all 15 official Home Assistant weather conditions. |
+| [Clock](docs/elements/clock.md) | `clock` | Anti-aliased analog clock with cached dial, configurable tick rings, tapered hands with counterweight tails, and smooth second-hand pause. |
+| [Rectangle](docs/elements/rectangle.md) | `rectangle` | Draws filled and/or inset-bordered rectangles with rounded corners and independent fill and border `ColorBinding` gradients. |
+| [Bar](docs/elements/bar.md) | `bar` | Continuous progress bar or segmented level meter driven by any flat `FloatBinding` with smoothing and leading-tip highlights. |
+| [Gauge](docs/elements/gauge.md) | `gauge` | Anti-aliased radial arc meter with configurable span, ticks, tapered needle, smoothing, and dynamic color gradients. |
+| [Graph](docs/elements/graph.md) | `graph` | Continuously samples a numeric source into a background ring buffer and plots `LINE`, `AREA`, or `BARS` sparkline charts. |
+| [Custom](docs/elements/custom.md) | `custom` | Executes a custom C++ `draw:` lambda directly against `Canvas` (defaults to a built-in multicolor Lissajous curve when `draw:` is omitted). |
+| [Flex, Horizontal & Vertical](docs/elements/flex.md) | `flex`, `horizontal`, `vertical` | Distributes bounds along a row or column axis across active children (`horizontal` fixes `direction: ROW`; `vertical` fixes `direction: COLUMN`). |
+| [Overlay](docs/elements/overlay.md) | `overlay` | Stacks children back-to-front with optional sub-box placement, opacity `alpha`, and linear-light `blend_mode` compositing. |
+| [Priority](docs/elements/priority.md) | `priority` | Always displays the first active child in declaration order so alerts and high-priority screens immediately preempt background carousels. |
+| [Sequence](docs/elements/sequence.md) | `sequence` | Cycles deterministically forward and backward through active children, advancing automatically on `on_complete` or navigation actions. |
+| [Random](docs/elements/random.md) | `random` | Selects uniformly among active children using a non-repeating shuffle bag with history navigation and priority override queuing (`elements.push`). |
+| [Timeout](docs/elements/timeout.md) | `timeout` | Enforces exact (`duration`) or bounded (`min_duration` / `max_duration`) display times before emitting `on_complete`. |
+| [Repeat](docs/elements/repeat.md) | `repeat` | Counts child `on_complete` emissions (such as scrolling text or timeouts) and emits its own `on_complete` after `count` cycles. |
+| [Padding](docs/elements/padding.md) | `padding` | Insets the drawing bounds passed to its wrapped child by pixel margins on each edge. |
+| [Effect](docs/elements/effect.md) | `effect` | Animates child layer opacity with continuous `PULSE`/`BLINK` modulation or one-shot completing `FADE_IN`/`FADE_OUT` transitions. |
+| [Transform](docs/elements/transform.md) | `transform` | Applies static or live `FloatBinding` 2D translation, scaling, and clockwise rotation around a configurable `pivot`. |
+<!-- END:GENERATED_README_INDEX -->

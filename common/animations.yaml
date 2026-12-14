@@ -402,6 +402,111 @@
         from: "#D50000" # red
         to: "#FFD600" # yellow
         fraction: 0.50
-
-
+- type: shadows_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: gradient
+        from: "#000000" # black
+        to: "#311B92" # deep indigo
+        fraction: 0.35
+      - type: gradient
+        from: "#311B92" # deep indigo
+        to: "#FF6D00" # amber
+        fraction: 0.40
+      - type: gradient
+        from: "#FF6D00" # amber
+        to: "#FFF59D" # warm light
+        fraction: 0.25
+- type: lavalamp_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.10
+        color: "#000000" # black
+      - type: gradient
+        from: "#1565C0" # blue
+        to: "#8E24AA" # purple
+        fraction: 0.22
+      - type: gradient
+        from: "#8E24AA" # purple
+        to: "#FF1744" # red
+        fraction: 0.32
+      - type: gradient
+        from: "#FF1744" # red
+        to: "#FFEA00" # yellow
+        fraction: 0.36
+- type: kaleidoscope_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.14
+        color: "#000000" # black
+      - type: gradient
+        from: "#6A1B9A" # royal violet
+        to: "#FF1744" # ruby red
+        fraction: 0.28
+      - type: gradient
+        from: "#FF1744" # ruby red
+        to: "#FF9100" # tangerine
+        fraction: 0.30
+      - type: gradient
+        from: "#FF9100" # tangerine
+        to: "#FFEA00" # gold
+        fraction: 0.28
+- type: morph_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.15
+        color: "#000000" # black
+      - type: gradient
+        from: "#1A237E" # indigo
+        to: "#00E5FF" # electric cyan
+        fraction: 0.50
+      - type: gradient
+        from: "#00E5FF" # electric cyan
+        to: "#FFFFFF" # crisp white
+        fraction: 0.35
+- type: truchet_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.12
+        color: "#000000" # black
+      - type: gradient
+        from: "#C51162" # deep magenta
+        to: "#FF3D00" # vivid orange-red
+        fraction: 0.30
+      - type: gradient
+        from: "#FF3D00" # vivid orange-red
+        to: "#FFD600" # electric gold
+        fraction: 0.35
+      - type: gradient
+        from: "#FFD600" # electric gold
+        to: "#FFF9C4" # warm white
+        fraction: 0.23
+- type: topo_animation
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.10
+        color: "#000000" # black
+      - type: gradient
+        from: "#880E4F" # deep crimson
+        to: "#FF3D00" # vermilion
+        fraction: 0.28
+      - type: gradient
+        from: "#FF3D00" # vermilion
+        to: "#FFAB00" # warm gold
+        fraction: 0.34
+      - type: gradient
+        from: "#FFAB00" # warm gold
+        to: "#FFF9C4" # ivory peak
+        fraction: 0.28
 

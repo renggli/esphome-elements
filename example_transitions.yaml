@@ -1,11 +1,11 @@
+# Selection TransitionType (all 44 modes: 43 animated + none) and TransitionEasing (all 6 curves) showcase.
+
 external_components:
-  - source: github://renggli/esphome-clock
   - source:
       type: local
       path: components
 
 packages:
-  matrix_fonts: !include assets/fonts/matrix.yaml
   hardware_config: !include common/hardware.yaml
   display_config: !include common/display.yaml
 
@@ -13,147 +13,570 @@ esphome:
   merge_warnings: false
 
 elements:
-  id: elements_display
-  display: led_display
-  element:
-    type: sequence
-    id: primary_elements
-    elements:
-      # 1. Crossfade (3s blue -> 3s transition -> 3s red, static white label on top)
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - &transition_seq
-              type: sequence
-              transition: fade
-              transition_duration: 3s
-              on_hide:
-                - lambda: static_cast<elements::SelectElement&>(element).go_to(0);
-              elements:
-                - type: timeout
-                  duration: 3s
-                  element:
-                    type: plasma_animation
+  - id: !extend elements_display
+    sdf_fonts: !include common/fonts.yaml
+    element:
+      type: sequence
+      id: primary_elements
+      elements:
+        # 1. None (instant switch)
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - &transition_seq
+                type: sequence
+                transition: none
+                transition_duration: 3s
+                reset_on_hide: true
+                elements:
+                  - type: timeout
+                    duration: 3s
+                    element:
+                      type: plasma_animation
+                      speed: 0.4
+                      color_scheme:
+                        type: gradient
+                        from: "#001b3a"
+                        to: "#00e5ff"
+                  - type: wave_animation
                     speed: 0.4
                     color_scheme:
                       type: gradient
-                      from: "#001b3a"
-                      to: "#00e5ff"
-                - type: wave_animation
-                  speed: 0.4
-                  color_scheme:
-                    type: gradient
-                    from: "#3e1000"
-                    to: "#ff8f00"
-            - &label
-              type: static_text
-              font: font_matrix_light_6
-              color: "#ffffff"
-              text: "FADE"
+                      from: "#3e1000"
+                      to: "#ff8f00"
+              - &label
+                type: text
+                font: font_roboto_sdf
+                font_size: 9
+                outline_color: "#000000"
+                outline_width: 0.6
+                color: "#ffffff"
+                text: "NONE"
 
-      # 2. Bayer Dissolve
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - { <<: *transition_seq, transition: dissolve }
-            - { <<: *label, text: "DISSOLVE" }
+        # 2. Crossfade (3s cyan plasma -> 3s transition -> 3s amber wave)
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: fade }
+              - { <<: *label, text: "FADE" }
 
-      # 3. Slide Left
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - { <<: *transition_seq, transition: slide_left }
-            - type: vertical
-              elements:
-                - { <<: *label, text: "SLIDE" }
-                - { <<: *label, text: "LEFT" }
+        # 3. Bayer Dissolve
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: dissolve }
+              - { <<: *label, font_size: 7.5, letter_spacing: -0.5, text: "DISSOLVE" }
 
-      # 4. Slide Right
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - { <<: *transition_seq, transition: slide_right }
-            - type: vertical
-              elements:
-                - { <<: *label, text: "SLIDE" }
-                - { <<: *label, text: "RIGHT" }
+        # 4. Slide Left
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_left }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "SLIDE" }
+                  - { <<: *label, text: "LEFT" }
 
-      # 5. Slide Up
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - { <<: *transition_seq, transition: slide_up }
-            - type: vertical
-              elements:
-                - { <<: *label, text: "SLIDE" }
-                - { <<: *label, text: "UP" }
+        # 5. Slide Right
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_right }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "SLIDE" }
+                  - { <<: *label, text: "RIGHT" }
 
-      # 6. Slide Down
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - { <<: *transition_seq, transition: slide_down }
-            - type: vertical
-              elements:
-                - { <<: *label, text: "SLIDE" }
-                - { <<: *label, text: "DOWN" }
+        # 6. Slide Up
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_up }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "SLIDE" }
+                  - { <<: *label, text: "UP" }
 
-      # 7. Wipe Left
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - { <<: *transition_seq, transition: wipe_left, transition_easing: linear }
-            - type: vertical
-              elements:
-                - { <<: *label, text: "WIPE" }
-                - { <<: *label, text: "LEFT" }
+        # 7. Slide Down
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_down }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "SLIDE" }
+                  - { <<: *label, text: "DOWN" }
 
-      # 8. Wipe Right
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - { <<: *transition_seq, transition: wipe_right, transition_easing: linear }
-            - type: vertical
-              elements:
-                - { <<: *label, text: "WIPE" }
-                - { <<: *label, text: "RIGHT" }
+        # 8. Wipe Left
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: wipe_left, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "WIPE" }
+                  - { <<: *label, text: "LEFT" }
 
-      # 9. Wipe Up
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - { <<: *transition_seq, transition: wipe_up, transition_easing: linear }
-            - type: vertical
-              elements:
-                - { <<: *label, text: "WIPE" }
-                - { <<: *label, text: "UP" }
+        # 9. Wipe Right
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: wipe_right, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "WIPE" }
+                  - { <<: *label, text: "RIGHT" }
 
-      # 10. Wipe Down
-      - type: timeout
-        duration: 9s
-        element:
-          type: overlay
-          elements:
-            - { <<: *transition_seq, transition: wipe_down, transition_easing: linear }
-            - type: vertical
-              elements:
-                - { <<: *label, text: "WIPE" }
-                - { <<: *label, text: "DOWN" }
+        # 10. Wipe Up
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: wipe_up, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "WIPE" }
+                  - { <<: *label, text: "UP" }
+
+        # 11. Wipe Down
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: wipe_down, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "WIPE" }
+                  - { <<: *label, text: "DOWN" }
+
+        # 12. Fade Black
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: fade_black }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "FADE" }
+                  - { <<: *label, text: "BLACK" }
+
+        # 13-16. Cover (Left, Right, Up, Down)
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: cover_left }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "COVER" }
+                  - { <<: *label, text: "LEFT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: cover_right }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "COVER" }
+                  - { <<: *label, text: "RIGHT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: cover_up }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "COVER" }
+                  - { <<: *label, text: "UP" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: cover_down }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "COVER" }
+                  - { <<: *label, text: "DOWN" }
+
+        # 17-20. Reveal (Left, Right, Up, Down)
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: reveal_left }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "REVEAL" }
+                  - { <<: *label, text: "LEFT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: reveal_right }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "REVEAL" }
+                  - { <<: *label, text: "RIGHT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: reveal_up }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "REVEAL" }
+                  - { <<: *label, text: "UP" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: reveal_down }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "REVEAL" }
+                  - { <<: *label, text: "DOWN" }
+
+        # 21-24. Diagonal Wipes
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: wipe_up_left, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "WIPE" }
+                  - { <<: *label, font_size: 7.0, text: "UP L" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: wipe_up_right, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "WIPE" }
+                  - { <<: *label, font_size: 7.0, text: "UP R" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: wipe_down_left, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "WIPE" }
+                  - { <<: *label, font_size: 7.0, text: "DN L" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: wipe_down_right, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "WIPE" }
+                  - { <<: *label, font_size: 7.0, text: "DN R" }
+
+        # 25-28. Split Doors
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: split_horizontal_out }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "SPLIT" }
+                  - { <<: *label, font_size: 7.0, text: "H OUT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: split_horizontal_in }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "SPLIT" }
+                  - { <<: *label, font_size: 7.0, text: "H IN" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: split_vertical_out }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "SPLIT" }
+                  - { <<: *label, font_size: 7.0, text: "V OUT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: split_vertical_in }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "SPLIT" }
+                  - { <<: *label, font_size: 7.0, text: "V IN" }
+
+        # 29-30. Blinds
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: blinds_horizontal, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "BLINDS" }
+                  - { <<: *label, font_size: 7.0, text: "HORIZ" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: blinds_vertical, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "BLINDS" }
+                  - { <<: *label, font_size: 7.0, text: "VERT" }
+
+        # 31-36. Iris, Diamond & Box
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: iris_out }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "IRIS" }
+                  - { <<: *label, text: "OUT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: iris_in }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "IRIS" }
+                  - { <<: *label, text: "IN" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: diamond_out }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.0, text: "DIAMOND" }
+                  - { <<: *label, text: "OUT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: diamond_in }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.0, text: "DIAMOND" }
+                  - { <<: *label, text: "IN" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: box_out }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "BOX" }
+                  - { <<: *label, text: "OUT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: box_in }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "BOX" }
+                  - { <<: *label, text: "IN" }
+
+        # 37-38. Clock Sweep
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: clock_cw, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "CLOCK" }
+                  - { <<: *label, text: "CW" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: clock_ccw, transition_easing: linear }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "CLOCK" }
+                  - { <<: *label, text: "CCW" }
+
+        # 39-44. Checkerboard, Zoom, Flip & Pixelate
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: checkerboard, transition_easing: linear }
+              - { <<: *label, font_size: 7.0, letter_spacing: -0.4, text: "CHECKER" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: zoom_in }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "ZOOM" }
+                  - { <<: *label, text: "IN" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: zoom_out }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "ZOOM" }
+                  - { <<: *label, text: "OUT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: flip_horizontal }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "FLIP" }
+                  - { <<: *label, text: "HORIZ" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: flip_vertical }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "FLIP" }
+                  - { <<: *label, text: "VERT" }
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: pixelate }
+              - { <<: *label, font_size: 7.0, letter_spacing: -0.3, text: "PIXELATE" }
+
+        # Easing showcase (slide_left with all 6 TransitionEasing curves)
+        # 45. Linear Easing
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_left, transition_easing: linear }
+              - { <<: *label, text: "LINEAR" }
+
+        # 46. Ease In
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_left, transition_easing: ease_in }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "EASE" }
+                  - { <<: *label, text: "IN" }
+
+        # 47. Ease Out
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_left, transition_easing: ease_out }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "EASE" }
+                  - { <<: *label, text: "OUT" }
+
+        # 48. Ease In-Out
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_left, transition_easing: ease_in_out }
+              - type: vertical
+                elements:
+                  - { <<: *label, text: "EASE" }
+                  - { <<: *label, text: "IN OUT" }
+
+        # 49. Ease In-Out Cubic
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_left, transition_easing: ease_in_out_cubic }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "EASE" }
+                  - { <<: *label, font_size: 7.5, text: "CUBIC" }
+
+        # 50. Ease Out Back
+        - type: timeout
+          duration: 9s
+          element:
+            type: overlay
+            elements:
+              - { <<: *transition_seq, transition: slide_left, transition_easing: ease_out_back }
+              - type: vertical
+                elements:
+                  - { <<: *label, font_size: 7.5, text: "EASE" }
+                  - { <<: *label, font_size: 7.5, text: "BACK" }

@@ -1,9 +1,7 @@
 #pragma once
 
-#include <memory>
 #include <vector>
 
-#include "color.h"
 #include "element.h"
 
 namespace esphome::elements {
@@ -38,19 +36,20 @@ class ContainerElement : public Element {
                    ActiveMode active_mode)
       : Element(component, parent), active_mode_(active_mode) {}
 
-  void set_active_mode(ActiveMode active_mode) { active_mode_ = active_mode; }
-  ActiveMode get_active_mode() { return active_mode_; }
+  void set_active_mode(ActiveMode active_mode) {
+    set_locked_(active_mode_, active_mode);
+  }
+  ActiveMode get_active_mode() const { return get_locked_(active_mode_); }
 
   void set_complete_mode(CompleteMode complete_mode) {
-    complete_mode_ = complete_mode;
+    set_locked_(complete_mode_, complete_mode);
   }
-  CompleteMode get_complete_mode() const { return complete_mode_; }
 
-  void add_element(Element* element);
+  virtual void add_element(Element* element);
 
   void dump_config(int level) override;
 
-  bool is_active() override;
+  bool is_active_self() override;
   bool can_complete() const override;
 
   void update_visibility(bool now_visible) override;
@@ -66,23 +65,15 @@ class ContainerElement : public Element {
   CompleteMode complete_mode_ = CompleteMode::ALL;
 };
 
-/// Per-child compositing options for overlay containers.
+/// Per-child compositing and placement options for overlay containers.
 struct OverlayItem {
   BlendMode blend_mode = BlendMode::NORMAL;
-  uint8_t opacity = 255;
-};
-
-/// Abstract helper allocated lazily by OverlayElement only when layer blending
-/// or partial opacity is configured.
-class OverlayBlender {
- public:
-  virtual ~OverlayBlender() = default;
-  virtual void set_item(size_t index, OverlayItem item) = 0;
-  virtual OverlayItem get_item(size_t index) const = 0;
-  virtual void draw(const std::vector<Element*>& elements,
-                    display::Display& display, const display::Rect& bounds,
-                    const FrameContext& ctx) = 0;
-  virtual void on_hide() = 0;
+  float alpha = 1.0f;
+  int width = 0;
+  int height = 0;
+  Anchor anchor{};
+  Align align = Align::TOP_LEFT;
+  bool has_placement = false;
 };
 
 /// Draws multiple elements on top of each other (all visible simultaneously).
@@ -98,20 +89,29 @@ class OverlayElement : public ContainerElement {
 
   /// Update compositing options for a child layer at runtime.
   void set_item(size_t index, OverlayItem item);
-  /// Update the blend mode for a child layer, preserving its opacity.
+  /// Update the blend mode for a child layer, preserving its alpha.
   void set_blend_mode(size_t index, BlendMode mode);
-  /// Update the opacity [0.0, 1.0] for a child layer, preserving its blend
-  /// mode.
-  void set_opacity(size_t index, float opacity);
-  /// Return the normalized opacity [0.0, 1.0] of a child layer.
-  float get_opacity(size_t index) const;
+  /// Update the alpha [0.0, 1.0] for a child layer, preserving its blend mode.
+  void set_alpha(size_t index, float alpha);
+  /// Return the normalized alpha [0.0, 1.0] of a child layer.
+  float get_alpha(size_t index) const;
+  /// Dynamic alpha binding for a child layer (clamped to [0.0, 1.0]).
+  LockedRef<FloatBinding> alpha_binding(size_t index);
 
+  void on_show() override;
   void on_hide() override;
-  void draw(display::Display& display, const display::Rect& bounds,
+  void update_state(const FrameContext& ctx) override;
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
  protected:
-  std::unique_ptr<OverlayBlender> blender_;
+  void set_item_locked_(size_t index, OverlayItem item);
+  void update_alpha_bindings_(float dt, uint32_t frame_time);
+
+  std::vector<OverlayItem> items_;
+  std::vector<std::unique_ptr<FloatBinding>> alpha_bindings_;
+  uint32_t alpha_updated_frame_ = 0;
+  bool has_alpha_updated_frame_ = false;
 };
 
 /// Main axis direction for flex containers.
@@ -145,19 +145,24 @@ class FlexElement : public ContainerElement {
 
   const char* get_type_name() const override { return "flex"; }
 
-  void set_direction(FlexDirection direction) { direction_ = direction; }
-  void set_justify_content(JustifyContent justify_content) {
-    justify_content_ = justify_content;
+  void set_direction(FlexDirection direction) {
+    set_locked_(direction_, direction);
   }
-  void set_gap(int gap) { gap_ = gap; }
+  void set_justify_content(JustifyContent justify_content) {
+    set_locked_(justify_content_, justify_content);
+  }
+  void set_gap(int gap) { set_locked_(gap_, std::max(0, gap)); }
   void set_collapse_inactive(bool collapse_inactive) {
-    collapse_inactive_ = collapse_inactive;
+    set_locked_(collapse_inactive_, collapse_inactive);
   }
 
-  void add_element(Element* element, FlexItem item = {});
+  void add_element(Element* element) override {
+    add_element(element, FlexItem{});
+  }
+  void add_element(Element* element, FlexItem item);
 
   void update_visibility(bool now_visible) override;
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
  protected:

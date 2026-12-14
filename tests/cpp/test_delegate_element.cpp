@@ -12,12 +12,12 @@ class TestDelegateElement : public DelegateElement {
 
 TEST(DelegateElement, NullSafetyAndForwarding) {
   TestDelegateElement empty(nullptr, nullptr);
-  MockDisplay disp(20, 20);
+  TestCanvas canvas(20, 20);
   EXPECT_FALSE(empty.is_active());
   EXPECT_FALSE(empty.can_complete());
   empty.update_state(make_ctx());
   empty.update_visibility(true);
-  empty.draw(disp, display::Rect(0, 0, 20, 20), make_ctx());
+  empty.draw(canvas, Rect<float>{0, 0, 20, 20}, make_ctx());
   empty.dump_config(0);
 
   MockElement child(nullptr, nullptr, true, true);
@@ -30,10 +30,10 @@ TEST(DelegateElement, NullSafetyAndForwarding) {
   EXPECT_TRUE(del.can_complete());
   del.update_visibility(true);
   del.update_state(make_ctx());
-  del.draw(disp, display::Rect(1, 2, 10, 12), make_ctx());
+  del.draw(canvas, Rect<float>{1, 2, 10, 12}, make_ctx());
   EXPECT_EQ(child.update_state_count, 1);
   ASSERT_TRUE(child.draw_bounds.size() == 1);
-  EXPECT_EQ(child.draw_bounds[0], display::Rect(1, 2, 10, 12));
+  EXPECT_EQ(child.draw_bounds[0], (Rect<float>{1, 2, 10, 12}));
 
   del.on_child_complete(&child);
   EXPECT_EQ(completed, 1);
@@ -136,14 +136,14 @@ TEST(PaddingElement, InsetsCollapseAndNestedPadding) {
   outer_pad.set_element(&inner_pad);
   outer_pad.set_insets({.top = 2, .right = 3, .bottom = 2, .left = 3});
 
-  MockDisplay disp(32, 32);
-  outer_pad.draw(disp, display::Rect(0, 0, 20, 12), make_ctx());
+  TestCanvas canvas(32, 32);
+  outer_pad.draw(canvas, Rect<float>{0, 0, 20, 12}, make_ctx());
   ASSERT_TRUE(child.draw_bounds.size() == 1);
-  EXPECT_EQ(child.draw_bounds[0], display::Rect(5, 3, 10, 6));
+  EXPECT_EQ(child.draw_bounds[0], (Rect<float>{5, 3, 10, 6}));
 
   // Collapse when insets consume all space
   child.draw_bounds.clear();
-  outer_pad.draw(disp, display::Rect(0, 0, 6, 4), make_ctx());
+  outer_pad.draw(canvas, Rect<float>{0, 0, 6, 4}, make_ctx());
   EXPECT_EQ(child.draw_bounds.size(), size_t(0));
 }
 
@@ -180,6 +180,62 @@ TEST(TimeoutElement, MillisRollover) {
   esphome::test::g_mock_millis = 50u;
   min_t.on_child_complete(&completable);
   EXPECT_EQ(min_done, 1);
+}
+
+TEST(TimeoutElement, MinDurationSurvivesHalfRangeRollover) {
+  MockElement completable(nullptr, nullptr, true, true);
+  TimeoutElement timeout(nullptr, nullptr);
+  timeout.set_element(&completable);
+  timeout.set_min_duration(100);
+  timeout.set_max_duration(0);
+  int done = 0;
+  timeout.add_on_complete_callback([&](Element*) { ++done; });
+
+  esphome::test::g_mock_millis = 0;
+  timeout.update_visibility(true);
+  timeout.update_state(make_ctx(0x40000000u));
+  timeout.update_state(make_ctx(0x80000100u));
+
+  esphome::test::g_mock_millis = 0x80000100u;
+  timeout.on_child_complete(&completable);
+  EXPECT_EQ(done, 1);
+}
+
+TEST(DelegateElement, SelfCycleSwapSyncAndPaddingOverflowSafety) {
+  RepeatElement del(nullptr, nullptr);
+  del.set_element(&del);
+  del.update_visibility(true);
+  TestCanvas tc(8, 8);
+  del.update_state(make_ctx(0));
+  del.draw(tc, Rect<float>{0, 0, 8, 8}, make_ctx(0));
+
+  MockElement a(nullptr, &del), b(nullptr, &del);
+  del.set_element(&a);
+  EXPECT_TRUE(a.is_visible());
+  del.set_element(&b);
+  EXPECT_FALSE(a.is_visible());
+  EXPECT_TRUE(b.is_visible());
+
+  PaddingElement pad(nullptr, nullptr);
+  MockElement child;
+  pad.set_element(&child);
+  pad.set_insets({.top = 0,
+                  .right = std::numeric_limits<int>::max(),
+                  .bottom = 0,
+                  .left = 10});
+  pad.draw(tc, Rect<float>{0, 0, 8, 8}, make_ctx(0));
+  pad.draw(tc, Rect<float>{0, 0, NAN, 8}, make_ctx(0));
+  EXPECT_EQ(child.draw_bounds.size(), size_t(0));
+
+  RepeatElement zero_rep(nullptr, nullptr);
+  MockElement rep_child(nullptr, &zero_rep);
+  zero_rep.set_element(&rep_child);
+  zero_rep.set_count(0);
+  int rep_done = 0;
+  zero_rep.add_on_complete_callback([&](Element*) { ++rep_done; });
+  zero_rep.update_visibility(true);
+  zero_rep.on_child_complete(&rep_child);
+  EXPECT_EQ(rep_done, 1);
 }
 
 }  // namespace esphome::elements::test

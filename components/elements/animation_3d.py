@@ -128,7 +128,7 @@ async def solid_animation_to_code(config, component, parent):
     cg.add(var.set_points(verts_array, num_verts))
     cg.add(var.set_edges(edges_array, num_edges))
     cg.add(var.set_faces(faces_array, normals_array, num_faces))
-    cg.add(var.set_face_edges(face_edges_array))
+    cg.add(var.set_face_edges(face_edges_array, num_faces))
     cg.add(var.set_mode(config[CONF_MODE]))
 
     return var

@@ -1,5 +1,6 @@
 #include "element.h"
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 
@@ -19,7 +20,8 @@ void Element::dump_config(int level, const char* format, ...) {
   char buffer[256];
   int ret = vsnprintf(buffer, sizeof(buffer), format, arg);
   if (ret > 0) {
-    ESP_LOGCONFIG(ELEMENT_TAG, "%*s%s", 2 * level, "", buffer);
+    const int safe_level = std::clamp(level, 0, 64);
+    ESP_LOGCONFIG(ELEMENT_TAG, "%*s%s", 2 * safe_level, "", buffer);
   }
   va_end(arg);
 }

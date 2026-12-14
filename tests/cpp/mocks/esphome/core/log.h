@@ -1,8 +1,11 @@
 #pragma once
 
 namespace esphome::test {
-template <typename... Args>
-inline void discard_log(const char* /*tag*/, Args&&... /*args*/) {}
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 2, 3)))
+#endif
+inline void discard_log(const char* /*tag*/, const char* /*fmt*/, ...) {
+}
 }  // namespace esphome::test
 
 #define ESP_LOGE(tag, ...) esphome::test::discard_log(tag, ##__VA_ARGS__)

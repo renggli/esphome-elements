@@ -13,25 +13,32 @@ class ElementRegistryTests(unittest.TestCase):
 
     def test_all_expected_elements_registered(self):
         expected = {
-            "blackhole_animation", "caustics_animation", "clock",
-            "clockwork_animation", "custom", "custom_animation", "dynamic_text",
-            "fire_animation", "flex", "frizzle_animation", "horizontal", "image",
-            "interference_animation", "julia_animation", "lorenz_animation",
-            "matrix_animation", "meatballs_animation", "overlay", "padding",
+            "bar", "blackhole_animation", "caustics_animation", "clock",
+            "clockwork_animation", "custom",
+            "effect",
+            "fire_animation", "flex", "frizzle_animation", "gauge", "graph",
+            "horizontal", "icon",
+            "image",
+            "interference_animation", "julia_animation",
+            "kaleidoscope_animation", "lavalamp_animation", "lorenz_animation",
+            "matrix_animation", "meatballs_animation", "morph_animation",
+            "overlay", "padding",
             "plasma_animation", "priority", "random", "rectangle", "repeat",
-            "ripples_animation", "sequence", "solid_animation",
+            "ripples_animation", "sequence", "shadows_animation",
+            "solid_animation",
             "spectral_animation", "spiral_animation", "splatter_animation",
-            "stars_animation", "static_text", "time_text", "timeout",
+            "stars_animation", "text", "timeout",
+            "topo_animation", "transform", "truchet_animation",
             "tunnel_animation", "vertical", "voronoi_animation",
-            "wave_animation",
+            "wave_animation", "weather",
         }
         self.assertEqual(set(element_registry._ELEMENT_REGISTRY.keys()), expected)
 
     def test_typed_schema_case_insensitive_and_invalid(self):
         cfg = element_registry.TYPED_ELEMENT_SCHEMA(
-            {"type": "STATIC_TEXT", "id": "txt1", "font": test_helpers.register_var("f1", cg.void)}
+            {"type": "TEXT", "id": "txt1", "font": test_helpers.register_var("f1", cg.void)}
         )
-        self.assertEqual(cfg["type"], "static_text")
+        self.assertEqual(cfg["type"], "text")
 
         with self.assertRaises(cv.Invalid):
             element_registry.TYPED_ELEMENT_SCHEMA({"type": "nonexistent_element"})

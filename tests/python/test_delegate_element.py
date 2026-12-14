@@ -44,6 +44,9 @@ class DelegateElementTests(unittest.TestCase):
             {"type": "timeout", "id": "b1", "element": _custom_child()},
             {"type": "timeout", "id": "b2", "duration": "1s", "min_duration": "1s", "element": _custom_child()},
             {"type": "timeout", "id": "b3", "min_duration": "5s", "max_duration": "2s", "element": _custom_child()},
+            {"type": "timeout", "id": "b4", "duration": "0ms", "element": _custom_child()},
+            {"type": "timeout", "id": "b5", "min_duration": "0ms", "element": _custom_child()},
+            {"type": "timeout", "id": "b6", "max_duration": "0ms", "element": _custom_child()},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)

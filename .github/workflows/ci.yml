@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,13 +33,28 @@ jobs:
         run: pip install esphome
       - name: Run Python unit tests
         run: ./bin/test.sh python
+      - name: Prepare secrets.yaml
+        run: |
+          echo "wifi_ssid: undefined" > secrets.yaml
+          echo "wifi_password: undefined" >> secrets.yaml
+          echo "captive_portal_ssid: undefined" >> secrets.yaml
+          echo "captive_portal_password: undefined" >> secrets.yaml
+      - name: Validate ESPHome configs
+        run: |
+          for f in elements.yaml example_*.yaml; do
+            esphome config "$f"
+          done
 
   test-cpp:
-    name: C++ Unit Tests
+    name: C++ Unit Tests & Lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7
+      - name: Verify C++ formatting
+        run: clang-format --dry-run --Werror components/elements/*.h components/elements/*.cpp $(find tests/cpp -name '*.h' -o -name '*.cpp')
+      - name: Verify zero double usage in runtime C++
+        run: "! grep -rnE '\\bdouble\\b' components/elements/*.h components/elements/*.cpp"
       - name: Run C++ unit tests
         run: ./bin/test.sh cpp
 
@@ -48,14 +63,29 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
         file:
-          - example.yaml
+          - elements.yaml
         esphome-version:
           - stable
           - beta
           - dev
+        include:
+          - file: example_animations.yaml
+            esphome-version: stable
+          - file: example_blends.yaml
+            esphome-version: stable
+          - file: example_charts.yaml
+            esphome-version: stable
+          - file: example_composition.yaml
+            esphome-version: stable
+          - file: example_text.yaml
+            esphome-version: stable
+          - file: example_transitions.yaml
+            esphome-version: stable
+          - file: example_weather.yaml
+            esphome-version: stable
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "element.h"
-#include "geometry.h"
 
 namespace esphome::elements {
 
@@ -10,15 +9,15 @@ class DelegateElement : public Element {
  public:
   using Element::Element;
 
-  void set_element(Element* element) { element_ = element; }
+  void set_element(Element* element);
 
   void dump_config(int level) override;
 
-  bool is_active() override;
+  bool is_active_self() override;
   bool can_complete() const override;
   void update_visibility(bool now_visible) override;
   void update_state(const FrameContext& ctx) override;
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
   void on_child_complete(Element* child) override;
 
@@ -37,14 +36,16 @@ class TimeoutElement : public DelegateElement {
   bool can_complete() const override;
 
   void set_duration(uint32_t duration_ms) {
-    min_duration_ms_ = duration_ms;
-    max_duration_ms_ = duration_ms;
+    with_lock_([&] {
+      min_duration_ms_ = duration_ms;
+      max_duration_ms_ = duration_ms;
+    });
   }
   void set_min_duration(uint32_t min_duration_ms) {
-    min_duration_ms_ = min_duration_ms;
+    set_locked_(min_duration_ms_, min_duration_ms);
   }
   void set_max_duration(uint32_t max_duration_ms) {
-    max_duration_ms_ = max_duration_ms;
+    set_locked_(max_duration_ms_, max_duration_ms);
   }
 
   void update_state(const FrameContext& ctx) override;
@@ -54,7 +55,8 @@ class TimeoutElement : public DelegateElement {
  protected:
   uint32_t min_duration_ms_ = 0;
   uint32_t max_duration_ms_ = 0;
-  uint32_t start_time_ = 0;
+  uint32_t last_time_ = 0;
+  uint64_t elapsed_ms_accum_ = 0;
 };
 
 /// Element that fires on_complete after its child completes `count` times.
@@ -64,7 +66,9 @@ class RepeatElement : public DelegateElement {
 
   const char* get_type_name() const override { return "repeat"; }
 
-  void set_count(uint32_t count) { count_ = count; }
+  void set_count(uint32_t count) {
+    set_locked_(count_, std::max<uint32_t>(1u, count));
+  }
 
   void on_show() override;
   void on_child_complete(Element* child) override;
@@ -81,9 +85,9 @@ class PaddingElement : public DelegateElement {
 
   const char* get_type_name() const override { return "padding"; }
 
-  void set_insets(Insets insets) { insets_ = insets; }
+  void set_insets(Insets insets) { set_locked_(insets_, insets); }
 
-  void draw(display::Display& display, const display::Rect& bounds,
+  void draw(Canvas& canvas, const Rect<float>& bounds,
             const FrameContext& ctx) override;
 
  protected:

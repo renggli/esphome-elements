@@ -291,6 +291,7 @@ def verify_ownership_and_schemas() -> dict[str, dict[str, IntrospectedField]]:
                 "stars_animation": {"density"},
                 "lorenz_animation": {"length", "sigma", "rho", "beta"},
                 "clockwork_animation": {"count"},
+                "fractal_animation": {"formula", "coloring"},
                 "frizzle_animation": {"count"},
                 "spectral_animation": {"length"},
                 "splatter_animation": {"count"},
@@ -395,6 +396,13 @@ def verify_ownership_and_schemas() -> dict[str, dict[str, IntrospectedField]]:
     if grouped_shapes != expected_shapes:
         raise AssertionError(
             f"SOLID_SHAPE_GROUPS mismatch: missing={sorted(expected_shapes - grouped_shapes)}, extra={sorted(grouped_shapes - expected_shapes)}"
+        )
+
+    grouped_fractals = {name for name, _ in meta.FRACTAL_FORMULAS}
+    expected_fractals = {k.lower() for k in animation_element.FRACTAL_FORMULA}
+    if grouped_fractals != expected_fractals:
+        raise AssertionError(
+            f"FRACTAL_FORMULAS mismatch: missing={sorted(expected_fractals - grouped_fractals)}, extra={sorted(grouped_fractals - expected_fractals)}"
         )
 
     return schema_cache
@@ -629,6 +637,19 @@ def render_animations_table(group_id: str, schema_cache: dict[str, dict[str, Int
     raise KeyError(f"Unknown animation group: {group_id}")
 
 
+def render_fractals_table() -> str:
+    rows = [
+        f"| {_SPACER} | YAML `formula:` | Description |",
+        "| :---: | :--- | :--- |",
+    ]
+    for formula_name, desc in meta.FRACTAL_FORMULAS:
+        rows.append(
+            f'| <img src="../images/fractal_{formula_name}.webp" width="64" alt="{formula_name}"> '
+            f"| `{formula_name}` | {desc} |"
+        )
+    return "\n".join(rows)
+
+
 def render_shapes_table(group_id: str) -> str:
     for gid, _, items in meta.SOLID_SHAPE_GROUPS:
         if gid != group_id:
@@ -739,6 +760,8 @@ def update_markdown_text(
             new_body = render_subprops_block(arg, schema_cache)
         elif kind == "ANIMATIONS_TABLE":
             new_body = render_animations_table(arg, schema_cache)
+        elif kind == "FRACTALS_TABLE":
+            new_body = render_fractals_table()
         elif kind == "SHAPES_TABLE":
             new_body = render_shapes_table(arg)
         elif kind == "INDEX":

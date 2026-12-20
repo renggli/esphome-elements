@@ -22,7 +22,7 @@ class AnimationElementTests(unittest.TestCase):
             {"type": "spiral_animation", "id": "a4"},
             {"type": "voronoi_animation", "id": "a5", "count": 6},
             {"type": "interference_animation", "id": "a6", "count": 3},
-            {"type": "julia_animation", "id": "a7"},
+            {"type": "fractal_animation", "id": "a7", "formula": "julia", "coloring": "smooth"},
             {"type": "matrix_animation", "id": "a8", "length": 8.0, "density": 0.4},
             {"type": "fire_animation", "id": "a9", "strength": 1.2, "cooling": 0.05},
             {"type": "tunnel_animation", "id": "a10"},
@@ -78,6 +78,9 @@ class AnimationElementTests(unittest.TestCase):
             {"type": "meatballs_animation", "id": "b15", "count": 33},
             {"type": "ripples_animation", "id": "b16", "count": 33},
             {"type": "voronoi_animation", "id": "b17", "count": 33},
+            {"type": "fractal_animation", "id": "b18", "formula": "not_a_fractal"},
+            {"type": "fractal_animation", "id": "b19", "coloring": "neon"},
+            {"type": "julia_animation", "id": "b20"},
         ):
             with self.assertRaises(cv.Invalid):
                 element_registry.TYPED_ELEMENT_SCHEMA(bad)
@@ -138,6 +141,38 @@ class AnimationElementTests(unittest.TestCase):
         self.assertIn("cust1->set_draw(", custom_cpp)
         self.assertIn("CustomAnimationElement & element", custom_cpp)
         self.assertIn("cust1->set_condition(", custom_cpp)
+
+    def test_fractal_animation_formulas_and_colorings_to_code(self):
+        comp = cg.MockObj("comp", "->")
+        parent = cg.RawExpression("nullptr")
+        formulas = (
+            ("julia", "FractalFormula::JULIA"),
+            ("mandelbrot", "FractalFormula::MANDELBROT"),
+            ("sierpinski", "FractalFormula::SIERPINSKI"),
+            ("tree", "FractalFormula::TREE"),
+            ("newton", "FractalFormula::NEWTON"),
+            ("koch", "FractalFormula::KOCH"),
+        )
+        colorings = (
+            ("smooth", "FractalColoring::SMOOTH"),
+            ("orbit_trap", "FractalColoring::ORBIT_TRAP"),
+        )
+        for idx, (formula_key, cpp_formula) in enumerate(formulas):
+            coloring_key, cpp_coloring = colorings[idx % len(colorings)]
+            test_helpers.reset_core()
+            cfg = element_registry.TYPED_ELEMENT_SCHEMA(
+                {
+                    "type": "fractal_animation",
+                    "id": f"frac_{formula_key}",
+                    "formula": formula_key,
+                    "coloring": coloring_key,
+                }
+            )
+            _, cpp, _ = test_helpers.run_to_code(
+                element_registry.typed_element_to_code(cfg, comp, parent)
+            )
+            self.assertIn(f"set_formula(elements::{cpp_formula})", cpp)
+            self.assertIn(f"set_coloring(elements::{cpp_coloring})", cpp)
 
     def test_solid_animation_rejects_excessive_vertex_count(self):
         fake_shape = {

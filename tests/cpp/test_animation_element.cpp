@@ -2,6 +2,7 @@
 
 #include "animation_3d.h"
 #include "animation_element.h"
+#include "animation_fractal.h"
 #include "animation_sdf.h"
 #include "animation_shader.h"
 #include "animation_simulation.h"
@@ -189,7 +190,7 @@ TEST(AnimationElement, AllProceduralAnimationsRenderInsideBounds) {
     verify_animation_bounds(_ctx, a, true);
   }
   {
-    JuliaAnimationElement a(nullptr, nullptr);
+    FractalAnimationElement a(nullptr, nullptr);
     verify_animation_bounds(_ctx, a, true);
   }
   {
@@ -253,6 +254,273 @@ TEST(AnimationElement, AllProceduralAnimationsRenderInsideBounds) {
     BlackholeAnimationElement a(nullptr, nullptr);
     verify_animation_bounds(_ctx, a, true);
   }
+}
+
+TEST(FractalAnimationElement, AllFormulasAndColoringsRenderCleanly) {
+  static constexpr Color kSparsePalette[] = {
+      {0, 0, 0},
+      {0, 0, 0},
+      {128, 0, 255},
+      {255, 220, 0},
+  };
+  const ColorScheme sparse_scheme(kSparsePalette, 4);
+
+  const FractalFormula formulas[] = {
+      FractalFormula::JULIA,      FractalFormula::MANDELBROT,
+      FractalFormula::SIERPINSKI, FractalFormula::TREE,
+      FractalFormula::NEWTON,     FractalFormula::KOCH,
+  };
+  const FractalColoring colorings[] = {
+      FractalColoring::SMOOTH,
+      FractalColoring::ORBIT_TRAP,
+  };
+
+  const Rect<float> full_bounds{0.0f, 0.0f, 32.0f, 32.0f};
+  for (FractalFormula formula : formulas) {
+    for (FractalColoring coloring : colorings) {
+      FractalAnimationElement anim(nullptr, nullptr);
+      anim.set_color_scheme(&sparse_scheme);
+      anim.set_formula(formula);
+      anim.set_coloring(coloring);
+      esphome::test::g_mock_millis = 1000u;
+      anim.update_visibility(true);
+
+      TestCanvas c1(32, 32);
+      anim.draw(c1, full_bounds, 1.5f, make_ctx(2500u, 0.05f, false));
+      int dark = 0;
+      int bright = 0;
+      for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+          const Color p = c1.get_pixel(x, y);
+          const int peak = std::max({p.r, p.g, p.b});
+          if (peak <= 16) ++dark;
+          if (peak >= 128) ++bright;
+        }
+      }
+      EXPECT_GT(dark, 0);
+      EXPECT_GT(bright, 0);
+
+      // Read-only rendering must match and leave frame time untouched.
+      TestCanvas c_ro(32, 32);
+      anim.AnimationElement::draw(c_ro, full_bounds,
+                                  make_ctx(2500u, 0.05f, true));
+      TestCanvas c_rw(32, 32);
+      anim.AnimationElement::draw(c_rw, full_bounds,
+                                  make_ctx(2500u, 0.05f, false));
+      for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+          EXPECT_EQ(c_ro.get_pixel(x, y), c_rw.get_pixel(x, y));
+        }
+      }
+
+      // Clipped sub-viewport (exercises Julia non-symmetry fallback as well).
+      TestCanvas c_clip(32, 32);
+      const Rect<int> clip_rect{4, 5, 16, 12};
+      {
+        auto clip = c_clip.canvas.push_clip(clip_rect);
+        (void)clip;
+        anim.draw(c_clip.canvas, full_bounds, 1.5f, make_ctx(2500u));
+      }
+      EXPECT_FALSE(c_clip.has_pixels_outside(clip_rect));
+
+      // Degenerate bounds draw nothing.
+      TestCanvas c_empty(16, 16);
+      anim.draw(c_empty, Rect<float>{0.0f, 0.0f, 0.0f, 16.0f}, 1.5f,
+                make_ctx());
+      EXPECT_EQ(c_empty.pixel_count_in(Rect<int>{0, 0, 16, 16}), 0);
+    }
+  }
+}
+
+TEST(FractalAnimationElement, NewtonUsesThreeRootColorBands) {
+  static constexpr Color kRgbRoots[] = {
+      {255, 0, 0},
+      {0, 255, 0},
+      {0, 0, 255},
+  };
+  const ColorScheme rgb_scheme(kRgbRoots, 3);
+  const Rect<float> full_bounds{0.0f, 0.0f, 32.0f, 32.0f};
+
+  for (FractalColoring coloring :
+       {FractalColoring::SMOOTH, FractalColoring::ORBIT_TRAP}) {
+    FractalAnimationElement anim(nullptr, nullptr);
+    anim.set_color_scheme(&rgb_scheme);
+    anim.set_formula(FractalFormula::NEWTON);
+    anim.set_coloring(coloring);
+    esphome::test::g_mock_millis = 1000u;
+    anim.update_visibility(true);
+
+    TestCanvas canvas(32, 32);
+    anim.draw(canvas, full_bounds, 1.5f, make_ctx(2500u));
+    int red = 0;
+    int green = 0;
+    int blue = 0;
+    int dark = 0;
+    for (int y = 0; y < 32; ++y) {
+      for (int x = 0; x < 32; ++x) {
+        const Color p = canvas.get_pixel(x, y);
+        if (p.r > 100 && p.r > p.g * 2 && p.r > p.b * 2) ++red;
+        if (p.g > 100 && p.g > p.r * 2 && p.g > p.b * 2) ++green;
+        if (p.b > 100 && p.b > p.r * 2 && p.b > p.g * 2) ++blue;
+        if (std::max({p.r, p.g, p.b}) <= 16) ++dark;
+      }
+    }
+    EXPECT_GT(red, 0);
+    EXPECT_GT(green, 0);
+    EXPECT_GT(blue, 0);
+    EXPECT_GT(dark, 0);
+  }
+}
+
+TEST(FractalAnimationElement, SierpinskiAndKochHaveNoWrapJumps) {
+  static constexpr Color kPalette[] = {
+      {0, 0, 0},
+      {200, 50, 0},
+      {255, 220, 60},
+  };
+  const ColorScheme scheme(kPalette, 3);
+  const Rect<float> full_bounds{0.0f, 0.0f, 32.0f, 32.0f};
+  constexpr uint32_t kStartMs = 1000u;
+  const float seed_offset = animation_noise(1, 0, kStartMs);
+
+  auto frame_mad = [](const TestCanvas& a, const TestCanvas& b) -> float {
+    float sum = 0.0f;
+    for (int y = 0; y < 32; ++y) {
+      for (int x = 0; x < 32; ++x) {
+        const Color ca = a.get_pixel(x, y);
+        const Color cb = b.get_pixel(x, y);
+        sum += std::fabs(static_cast<float>(ca.r) - static_cast<float>(cb.r));
+        sum += std::fabs(static_cast<float>(ca.g) - static_cast<float>(cb.g));
+        sum += std::fabs(static_cast<float>(ca.b) - static_cast<float>(cb.b));
+      }
+    }
+    return sum / (32.0f * 32.0f * 3.0f);
+  };
+
+  for (FractalColoring coloring :
+       {FractalColoring::SMOOTH, FractalColoring::ORBIT_TRAP}) {
+    // Sierpinski: exact 2.4s zoom+sway period and smooth across u: 1 -> 0 wrap.
+    {
+      FractalAnimationElement anim(nullptr, nullptr);
+      anim.set_color_scheme(&scheme);
+      anim.set_formula(FractalFormula::SIERPINSKI);
+      anim.set_coloring(coloring);
+      esphome::test::g_mock_millis = kStartMs;
+      anim.update_visibility(true);
+
+      TestCanvas c0(32, 32), c1(32, 32);
+      anim.draw(c0, full_bounds, 0.5f, make_ctx(kStartMs + 500u));
+      anim.draw(c1, full_bounds, 0.5f + 2.4f, make_ctx(kStartMs + 2900u));
+      EXPECT_LE(frame_mad(c0, c1), 1.0f);
+
+      const float t_wrap = (1.0f - seed_offset) * 2.4f;
+      TestCanvas c_before(32, 32), c_after(32, 32);
+      anim.draw(c_before, full_bounds, t_wrap - 0.01f, make_ctx(kStartMs));
+      anim.draw(c_after, full_bounds, t_wrap + 0.01f, make_ctx(kStartMs));
+      EXPECT_LT(frame_mad(c_before, c_after), 6.0f);
+
+      TestCanvas buffers[2] = {TestCanvas(32, 32), TestCanvas(32, 32)};
+      anim.draw(buffers[0], full_bounds, 0.0f, make_ctx(kStartMs));
+      float sum_mad = 0.0f;
+      float max_mad = 0.0f;
+      for (int i = 1; i <= 48; ++i) {
+        const float t = static_cast<float>(i) * 0.1f;
+        TestCanvas& prev = buffers[(i - 1) & 1];
+        TestCanvas& curr = buffers[i & 1];
+        curr.clear();
+        anim.draw(curr, full_bounds, t, make_ctx(kStartMs));
+        const float mad = frame_mad(prev, curr);
+        sum_mad += mad;
+        max_mad = std::max(max_mad, mad);
+      }
+      const float avg_mad = sum_mad / 48.0f;
+      EXPECT_GT(avg_mad, 0.0f);
+      EXPECT_LT(max_mad, avg_mad * 2.0f);
+    }
+
+    // Koch: exact 6.0s 3-fold symmetry+breath period and smooth across rot 2*pi
+    // wrap.
+    {
+      FractalAnimationElement anim(nullptr, nullptr);
+      anim.set_color_scheme(&scheme);
+      anim.set_formula(FractalFormula::KOCH);
+      anim.set_coloring(coloring);
+      esphome::test::g_mock_millis = kStartMs;
+      anim.update_visibility(true);
+
+      TestCanvas c0(32, 32), c1(32, 32);
+      anim.draw(c0, full_bounds, 0.5f, make_ctx(kStartMs + 500u));
+      anim.draw(c1, full_bounds, 0.5f + 6.0f, make_ctx(kStartMs + 6500u));
+      EXPECT_LE(frame_mad(c0, c1), 1.0f);
+
+      const float t_wrap = (1.0f - seed_offset) * 18.0f;
+      TestCanvas c_before(32, 32), c_after(32, 32);
+      anim.draw(c_before, full_bounds, t_wrap - 0.01f, make_ctx(kStartMs));
+      anim.draw(c_after, full_bounds, t_wrap + 0.01f, make_ctx(kStartMs));
+      EXPECT_LT(frame_mad(c_before, c_after), 4.0f);
+    }
+  }
+}
+
+TEST(ClockworkAnimationElement,
+     SeedVariesAcrossActivationsAndStaysDeterministic) {
+  static constexpr Color kGearPalette[] = {
+      {0, 0, 0},
+      {255, 64, 0},
+      {0, 229, 255},
+      {224, 64, 251},
+  };
+  const ColorScheme gear_scheme(kGearPalette, 4);
+  const Rect<float> bounds{0.0f, 0.0f, 32.0f, 32.0f};
+
+  auto render_at = [&](uint32_t seed_ms, bool read_only) {
+    ClockworkAnimationElement anim(nullptr, nullptr);
+    anim.set_color_scheme(&gear_scheme);
+    anim.set_count(3);
+    esphome::test::g_mock_millis = seed_ms;
+    anim.update_visibility(true);
+    TestCanvas c(32, 32);
+    anim.draw(c, bounds, 1.0f, make_ctx(seed_ms + 1000u, 0.05f, read_only));
+    return c;
+  };
+
+  TestCanvas a1 = render_at(1000u, false);
+  TestCanvas a2 = render_at(1000u, false);
+  TestCanvas a_ro = render_at(1000u, true);
+  TestCanvas b = render_at(12345u, false);
+
+  int diff_same = 0;
+  int diff_ro = 0;
+  int diff_seed = 0;
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 32; ++x) {
+      const Color p1 = a1.get_pixel(x, y);
+      const Color p2 = a2.get_pixel(x, y);
+      const Color pr = a_ro.get_pixel(x, y);
+      const Color pb = b.get_pixel(x, y);
+      if (p1 != p2) ++diff_same;
+      if (p1 != pr) ++diff_ro;
+      if (p1 != pb) ++diff_seed;
+    }
+  }
+  EXPECT_EQ(diff_same, 0);
+  EXPECT_EQ(diff_ro, 0);
+  EXPECT_GT(diff_seed, 50);
+
+  // Verify clipping guard.
+  ClockworkAnimationElement clipped(nullptr, nullptr);
+  clipped.set_color_scheme(&gear_scheme);
+  clipped.set_count(3);
+  esphome::test::g_mock_millis = 1000u;
+  clipped.update_visibility(true);
+  TestCanvas c_clip(32, 32);
+  const Rect<int> clip_rect{4, 4, 16, 16};
+  {
+    auto clip = c_clip.canvas.push_clip(clip_rect);
+    (void)clip;
+    clipped.draw(c_clip.canvas, bounds, 1.0f, make_ctx(2000u));
+  }
+  EXPECT_FALSE(c_clip.has_pixels_outside(clip_rect));
 }
 
 TEST(SolidAnimationElement, WireHiddenSolidAndDegenerateBounds) {
@@ -569,7 +837,7 @@ TEST(AnimationElement, EmptyBoundsNullMeshAndOptimizedShaders) {
   SpiralAnimationElement spiral(nullptr, nullptr);
   VoronoiAnimationElement voronoi(nullptr, nullptr);
   InterferenceAnimationElement interference(nullptr, nullptr);
-  JuliaAnimationElement julia(nullptr, nullptr);
+  FractalAnimationElement fractal(nullptr, nullptr);
   MatrixAnimationElement matrix(nullptr, nullptr);
   FireAnimationElement fire(nullptr, nullptr);
   TunnelAnimationElement tunnel(nullptr, nullptr);
@@ -589,7 +857,7 @@ TEST(AnimationElement, EmptyBoundsNullMeshAndOptimizedShaders) {
 
   AnimationElement* all[] = {
       &metaballs,    &plasma,   &ripples,  &spiral,    &voronoi,
-      &interference, &julia,    &matrix,   &fire,      &tunnel,
+      &interference, &fractal,  &matrix,   &fire,      &tunnel,
       &wave,         &stars,    &lorenz,   &caustics,  &clockwork,
       &frizzle,      &spectral, &splatter, &blackhole, &solid,
   };

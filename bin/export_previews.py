@@ -66,6 +66,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "components"))
 
 from esphome.core import CORE  # noqa: E402
 from elements import animation_data  # noqa: E402
+from elements import animation_element  # noqa: E402
 from elements import color as color_mod  # noqa: E402
 from elements import font as font_mod  # noqa: E402
 from elements import icon_element as icon_mod  # noqa: E402
@@ -104,6 +105,9 @@ WEATHER_CONDITIONS_NIGHT = (
 
 # All 37 polyhedral shapes in solid_animation.
 EXPECTED_SHAPES = tuple(sorted(animation_data.SHAPE_DATA.keys()))
+
+# All 6 formulas in fractal_animation.
+EXPECTED_FRACTALS = tuple(k.lower() for k in animation_element.FRACTAL_FORMULA)
 
 PREVIEW_KEYS = (
     # Concept: Anchor & Align
@@ -429,7 +433,6 @@ ANIMATION_SPECS = {
     "caustics": ("CausticsAnimationElement", 40, 36, 75, 2.67 / 2.70),
     "clockwork": ("ClockworkAnimationElement", 60, 32, 65, 1.0),
     "interference": ("InterferenceAnimationElement", 75, 48, 85, 10.0 / 4.08),
-    "julia": ("JuliaAnimationElement", 790, 32, 65, 1.0),
     "meatballs": ("MetaballsAnimationElement", 155, 40, 80, 5.0 / 3.20),
     "plasma": ("PlasmaAnimationElement", 75, 48, 85, 10.0 / 4.08),
     "ripples": ("RipplesAnimationElement", 95, 48, 85, 5.0 / 4.08),
@@ -451,6 +454,12 @@ ANIMATION_SPECS = {
     "matrix": ("MatrixAnimationElement", 110, 32, 65, 1.0),
     "splatter": ("SplatterAnimationElement", 180, 32, 65, 1.0),
     "stars": ("StarsAnimationElement", 90, 32, 65, 1.0),
+}
+
+# Formula -> (warmup_frames, rec_frames, dt_ms, speed)
+FRACTAL_PREVIEW_SPECS: dict[str, tuple[int, int, int, float]] = {
+    "sierpinski": (10, 36, ANIM_DT_MS, 2.4 / (36 * ANIM_DT_MS * 0.001)),
+    "koch": (10, 48, 80, 6.0 / (48 * 0.080)),
 }
 
 SOLID_FRAMES = 40
@@ -482,6 +491,10 @@ def all_preview_keys() -> list[str]:
     keys = set(PREVIEW_KEYS)
     for name in ANIMATION_SPECS:
         keys.add(f"anim_{name}")
+    for formula in EXPECTED_FRACTALS:
+        keys.add(f"fractal_{formula}")
+    for coloring in ("smooth", "orbit_trap"):
+        keys.add(f"fractal_prop_{coloring}")
     for mode in ("wire", "hidden", "solid"):
         keys.add(f"solid_prop_{mode}")
     for shape in EXPECTED_SHAPES:
@@ -573,9 +586,11 @@ def _sample_lut(color_scheme_cfg: dict | str, steps: int = 256) -> list[tuple[in
     return [color_mod._hsv_to_rgb8(*sampler(i / (steps - 1))) for i in range(steps)]
 
 
-def load_configs() -> (
-    tuple[dict[str, list[tuple[int, int, int]]], dict[str, tuple[str, list[tuple[int, int, int]]]]]
-):
+def load_configs() -> tuple[
+    dict[str, list[tuple[int, int, int]]],
+    dict[str, tuple[str, list[tuple[int, int, int]]]],
+    dict[str, tuple[str, list[tuple[int, int, int]]]],
+]:
     CORE.config = {}
     animations_path = PROJECT_ROOT / "common" / "animations.yaml"
     with open(animations_path, encoding="utf-8") as f:
@@ -583,6 +598,7 @@ def load_configs() -> (
 
     anim_palettes: dict[str, list[tuple[int, int, int]]] = {}
     shape_configs: dict[str, tuple[str, list[tuple[int, int, int]]]] = {}
+    fractal_configs: dict[str, tuple[str, list[tuple[int, int, int]]]] = {}
 
     for entry in entries:
         anim_type = entry.get("type", "")
@@ -591,6 +607,11 @@ def load_configs() -> (
             mode = str(entry.get("mode", "hidden")).upper()
             if shape_name not in shape_configs:
                 shape_configs[shape_name] = (mode, _sample_lut(entry["color_scheme"]))
+        elif anim_type == "fractal_animation":
+            formula_name = entry.get("formula", "julia")
+            coloring = str(entry.get("coloring", "smooth")).upper()
+            if formula_name not in fractal_configs:
+                fractal_configs[formula_name] = (coloring, _sample_lut(entry["color_scheme"]))
         elif anim_type == "custom":
             continue
         elif anim_type.endswith("_animation"):
@@ -604,17 +625,24 @@ def load_configs() -> (
             f"Missing animations in common/animations.yaml: {sorted(missing_anims)}"
         )
 
+    missing_fractals = set(EXPECTED_FRACTALS) - set(fractal_configs)
+    if missing_fractals:
+        raise RuntimeError(
+            f"Missing fractal_animation formulas in common/animations.yaml: {sorted(missing_fractals)}"
+        )
+
     missing_shapes = set(EXPECTED_SHAPES) - set(shape_configs)
     if missing_shapes:
         raise RuntimeError(
             f"Missing solid_animation shapes in common/animations.yaml: {sorted(missing_shapes)}"
         )
-    return anim_palettes, shape_configs
+    return anim_palettes, shape_configs, fractal_configs
 
 
 def generate_cpp_renderer(
     anim_palettes: dict[str, list[tuple[int, int, int]]],
     shape_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
+    fractal_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
     out_dir: Path,
     selected_keys: set[str] | None = None,
     tile_px: int = 32,
@@ -641,7 +669,7 @@ def generate_cpp_renderer(
             f"const ColorScheme kScheme_{name}(kPal_{name}, {len(lut)});"
         )
 
-    # Animations (25 non-solid)
+    # Animations (24 non-solid, non-fractal)
     for name, (cpp_class, warmup, rec_frames, anim_dt_ms, anim_speed) in ANIMATION_SPECS.items():
         add_palette_raw = ", ".join(f"{{{r}, {g}, {b}}}" for r, g, b in anim_palettes[name])
         palette_defs.append(
@@ -653,6 +681,33 @@ def generate_cpp_renderer(
             render_calls.append(
                 f'  render_animation<{cpp_class}>("{out_path}", "{key}", kScheme_{name}, '
                 f"{warmup}, {rec_frames}, {anim_dt_ms}u, {anim_speed:.6f}f);"
+            )
+
+    # 6 fractal formulas + 2 coloring mode comparisons
+    for formula_name, (coloring, lut) in fractal_configs.items():
+        colors = ", ".join(f"{{{r}, {g}, {b}}}" for r, g, b in lut)
+        palette_defs.append(
+            f"const Color kFractalPal_{formula_name}[256] = {{{colors}}};\n"
+            f"const ColorScheme kFractalScheme_{formula_name}(kFractalPal_{formula_name}, 256);"
+        )
+        warmup, rec_frames, dt_ms, speed = FRACTAL_PREVIEW_SPECS.get(
+            formula_name, (10, 36, ANIM_DT_MS, 1.0)
+        )
+        key = f"fractal_{formula_name}"
+        if out_path := reg(key):
+            render_calls.append(
+                f'  render_fractal("{out_path}", "{key}", kFractalScheme_{formula_name}, '
+                f"FractalFormula::{formula_name.upper()}, FractalColoring::{coloring}, "
+                f"{warmup}, {rec_frames}, {dt_ms}u, {speed:.6f}f);"
+            )
+
+    for coloring_key, cpp_coloring in (("smooth", "SMOOTH"), ("orbit_trap", "ORBIT_TRAP")):
+        key = f"fractal_prop_{coloring_key}"
+        if out_path := reg(key):
+            render_calls.append(
+                f'  render_fractal("{out_path}", "{key}", kFractalScheme_julia, '
+                f"FractalFormula::JULIA, FractalColoring::{cpp_coloring}, "
+                f"10, 36, {ANIM_DT_MS}u, 1.0f);"
             )
 
     # 37 solid shapes + 3 modes
@@ -859,6 +914,7 @@ def generate_cpp_renderer(
 
 #include "animation_3d.h"
 #include "animation_element.h"
+#include "animation_fractal.h"
 #include "animation_sdf.h"
 #include "animation_shader.h"
 #include "animation_simulation.h"
@@ -898,6 +954,7 @@ using esphome::ESPTime;
 using esphome::elements::ActiveMode;
 using esphome::elements::Align;
 using esphome::elements::Anchor;
+using esphome::elements::AnimationElement;
 using esphome::elements::BarDirection;
 using esphome::elements::BarElement;
 using esphome::elements::BlackholeAnimationElement;
@@ -924,6 +981,9 @@ using esphome::elements::FireAnimationElement;
 using esphome::elements::FlexDirection;
 using esphome::elements::FlexElement;
 using esphome::elements::FlexItem;
+using esphome::elements::FractalAnimationElement;
+using esphome::elements::FractalColoring;
+using esphome::elements::FractalFormula;
 using esphome::elements::FrameContext;
 using esphome::elements::FrizzleAnimationElement;
 using esphome::elements::GaugeElement;
@@ -934,7 +994,6 @@ using esphome::elements::IconElement;
 using esphome::elements::ImageElement;
 using esphome::elements::Insets;
 using esphome::elements::InterferenceAnimationElement;
-using esphome::elements::JuliaAnimationElement;
 using esphome::elements::JustifyContent;
 using esphome::elements::KaleidoscopeAnimationElement;
 using esphome::elements::LavaLampAnimationElement;
@@ -1087,14 +1146,13 @@ void render_key_once(const char* key, Element& elem, uint32_t ms = 1000) {{
   render_key_frames(key, elem, 1, {ANIM_DT_MS}, ms);
 }}
 
-template <typename T>
-void render_animation(const char* out_path, const char* key,
-                      const ColorScheme& scheme, int warmup_frames,
-                      int rec_frames, uint32_t dt_ms, float speed) {{
+void render_anim_element(const char* out_path, const char* key,
+                         AnimationElement& anim, const ColorScheme& scheme,
+                         int warmup_frames, int rec_frames, uint32_t dt_ms,
+                         float speed) {{
   esphome::test::g_mock_millis = 1000;
   esphome::test::g_mock_random_state = 42;
 
-  T anim(nullptr, nullptr);
   anim.set_color_scheme(&scheme);
   anim.set_speed(speed);
   anim.update_visibility(true);
@@ -1132,6 +1190,15 @@ void render_animation(const char* out_path, const char* key,
   }}
   write_rgb_bytes(out_path, rgb);
   record_timing(key, dt_ms);
+}}
+
+template <typename T>
+void render_animation(const char* out_path, const char* key,
+                      const ColorScheme& scheme, int warmup_frames,
+                      int rec_frames, uint32_t dt_ms, float speed) {{
+  T anim(nullptr, nullptr);
+  render_anim_element(out_path, key, anim, scheme, warmup_frames, rec_frames,
+                      dt_ms, speed);
 }}
 
 void render_solid(const char* out_path, const char* key, const ColorScheme& scheme,
@@ -1187,6 +1254,17 @@ void render_solid(const char* out_path, const char* key, const ColorScheme& sche
     return;
   }}
   write_surface_rgb(out_path, surf, kSize);
+}}
+
+void render_fractal(const char* out_path, const char* key,
+                    const ColorScheme& scheme, FractalFormula formula,
+                    FractalColoring coloring, int warmup_frames, int rec_frames,
+                    uint32_t dt_ms, float speed) {{
+  FractalAnimationElement anim(nullptr, nullptr);
+  anim.set_formula(formula);
+  anim.set_coloring(coloring);
+  render_anim_element(out_path, key, anim, scheme, warmup_frames, rec_frames,
+                      dt_ms, speed);
 }}
 
 void render_weather(const char* out_path, const char* key, const char* condition,
@@ -3940,6 +4018,7 @@ int main() {{
 def render_all_via_cpp(
     anim_palettes: dict[str, list[tuple[int, int, int]]],
     shape_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
+    fractal_configs: dict[str, tuple[str, list[tuple[int, int, int]]]],
     out_dir: Path,
     selected_keys: set[str] | None = None,
     tile_px: int = 32,
@@ -3947,7 +4026,12 @@ def render_all_via_cpp(
     cpp_path = out_dir / "render_previews.cpp"
     bin_path = out_dir / "render_previews"
     cpp_src, output_keys = generate_cpp_renderer(
-        anim_palettes, shape_configs, out_dir, selected_keys=selected_keys, tile_px=tile_px
+        anim_palettes,
+        shape_configs,
+        fractal_configs,
+        out_dir,
+        selected_keys=selected_keys,
+        tile_px=tile_px,
     )
     cpp_path.write_text(cpp_src, encoding="utf-8")
 
@@ -3973,6 +4057,7 @@ def render_all_via_cpp(
         "components/elements/delegate_element.cpp",
         "components/elements/effect_element.cpp",
         "components/elements/animation_element.cpp",
+        "components/elements/animation_fractal.cpp",
         "components/elements/animation_shader.cpp",
         "components/elements/animation_simulation.cpp",
         "components/elements/animation_sdf.cpp",
@@ -4108,10 +4193,15 @@ def main() -> None:
             print(f"No preview keys match '{args.filter}'", file=sys.stderr)
             sys.exit(1)
 
-    anim_palettes, shape_configs = load_configs()
+    anim_palettes, shape_configs, fractal_configs = load_configs()
     with tempfile.TemporaryDirectory() as tmp_dir:
         frames, timings = render_all_via_cpp(
-            anim_palettes, shape_configs, Path(tmp_dir), selected_keys=selected, tile_px=32
+            anim_palettes,
+            shape_configs,
+            fractal_configs,
+            Path(tmp_dir),
+            selected_keys=selected,
+            tile_px=32,
         )
 
     out_dir = PROJECT_ROOT / "docs" / "images"

@@ -10,17 +10,35 @@ from . import shared
 
 CONF_BETA = "beta"
 CONF_CANVAS = "canvas"
+CONF_COLORING = "coloring"
 CONF_COLOR_SCHEME = "color_scheme"
 CONF_COOLING = "cooling"
 CONF_COUNT = "count"
 CONF_DENSITY = "density"
 CONF_DRAW = "draw"
 CONF_ELEMENT = "element"
+CONF_FORMULA = "formula"
 CONF_LENGTH = "length"
 CONF_RHO = "rho"
 CONF_SIGMA = "sigma"
 CONF_SPEED = "speed"
 CONF_STRENGTH = "strength"
+
+FractalFormula = shared.elements_ns.enum("FractalFormula", is_class=True)
+FRACTAL_FORMULA = {
+    "JULIA": FractalFormula.JULIA,
+    "MANDELBROT": FractalFormula.MANDELBROT,
+    "SIERPINSKI": FractalFormula.SIERPINSKI,
+    "TREE": FractalFormula.TREE,
+    "NEWTON": FractalFormula.NEWTON,
+    "KOCH": FractalFormula.KOCH,
+}
+
+FractalColoring = shared.elements_ns.enum("FractalColoring", is_class=True)
+FRACTAL_COLORING = {
+    "SMOOTH": FractalColoring.SMOOTH,
+    "ORBIT_TRAP": FractalColoring.ORBIT_TRAP,
+}
 
 
 # Animation Element
@@ -93,7 +111,19 @@ _ANIMATIONS = (
         {cv.Optional(CONF_COUNT, default=3): cv.int_range(min=1, max=12)},
         ((CONF_COUNT, "set_count"),),
     ),
-    ("julia_animation", "JuliaAnimationElement", None, None),
+    (
+        "fractal_animation",
+        "FractalAnimationElement",
+        {
+            cv.Optional(CONF_FORMULA, default="julia"): cv.enum(
+                FRACTAL_FORMULA, upper=True, space="_"
+            ),
+            cv.Optional(CONF_COLORING, default="smooth"): cv.enum(
+                FRACTAL_COLORING, upper=True, space="_"
+            ),
+        },
+        ((CONF_FORMULA, "set_formula"), (CONF_COLORING, "set_coloring")),
+    ),
     (
         "matrix_animation",
         "MatrixAnimationElement",

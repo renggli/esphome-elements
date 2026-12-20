@@ -92,11 +92,12 @@ classDiagram
 | `blackhole_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Raymarched gravitational lensing & accretion disc |
 | `caustics_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Water caustic light interference |
 | `clock` | Widget | [Clock](elements/clock.md) | Anti-aliased analog clock with cached dial, configurable tick rings, tapered hands with counterweight tails, and smooth second-hand pause. |
-| `clockwork_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Rotating interlocked geometric rings |
+| `clockwork_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Seeded interlocking clockwork gear trains |
 | `custom` | Custom | [Custom](elements/custom.md) | Executes a custom C++ `draw:` lambda directly against `Canvas` (defaults to a built-in multicolor Lissajous curve when `draw:` is omitted). |
 | `effect` | Delegate | [Effect](elements/effect.md) | Animates child layer opacity with continuous `PULSE`/`BLINK` modulation or one-shot completing `FADE_IN`/`FADE_OUT` transitions. |
 | `fire_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Rising turbulent flame simulation |
 | `flex` | Layout | [Flex, Horizontal & Vertical](elements/flex.md) | Distributes bounds along a row or column axis across active children (`horizontal` fixes `direction: ROW`; `vertical` fixes `direction: COLUMN`). |
+| `fractal_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Animated 2D fractals (`julia`, `mandelbrot`, `sierpinski`, `tree`, `newton`, `koch`) |
 | `frizzle_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Wandering multi-walker glowing trails |
 | `gauge` | Shape / Chart | [Gauge](elements/gauge.md) | Anti-aliased radial arc meter with configurable span, ticks, tapered needle, smoothing, and dynamic color gradients. |
 | `graph` | Shape / Chart | [Graph](elements/graph.md) | Continuously samples a numeric source into a background ring buffer and plots `LINE`, `AREA`, or `BARS` sparkline charts. |
@@ -104,7 +105,6 @@ classDiagram
 | `icon` | Content | [Icon](elements/icon.md) | Renders scalable anti-aliased vector glyphs from `sdf_icons:` (`mdi:<name>` or `.svg`) with gradients, `color_maps:`, outlines, and glow. |
 | `image` | Content | [Image](elements/image.md) | Draws static or animated ESPHome `image:` assets with exact 1:1 integer blits, linear-light bilinear upscaling, or cached box-filtered downscaling. |
 | `interference_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Overlapping circular wave emitters |
-| `julia_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Smooth orbit-colored Julia set fractal |
 | `kaleidoscope_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Symmetric folded geometric mandala |
 | `lavalamp_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | Smoothly blended rising wax blobs |
 | `lorenz_animation` | Procedural Animation | [AnimationElement & Procedural Animations](elements/animation.md) | 3D chaotic Lorenz attractor trajectory |

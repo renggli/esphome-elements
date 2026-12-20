@@ -163,9 +163,9 @@ ELEMENT_DOCS: tuple[ElementDocSpec, ...] = (
             "caustics_animation",
             "clockwork_animation",
             "fire_animation",
+            "fractal_animation",
             "frizzle_animation",
             "interference_animation",
-            "julia_animation",
             "kaleidoscope_animation",
             "lavalamp_animation",
             "lorenz_animation",
@@ -575,9 +575,8 @@ ANIMATION_GROUPS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] 
         "2D Shader Animations",
         (
             ("caustics_animation", "anim_caustics", "Water caustic light interference"),
-            ("clockwork_animation", "anim_clockwork", "Rotating interlocked geometric rings"),
+            ("clockwork_animation", "anim_clockwork", "Seeded interlocking clockwork gear trains"),
             ("interference_animation", "anim_interference", "Overlapping circular wave emitters"),
-            ("julia_animation", "anim_julia", "Smooth orbit-colored Julia set fractal"),
             ("meatballs_animation", "anim_meatballs", "Blobby implicit metaball iso-surfaces"),
             ("plasma_animation", "anim_plasma", "Classic multi-sine harmonic plasma"),
             ("ripples_animation", "anim_ripples", "Expanding damped drop ripples"),
@@ -586,6 +585,13 @@ ANIMATION_GROUPS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] 
             ("tunnel_animation", "anim_tunnel", "Perspective polar wormhole tunnel"),
             ("voronoi_animation", "anim_voronoi", "Animated cellular Voronoi tessellation"),
             ("wave_animation", "anim_wave", "Soft undulating color wave background"),
+        ),
+    ),
+    (
+        "fractals",
+        "Fractals",
+        (
+            ("fractal_animation", "fractal_julia", "Animated 2D fractals (`julia`, `mandelbrot`, `sierpinski`, `tree`, `newton`, `koch`)"),
         ),
     ),
     (
@@ -620,6 +626,15 @@ ANIMATION_GROUPS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] 
             ("solid_animation", "solid_prop_solid", "Spinning 3D polyhedral meshes (`wire`, `hidden`, `solid`)"),
         ),
     ),
+)
+
+FRACTAL_FORMULAS: tuple[tuple[str, str], ...] = (
+    ("julia", "Connected quadratic Julia set with 2×2 supersampling and 180° rotational symmetry (default `formula`)."),
+    ("mandelbrot", "Seamless zoom across curated Mandelbrot boundary landmarks (Seahorse Valley, upper Douady bud, and West period-2 antenna)."),
+    ("sierpinski", "Infinite-zoom Sierpiński triangle gasket rendered with anti-aliased recursive edges."),
+    ("tree", "Swaying recursive binary fractal tree rendered with anti-aliased glowing branches."),
+    ("newton", "Cubic Newton root-finder with three orbiting roots colored across the three thirds of `color_scheme` along glowing braided basin boundaries."),
+    ("koch", "Breathing nested Koch snowflake rendered with counter-rotating anti-aliased fractal rings."),
 )
 
 SOLID_SHAPE_GROUPS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (

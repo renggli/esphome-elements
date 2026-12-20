@@ -112,18 +112,6 @@ class InterferenceAnimationElement : public AnimationElement {
   float get_time_scale_() const override { return 1.0f / 5.0f; }
 };
 
-class JuliaAnimationElement : public AnimationElement {
- public:
-  using AnimationElement::AnimationElement;
-  const char* get_type_name() const override { return "julia_animation"; }
-
-  void draw(Canvas& canvas, const Rect<float>& bounds, float time,
-            const FrameContext& ctx) override;
-
- protected:
-  float get_time_scale_() const override { return 1.0f / 5.0f; }
-};
-
 class TunnelAnimationElement : public AnimationElement {
  public:
   using AnimationElement::AnimationElement;

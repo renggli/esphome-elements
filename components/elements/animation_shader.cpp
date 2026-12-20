@@ -322,48 +322,6 @@ void InterferenceAnimationElement::draw(Canvas& canvas,
 }
 
 // ---------------------------------------------------------------------------
-// JuliaAnimationElement
-// ---------------------------------------------------------------------------
-
-void JuliaAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
-                                 float time, const FrameContext& /*ctx*/) {
-  const AnimationViewport vp = animation_viewport(canvas, bounds);
-  if (vp.empty()) return;
-  const int width = vp.width, height = vp.height;
-  float off_x = 0.2f * std::sin(wrap_cycles_rad(time, 0.11f));
-  float off_y = 0.2f * std::cos(wrap_cycles_rad(time, 0.13f));
-  float zoom = 2.0f + 1.5f * std::sin(wrap_cycles_rad(time, 0.17f));
-  float cx = -0.4f + 0.6f * std::sin(wrap_cycles_rad(time, 0.33f));
-  float cy = 0.618f * std::cos(wrap_cycles_rad(time, 0.41f));
-
-  const float inv_zw = 1.5f / (0.5f * zoom * static_cast<float>(width));
-  const float inv_zh = 1.0f / (0.5f * zoom * static_cast<float>(height));
-  const float half_w = static_cast<float>(width) * 0.5f;
-  const float half_h = static_cast<float>(height) * 0.5f;
-  const float zx_start =
-      (static_cast<float>(vp.x0()) - half_w) * inv_zw + off_x;
-  constexpr float kInvIter = 1.0f / 16.0f;
-
-  for (int y = vp.y0(); y < vp.y1(); ++y) {
-    const float zy_init = (static_cast<float>(y) - half_h) * inv_zh + off_y;
-    RowView row = canvas.row_unchecked(vp.oy + y);
-    float zx0 = zx_start;
-    for (int x = vp.x0(); x < vp.x1(); ++x, zx0 += inv_zw) {
-      float zx = zx0;
-      float zy = zy_init;
-      int i = 0;
-      while (zx * zx + zy * zy < 4.0f && i < 16) {
-        float tmp = zx * zx - zy * zy + cx;
-        zy = 2.0f * zx * zy + cy;
-        zx = tmp;
-        i++;
-      }
-      row.set(vp.ox + x, get_color_(static_cast<float>(i) * kInvIter));
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
 // TunnelAnimationElement
 // ---------------------------------------------------------------------------
 
@@ -474,57 +432,182 @@ void ClockworkAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
   if (vp.empty()) return;
   if (!std::isfinite(time)) time = 0.0f;
   const int width = vp.width, height = vp.height;
-  const int gear_count = std::clamp(count_, 1, 3);
-  const float cx0 =
-      (float)width *
-      (0.5f + 0.14f * std::sin(std::fmod(time * TWO_PI_F * 0.25f, TWO_PI_F)));
-  const float cy0 =
-      (float)height *
-      (0.5f + 0.14f * std::cos(std::fmod(time * TWO_PI_F * 0.20f, TWO_PI_F)));
-  const float base_r = (float)std::min(width, height) * 0.28f;
-  const float omega0 = std::fmod(time * TWO_PI_F * 1.1f, TWO_PI_F);
+  const int gear_count = std::clamp(get_locked_(count_), 1, 3);
+
+  const uint32_t seed = animation_hash(start_time_ ^ 0x517cc1b7u);
+  auto rand01 = [seed](int k, int row = 0) {
+    return animation_noise(k, row, seed);
+  };
+
+  const bool chain_mode = (seed & 1u) != 0u;
+  const float dir = ((seed >> 1) & 1u) != 0u ? 1.0f : -1.0f;
+  const int color_perm = static_cast<int>((seed >> 4) % 6u);
+  const float drive_hz = dir * (0.50f + 0.35f * rand01(0, 0));
+
+  // Tooth counts & proportional pitch radii so meshing teeth always align.
+  static constexpr int kHubTeeth[3] = {10, 12, 14};
+  static constexpr int kSatTeeth[6] = {7, 8, 9, 10, 11, 12};
+  const int t0 = kHubTeeth[animation_hash(seed + 11u) % 3u];
+  int t1 = kSatTeeth[animation_hash(seed + 17u) % 6u];
+  if (t1 == t0) t1 = (t1 == 12) ? 8 : 10;
+  int t2 = kSatTeeth[animation_hash(seed + 23u) % 6u];
+  if (t2 == t0 || t2 == t1) t2 = (t1 == 9) ? 7 : 9;
+  const int teeth[3] = {t0, t1, t2};
+
+  const float min_dim = static_cast<float>(std::min(width, height));
+  const float base_r = min_dim * (0.25f + 0.05f * rand01(1, 0));
+  const float inv_t0 = 1.0f / static_cast<float>(t0);
+  const float r0 = base_r;
+  const float r1 = base_r * (static_cast<float>(t1) * inv_t0);
+  const float r2 = base_r * (static_cast<float>(t2) * inv_t0);
+  const float radii[3] = {r0, r1, r2};
+
+  // Seeded center drift (gentler in chain mode so gear 2 stays well framed).
+  const float drift_amp = chain_mode ? 0.07f : 0.11f;
+  const float ph_cx = rand01(2, 0) * TWO_PI_F;
+  const float ph_cy = rand01(3, 0) * TWO_PI_F;
+  float cx0 =
+      static_cast<float>(width) *
+      (0.5f +
+       drift_amp * fast_sin(wrap_phase(time * TWO_PI_F * 0.22f + ph_cx)));
+  float cy0 =
+      static_cast<float>(height) *
+      (0.5f +
+       drift_amp * fast_cos(wrap_phase(time * TWO_PI_F * 0.18f + ph_cy)));
+
+  const float base_ang = rand01(4, 0) * TWO_PI_F;
+  const float carrier_dir = ((seed >> 7) & 1u) != 0u ? 1.0f : -1.0f;
+  const float carrier_hz =
+      chain_mode ? 0.0f : carrier_dir * (0.03f + 0.04f * rand01(5, 0));
+  const float sep = PI_F * (0.72f + 0.56f * rand01(6, 0));
+  const float bend_sign = ((seed >> 8) & 1u) != 0u ? 1.0f : -1.0f;
+  const float bend = bend_sign * PI_F * (0.25f + 0.47f * rand01(7, 0));
+  const float sway =
+      chain_mode
+          ? 0.45f * fast_sin(wrap_phase(time * 0.55f + rand01(8, 0) * TWO_PI_F))
+          : 0.0f;
+
+  const float carrier_ang = wrap_cycles_rad(time, carrier_hz);
+  const float alpha1_0 = base_ang;
+  const float alpha1 = alpha1_0 + (chain_mode ? sway : carrier_ang);
+  const float alpha2_0 = chain_mode ? (base_ang + bend) : (base_ang + sep);
+  const float alpha2 = alpha2_0 + (chain_mode ? sway * 1.15f : carrier_ang);
+
+  const float d01 = r0 + r1;
+  float gx[3];
+  float gy[3];
+  gx[0] = cx0;
+  gy[0] = cy0;
+  gx[1] = gx[0] + d01 * fast_cos(alpha1);
+  gy[1] = gy[0] + d01 * fast_sin(alpha1);
+  if (chain_mode) {
+    const float d12 = r1 + r2;
+    gx[2] = gx[1] + d12 * fast_cos(alpha2);
+    gy[2] = gy[1] + d12 * fast_sin(alpha2);
+    // Keep the 3-gear chain centered inside the viewport.
+    if (gear_count >= 2) {
+      float sum_x = 0.0f;
+      float sum_y = 0.0f;
+      for (int g = 0; g < gear_count; ++g) {
+        sum_x += gx[g];
+        sum_y += gy[g];
+      }
+      const float inv_n = 1.0f / static_cast<float>(gear_count);
+      const float shift_x =
+          (static_cast<float>(width) * 0.5f - sum_x * inv_n) * 0.72f;
+      const float shift_y =
+          (static_cast<float>(height) * 0.5f - sum_y * inv_n) * 0.72f;
+      for (int g = 0; g < gear_count; ++g) {
+        gx[g] += shift_x;
+        gy[g] += shift_y;
+      }
+    }
+  } else {
+    const float d02 = r0 + r2;
+    gx[2] = gx[0] + d02 * fast_cos(alpha2);
+    gy[2] = gy[0] + d02 * fast_sin(alpha2);
+  }
+
+  // Exact tooth-meshing angular positions with continuous wrap-free drive.
+  const float f_t0 = static_cast<float>(t0);
+  const float f_t1 = static_cast<float>(t1);
+  const float f_t2 = static_cast<float>(t2);
+  const float r01 = f_t0 / f_t1;
+  const float r02 = f_t0 / f_t2;
+  const float r12 = f_t1 / f_t2;
+  const float tooth_off1 = PI_F * (1.0f - 1.0f / f_t1);
+  const float tooth_off2 = PI_F * (1.0f - 1.0f / f_t2);
+
+  float omegas[3];
+  omegas[0] = wrap_cycles_rad(time, drive_hz);
+  if (chain_mode) {
+    omegas[1] = alpha1 * (1.0f + r01) + tooth_off1 +
+                wrap_cycles_rad(time, -drive_hz * r01);
+    omegas[2] = alpha2 * (1.0f + r12) - alpha1 * (1.0f + r01) * r12 -
+                tooth_off1 * r12 + tooth_off2 +
+                wrap_cycles_rad(time, drive_hz * r02);
+  } else {
+    const float c1_hz = carrier_hz * (1.0f + r01) - drive_hz * r01;
+    const float c2_hz = carrier_hz * (1.0f + r02) - drive_hz * r02;
+    omegas[1] =
+        alpha1_0 * (1.0f + r01) + tooth_off1 + wrap_cycles_rad(time, c1_hz);
+    omegas[2] =
+        alpha2_0 * (1.0f + r02) + tooth_off2 + wrap_cycles_rad(time, c2_hz);
+  }
+
+  // Permute metallic color bands across the 3 gears.
+  static constexpr float kBandPool[3] = {0.30f, 0.62f, 0.92f};
+  static constexpr uint8_t kPerms[6][3] = {
+      {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0},
+  };
 
   struct Gear {
     float cx, cy;
     float r;
+    float rim_r;
+    float ring_lo;
+    float ring_hi;
     float max_r_sq;
-    int teeth;
+    float f_teeth;
     float omega;
-    int spokes;
+    int style;
+    float half_spokes;
+    float sector;
+    float inv_sector;
+    float two_hole_dist;
+    float hole_thresh;
     float color_base;
   };
-  constexpr float kToothAmp = 1.3f;
+  constexpr float kToothAmp = 1.25f;
   Gear gears[3];
-  const float max_r0 = base_r + kToothAmp + 0.5f;
-  gears[0] = {cx0, cy0, base_r, max_r0 * max_r0, 12, omega0, 6, 0.35f};
-
-  const float r1 = base_r * (8.0f / 12.0f);
-  const float ang1 = 0.45f + std::fmod(time * 0.4f, TWO_PI_F);
-  const float d1 = base_r + r1;
-  const float omega1 = -omega0 * (12.0f / 8.0f);
-  const float max_r1 = r1 + kToothAmp + 0.5f;
-  gears[1] = {cx0 + d1 * std::cos(ang1),
-              cy0 + d1 * std::sin(ang1),
-              r1,
-              max_r1 * max_r1,
-              8,
-              omega1,
-              4,
-              0.65f};
-
-  const float r2 = base_r * (10.0f / 12.0f);
-  const float ang2 = 0.45f + PI_F * 0.95f + std::fmod(time * 0.35f, TWO_PI_F);
-  const float d2 = base_r + r2;
-  const float omega2 = -omega0 * (12.0f / 10.0f);
-  const float max_r2 = r2 + kToothAmp + 0.5f;
-  gears[2] = {cx0 + d2 * std::cos(ang2),
-              cy0 + d2 * std::sin(ang2),
-              r2,
-              max_r2 * max_r2,
-              10,
-              omega2,
-              5,
-              0.95f};
+  for (int g = 0; g < gear_count; ++g) {
+    const float rg = radii[g];
+    const float max_rg = rg + kToothAmp + 0.5f;
+    const int style =
+        static_cast<int>(animation_hash(seed + 41u + g * 13u) % 3u);
+    const float f_spokes =
+        static_cast<float>(3 + (animation_hash(seed + 71u + g * 19u) % 4u));
+    const float hole_r = rg * 0.17f;
+    const float hole_dist = rg * 0.52f;
+    gears[g] = {
+        gx[g],
+        gy[g],
+        rg,
+        rg - kToothAmp - 1.15f,
+        rg * 0.52f,
+        rg * 0.66f,
+        max_rg * max_rg,
+        static_cast<float>(teeth[g]),
+        omegas[g],
+        style,
+        0.5f * f_spokes,
+        TWO_PI_F / f_spokes,
+        f_spokes * (1.0f / TWO_PI_F),
+        2.0f * hole_dist,
+        hole_dist * hole_dist - hole_r * hole_r,
+        kBandPool[kPerms[color_perm][g]],
+    };
+  }
 
   float dy_g[3];
   float dy_sq_g[3];
@@ -539,39 +622,48 @@ void ClockworkAnimationElement::draw(Canvas& canvas, const Rect<float>& bounds,
       const float fx = static_cast<float>(x);
       float pixel_val = 0.0f;
       for (int g = 0; g < gear_count; ++g) {
-        const float dx = fx - gears[g].cx;
+        const Gear& gr = gears[g];
+        const float dx = fx - gr.cx;
         const float dist_sq = dx * dx + dy_sq_g[g];
-        if (dist_sq > gears[g].max_r_sq) continue;
-        const float dist =
-            dist_sq > 0.0f ? (dist_sq * fast_rsqrt(dist_sq)) : 0.0f;
-        const float r = gears[g].r;
-
+        if (dist_sq > gr.max_r_sq) continue;
+        const float dist = dist_sq * fast_rsqrt(dist_sq);
         const float angle = fast_atan2(dy_g[g], dx);
-        const float rel_ang = angle - gears[g].omega;
-        const float teeth_wave =
-            fast_cos(static_cast<float>(gears[g].teeth) * rel_ang);
-        const float outer_r = r + kToothAmp * teeth_wave;
+        const float rel_ang = angle - gr.omega;
+        const float teeth_wave = fast_cos(gr.f_teeth * rel_ang);
+        const float outer_r = gr.r + kToothAmp * teeth_wave;
 
         if (dist > outer_r) continue;
 
-        const float base = gears[g].color_base;
-        if (dist <= 1.2f) {
-          pixel_val = base + 0.04f;
+        const float base = gr.color_base;
+        if (dist <= 1.3f) {
+          pixel_val = base + 0.07f;
         } else if (dist <= 2.2f) {
-          pixel_val = base - 0.04f;
-        } else if (dist >= r - kToothAmp - 1.2f) {
-          pixel_val = base + 0.05f * teeth_wave;
-        } else {
-          const float spoke_wave = std::abs(
-              fast_sin(static_cast<float>(gears[g].spokes) * 0.5f * rel_ang));
-          if (spoke_wave < 0.22f) {
+          pixel_val = base - 0.05f;
+        } else if (dist >= gr.rim_r) {
+          pixel_val = base + 0.06f * teeth_wave;
+        } else if (gr.style == 0) {
+          if (std::fabs(fast_sin(gr.half_spokes * rel_ang)) < 0.24f) {
             pixel_val = base - 0.06f;
           }
+        } else if (gr.style == 1) {
+          // Drilled balance wheel: circular cutouts around mid-radius.
+          const float folded = rel_ang -
+                               gr.sector * std::floor(rel_ang * gr.inv_sector) -
+                               0.5f * gr.sector;
+          if (dist_sq + gr.hole_thresh >
+              gr.two_hole_dist * dist * fast_cos(folded)) {
+            pixel_val = base - 0.05f;
+          }
+        } else {
+          // Concentric recessed brass ring.
+          pixel_val = (dist >= gr.ring_lo && dist <= gr.ring_hi)
+                          ? (base + 0.03f)
+                          : (base - 0.06f);
         }
         if (pixel_val > 0.0f) break;
       }
       if (pixel_val > 0.0f) {
-        row.set(vp.ox + x, get_color_(std::clamp(pixel_val, 0.05f, 1.0f)));
+        row.set(vp.ox + x, get_color_(pixel_val));
       }
     }
   }

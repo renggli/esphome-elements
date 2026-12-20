@@ -57,14 +57,103 @@
       - type: complementary
         color: "#E040FB" # neon violet
         sweep: 45.0
-- type: julia_animation
+- type: fractal_animation
+  formula: julia
+  coloring: smooth
   color_scheme:
     type: sequence
     schemes:
       - type: static
-        color: "#000000"
-      - type: complementary
-        color: "#ff0000"
+        fraction: 0.30
+        color: "#000000" # black
+      - type: gradient
+        from: "#6A1B9A" # royal violet
+        to: "#FF1744" # ruby red
+        fraction: 0.25
+      - type: gradient
+        from: "#FF1744" # ruby red
+        to: "#FFD600" # electric gold
+        fraction: 0.45
+- type: fractal_animation
+  formula: mandelbrot
+  coloring: smooth
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.32
+        color: "#000000" # black
+      - type: gradient
+        from: "#0D47A1" # deep navy
+        to: "#00E5FF" # electric cyan
+        fraction: 0.34
+      - type: gradient
+        from: "#00E5FF" # electric cyan
+        to: "#E0F7FA" # crisp ice
+        fraction: 0.34
+- type: fractal_animation
+  formula: sierpinski
+  coloring: smooth
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.35
+        color: "#000000" # black
+      - type: gradient
+        from: "#B71C1C" # deep crimson
+        to: "#FF6D00" # vivid orange
+        fraction: 0.30
+      - type: gradient
+        from: "#FF6D00" # vivid orange
+        to: "#FFF176" # warm flame yellow
+        fraction: 0.35
+- type: fractal_animation
+  formula: tree
+  coloring: smooth
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.30
+        color: "#000000" # black
+      - type: gradient
+        from: "#880E4F" # deep berry
+        to: "#E040FB" # neon magenta
+        fraction: 0.35
+      - type: gradient
+        from: "#E040FB" # neon magenta
+        to: "#80D8FF" # electric sky
+        fraction: 0.35
+- type: fractal_animation
+  formula: newton
+  coloring: smooth
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        color: "#FF1744" # vivid crimson
+      - type: static
+        color: "#00E676" # vivid emerald
+      - type: static
+        color: "#00B0FF" # vivid sky blue
+- type: fractal_animation
+  formula: koch
+  coloring: smooth
+  color_scheme:
+    type: sequence
+    schemes:
+      - type: static
+        fraction: 0.35
+        color: "#000000" # black
+      - type: gradient
+        from: "#311B92" # deep indigo
+        to: "#FF4081" # hot rose
+        fraction: 0.32
+      - type: gradient
+        from: "#FF4081" # hot rose
+        to: "#FFEA00" # bright gold
+        fraction: 0.33
 - type: matrix_animation
   color_scheme:
     type: monochromatic

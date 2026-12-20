@@ -2,7 +2,7 @@
 
 # AnimationElement & Procedural Animations
 
-Abstract base class for time-driven procedural animations and unified reference for all **26 built-in `*_animation` elements** (12 2D shaders, 6 2D SDF effects, 6 simulations, and 2 3D raymarching/polyhedra animations). For custom C++ drawing lambdas, see [`custom`](custom.md).
+Abstract base class for time-driven procedural animations and unified reference for all **26 built-in `*_animation` elements** (11 2D shaders, 1 fractal animation, 6 2D SDF effects, 6 simulations, and 2 3D raymarching/polyhedra animations). For custom C++ drawing lambdas, see [`custom`](custom.md).
 
 All `*_animation` elements stay continuously active unless gated by [`when:`](element.md) and never emit `on_complete`.
 
@@ -37,9 +37,8 @@ All `*_animation` elements stay continuously active unless gated by [`when:`](el
 | &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | YAML `type:` | Extra Properties & Defaults | Description |
 | :---: | :--- | :--- | :--- |
 | <img src="../images/anim_caustics.webp" width="64" alt="caustics"> | `caustics_animation` | — | Water caustic light interference |
-| <img src="../images/anim_clockwork.webp" width="64" alt="clockwork"> | `clockwork_animation` | `count` (default `3`) | Rotating interlocked geometric rings |
+| <img src="../images/anim_clockwork.webp" width="64" alt="clockwork"> | `clockwork_animation` | `count` (default `3`) | Seeded interlocking clockwork gear trains |
 | <img src="../images/anim_interference.webp" width="64" alt="interference"> | `interference_animation` | `count` (default `3`) | Overlapping circular wave emitters |
-| <img src="../images/anim_julia.webp" width="64" alt="julia"> | `julia_animation` | — | Smooth orbit-colored Julia set fractal |
 | <img src="../images/anim_meatballs.webp" width="64" alt="meatballs"> | `meatballs_animation` | `count` (default `3`) | Blobby implicit metaball iso-surfaces |
 | <img src="../images/anim_plasma.webp" width="64" alt="plasma"> | `plasma_animation` | — | Classic multi-sine harmonic plasma |
 | <img src="../images/anim_ripples.webp" width="64" alt="ripples"> | `ripples_animation` | `count` (default `8`) | Expanding damped drop ripples |
@@ -49,6 +48,32 @@ All `*_animation` elements stay continuously active unless gated by [`when:`](el
 | <img src="../images/anim_voronoi.webp" width="64" alt="voronoi"> | `voronoi_animation` | `count` (default `5`) | Animated cellular Voronoi tessellation |
 | <img src="../images/anim_wave.webp" width="64" alt="wave"> | `wave_animation` | — | Soft undulating color wave background |
 <!-- END:GENERATED_ANIMATIONS_TABLE:2d_shaders -->
+
+---
+
+## Fractals (`fractal_animation`)
+
+Animated 2D fractals configured via `formula` (default `julia`) and `coloring` (default `smooth`). All fractal formulas map interiors and outer background valleys to `0.0` so sparse, dark-floor `color_scheme` palettes keep only glowing filaments, braids, and ridges lit on LED matrices.
+
+### Coloring Modes (`coloring:`)
+
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | Mode | Rendering Behavior |
+| :---: | :--- | :--- |
+| <img src="../images/fractal_prop_smooth.webp" width="64" alt="fractal smooth"> | `SMOOTH` | Continuous smooth escape-time or ridge shading via `fast_log2` (default). |
+| <img src="../images/fractal_prop_orbit_trap.webp" width="64" alt="fractal orbit trap"> | `ORBIT_TRAP` | Highlights closest orbit approach to geometric axis/point traps for crisp filigree. |
+
+### All 6 `fractal_animation` Formulas (`formula:`)
+
+<!-- BEGIN:GENERATED_FRACTALS_TABLE -->
+| &emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp;&#8288;&emsp; | YAML `formula:` | Description |
+| :---: | :--- | :--- |
+| <img src="../images/fractal_julia.webp" width="64" alt="julia"> | `julia` | Connected quadratic Julia set with 2×2 supersampling and 180° rotational symmetry (default `formula`). |
+| <img src="../images/fractal_mandelbrot.webp" width="64" alt="mandelbrot"> | `mandelbrot` | Seamless zoom across curated Mandelbrot boundary landmarks (Seahorse Valley, upper Douady bud, and West period-2 antenna). |
+| <img src="../images/fractal_sierpinski.webp" width="64" alt="sierpinski"> | `sierpinski` | Infinite-zoom Sierpiński triangle gasket rendered with anti-aliased recursive edges. |
+| <img src="../images/fractal_tree.webp" width="64" alt="tree"> | `tree` | Swaying recursive binary fractal tree rendered with anti-aliased glowing branches. |
+| <img src="../images/fractal_newton.webp" width="64" alt="newton"> | `newton` | Cubic Newton root-finder with three orbiting roots colored across the three thirds of `color_scheme` along glowing braided basin boundaries. |
+| <img src="../images/fractal_koch.webp" width="64" alt="koch"> | `koch` | Breathing nested Koch snowflake rendered with counter-rotating anti-aliased fractal rings. |
+<!-- END:GENERATED_FRACTALS_TABLE -->
 
 ---
 

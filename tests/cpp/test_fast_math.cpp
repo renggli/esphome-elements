@@ -66,4 +66,28 @@ TEST(FastMath, ExpNegAndRsqrtAccuracyAndGuards) {
   EXPECT_NEAR(fast_exp_neg(-INFINITY), 1.0f, 1e-6f);
 }
 
+TEST(FastMath, Log2AccuracyAndGuards) {
+  EXPECT_NEAR(fast_log2(0.0f), 0.0f, 1e-6f);
+  EXPECT_NEAR(fast_log2(-1.0f), 0.0f, 1e-6f);
+  EXPECT_NEAR(fast_log2(-100.0f), 0.0f, 1e-6f);
+  EXPECT_NEAR(fast_log2(NAN), 0.0f, 1e-6f);
+  EXPECT_NEAR(fast_log2(INFINITY), 0.0f, 1e-6f);
+  EXPECT_NEAR(fast_log2(-INFINITY), 0.0f, 1e-6f);
+
+  for (int e = -10; e <= 10; ++e) {
+    const float p = std::ldexp(1.0f, e);
+    EXPECT_NEAR(fast_log2(p), static_cast<float>(e), 1e-6f);
+  }
+
+  // Subnormal fallback.
+  const float sub = 1e-40f;
+  EXPECT_NEAR(fast_log2(sub), std::log2(sub), 1e-3f);
+
+  for (float x :
+       {0.001f, 0.03f, 0.1f, 0.37f, 0.75f, 1.0f, 1.25f, 1.5f, 1.99f, 2.5f,
+        3.14159f, 7.0f, 15.5f, 64.0f, 123.456f, 1000.0f, 1e6f}) {
+    EXPECT_NEAR(fast_log2(x), std::log2(x), 1e-3f);
+  }
+}
+
 }  // namespace esphome::elements::test

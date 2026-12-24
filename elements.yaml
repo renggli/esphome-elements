@@ -242,7 +242,7 @@ elements:
         cases:
           AIR: cyan_400
           CO2: orange_500
-          VOC: amber_500
+          ODOR: amber_500
         default: red_400
     element:
       type: priority
